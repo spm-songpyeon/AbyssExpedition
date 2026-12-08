@@ -1,0 +1,161 @@
+class_name HeroSprite
+extends Node2D
+## 웹판 drawH2 를 옮긴 영웅 그림. data/h2meta.json 의 프레임 정보를 써요.
+## 프레임 = [x, y, w, h, 기준점x, 기준점y, (뒤집힘)]
+
+const STANCE := {"trk": -1, "sni": -1, "ele": 1, "nec": -1, "pri": 1, "glad": -1}
+const FRONT_IDLE := ["sni", "trk"]
+const SKIP0 := ["sni"]
+const SKILL_DUR := {
+	"glad": [0.55, 0.5, 0.45, 0.95], "nec": [0.5, 0.5, 0.6, 0.6], "pri": [0.55, 0.6, 0.55, 0.75],
+	"ele": [0.5, 0.6, 0.6, 0.8], "sni": [0.5, 0.7, 0.5, 0.8], "trk": [0.45, 0.5, 0.55, 0.8],
+}
+const PLACEHOLDER_COL := {"barb": "#b5532f", "gun": "#c9a24a", "pal": "#d9cf9a", "bard": "#8fb4ff"}
+
+var hero := "glad"
+var face := 0.0           # 바라보는 각도 (0 = 오른쪽)
+var moving := false
+var hurt := 0.0
+var scale_k := 1.0
+var nbr := ""             # 빌드 (일부 스킬 그림이 빌드에 따라 달라요)
+
+var _t := 0.0
+var _atk_t0 := -99.0
+var _atk_dur := 0.3
+var _sk_key := ""
+var _sk_t0 := -99.0
+var _sk_dur := 0.5
+var _meta: Dictionary = {}
+var _tex: Texture2D
+
+
+func setup(h: String) -> void:
+	hero = h
+	_meta = DB.h2meta.get(h, {})
+	_tex = DB.tex("res://art/heroes/%s.png" % h) if not _meta.is_empty() else null
+
+
+func play_attack(dur: float) -> void:
+	_atk_t0 = _t
+	_atk_dur = maxf(0.12, dur)
+
+
+func play_skill(i: int) -> void:
+	_sk_key = ["q", "w", "e", "r"][i]
+	_sk_t0 = _t
+	var d: Array = SKILL_DUR.get(hero, [0.5, 0.5, 0.5, 0.8])
+	_sk_dur = d[i]
+
+
+func skill_time(i: int) -> float:
+	var d: Array = SKILL_DUR.get(hero, [0.5, 0.5, 0.5, 0.8])
+	return d[i]
+
+
+func _process(dt: float) -> void:
+	_t += dt
+	hurt = maxf(0.0, hurt - dt)
+	queue_redraw()
+
+
+func _dir8(f: float) -> int:
+	var a := atan2(sin(f), cos(f))
+	return (int(round(a / (PI / 4.0))) % 8 + 8) % 8
+
+
+func _skill_anim(k: String) -> String:
+	if hero == "pri":
+		return {"q": "cast", "w": "buff", "e": "cast", "r": "buff"}[k]
+	if hero == "sni" and k == "q":
+		return "qa" if nbr == "flag" else "atk"
+	if hero == "trk" and k == "w" and nbr == "shot":
+		return ""
+	return k
+
+
+func _draw() -> void:
+	# 그림자
+	draw_set_transform(Vector2(0, 14), 0, Vector2(1, 0.36))
+	draw_circle(Vector2.ZERO, 20, Color(0, 0, 0, 0.42))
+	draw_set_transform(Vector2.ZERO)
+	if _tex == null:
+		_draw_placeholder()
+		return
+	var A: Dictionary = _meta["a"]
+	var c := cos(face)
+	var d := _dir8(face)
+	var side := absf(c) > 0.38
+	var fr: Array = []
+	var flip := c < 0
+	var sy := 0.0
+	var by := 0.0
+	var nm := "dir"
+	var last_act := maxf(_atk_t0 + _atk_dur, _sk_t0 + _sk_dur)
+	var combat := _t - last_act < 1.4
+	if _sk_key != "" and _t - _sk_t0 < _sk_dur:
+		var kk := _skill_anim(_sk_key)
+		if kk != "" and A.has(kk):
+			var L: Array = A[kk]
+			if hero in SKIP0 and L.size() > 2:
+				L = L.slice(1)
+			nm = kk
+			fr = L[mini(L.size() - 1, int((_t - _sk_t0) / _sk_dur * L.size()))]
+	if fr.is_empty() and A.has("atk") and _t - _atk_t0 < _atk_dur:
+		var L2: Array = A["atk"]
+		nm = "atk"
+		fr = L2[mini(L2.size() - 1, int((_t - _atk_t0) / _atk_dur * L2.size()))]
+	if fr.is_empty() and moving:
+		if hero == "pri":
+			fr = (A["wdir"] if int(_t * 6) % 2 == 1 else A["dir"])[d]
+			flip = false
+			by = -absf(sin(_t * 12)) * 1.5
+		elif side and A.has("walk"):
+			nm = "walk"
+			var W: Array = A["walk"]
+			fr = W[int(_t * 10) % W.size()]
+		else:
+			fr = A["dir"][d]
+			flip = false
+			by = -absf(sin(_t * 11)) * 2.2
+	if fr.is_empty() and combat and side and A.has("atk") and STANCE.has(hero):
+		nm = "atk"
+		var L3: Array = A["atk"]
+		var k: int = STANCE[hero]
+		fr = L3[L3.size() + k if k < 0 else k]
+		sy = 1.0 + sin(_t * 3.2) * 0.01
+	if fr.is_empty():
+		var front_idle := hero in FRONT_IDLE
+		if hero == "pri":
+			fr = (A["dir2"] if int(_t * 1.3) % 2 == 1 else A["dir"])[d]
+			flip = false
+		elif A.has("idle") and ((d == 2) if front_idle else (d in [0, 1, 3, 4])):
+			nm = "idle"
+			var I: Array = A["idle"]
+			fr = I[int(_t * 7) % I.size()]
+			flip = false if front_idle else (d == 3 or d == 4)
+		else:
+			fr = A["dir"][d]
+			flip = false
+			sy = 1.0 + sin(_t * 3.2) * 0.012
+	var m: Dictionary = _meta.get("m", {})
+	var K: float = float(_meta["s"]) * scale_k * float(m.get(nm, 1.0))
+	var fl := (fr.size() > 6 and int(fr[6]) == 1) != flip
+	var sx := -1.0 if fl else 1.0
+	draw_set_transform(Vector2(0, 16 * scale_k + by), 0, Vector2(sx, sy if sy != 0.0 else 1.0))
+	var src := Rect2(fr[0], fr[1], fr[2], fr[3])
+	var dst := Rect2(-float(fr[4]) * K, -float(fr[5]) * K, float(fr[2]) * K, float(fr[3]) * K)
+	var mod := Color(1.8, 1.8, 1.8) if hurt > 0.04 else Color.WHITE
+	draw_texture_rect_region(_tex, dst, src, mod)
+	draw_set_transform(Vector2.ZERO)
+
+
+## 아직 그림이 없는 영웅 (바바리안·건슬링거·성기사·바드): 새 스프라이트 시트를 받으면 교체
+func _draw_placeholder() -> void:
+	var col := Color.html(PLACEHOLDER_COL.get(hero, "#cccccc"))
+	if hurt > 0.04:
+		col = col.lightened(0.5)
+	var bob := -absf(sin(_t * 11)) * 2.0 if moving else 0.0
+	draw_rect(Rect2(-11, -30 + bob, 22, 40), col.darkened(0.2))
+	draw_circle(Vector2(0, -38 + bob), 10, col)
+	var dx := cos(face) * 8
+	draw_circle(Vector2(dx, -38 + bob + sin(face) * 3), 2.5, Color(0.1, 0.1, 0.1))

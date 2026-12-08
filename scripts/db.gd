@@ -1,0 +1,79 @@
+extends Node
+## 웹판(index.html)에서 뽑아낸 게임 데이터를 읽어 두는 곳.
+## data/*.json 은 tools/export_data 로 다시 뽑을 수 있어요.
+
+var heroes: Dictionary = {}
+var enemies: Dictionary = {}
+var acts: Array = []
+var epd: Array = []          # [에피소드][난이도] = [체력, 피해, 방어력] 배율
+var diff: Array = []
+var episodes: Array = []
+var xpn: Array = []
+var lvmax: int = 15
+var unl: Array = [1, 1, 3, 5]
+var aug: Dictionary = {}
+var branch: Dictionary = {}
+var items: Dictionary = {}
+var runes: Array = []
+var spells: Array = []
+var h2meta: Dictionary = {}
+var enemy_sprites: Dictionary = {}
+var fx_frames := {
+	"spore": [0, 0, 63, 48], "dorb": [65, 0, 40, 41], "eorb": [160, 0, 35, 29],
+	"fireball": [197, 0, 26, 22], "bullet": [225, 0, 77, 21], "arrow": [321, 0, 58, 15],
+}
+
+const A1_MOB := 1.3
+const MOB_X := 1.6
+const MOB_SPD := 0.85 * 1.6
+
+var _tex_cache: Dictionary = {}
+
+
+func _ready() -> void:
+	heroes = _j("heroes")
+	enemies = _j("enemy")
+	acts = _j("acts")
+	epd = _j("epd")
+	diff = _j("diff")
+	episodes = _j("epis")
+	xpn = _j("xpn")
+	lvmax = int(_j("lvmax"))
+	unl = _j("unl")
+	aug = _j("aug")
+	branch = _j("branch")
+	items = _j("it")
+	runes = _j("runes")
+	spells = _j("spells")
+	h2meta = _j("h2meta")
+	enemy_sprites = _j("enemy_sprites")
+
+
+func _j(name: String) -> Variant:
+	var path := "res://data/%s.json" % name
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		push_error("데이터를 못 읽었어요: " + path)
+		return {}
+	return JSON.parse_string(f.get_as_text())
+
+
+func tex(path: String) -> Texture2D:
+	if not _tex_cache.has(path):
+		_tex_cache[path] = load(path) if ResourceLoader.exists(path) else null
+	return _tex_cache[path]
+
+
+## 에피소드·난이도 몬스터 배율 {hp, dmg, ar}
+func mob_mul(ep: int, d: int) -> Dictionary:
+	var m: Array = epd[clampi(ep, 0, epd.size() - 1)][clampi(d, 0, 2)]
+	return {"hp": float(m[0]), "dmg": float(m[1]), "ar": float(m[2])}
+
+
+func armor_mul(ar: float, magic: bool) -> float:
+	var a := maxf(0.0, ar * 0.5 if magic else ar)
+	return 100.0 / (100.0 + a)
+
+
+func has_h2(hero: String) -> bool:
+	return h2meta.has(hero)

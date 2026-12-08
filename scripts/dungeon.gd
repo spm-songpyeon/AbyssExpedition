@@ -1,0 +1,197 @@
+class_name Dungeon
+extends RefCounted
+## 방 여러 개를 복도로 이은 던전 격자를 만들어요.
+## grid 값: 0 = 벽, 1 = 바닥
+
+const TILE := 48
+const PIX := 4                 # 바닥 그림 1픽셀 = 화면 4px (픽셀아트 느낌)
+
+var w := 76
+var h := 60
+var grid := PackedByteArray()
+var rooms: Array[Rect2i] = []
+var astar := AStarGrid2D.new()
+var rng := RandomNumberGenerator.new()
+
+
+func generate(seed_v: int, n_rooms: int = 9) -> void:
+	rng.seed = seed_v
+	grid.resize(w * h)
+	grid.fill(0)
+	rooms.clear()
+	var tries := 0
+	while rooms.size() < n_rooms and tries < 600:
+		tries += 1
+		var rw := rng.randi_range(9, 15)
+		var rh := rng.randi_range(8, 12)
+		var r := Rect2i(rng.randi_range(2, w - rw - 2), rng.randi_range(2, h - rh - 2), rw, rh)
+		var ok := true
+		for o in rooms:
+			if o.grow(3).intersects(r):
+				ok = false
+				break
+		if ok:
+			rooms.append(r)
+	# 왼쪽 위에서 시작해 가까운 방 순서로 잇기
+	rooms.sort_custom(func(a: Rect2i, b: Rect2i) -> bool: return a.position.x + a.position.y < b.position.x + b.position.y)
+	var ordered: Array[Rect2i] = [rooms[0]]
+	var left := rooms.slice(1)
+	while left.size() > 0:
+		var last: Rect2i = ordered[-1]
+		var bi := 0
+		var bd := 1e9
+		for i in left.size():
+			var d := Vector2(left[i].get_center()).distance_to(Vector2(last.get_center()))
+			if d < bd:
+				bd = d
+				bi = i
+		ordered.append(left[bi])
+		left.remove_at(bi)
+	rooms = ordered
+	for r in rooms:
+		_carve(r)
+	for i in range(1, rooms.size()):
+		_corridor(rooms[i - 1].get_center(), rooms[i].get_center())
+	_build_astar()
+
+
+func _carve(r: Rect2i) -> void:
+	for y in range(r.position.y, r.end.y):
+		for x in range(r.position.x, r.end.x):
+			grid[y * w + x] = 1
+
+
+func _corridor(a: Vector2i, b: Vector2i) -> void:
+	var horiz_first := rng.randf() < 0.5
+	var c := Vector2i(b.x, a.y) if horiz_first else Vector2i(a.x, b.y)
+	_line(a, c)
+	_line(c, b)
+
+
+func _line(a: Vector2i, b: Vector2i) -> void:
+	var p := a
+	var step := Vector2i(signi(b.x - a.x), signi(b.y - a.y))
+	while true:
+		for oy in range(-1, 2):
+			for ox in range(-1, 2):
+				var q := p + Vector2i(ox, oy)
+				if q.x > 0 and q.y > 0 and q.x < w - 1 and q.y < h - 1:
+					grid[q.y * w + q.x] = 1
+		if p == b:
+			break
+		p += step
+
+
+func _build_astar() -> void:
+	astar.region = Rect2i(0, 0, w, h)
+	astar.cell_size = Vector2(TILE, TILE)
+	astar.offset = Vector2(TILE / 2.0, TILE / 2.0)
+	astar.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
+	astar.update()
+	for y in h:
+		for x in w:
+			if grid[y * w + x] == 0:
+				astar.set_point_solid(Vector2i(x, y), true)
+
+
+func is_floor(c: Vector2i) -> bool:
+	return c.x >= 0 and c.y >= 0 and c.x < w and c.y < h and grid[c.y * w + c.x] == 1
+
+
+func cell_of(p: Vector2) -> Vector2i:
+	return Vector2i(floori(p.x / TILE), floori(p.y / TILE))
+
+
+func center_of(c: Vector2i) -> Vector2:
+	return Vector2(c) * TILE + Vector2(TILE, TILE) * 0.5
+
+
+func walkable(p: Vector2) -> bool:
+	return is_floor(cell_of(p))
+
+
+func path(from: Vector2, to: Vector2) -> PackedVector2Array:
+	var a := cell_of(from)
+	var b := cell_of(to)
+	if not is_floor(a) or not is_floor(b):
+		b = nearest_floor(b)
+		if not is_floor(a):
+			a = nearest_floor(a)
+	var pts := astar.get_point_path(a, b, true)
+	if pts.size() > 0:
+		pts[pts.size() - 1] = to if walkable(to) else pts[pts.size() - 1]
+	return pts
+
+
+func nearest_floor(c: Vector2i) -> Vector2i:
+	for r in range(0, 12):
+		for oy in range(-r, r + 1):
+			for ox in range(-r, r + 1):
+				var q := c + Vector2i(ox, oy)
+				if is_floor(q):
+					return q
+	return rooms[0].get_center()
+
+
+## 두 점 사이가 벽에 막혔는지 (시야·직선 이동 확인)
+func line_clear(a: Vector2, b: Vector2) -> bool:
+	var d := a.distance_to(b)
+	var n := int(d / (TILE * 0.4)) + 1
+	for i in n + 1:
+		if not walkable(a.lerp(b, float(i) / n)):
+			return false
+	return true
+
+
+func random_point_in(r: Rect2i, margin: int = 1) -> Vector2:
+	var c := Vector2i(rng.randi_range(r.position.x + margin, r.end.x - 1 - margin),
+		rng.randi_range(r.position.y + margin, r.end.y - 1 - margin))
+	return center_of(c) + Vector2(rng.randf_range(-12, 12), rng.randf_range(-12, 12))
+
+
+## 바닥 그림 (작은 해상도로 그린 뒤 PIX 배 키움)
+func build_floor_image(act_def: Dictionary) -> Image:
+	var cs := TILE / PIX   # 타일 하나 = 12픽셀
+	var img := Image.create_empty(w * cs, h * cs, false, Image.FORMAT_RGBA8)
+	var fl: Array = act_def.get("floor", ["#3a322d", "#463c35"])
+	var f0 := Color.html(str(fl[0]))
+	var f1 := Color.html(str(fl[1]))
+	var wall := Color.html(str(act_def.get("wall", "#141010")))
+	var face := f0.darkened(0.45)
+	var noise := FastNoiseLite.new()
+	noise.seed = rng.seed
+	noise.frequency = 0.035
+	var crack := FastNoiseLite.new()
+	crack.seed = rng.seed + 7
+	crack.noise_type = FastNoiseLite.TYPE_CELLULAR
+	crack.frequency = 0.06
+	crack.cellular_return_type = FastNoiseLite.RETURN_DISTANCE2_SUB
+	for py in img.get_height():
+		for px in img.get_width():
+			var c := Vector2i(px / cs, py / cs)
+			var col: Color
+			if is_floor(c):
+				var n := (noise.get_noise_2d(px, py) + 1.0) * 0.5
+				col = f0.lerp(f1, n)
+				var k := crack.get_noise_2d(px, py)
+				if k > -0.06 and k < 0.0:
+					col = col.darkened(0.35)
+				var j := float(((px * 73856093) ^ (py * 19349663)) & 255) / 255.0
+				if j > 0.985:
+					col = col.lightened(0.18)
+				elif j < 0.04:
+					col = col.darkened(0.12)
+			else:
+				# 바닥 바로 위쪽 벽은 앞면(쿼터뷰 높이감)
+				var below := Vector2i(c.x, (py + cs) / cs)
+				var below2 := Vector2i(c.x, (py + cs * 2) / cs)
+				if is_floor(below) and (py % cs) >= cs / 3:
+					col = face.lerp(wall, float(py % cs) / cs * 0.4)
+					if py % 4 == 0:
+						col = col.darkened(0.25)
+				elif is_floor(below) or is_floor(below2):
+					col = wall.lightened(0.06)
+				else:
+					col = wall
+			img.set_pixel(px, py, col)
+	return img

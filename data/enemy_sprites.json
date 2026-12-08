@@ -1,0 +1,304 @@
+{
+ "silk": {
+  "src": "res://art/enemies/silk8.png",
+  "sc": 1.25,
+  "glow": [
+   0.9019607843137255,
+   0.5882352941176471,
+   1,
+   0.95
+  ]
+ },
+ "vold": {
+  "src": "res://art/enemies/vold8.png",
+  "sc": 1.2,
+  "shw": 0.36,
+  "shy": 0.05,
+  "glow": [
+   1,
+   0.6666666666666666,
+   0.35294117647058826,
+   0.8
+  ]
+ },
+ "cspider": {
+  "src": "res://art/enemies/cspider8.png",
+  "sc": 0.42,
+  "shw": 0.44,
+  "shy": 0.14
+ },
+ "spitter": {
+  "src": "res://art/enemies/spitter8.png",
+  "sc": 0.42,
+  "shw": 0.44,
+  "shy": 0.14
+ },
+ "gwar": {
+  "src": "res://art/enemies/gwar8.png",
+  "sc": 0.52,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "gsham": {
+  "src": "res://art/enemies/gsham8.png",
+  "sc": 0.52,
+  "shw": 0.28,
+  "shy": 0.05
+ },
+ "grak": {
+  "src": "res://art/enemies/grak8.png",
+  "sc": 1.05,
+  "shw": 0.36,
+  "shy": 0.05
+ },
+ "nest": {
+  "src": "res://art/enemies/nest1.png",
+  "sc": 1,
+  "shw": 0.46,
+  "shy": 0.12,
+  "n": 1,
+  "still": 1
+ },
+ "skel": {
+  "src": "res://art/enemies/skel8.png",
+  "sc": 0.37,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "skarch": {
+  "src": "res://art/enemies/skarch8.png",
+  "sc": 0.37,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "dknight": {
+  "src": "res://art/enemies/dknight8.png",
+  "sc": 0.46,
+  "shw": 0.28,
+  "shy": 0.05
+ },
+ "priest": {
+  "src": "res://art/enemies/priest8.png",
+  "sc": 0.39,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "tomb": {
+  "src": "res://art/enemies/tomb1.png",
+  "sc": 0.63,
+  "shw": 0.46,
+  "shy": 0.1,
+  "n": 1,
+  "still": 1
+ },
+ "belmor": {
+  "src": "res://art/enemies/belmor8.png",
+  "sc": 0.8,
+  "shw": 0.3,
+  "shy": 0.05,
+  "glow": [
+   0.5882352941176471,
+   0.35294117647058826,
+   0.7843137254901961,
+   0.6
+  ]
+ },
+ "imp": {
+  "src": "res://art/enemies/imp8.png",
+  "sc": 0.35,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "hound": {
+  "src": "res://art/enemies/hound8.png",
+  "sc": 0.46,
+  "shw": 0.34,
+  "shy": 0.06
+ },
+ "cultist": {
+  "src": "res://art/enemies/cultist8.png",
+  "sc": 0.39,
+  "shw": 0.28,
+  "shy": 0.05
+ },
+ "golem": {
+  "src": "res://art/enemies/golem8.png",
+  "sc": 0.62,
+  "shw": 0.34,
+  "shy": 0.05
+ },
+ "gate": {
+  "src": "res://art/enemies/gate1.png",
+  "sc": 0.78,
+  "shw": 0.46,
+  "shy": 0.08,
+  "n": 1,
+  "still": 1
+ },
+ "ignar": {
+  "src": "res://art/enemies/ignar8.png",
+  "sc": 0.86,
+  "shw": 0.3,
+  "shy": 0.05,
+  "glow": [
+   1,
+   0.5490196078431373,
+   0.23529411764705882,
+   0.7
+  ]
+ },
+ "scarab": {
+  "src": "res://art/enemies/scarab8.png",
+  "sc": 0.36,
+  "shw": 0.4,
+  "shy": 0.1
+ },
+ "mummy": {
+  "src": "res://art/enemies/mummy8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "wormh": {
+  "src": "res://art/enemies/wormh1.png",
+  "sc": 0.72,
+  "shw": 0.46,
+  "shy": 0.1,
+  "n": 1,
+  "still": 1
+ },
+ "kasim": {
+  "src": "res://art/enemies/kasim8.png",
+  "sc": 0.78,
+  "shw": 0.3,
+  "shy": 0.05,
+  "glow": [
+   1,
+   0.7843137254901961,
+   0.47058823529411764,
+   0.6
+  ]
+ },
+ "sunpr": {
+  "src": "res://art/enemies/sunpr8.png",
+  "sc": 0.4,
+  "shw": 0.28,
+  "shy": 0.05
+ },
+ "javel": {
+  "src": "res://art/enemies/javel8.png",
+  "sc": 0.38,
+  "shw": 0.28,
+  "shy": 0.05
+ },
+ "sworm": {
+  "src": "res://art/enemies/sworm8.png",
+  "sc": 0.36,
+  "shw": 0.4,
+  "shy": 0.08
+ },
+ "bandit": {
+  "src": "res://art/enemies/bandit8.png",
+  "sc": 0.38,
+  "shw": 0.28,
+  "shy": 0.05
+ },
+ "scorp": {
+  "src": "res://art/enemies/scorp8.png",
+  "sc": 0.45,
+  "shw": 0.4,
+  "shy": 0.1
+ },
+ "mortax": {
+  "src": "res://art/enemies/mortax8.png",
+  "sc": 1.05,
+  "shw": 0.36,
+  "shy": 0.06,
+  "glow": [
+   1,
+   0.43137254901960786,
+   0.19607843137254902,
+   0.8
+  ]
+ },
+ "nefer": {
+  "src": "res://art/enemies/nefer8.png",
+  "sc": 1.05,
+  "shw": 0.34,
+  "shy": 0.05,
+  "glow": [
+   0.47058823529411764,
+   0.6666666666666666,
+   1,
+   0.75
+  ]
+ },
+ "fwolf": {
+  "src": "res://art/enemies/fwolf8.png",
+  "sc": 0.46,
+  "shw": 0.34,
+  "shy": 0.06
+ },
+ "wraith": {
+  "src": "res://art/enemies/wraith8.png",
+  "sc": 0.39,
+  "shw": 0.28,
+  "shy": 0.05
+ },
+ "fgiant": {
+  "src": "res://art/enemies/fgiant8.png",
+  "sc": 0.64,
+  "shw": 0.34,
+  "shy": 0.05
+ },
+ "fshaman": {
+  "src": "res://art/enemies/fshaman8.png",
+  "sc": 0.39,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "ftower": {
+  "src": "res://art/enemies/ftower1.png",
+  "sc": 0.78,
+  "shw": 0.46,
+  "shy": 0.08,
+  "n": 1,
+  "still": 1
+ },
+ "harald": {
+  "src": "res://art/enemies/harald8.png",
+  "sc": 0.62,
+  "shw": 0.28,
+  "shy": 0.05,
+  "glow": [
+   0.6274509803921569,
+   0.8627450980392157,
+   1,
+   0.6
+  ]
+ },
+ "elqc": {
+  "src": "res://art/enemies/elq8.png",
+  "sc": 1,
+  "shw": 0.32,
+  "shy": 0.04,
+  "glow": [
+   0.5490196078431373,
+   0.8627450980392157,
+   1,
+   0.9
+  ]
+ },
+ "elq": {
+  "src": "res://art/enemies/elq8.png",
+  "sc": 1.15,
+  "shw": 0.32,
+  "shy": 0.04,
+  "glow": [
+   0.5490196078431373,
+   0.8627450980392157,
+   1,
+   0.8
+  ]
+ }
+}

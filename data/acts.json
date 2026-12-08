@@ -1,0 +1,174 @@
+[
+ {
+  "n": "1막 · 잿빛 거미굴",
+  "floor": [
+   "#3a322d",
+   "#463c35"
+  ],
+  "wall": "#141010",
+  "dark": 0.84,
+  "decor": "cave",
+  "reward": 110,
+  "portal": "#ff9a4a",
+  "pool": [
+   [
+    "cspider",
+    1
+   ],
+   [
+    "spitter",
+    1.3
+   ],
+   [
+    "gwar",
+    1.8
+   ],
+   [
+    "gsham",
+    1.8
+   ]
+  ],
+  "spawner": "nest",
+  "mid": "grak",
+  "boss": "silk"
+ },
+ {
+  "n": "2막 · 몰락한 왕성",
+  "floor": [
+   "#2c2e35",
+   "#373a43"
+  ],
+  "wall": "#0e0f14",
+  "dark": 0.86,
+  "decor": "castle",
+  "reward": 160,
+  "portal": "#8fb4ff",
+  "pool": [
+   [
+    "skel",
+    1
+   ],
+   [
+    "skarch",
+    1.5
+   ],
+   [
+    "dknight",
+    2.2
+   ],
+   [
+    "priest",
+    2
+   ]
+  ],
+  "spawner": "tomb",
+  "mid": "belmor",
+  "boss": "vold"
+ },
+ {
+  "n": "3막 · 불꽃 첨탑",
+  "floor": [
+   "#3b2420",
+   "#4a2c24"
+  ],
+  "wall": "#120707",
+  "dark": 0.85,
+  "decor": "hell",
+  "reward": 220,
+  "portal": "#ff5a3a",
+  "pool": [
+   [
+    "imp",
+    1
+   ],
+   [
+    "hound",
+    1.7
+   ],
+   [
+    "cultist",
+    1.8
+   ],
+   [
+    "golem",
+    2.6
+   ]
+  ],
+  "spawner": "gate",
+  "mid": "ignar",
+  "boss": "mortax"
+ },
+ {
+  "n": "4막 · 황혼 사구",
+  "floor": [
+   "#6a5434",
+   "#7a6240"
+  ],
+  "wall": "#1a120a",
+  "dark": 0.76,
+  "decor": "desert",
+  "reward": 280,
+  "portal": "#ffcf6a",
+  "pool": [
+   [
+    "scarab",
+    0.8
+   ],
+   [
+    "scorp",
+    2
+   ],
+   [
+    "mummy",
+    2.3
+   ],
+   [
+    "sunpr",
+    2
+   ],
+   [
+    "javel",
+    1.8
+   ]
+  ],
+  "spawner": "wormh",
+  "mid": "kasim",
+  "boss": "nefer",
+  "storm": 1,
+  "sand": 1
+ },
+ {
+  "n": "5막 · 얼어붙은 미궁",
+  "floor": [
+   "#3a4656",
+   "#465264"
+  ],
+  "wall": "#0a0e16",
+  "dark": 0.78,
+  "decor": "ice",
+  "reward": 340,
+  "portal": "#9fe6ff",
+  "pool": [
+   [
+    "fwolf",
+    1
+   ],
+   [
+    "wraith",
+    1.6
+   ],
+   [
+    "fshaman",
+    2
+   ],
+   [
+    "fgiant",
+    2.8
+   ]
+  ],
+  "spawner": "ftower",
+  "mid": "harald",
+  "boss": "elq",
+  "cold": 1
+ }
+]

@@ -1,0 +1,310 @@
+extends CanvasLayer
+## 화면 UI: 체력·마나·경험치, 스킬 칸, 미니맵, 보스 체력, 기록, 알림, 일시정지·결과 창
+
+var world: Node
+var font: Font
+var font_r: Font
+var canvas: Control
+var _logs: Array = []         # [문자열, 색, 남은 시간]
+var _banner := ["", "", 0.0]
+var _pause: Control
+var _end: Control
+var _end_title: Label
+var _end_sub: Label
+var _portrait: Texture2D
+
+const PANEL := Color(0.07, 0.06, 0.055, 0.88)
+const EDGE := Color(0.55, 0.45, 0.3, 0.9)
+const GOLD := Color(0.95, 0.76, 0.31)
+
+
+func _ready() -> void:
+	layer = 10
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	font = load("res://fonts/Pretendard-Bold.otf")
+	font_r = load("res://fonts/Pretendard-Regular.otf")
+	canvas = Control.new()
+	canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
+	canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	canvas.draw.connect(_on_draw)
+	add_child(canvas)
+	_portrait = DB.tex("res://art/portraits/%s.png" % Game.hero)
+	_build_pause()
+	_build_end()
+
+
+func _process(dt: float) -> void:
+	for l in _logs:
+		l[2] -= dt
+	_logs = _logs.filter(func(l): return l[2] > 0)
+	_banner[2] = maxf(0.0, _banner[2] - dt)
+	canvas.queue_redraw()
+
+
+func log_msg(s: String, c: Color) -> void:
+	if _logs.size() > 0 and _logs[-1][0] == s:
+		_logs[-1][2] = 9.0
+		return
+	_logs.append([s, c, 9.0])
+	if _logs.size() > 7:
+		_logs.pop_front()
+
+
+func banner(title: String, sub: String) -> void:
+	_banner = [title, sub, 3.2]
+
+
+func blocking() -> bool:
+	if _pause.visible or _end.visible:
+		return true
+	var m := canvas.get_local_mouse_position()
+	return _bar_rect().has_point(m) or _mini_rect().has_point(m)
+
+
+func _bar_rect() -> Rect2:
+	var s := canvas.size
+	return Rect2(s.x / 2 - 430, s.y - 96, 860, 88)
+
+
+func _mini_rect() -> Rect2:
+	var s := canvas.size
+	return Rect2(s.x - 214, 58, 200, 150)
+
+
+# ------------------------------------------------------------------ 그리기
+func _txt(p: Vector2, s: String, sz: int, c: Color, f: Font = null, outline := true) -> void:
+	var ff := f if f else font
+	if outline:
+		canvas.draw_string_outline(ff, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, 4, Color(0, 0, 0, 0.75 * c.a))
+	canvas.draw_string(ff, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, c)
+
+
+func _txt_c(p: Vector2, s: String, sz: int, c: Color, f: Font = null) -> void:
+	var ff := f if f else font
+	var w := ff.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
+	_txt(Vector2(p.x - w / 2, p.y), s, sz, c, ff)
+
+
+func _panel(r: Rect2) -> void:
+	canvas.draw_rect(r, PANEL)
+	canvas.draw_rect(r, EDGE, false, 1.5)
+
+
+func _bar(r: Rect2, v: float, col: Color, label: String) -> void:
+	canvas.draw_rect(r, Color(0, 0, 0, 0.6))
+	canvas.draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(v, 0, 1), r.size.y)), col)
+	canvas.draw_rect(Rect2(r.position, Vector2(r.size.x * clampf(v, 0, 1), r.size.y * 0.4)), Color(1, 1, 1, 0.12))
+	if label != "":
+		_txt_c(Vector2(r.get_center().x, r.position.y + r.size.y - 3), label, 12, Color.WHITE)
+
+
+func _on_draw() -> void:
+	var p: Player = world.player
+	if p == null:
+		return
+	var s := canvas.size
+	# 왼쪽 위: 막 정보
+	_panel(Rect2(14, 12, 240, 70))
+	_txt(Vector2(26, 32), "%s · %s" % [DB.episodes[Game.ep].n, DB.diff[Game.diff].n], 12, Color(0.8, 0.75, 0.65), font_r)
+	_txt(Vector2(26, 56), str(world.act_def.n), 19, GOLD)
+	_txt(Vector2(26, 74), "깊은 곳의 보스를 찾으세요" if not world.cleared else "포털로 다음 막", 12, Color(0.7, 0.68, 0.62), font_r)
+	# 오른쪽 위: 골드·시간
+	var tt := int(world.time)
+	_pill(Vector2(s.x - 214, 14), "%d G" % p.gold, GOLD)
+	_pill(Vector2(s.x - 110, 14), "%d:%02d" % [tt / 60, tt % 60], Color.WHITE)
+	_minimap()
+	_boss_bar()
+	_bottom_bar(p)
+	# 기록
+	var y := s.y - 112.0
+	for i in range(_logs.size() - 1, -1, -1):
+		var l: Array = _logs[i]
+		var c: Color = l[1]
+		c.a = clampf(l[2] / 1.5, 0, 1)
+		_txt(Vector2(18, y), l[0], 13, c, font_r)
+		y -= 19
+	# 알림
+	if _banner[2] > 0:
+		var a := clampf(_banner[2] / 0.6, 0, 1) * clampf((3.2 - _banner[2]) / 0.3, 0, 1)
+		_txt_c(Vector2(s.x / 2, s.y * 0.36), _banner[0], 46, Color(GOLD, a))
+		_txt_c(Vector2(s.x / 2, s.y * 0.36 + 34), _banner[1], 16, Color(0.9, 0.85, 0.75, a), font_r)
+
+
+func _pill(pos: Vector2, s: String, c: Color) -> void:
+	var r := Rect2(pos, Vector2(96, 32))
+	canvas.draw_rect(r, PANEL)
+	canvas.draw_rect(r, EDGE, false, 1.0)
+	_txt_c(Vector2(r.get_center().x, pos.y + 22), s, 15, c)
+
+
+func _minimap() -> void:
+	var r := _mini_rect()
+	_panel(r)
+	var d: Dungeon = world.dungeon
+	var k := minf((r.size.x - 10) / d.w, (r.size.y - 10) / d.h)
+	var o := r.position + (r.size - Vector2(d.w, d.h) * k) / 2
+	for y in d.h:
+		for x in d.w:
+			var i := y * d.w + x
+			if world.seen[i] == 1 and d.grid[i] == 1:
+				canvas.draw_rect(Rect2(o + Vector2(x, y) * k, Vector2(k, k)), Color(0.55, 0.5, 0.45, 0.75))
+	var pc: Vector2 = o + world.player.position / Dungeon.TILE * k
+	for e in world.enemies():
+		var c := d.cell_of(e.position)
+		if world.seen[c.y * d.w + c.x] == 1 and e.aggro:
+			canvas.draw_circle(o + e.position / Dungeon.TILE * k, 1.6 if e.boss == "" else 3.0, Color(1, 0.35, 0.3) if e.boss == "" else Color(1, 0.6, 0.2))
+	if world.cleared and world.portal_pos != Vector2.INF:
+		canvas.draw_circle(o + world.portal_pos / Dungeon.TILE * k, 3, Color(0.6, 0.9, 1))
+	canvas.draw_circle(pc, 2.8, Color(1, 0.95, 0.6))
+
+
+func _boss_bar() -> void:
+	if not is_instance_valid(world.boss_ref):
+		return
+	var b: Enemy = world.boss_ref
+	if b.dead or not b.aggro:
+		return
+	var s := canvas.size
+	var r := Rect2(s.x / 2 - 260, 20, 520, 16)
+	_txt_c(Vector2(s.x / 2, 16), b.display_name, 15, Color(1, 0.75, 0.55))
+	_bar(r, b.hp / b.mhp, Color(0.75, 0.18, 0.15), "%d / %d" % [int(ceil(b.hp)), int(b.mhp)])
+	canvas.draw_rect(r, EDGE, false, 1)
+
+
+func _bottom_bar(p: Player) -> void:
+	var r := _bar_rect()
+	_panel(r)
+	# 초상화
+	var pr := Rect2(r.position + Vector2(10, 8), Vector2(72, 72))
+	canvas.draw_rect(pr, Color(0.15, 0.12, 0.1))
+	if _portrait:
+		var tw := float(_portrait.get_width())
+		canvas.draw_texture_rect_region(_portrait, pr, Rect2(tw * 0.18, 0, tw * 0.64, tw * 0.64))
+	else:
+		_txt_c(pr.get_center() + Vector2(0, 8), str(p.def.name).substr(0, 1), 30, GOLD)
+	canvas.draw_rect(pr, EDGE, false, 1.5)
+	_txt(pr.position + Vector2(4, 70), "Lv %d" % p.lv, 13, GOLD)
+	# 막대
+	var bx := r.position.x + 92
+	_bar(Rect2(bx, r.position.y + 12, 190, 18), p.hp / p.stats.hp, Color(0.85, 0.28, 0.23), "%d / %d" % [int(ceil(p.hp)), int(p.stats.hp)])
+	_bar(Rect2(bx, r.position.y + 36, 190, 18), p.mp / p.stats.mp, Color(0.29, 0.55, 1), "%d / %d" % [int(p.mp), int(p.stats.mp)])
+	_bar(Rect2(bx, r.position.y + 60, 190, 8), p.xp / p.xp_need() if p.lv < DB.lvmax else 1.0, Color(0.72, 0.55, 1), "")
+	# 스킬 칸
+	var keys := ["Q", "W", "E", "R", "D", "F", "1", "2"]
+	var sx := bx + 206
+	for i in 8:
+		var cr := Rect2(sx + i * 62, r.position.y + 12, 56, 64)
+		canvas.draw_rect(cr, Color(0.13, 0.11, 0.1))
+		var nm := ""
+		var cdv := 0.0
+		var cdmax := 1.0
+		var locked := false
+		var extra := ""
+		if i < 4:
+			var k: Dictionary = p.skill_def(i)
+			nm = str(k.n)
+			cdv = p.cd[i]
+			cdmax = float(k.get("cd", 1))
+			locked = not p.skill_unlocked(i)
+			if locked:
+				extra = "Lv%d" % int(DB.unl[i])
+			elif p.mp < float(k.get("mp", 0)):
+				canvas.draw_rect(cr, Color(0.1, 0.2, 0.6, 0.35))
+		elif i < 6:
+			nm = p.SPELLS[i - 4].n
+			cdv = p.cd[i]
+			cdmax = p.SPELLS[i - 4].cd
+		else:
+			nm = "체력 물약" if i == 6 else "마나 물약"
+			extra = "×%d" % p.pots[i - 6]
+		var col := Color(0.85, 0.7, 0.45) if i < 4 else (Color(0.5, 0.9, 0.6) if i < 6 else Color(0.9, 0.5, 0.5))
+		canvas.draw_rect(Rect2(cr.position + Vector2(4, 4), Vector2(48, 36)), Color(col, 0.22 if not locked else 0.06))
+		_txt(cr.position + Vector2(6, 18), keys[i], 14, Color.WHITE if not locked else Color(0.5, 0.5, 0.5))
+		if extra != "":
+			_txt(cr.position + Vector2(52 - font.get_string_size(extra, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x, 18), extra, 12, GOLD)
+		_txt_c(cr.position + Vector2(28, 58), _short(nm), 10, Color(0.85, 0.82, 0.75) if not locked else Color(0.45, 0.45, 0.45), font_r)
+		if cdv > 0:
+			canvas.draw_rect(Rect2(cr.position, Vector2(cr.size.x, cr.size.y * cdv / cdmax)), Color(0, 0, 0, 0.6))
+			_txt_c(cr.get_center() + Vector2(0, 2), str(int(ceil(cdv))), 16, Color.WHITE)
+		canvas.draw_rect(cr, EDGE if not locked else Color(0.3, 0.3, 0.3), false, 1)
+
+
+func _short(s: String) -> String:
+	return s if s.length() <= 6 else s.substr(0, 6)
+
+
+# ------------------------------------------------------------------ 창
+func _btn(text: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.custom_minimum_size = Vector2(220, 44)
+	b.add_theme_font_override("font", font)
+	b.add_theme_font_size_override("font_size", 18)
+	b.pressed.connect(cb)
+	return b
+
+
+func _overlay() -> Control:
+	var o := ColorRect.new()
+	o.color = Color(0, 0, 0, 0.6)
+	o.set_anchors_preset(Control.PRESET_FULL_RECT)
+	o.visible = false
+	add_child(o)
+	return o
+
+
+func _build_pause() -> void:
+	_pause = _overlay()
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_CENTER)
+	v.position = Vector2(-110, -80)
+	v.add_theme_constant_override("separation", 12)
+	_pause.add_child(v)
+	var l := Label.new()
+	l.text = "일시정지"
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.add_theme_font_override("font", font)
+	l.add_theme_font_size_override("font_size", 30)
+	v.add_child(l)
+	v.add_child(_btn("계속하기", toggle_pause))
+	v.add_child(_btn("타이틀로", _to_title))
+
+
+func _build_end() -> void:
+	_end = _overlay()
+	var v := VBoxContainer.new()
+	v.set_anchors_preset(Control.PRESET_CENTER)
+	v.position = Vector2(-160, -90)
+	v.custom_minimum_size = Vector2(320, 0)
+	v.add_theme_constant_override("separation", 14)
+	_end.add_child(v)
+	_end_title = Label.new()
+	_end_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_end_title.add_theme_font_override("font", font)
+	_end_title.add_theme_font_size_override("font_size", 38)
+	_end_title.add_theme_color_override("font_color", GOLD)
+	v.add_child(_end_title)
+	_end_sub = Label.new()
+	_end_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(_end_sub)
+	var b := _btn("타이틀로", _to_title)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	v.add_child(b)
+
+
+func toggle_pause() -> void:
+	if _end.visible:
+		return
+	_pause.visible = not _pause.visible
+	get_tree().paused = _pause.visible
+
+
+func show_end(title: String, sub: String) -> void:
+	_end_title.text = title
+	_end_sub.text = sub
+	_end.visible = true
+
+
+func _to_title() -> void:
+	get_tree().paused = false
+	get_tree().change_scene_to_file("res://scenes/title.tscn")

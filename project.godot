@@ -1,0 +1,35 @@
+; Engine configuration file.
+; 《심연의 원정대》 Godot 버전
+
+config_version=5
+
+[application]
+
+config/name="심연의 원정대"
+config/description="쿼터뷰 픽셀 로그라이크 던전크롤러"
+run/main_scene="res://scenes/title.tscn"
+config/features=PackedStringArray("4.5", "GL Compatibility")
+config/icon="res://icon.png"
+
+[autoload]
+
+DB="*res://scripts/db.gd"
+Game="*res://scripts/game.gd"
+
+[display]
+
+window/size/viewport_width=1280
+window/size/viewport_height=720
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+
+[gui]
+
+theme/custom_font="res://fonts/Pretendard-Regular.otf"
+
+[rendering]
+
+textures/canvas_textures/default_texture_filter=0
+renderer/rendering_method="gl_compatibility"
+renderer/rendering_method.mobile="gl_compatibility"
+environment/defaults/default_clear_color=Color(0.03, 0.025, 0.02, 1)

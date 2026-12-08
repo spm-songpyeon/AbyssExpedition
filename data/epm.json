@@ -1,0 +1,3 @@
+{
+ "__fn": "()=>{const m=EPD[G.ep||0][G.diff];return{hp:m[0],dmg:m[1],ar:m[2]}}"
+}

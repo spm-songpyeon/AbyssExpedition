@@ -1,0 +1,196 @@
+class_name Enemy
+extends CharacterBody2D
+## 몬스터: 플레이어를 보면 쫓아가서 근접 공격하거나, 거리를 두고 투사체를 쏴요.
+
+var world: Node
+var key := ""
+var def: Dictionary = {}
+var display_name := ""
+var hp := 10.0
+var mhp := 10.0
+var ar := 0.0
+var dmg := 1.0
+var spd := 100.0
+var rng := 30.0
+var atk_spd := 1.0
+var radius := 16.0
+var xp := 10.0
+var gold := 1.0
+var boss := ""            # "", "mid", "act"
+var spawner := false
+var dead := false
+var stun := 0.0
+var slow := 0.0
+
+var aggro := false
+var face := PI / 2
+var _acd := 0.0
+var _wind := 0.0
+var _path := PackedVector2Array()
+var _repath := 0.0
+var _spawn_t := 3.0
+var _kids: Array = []
+var sprite: EnemySprite
+
+
+func setup(w: Node, k: String, ep: int, diff: int, act_i: int) -> void:
+	world = w
+	key = k
+	def = DB.enemies[k]
+	display_name = str(def.get("n", k))
+	var m := DB.mob_mul(ep, diff)
+	mhp = round(float(def.get("hp", 10)) * m["hp"])
+	hp = mhp
+	ar = float(def.get("ar", 0)) * m["ar"]
+	dmg = float(def.get("dmg", 1)) * m["dmg"]
+	boss = str(def.get("boss", "")) if def.has("boss") else ""
+	spd = float(def.get("spd", 100)) * (DB.MOB_X if boss != "" else DB.MOB_SPD)
+	rng = float(def.get("rng", 30))
+	atk_spd = float(def.get("as", 1))
+	radius = float(def.get("r", 16))
+	xp = float(def.get("xp", 10))
+	gold = float(def.get("g", 1))
+	spawner = def.get("spd", 1) == 0 and k in ["nest", "tomb", "gate", "wormh", "ftower"]
+	# 1막 보정 (웹판과 동일: 일반 몬스터 경험치 ÷1.3, 골드 ×2.5~2.8)
+	if act_i == 0 and boss == "":
+		gold *= 2.8 if (ep == 0 and diff == 0) else 2.5
+		if not spawner:
+			xp /= DB.A1_MOB
+	motion_mode = MOTION_MODE_FLOATING
+	collision_layer = 2
+	collision_mask = 1
+	var cs := CollisionShape2D.new()
+	var sh := CircleShape2D.new()
+	sh.radius = radius * 0.8
+	cs.shape = sh
+	add_child(cs)
+	sprite = EnemySprite.new()
+	sprite.setup(k, def)
+	add_child(sprite)
+	_acd = randf_range(0.3, 1.2)
+
+
+func take_hit(raw: float, magic: bool, src: Node, crit_ok: bool = true) -> void:
+	if dead:
+		return
+	var d := raw * DB.armor_mul(ar, magic)
+	var crit := false
+	if src and crit_ok and randf() < src.stats.get("cr", 0.0):
+		d *= 1.5 + src.stats.get("cdm", 0.0)
+		crit = true
+	d = maxf(0.1, round(d * 10.0) / 10.0)
+	hp -= d
+	sprite.hurt = 0.12
+	aggro = true
+	var txt := ("%.1f" % d) if d < 10 else str(int(round(d)))
+	FX.text_at(world.fx_layer, position + Vector2(0, -sprite.top() - 6), txt + ("!" if crit else ""),
+		Color(1, 0.85, 0.3) if crit else (Color(0.75, 0.6, 1) if magic else Color.WHITE), 17 if crit else 14)
+	if src and src.has_method("on_dealt"):
+		src.on_dealt(d)
+	if hp <= 0:
+		_die(src)
+
+
+func _die(src: Node) -> void:
+	dead = true
+	FX.burst(world.fx_layer, position, sprite.col.lightened(0.2), 18, 190)
+	world.on_enemy_dead(self)
+	queue_free()
+
+
+func _physics_process(dt: float) -> void:
+	if dead:
+		return
+	var p: Node2D = world.player
+	if p == null or p.dead:
+		velocity = Vector2.ZERO
+		return
+	stun = maxf(0.0, stun - dt)
+	slow = maxf(0.0, slow - dt)
+	_acd -= dt
+	var to_p := p.position - position
+	var dist := to_p.length()
+	if not aggro and dist < 360 and world.dungeon.line_clear(position, p.position):
+		aggro = true
+	if spawner:
+		_spawner_tick(dt, dist)
+		return
+	if not aggro or stun > 0:
+		velocity = Vector2.ZERO
+		sprite.moving = false
+		return
+	var reach := rng + radius + 14
+	if _wind > 0:
+		_wind -= dt
+		velocity = Vector2.ZERO
+		if _wind <= 0:
+			_strike(p)
+		return
+	face = to_p.angle()
+	sprite.face = face
+	sprite.attacking = false
+	var ranged := rng > 100
+	if dist <= reach and (not ranged or world.dungeon.line_clear(position, p.position)):
+		velocity = Vector2.ZERO
+		sprite.moving = false
+		if _acd <= 0:
+			_wind = 0.32 if not ranged else 0.22
+			_acd = 1.0 / maxf(0.2, atk_spd)
+			sprite.attacking = true
+		return
+	# 쫓아가기: 바로 보이면 직선, 막혔으면 길찾기
+	var dir := to_p.normalized()
+	if not world.dungeon.line_clear(position, p.position):
+		_repath -= dt
+		if _repath <= 0 or _path.is_empty():
+			_path = world.dungeon.path(position, p.position)
+			_repath = 0.5
+		while _path.size() > 0 and position.distance_to(_path[0]) < 20:
+			_path.remove_at(0)
+		if _path.size() > 0:
+			dir = (_path[0] - position).normalized()
+	var s := spd * (0.6 if slow > 0 else 1.0)
+	velocity = dir * s
+	move_and_slide()
+	sprite.moving = true
+
+
+func _strike(p: Node2D) -> void:
+	sprite.attacking = false
+	if p.dead:
+		return
+	var ranged := rng > 100
+	if ranged:
+		var pr := Projectile.new()
+		pr.world = world
+		pr.from_player = false
+		pr.position = position
+		pr.vel = (p.position - position).normalized() * 330
+		pr.dmg = dmg
+		pr.magic = key in ["gsham", "priest", "cultist", "sunpr", "fshaman"]
+		pr.max_dist = rng + 80
+		pr.col = sprite.col2
+		pr.radius = 6
+		world.proj_layer.add_child(pr)
+	elif position.distance_to(p.position) <= rng + radius + 22:
+		p.take_hit(dmg, false, self)
+
+
+func _spawner_tick(dt: float, dist: float) -> void:
+	sprite.moving = false
+	_kids = _kids.filter(func(k): return is_instance_valid(k) and not k.dead)
+	if not aggro or dist > 520:
+		return
+	_spawn_t -= dt
+	if _spawn_t <= 0 and _kids.size() < 4:
+		_spawn_t = 5.5
+		var kid_k := "cspider"
+		var pool: Array = world.act_def.get("pool", [])
+		if pool.size() > 0:
+			kid_k = str(pool[0][0])
+		var e: Enemy = world.spawn_enemy(kid_k, position + Vector2(randf_range(-40, 40), radius + 24))
+		if e:
+			e.aggro = true
+			e.xp *= 0.35
+			e.gold *= 0.35
+			_kids.append(e)

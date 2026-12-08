@@ -1,0 +1,332 @@
+{
+ "glad": [
+  {
+   "cd": 5,
+   "lv": 1,
+   "ok": {
+    "__fn": "(m,e)=>mNear(m,150)>=1"
+   },
+   "go": {
+    "__fn": "m=>{const sk=HEROES.glad.sk[0],dm=(sk.b+sk.sc*m.ad)*SKB;for(const e of S.enemies)if(!e.dead&&D(e,m)<120+e.r)mHit(m,e,dm,'p',1);ringFx(m.x,m.y,120,'#fff2d6',.3);arcFx(m.x,m.y,m.face,90,'#ffe0b0')}"
+   }
+  },
+  {
+   "cd": 14,
+   "lv": 2,
+   "ok": {
+    "__fn": "m=>m.hp<m.mhp*.75&&mNear(m,300)>0"
+   },
+   "go": {
+    "__fn": "m=>{m.dr=3;m.hp=Math.min(m.mhp,m.hp+m.mhp*.1);ringFx(m.x,m.y,30,'#bfe3ff',.5)}"
+   }
+  },
+  {
+   "cd": 40,
+   "lv": 5,
+   "ok": {
+    "__fn": "m=>mNear(m,200)>=2||mBig(m,200)"
+   },
+   "go": {
+    "__fn": "m=>{const sk=HEROES.glad.sk[3],dm=(sk.b+sk.sc*m.ad)*SKB;zone({k:'circle',owner:'p',x:m.x,y:m.y,r:210,delay:.5,dmg:dm,stun:1.5,sk:'merc',col:'#c9a27a',onFire:z=>{ringFx(z.x,z.y,210,'#e0c090',.45);shake=4}})}"
+   }
+  }
+ ],
+ "trk": [
+  {
+   "cd": 7,
+   "lv": 1,
+   "ok": {
+    "__fn": "m=>mCluster(m,150,480)[1]>=1||mBig(m,480)"
+   },
+   "go": {
+    "__fn": "m=>{const[e]=mCluster(m,150,480);if(!e)return;const sk=HEROES.trk.sk[0];for(let k=0;k<4;k++)zone({k:'circle',owner:'p',x:e.x,y:e.y,r:150,delay:.2+k*.3,dmg:(sk.b+sk.sc*m.ad)*SKB*1.6,sk:'merc',col:'#c8f0a0'})}"
+   }
+  },
+  {
+   "cd": 8,
+   "lv": 2,
+   "ok": {
+    "__fn": "(m,e)=>e&&D(m,e)<560"
+   },
+   "go": {
+    "__fn": "(m,e)=>{const sk=HEROES.trk.sk[1];mShot(m,e,(sk.b+sk.sc*m.ad)*SKB*1.6,'p','#e8f5c8','arrow',{sp:1000,r:11,life:.8,x2:{pierce:true}})}"
+   }
+  },
+  {
+   "cd": 9,
+   "lv": 3,
+   "ok": {
+    "__fn": "(m,e)=>e&&D(m,e)<500"
+   },
+   "go": {
+    "__fn": "(m,e)=>{const sk=HEROES.trk.sk[2];zone({k:'circle',owner:'p',x:e.x,y:e.y,r:140,delay:.3,dmg:(sk.b+sk.sc*m.ad)*SKB*1.6,type:'m',stun:1,sk:'merc',col:'#9fe75a',onFire:z=>ringFx(z.x,z.y,140,'#b6ff7a',.4)})}"
+   }
+  },
+  {
+   "cd": 30,
+   "lv": 5,
+   "ok": {
+    "__fn": "(m,e)=>!!e"
+   },
+   "go": {
+    "__fn": "m=>{m.buf=6;ringFx(m.x,m.y,26,'#9fe7a8',.4)}"
+   }
+  }
+ ],
+ "sni": [
+  {
+   "cd": 3,
+   "lv": 1,
+   "ok": {
+    "__fn": "(m,e)=>e&&D(m,e)<560"
+   },
+   "go": {
+    "__fn": "(m,e)=>{const sk=HEROES.sni.sk[0];mShot(m,e,(sk.b+sk.sc*m.ad)*1.6*SKB,'p','#ffe08a','arrow',{sp:1100,r:7,life:.8})}"
+   }
+  },
+  {
+   "cd": 45,
+   "lv": 5,
+   "ok": {
+    "__fn": "m=>mCluster(m,140,560)[1]>=1||mBig(m,560)"
+   },
+   "go": {
+    "__fn": "m=>{const[e]=mCluster(m,140,560);if(!e)return;const a=AN(m,e);for(let k=-1;k<=2;k++)zone({k:'circle',owner:'p',x:e.x+Math.cos(a)*k*90,y:e.y+Math.sin(a)*k*90,r:110,delay:.6+k*.15+.15,dmg:(6+1.2*m.ap)*SKB,type:'m',sk:'merc',col:'#ffb36b',onFire:z=>{ringFx(z.x,z.y,110,'#ffd08a',.35);burst(z.x,z.y,'#ff8a3a',12,200)}})}"
+   }
+  }
+ ],
+ "pri": [
+  {
+   "cd": 8,
+   "lv": 1,
+   "ok": {
+    "__fn": "(m,e)=>e&&D(m,e)<480"
+   },
+   "go": {
+    "__fn": "(m,e)=>mShot(m,e,(4+.6*m.ap)*SKB,'m','#ffe9a0','orb',{sp:620,r:9,life:1.2})"
+   }
+  },
+  {
+   "cd": 12,
+   "lv": 2,
+   "ok": {
+    "__fn": "m=>mNear(m,500)>0&&mAllies().some(a=>a.hp<(a.merc?a.mhp:a.st.hp)*.95)"
+   },
+   "go": {
+    "__fn": "m=>{const a=mAllies().sort((x,y)=>x.hp/(x.merc?x.mhp:x.st.hp)-y.hp/(y.merc?y.mhp:y.st.hp))[0];if(!a)return;const v=((a.merc?a.mhp:a.st.hp)*.12+1.2*m.ap)*(mB(m).hm||1);if(a===P){P.shield=Math.min(P.st.hp*.6,(P.shield||0)+v)}else a.sh=Math.min(a.mhp*.6,(a.sh||0)+v);ringFx(a.x,a.y,28,'#bfe3ff',.5)}"
+   }
+  },
+  {
+   "cd": 40,
+   "lv": 3,
+   "ok": {
+    "__fn": "m=>mAllies().some(a=>a.hp<(a.merc?a.mhp:a.st.hp)*.5)"
+   },
+   "go": {
+    "__fn": "m=>{for(const a of mAllies()){if(D(a,m)>480)continue;const hv=.3*(mB(m).hm||1);if(a===P)healP(P.st.hp*hv);else a.hp=Math.min(a.mhp,a.hp+a.mhp*hv);ringFx(a.x,a.y,40,'#9bff7a',.5)}}"
+   }
+  },
+  {
+   "cd": 90,
+   "lv": 5,
+   "ok": {
+    "__fn": "m=>mercs.some(o=>o.dead)"
+   },
+   "go": {
+    "__fn": "m=>{for(const o of mercs)if(o.dead){mercRevive(o,.5);o.x=m.x;o.y=m.y}log('용병 성직자가 쓰러진 동료를 되살렸습니다.','#ffe9a0')}"
+   }
+  }
+ ],
+ "nec": [
+  {
+   "cd": 3,
+   "lv": 1,
+   "ok": {
+    "__fn": "(m,e)=>e&&D(m,e)<460"
+   },
+   "go": {
+    "__fn": "(m,e)=>mShot(m,e,(3+.5*m.ap)*SKB,'m','#b06aff','orb',{sp:640,r:8,life:1.1})"
+   }
+  },
+  {
+   "cd": 6,
+   "lv": 2,
+   "ok": {
+    "__fn": "(m,e)=>e&&D(m,e)<420"
+   },
+   "go": {
+    "__fn": "(m,e)=>{const sk=HEROES.nec.sk[1];zone({k:'circle',owner:'p',x:e.x,y:e.y,r:90,delay:.2,dmg:(sk.b+sk.sc*m.ap)*.45*SKB,dur:3,tick:.5,tickMul:1,type:'m',sk:'merc',col:'#9be15d'})}"
+   }
+  },
+  {
+   "cd": 30,
+   "lv": 5,
+   "ok": {
+    "__fn": "m=>mCluster(m,150,420)[1]>=1||mBig(m,420)"
+   },
+   "go": {
+    "__fn": "m=>{const[e]=mCluster(m,150,420);if(!e)return;zone({k:'circle',owner:'p',x:e.x,y:e.y,r:150,delay:.3,dmg:(2+.3*m.ap)*SKB,dur:5,tick:.5,tickMul:1,type:'m',sk:'merc',col:'#ff7a2a'})}"
+   }
+  }
+ ],
+ "barb": [
+  {
+   "cd": 4,
+   "lv": 1,
+   "ok": {
+    "__fn": "(m,e)=>e&&D(m,e)<170"
+   },
+   "go": {
+    "__fn": "(m,e)=>{const sk=HEROES.barb.sk[0],dm=(sk.b+sk.sc*m.ad)*SKB,a=AN(m,e);for(const o of S.enemies)if(!o.dead&&D(o,m)<170+o.r&&Math.abs(((AN(m,o)-a+9.42)%6.283)-3.14)<.75)mHit(m,o,dm,'p',1);arcFx(m.x,m.y,a,110,'#ffd0a0')}"
+   }
+  },
+  {
+   "cd": 14,
+   "lv": 2,
+   "ok": {
+    "__fn": "m=>mNear(m,250)>0"
+   },
+   "go": {
+    "__fn": "m=>{m.buf=5;ringFx(m.x,m.y,30,'#ff5a4a',.5)}"
+   }
+  },
+  {
+   "cd": 40,
+   "lv": 5,
+   "ok": {
+    "__fn": "m=>mNear(m,160)>=2||mBig(m,160)"
+   },
+   "go": {
+    "__fn": "m=>{const sk=HEROES.barb.sk[3],dm=(sk.b+sk.sc*m.ad)*SKB;for(let k=0;k<10;k++)afterRaw(k*.4,()=>{if(m.dead)return;for(const e of S.enemies)if(!e.dead&&D(e,m)<150+e.r)mHit(m,e,dm,'p',1);ringFx(m.x,m.y,150,'#ffd0a0',.25)})}"
+   }
+  }
+ ],
+ "gun": [
+  {
+   "cd": 5,
+   "lv": 1,
+   "ok": {
+    "__fn": "(m,e)=>e&&D(m,e)<420"
+   },
+   "go": {
+    "__fn": "(m,e)=>{const sk=HEROES.gun.sk[0];for(let k=0;k<5;k++)mShot(m,e,(sk.b+sk.sc*m.ad)*SKB,'p','#ffe08a','shard',{sp:1000,r:6,life:.5,spread:(k-2)*.11})}"
+   }
+  },
+  {
+   "cd": 11,
+   "lv": 2,
+   "ok": {
+    "__fn": "m=>mCluster(m,120,480)[1]>=1||mBig(m,480)"
+   },
+   "go": {
+    "__fn": "m=>{const[e]=mCluster(m,120,480);if(!e)return;const sk=HEROES.gun.sk[2];zone({k:'circle',owner:'p',x:e.x,y:e.y,r:120,delay:.3,dmg:(sk.b+sk.sc*m.ad)*SKB,stun:.8,sk:'merc',col:'#fff6c8'})}"
+   }
+  },
+  {
+   "cd": 45,
+   "lv": 5,
+   "ok": {
+    "__fn": "m=>mNear(m,480)>=2||mBig(m,480)"
+   },
+   "go": {
+    "__fn": "m=>{const sk=HEROES.gun.sk[3];for(let k=0;k<24;k++)afterRaw(k*.125,()=>{if(m.dead)return;const ts=nearList(m.x,m.y,500,4);if(ts.length)mShot(m,ts[(Math.random()*ts.length)|0],(sk.b+sk.sc*m.ad)*SKB,'p','#ffe08a','shard',{sp:1200,r:6,life:.6})})}"
+   }
+  }
+ ],
+ "pal": [
+  {
+   "cd": 7,
+   "lv": 1,
+   "ok": {
+    "__fn": "(m,e)=>e&&D(m,e)<150"
+   },
+   "go": {
+    "__fn": "(m,e)=>{const sk=HEROES.pal.sk[0],dm=(sk.b+sk.sc*m.ad)*SKB;for(const o of S.enemies)if(!o.dead&&D(o,e)<130+o.r){mHit(m,o,dm,'p',1);if(!o.boss)o.stun=Math.max(o.stun,1)}ringFx(e.x,e.y,130,'#ffe08a',.35)}"
+   }
+  },
+  {
+   "cd": 12,
+   "lv": 2,
+   "ok": {
+    "__fn": "m=>mNear(m,280)>=1"
+   },
+   "go": {
+    "__fn": "m=>{for(const e of S.enemies)if(!e.dead&&D(e,m)<280+e.r){e.tauntM=m;e.tauntP=T+3}m.dr=3;ringFx(m.x,m.y,280,'#ffd86b',.5)}"
+   }
+  },
+  {
+   "cd": 45,
+   "lv": 5,
+   "ok": {
+    "__fn": "m=>mNear(m,220)>=2||mBig(m,220)"
+   },
+   "go": {
+    "__fn": "m=>{const sk=HEROES.pal.sk[3],dm=(sk.b+sk.sc*m.ad)*SKB;zone({k:'circle',owner:'p',x:m.x,y:m.y,r:220,delay:.3,dmg:dm,stun:1.5,sk:'merc',col:'#fff2b0'});m.hp=Math.min(m.mhp,m.hp+m.mhp*.15);if(P&&!P.dead&&D(P,m)<320)healP(P.st.hp*.15)}"
+   }
+  }
+ ],
+ "bard": [
+  {
+   "cd": 12,
+   "lv": 1,
+   "ok": {
+    "__fn": "m=>mNear(m,500)>=1"
+   },
+   "go": {
+    "__fn": "m=>{if(P&&!P.dead){P.buff.bsong=Math.max(P.buff.bsong||0,6);P.bsV=Math.max(P.bsV||0,.25)}for(const o of mercs)if(!o.dead)o.bsT=T+6;ringFx(m.x,m.y,90,'#9fe7a8',.5)}"
+   }
+  },
+  {
+   "cd": 14,
+   "lv": 2,
+   "ok": {
+    "__fn": "m=>mNear(m,500)>=1"
+   },
+   "go": {
+    "__fn": "m=>{const b=mB(m),sv=(m.mhp*.12+.8*m.ap)*(b.hm||1);if(P&&!P.dead&&D(P,m)<500)P.shield=Math.min(P.st.hp*.6,(P.shield||0)+sv);for(const o of mercs)if(!o.dead)o.sh=Math.min(o.mhp*.6,(o.sh||0)+sv);ringFx(m.x,m.y,90,'#bfe3ff',.5)}"
+   }
+  },
+  {
+   "cd": 6,
+   "lv": 5,
+   "ok": {
+    "__fn": "(m,e)=>e&&D(m,e)<450"
+   },
+   "go": {
+    "__fn": "(m,e)=>{const sk=HEROES.bard.sk[2];mShot(m,e,(sk.b+sk.sc*m.ap)*SKB,'m','#e8d0ff','wave',{sp:760,r:16,life:.75,pierce:1})}"
+   }
+  }
+ ],
+ "ele": [
+  {
+   "cd": 4,
+   "lv": 1,
+   "ok": {
+    "__fn": "(m,e)=>e&&D(m,e)<460"
+   },
+   "go": {
+    "__fn": "(m,e)=>{const sk=HEROES.ele.sk[0];mShot(m,e,0,'m','#ffb36b','fire',{sp:620,r:9,life:1,x2:{ex:{r:90,dmg:(sk.b+sk.sc*m.ap)*SKB,type:'m',src:'merc'}}})}"
+   }
+  },
+  {
+   "cd": 10,
+   "lv": 2,
+   "ok": {
+    "__fn": "m=>mNear(m,190)>=1"
+   },
+   "go": {
+    "__fn": "m=>{const sk=HEROES.ele.sk[1],dm=(sk.b+sk.sc*m.ap)*SKB;for(const e of S.enemies)if(!e.dead&&D(e,m)<170+e.r)hitEnemy(e,dm,'m',{slow:.4,src:'merc'});ringFx(m.x,m.y,170,'#a8e6ff',.45)}"
+   }
+  },
+  {
+   "cd": 38,
+   "lv": 5,
+   "ok": {
+    "__fn": "m=>mCluster(m,150,480)[1]>=1||mBig(m,480)"
+   },
+   "go": {
+    "__fn": "m=>{const[e]=mCluster(m,150,480);if(!e)return;const sk=HEROES.ele.sk[3];zone({k:'circle',owner:'p',x:e.x,y:e.y,r:150,delay:.8,dmg:(sk.b+sk.sc*m.ap)*SKB,type:'m',sk:'merc',col:'#ff7a3a',meteor:1,onFire:z=>{ringFx(z.x,z.y,150,'#ffb36b',.45);burst(z.x,z.y,'#ff8a3a',24,260);shake=5}})}"
+   }
+  }
+ ]
+}

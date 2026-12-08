@@ -1,0 +1,79 @@
+class_name EnemySprite
+extends Node2D
+## 8방향 몬스터 시트 (art/enemies/*8.png: 가로로 8칸, 0 = 오른쪽부터 시계 방향)
+
+var kind := ""
+var face := 0.0
+var moving := false
+var attacking := false
+var hurt := 0.0
+var radius := 16.0
+var big := 1.0
+var col := Color.GRAY
+var col2 := Color.WHITE
+
+var _t := 0.0
+var _cfg: Dictionary = {}
+var _tex: Texture2D
+
+
+func setup(k: String, def: Dictionary) -> void:
+	kind = k
+	radius = float(def.get("r", 16))
+	col = Color.html(str(def.get("col", "#777777")))
+	col2 = Color.html(str(def.get("c2", "#aaaaaa")))
+	_cfg = DB.enemy_sprites.get(k, {})
+	if not _cfg.is_empty():
+		_tex = DB.tex(str(_cfg["src"]))
+	_t = randf() * 6.0
+
+
+func top() -> float:
+	if _tex:
+		return _tex.get_height() * float(_cfg.get("sc", 1.0)) * big * 0.92 - radius * 0.55
+	return radius * 2.2
+
+
+func _process(dt: float) -> void:
+	_t += dt
+	hurt = maxf(0.0, hurt - dt)
+	queue_redraw()
+
+
+func _draw() -> void:
+	var feet := radius * 0.55
+	if _tex == null:
+		draw_set_transform(Vector2(0, feet), 0, Vector2(1, 0.36))
+		draw_circle(Vector2.ZERO, radius, Color(0, 0, 0, 0.4))
+		draw_set_transform(Vector2.ZERO)
+		draw_circle(Vector2(0, -radius * 0.4), radius, col if hurt <= 0.04 else col.lightened(0.6))
+		draw_circle(Vector2(cos(face) * radius * 0.5, -radius * 0.5), radius * 0.25, col2)
+		return
+	var nf := int(_cfg.get("n", 8))
+	var sc := float(_cfg.get("sc", 1.0)) * big
+	var fw := float(_tex.get_width()) / nf
+	var fh := float(_tex.get_height())
+	var d := 0 if nf == 1 else (int(round(face / (PI / 4.0))) % 8 + 8) % 8
+	# 그림자
+	var sw := fw * sc * float(_cfg.get("shw", 0.36))
+	draw_set_transform(Vector2(0, feet - 1), 0, Vector2(1, 0.36))
+	draw_circle(Vector2.ZERO, sw * 1.05, Color(0, 0, 0, 0.45))
+	draw_circle(Vector2.ZERO, sw * 0.6, Color(0, 0, 0, 0.3))
+	var sx := 1.0
+	var sy := 1.0
+	if moving and not _cfg.has("still"):
+		sx += sin(_t * 18) * 0.02
+		sy -= sin(_t * 18) * 0.02
+	if attacking:
+		sx += 0.06
+		sy += 0.05
+	draw_set_transform(Vector2(0, feet), 0, Vector2(sx, sy))
+	var mod := Color.WHITE
+	if hurt > 0.04:
+		mod = Color(2, 2, 2)
+	if _cfg.has("glow"):
+		var g: Array = _cfg["glow"]
+		var gc := Color(g[0], g[1], g[2], float(g[3]) * 0.35)
+		draw_texture_rect_region(_tex, Rect2(-fw * sc / 2 - 2, -fh * sc - 2, fw * sc + 4, fh * sc + 4), Rect2(d * fw, 0, fw, fh), gc)
+	draw_texture_rect_region(_tex, Rect2(-fw * sc / 2, -fh * sc, fw * sc, fh * sc), Rect2(d * fw, 0, fw, fh), mod)
+	draw_set_transform(Vector2.ZERO)
