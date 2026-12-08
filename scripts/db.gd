@@ -5,6 +5,7 @@ extends Node
 var heroes: Dictionary = {}
 var enemies: Dictionary = {}
 var acts: Array = []
+var town: Dictionary = {}    # 마을 「여명의 쉼터」 (바닥·벽 색, 어둠)
 var epd: Array = []          # [에피소드][난이도] = [체력, 피해, 방어력] 배율
 var diff: Array = []
 var episodes: Array = []
@@ -24,6 +25,7 @@ var fx_frames := {
 }
 
 const A1_MOB := 1.3
+const XPM := 0.605
 const MOB_X := 1.6
 const MOB_SPD := 0.85 * 1.6
 
@@ -34,6 +36,7 @@ func _ready() -> void:
 	heroes = _j("heroes")
 	enemies = _j("enemy")
 	acts = _j("acts")
+	town = _j("town")
 	epd = _j("epd")
 	diff = _j("diff")
 	episodes = _j("epis")

@@ -1,0 +1,786 @@
+class_name Field
+extends RefCounted
+## 웹판 "열린 필드" 맵 (reference/web/map-code.js 이식, docs/map-generation.md 참고)
+## genRooms → openShapes → openMask 순서와 수식을 그대로 옮겼어요.
+## 좌표 단위는 웹판 월드 픽셀. 마스크는 8px 칸(FC), 1 = 걸을 수 있는 바닥.
+## ※ 아직 게임에 연결 안 됨 — 지금은 tools/map_preview.gd 스냅샷용.
+
+const OCS := 1500
+const OHF := 750
+const FC := 8
+const FWH := 64
+
+## 막별 색표 (웹판 FTH 그대로)
+const FTH := {
+	"cave": {"moss": [70, 84, 44], "soil": [92, 52, 40], "fl": [[58, 46, 40], [76, 60, 50]], "cob": 13,
+		"face": [[92, 80, 74], [52, 46, 46]], "vein": [255, 120, 40], "top": [48, 40, 40], "rim": [110, 94, 82],
+		"spk": [255, 150, 70], "bfl": [[60, 50, 70], [80, 66, 94]], "bspk": [210, 110, 255]},
+	"castle": {"moss": [66, 78, 52], "soil": [78, 64, 52], "fl": [[78, 80, 90], [96, 98, 108]], "tile": 32,
+		"face": [[110, 92, 78], [66, 56, 52]], "top": [40, 40, 46], "cobT": 1, "rim": [120, 112, 104]},
+	"hell": {"fl": [[58, 36, 32], [74, 46, 38]], "lava": 1, "face": [[78, 46, 36], [44, 26, 22]],
+		"vein": [255, 110, 30], "top": [52, 18, 8], "voidc": 1, "rim": [130, 76, 52]},
+	"desert": {"fl": [[200, 154, 100], [216, 172, 118]], "dune": 1, "face": [[176, 126, 80], [140, 98, 60]],
+		"top": [120, 80, 52], "rim": [226, 186, 134]},
+	"ice": {"moss": [104, 116, 136], "soil": [214, 226, 240], "fl": [[150, 166, 188], [178, 194, 214]],
+		"face": [[130, 180, 214], [50, 82, 122]], "top": [24, 32, 52], "rim": [226, 242, 255]},
+}
+
+var decor := "cave"
+var th: Dictionary = {}
+var rooms: Array = []        # 방: Dictionary (cx, cy, gx, gy, R, safe, camp, boss, midb, holes, doors ...)
+var edges: Array = []        # [i, j, wide]
+var doors: Array = []
+var cell := {}               # "gx,gy" -> 방
+var ops := {}                # "gx,gy|gx,gy" -> {w, c}
+var bounds := Rect2()
+# 마스크
+var x0 := 0
+var y0 := 0
+var cw := 0
+var ch := 0
+var a := PackedByteArray()
+var br: Dictionary = {}      # 보스방 {cx, cy, R, sq}
+
+var _rs := 0                 # seeded() 상태
+
+
+# ------------------------------------------------------------------ 웹판 난수·노이즈 (값이 같아야 모양이 같아요)
+static func _u32(v: int) -> int:
+	return v & 0xFFFFFFFF
+
+
+static func _i32(v: int) -> int:
+	v &= 0xFFFFFFFF
+	return v - 0x100000000 if v >= 0x80000000 else v
+
+
+static func _imul(p: int, q: int) -> int:
+	return _i32(_i32(p) * _i32(q))
+
+
+## fh(x,y): 정수 해시 → 0~1. JS의 |0, >>>, 실수 곱셈 반올림까지 똑같이 흉내 내요.
+static func fh(x: float, y: float) -> float:
+	var h: int = int(x) * 374761393 + int(y) * 668265263
+	var u := _u32(h)
+	var s := u - 0x100000000 if u >= 0x80000000 else u
+	var h1: int = _i32(s ^ (u >> 13))
+	var p: int = int(float(h1) * 1274126177.0)
+	var u2 := _u32(p)
+	return float(_u32(u2 ^ (u2 >> 16))) / 4294967296.0
+
+
+static func fvn(x: float, y: float, s: float) -> float:
+	x /= s
+	y /= s
+	var xi := floorf(x)
+	var yi := floorf(y)
+	var xf := x - xi
+	var yf := y - yi
+	var u := xf * xf * (3.0 - 2.0 * xf)
+	var v := yf * yf * (3.0 - 2.0 * yf)
+	var p := fh(xi, yi)
+	var q := fh(xi + 1, yi)
+	var r := fh(xi, yi + 1)
+	var t := fh(xi + 1, yi + 1)
+	return p + (q - p) * u + (r - p) * v + (p - q - r + t) * u * v
+
+
+## 셀룰러(자갈) 무늬: [가장자리까지 거리, 셀 id, 중심 거리/크기]
+static func fcob(x: float, y: float, sz: float) -> Vector3:
+	var ix := floorf(x / sz)
+	var iy := floorf(y / sz)
+	var f1 := 1e9
+	var f2 := 1e9
+	var id := 0.0
+	for j in range(-1, 2):
+		for i in range(-1, 2):
+			var cx := ix + i
+			var cy := iy + j
+			var px := (cx + 0.2 + fh(cx, cy) * 0.6) * sz
+			var py := (cy + 0.2 + fh(cy, cx + 7) * 0.6) * sz
+			var d := Vector2(x - px, y - py).length()
+			if d < f1:
+				f2 = f1
+				f1 = d
+				id = fh(cx * 3, cy * 5)
+			elif d < f2:
+				f2 = d
+	return Vector3(f2 - f1, id, f1 / sz)
+
+
+## 웹판 seeded() (mulberry32)
+func _seed(s: int) -> void:
+	_rs = _i32(s)
+
+
+func _rnd() -> float:
+	_rs = _i32(_rs + 0x6D2B79F5)
+	var t := _imul(_rs ^ (_u32(_rs) >> 15), 1 | _rs)
+	t = _i32(_i32(t + _imul(t ^ (_u32(t) >> 7), 61 | t)) ^ t)
+	return float(_u32(t ^ (_u32(t) >> 14))) / 4294967296.0
+
+
+func _rs_range(p: float, q: float) -> float:
+	return p + _rnd() * (q - p)
+
+
+func _ri(n: int) -> int:
+	return int(_rnd() * n)
+
+
+func _shuffle(arr: Array) -> Array:
+	# 웹판 [...a].sort(() => rnd() - .5) 와 비슷하게 섞기 (모양에는 영향 없음)
+	var out := arr.duplicate()
+	for i in range(out.size() - 1, 0, -1):
+		var j := _ri(i + 1)
+		var tmp = out[i]
+		out[i] = out[j]
+		out[j] = tmp
+	return out
+
+
+static func _k(x: int, y: int) -> String:
+	return "%d,%d" % [x, y]
+
+
+# ------------------------------------------------------------------ 1. 레이아웃 (genRooms)
+func generate(act_i: int, act_def: Dictionary, diff: int, ep: int, seed_v: int) -> void:
+	decor = str(act_def.get("decor", "cave"))
+	th = FTH.get(decor, FTH.cave)
+	_seed(seed_v * 31 + act_i * 7919 + 1)
+	_gen_rooms(act_i, act_def, diff, ep)
+	_open_shapes(seed_v)
+	_build_mask()
+
+
+func _gen_rooms(ai: int, act: Dictionary, diff: int, ep: int) -> void:
+	var K := maxi(4, mini(14, 6 + diff + ep + (1 if ai >= 2 else 0) + _ri(3) - 1))
+	var D4 := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
+	var cells: Array[Vector2i] = [Vector2i.ZERO]
+	var idx := {_k(0, 0): 0}
+	var adj: Array = [[]]
+	var guard := 0
+	while cells.size() < K and guard < 2000:
+		guard += 1
+		var c := _ri(cells.size())
+		var cc := cells[c]
+		if adj[c].size() >= 3 and _rnd() < 0.8:
+			continue
+		var ds: Array = []
+		for d in D4:
+			if not idx.has(_k(cc.x + d.x, cc.y + d.y)):
+				ds.append(d)
+		if ds.is_empty():
+			continue
+		var dd: Vector2i = ds[_ri(ds.size())]
+		var n := cells.size()
+		cells.append(cc + dd)
+		idx[_k(cc.x + dd.x, cc.y + dd.y)] = n
+		adj.append([c])
+		adj[c].append(n)
+	var leaves: Array = []
+	for i in cells.size():
+		if adj[i].size() == 1:
+			leaves.append(i)
+	var st: int = leaves[_ri(leaves.size())] if leaves.size() > 0 else 0
+	var dist: Array = []
+	var par: Array = []
+	for i in cells.size():
+		dist.append(-1)
+		par.append(-1)
+	dist[st] = 0
+	var q: Array = [st]
+	while q.size() > 0:
+		var u: int = q.pop_front()
+		for v in adj[u]:
+			if dist[v] < 0:
+				dist[v] = dist[u] + 1
+				par[v] = u
+				q.append(v)
+	var order: Array = range(cells.size())
+	order.sort_custom(func(p, r): return dist[p] > dist[r])
+	var F := -1
+	var camp := Vector2i.ZERO
+	var boss := Vector2i.ZERO
+	for c in order:
+		if c == st and cells.size() > 1:
+			continue
+		var cc: Vector2i = cells[c]
+		for d in D4:
+			var n1: Vector2i = cc + d
+			if idx.has(_k(n1.x, n1.y)):
+				continue
+			var ds: Array = []
+			for e in D4:
+				var n2: Vector2i = n1 + e
+				if not idx.has(_k(n2.x, n2.y)) and n2 != cc:
+					ds.append(e)
+			if ds.is_empty():
+				continue
+			var ee: Vector2i = ds[_ri(ds.size())]
+			F = c
+			camp = n1
+			boss = n1 + ee
+			break
+		if F >= 0:
+			break
+	var path: Array = []
+	var u2 := F
+	while u2 >= 0:
+		path.push_front(u2)
+		u2 = par[u2]
+	var mid_c := -1
+	if path.size() > 2:
+		mid_c = path[path.size() / 2]
+	elif path.size() > 0 and path[-1] != st:
+		mid_c = path[-1]
+	var maxd := maxi(1, dist[F])
+	var ids: Array = [st]
+	for i in cells.size():
+		if i != st:
+			ids.append(i)
+	var map := {}
+	for k in ids.size():
+		map[ids[k]] = k
+	rooms.clear()
+	var gpos: Array = []
+	for c in ids:
+		var g: Vector2i = cells[c]
+		var is_s: bool = c == st
+		var is_m: bool = c == mid_c
+		var w := 560 if is_s else (760 if is_m else roundi(_rs_range(640, 860)))
+		var h := 480 if is_s else (700 if is_m else roundi(_rs_range(560, 760)))
+		rooms.append({"x": roundi(g.x * OCS + _rs_range(-40, 40) - w / 2.0), "y": roundi(g.y * OCS + _rs_range(-50, 50) - h / 2.0),
+			"w": w, "h": h, "safe": is_s, "midb": is_m, "dd": float(dist[c]) / maxd, "deg": adj[c].size()})
+		gpos.append(g)
+	rooms.append(_mk(camp, 720, 560, {"safe": true, "camp": true}))
+	rooms.append(_mk(boss, 980, 900, {"boss": true}))
+	gpos.append(camp)
+	gpos.append(boss)
+	edges.clear()
+	for u in cells.size():
+		for v in adj[u]:
+			if u < v:
+				edges.append([map[u], map[v], false])
+	var ci := rooms.size() - 2
+	var bi := rooms.size() - 1
+	edges.append([map[F], ci, false])
+	edges.append([ci, bi, false])
+	# 몬스터 예산 (스냅샷에는 안 쓰지만 순서를 맞추려고 난수를 똑같이 써요)
+	var pool: Array = act.get("pool", [])
+	for i in rooms.size():
+		var rm: Dictionary = rooms[i]
+		if rm.get("safe", false) or rm.get("boss", false):
+			continue
+		var sp := {}
+		if rm.midb:
+			sp[str(act.get("mid", ""))] = 1
+			rm["sp"] = sp
+			continue
+		var bud: float = 5 + rm.dd * 7 + ai * 2.5
+		if rm.dd > 0.45 and _rnd() < 0.55:
+			sp[str(act.get("spawner", ""))] = 1 + (1 if _rnd() < 0.35 else 0)
+			bud -= 3 * sp[str(act.get("spawner", ""))]
+		if ai == 0:
+			bud *= DB.A1_MOB
+		var types := _shuffle(pool).slice(0, 2 + (1 if _rnd() < 0.4 else 0))
+		while bud > 0 and types.size() > 0:
+			var tc: Array = types[_ri(types.size())]
+			sp[str(tc[0])] = int(sp.get(str(tc[0]), 0)) + 1
+			bud -= float(tc[1])
+		rm["sp"] = sp
+	rooms[bi]["sp"] = {str(act.get("boss", "")): 1}
+	var alt: Array = []
+	for i in range(1, rooms.size()):
+		var r: Dictionary = rooms[i]
+		if not r.get("midb", false) and not r.get("safe", false) and not r.get("boss", false) and r.deg == 1:
+			alt.append(i)
+	alt = _shuffle(alt).slice(0, _ri(3))
+	for i in alt:
+		rooms[i]["altar"] = true
+	# 채움 방: 격자 사각형 안 빈 칸을 전부 채우고 넓은 통로로 이어요 → 열린 필드
+	var occ := {}
+	for k in gpos.size():
+		occ[_k(gpos[k].x, gpos[k].y)] = k
+	var gx0 := 1000000
+	var gx1 := -1000000
+	var gy0 := 1000000
+	var gy1 := -1000000
+	for g in gpos:
+		gx0 = mini(gx0, g.x)
+		gx1 = maxi(gx1, g.x)
+		gy0 = mini(gy0, g.y)
+		gy1 = maxi(gy1, g.y)
+	var fill: Array = []
+	var fill_pos: Array = []
+	for gy in range(gy0, gy1 + 1):
+		for gx in range(gx0, gx1 + 1):
+			if occ.has(_k(gx, gy)):
+				continue
+			var types := _shuffle(pool).slice(0, 2)
+			var bud := 3 + ai * 1.5 + _rnd() * 3
+			var sp := {}
+			while bud > 0 and types.size() > 0:
+				var tc: Array = types[_ri(types.size())]
+				sp[str(tc[0])] = int(sp.get(str(tc[0]), 0)) + 1
+				bud -= float(tc[1])
+			fill.append(_mk(Vector2i(gx, gy), 800, 800, {"dd": 0.5, "filler": true, "sp": sp}))
+			fill_pos.append(Vector2i(gx, gy))
+	var ins := rooms.size() - 2
+	var nF := fill.size()
+	for e in edges:
+		for qq in 2:
+			if e[qq] >= ins:
+				e[qq] += nF
+	var camp_boss := rooms.slice(ins)
+	rooms = rooms.slice(0, ins) + fill + camp_boss
+	var gp: Array = gpos.slice(0, ins) + fill_pos + gpos.slice(ins)
+	var key := {}
+	for k in gp.size():
+		key[_k(gp[k].x, gp[k].y)] = k
+	var has := {}
+	for e in edges:
+		has["%d-%d" % [mini(e[0], e[1]), maxi(e[0], e[1])]] = true
+	for k in rooms.size():
+		var r: Dictionary = rooms[k]
+		if r.get("midb", false) or r.get("boss", false):
+			continue
+		var g: Vector2i = gp[k]
+		for d in [Vector2i(1, 0), Vector2i(0, 1)]:
+			var kk := _k(g.x + d.x, g.y + d.y)
+			if not key.has(kk):
+				continue
+			var o: int = key[kk]
+			var ro: Dictionary = rooms[o]
+			if ro.get("midb", false) or ro.get("boss", false):
+				continue
+			var hk := "%d-%d" % [mini(k, o), maxi(k, o)]
+			if not has.has(hk):
+				has[hk] = true
+				edges.append([k, o, true])
+
+
+func _mk(g: Vector2i, w: int, h: int, o: Dictionary) -> Dictionary:
+	var r := {"x": roundi(g.x * OCS - w / 2.0), "y": roundi(g.y * OCS - h / 2.0), "w": w, "h": h, "dd": 1.0, "deg": 1,
+		"safe": false, "midb": false}
+	r.merge(o, true)
+	return r
+
+
+# ------------------------------------------------------------------ 2. 모양 (openShapes)
+func _open_shapes(seed_v: int) -> void:
+	doors.clear()
+	cell.clear()
+	ops.clear()
+	for rm in rooms:
+		var cx: float = rm.x + rm.w / 2.0
+		var cy: float = rm.y + rm.h / 2.0
+		rm["gx"] = roundi(cx / OCS)
+		rm["gy"] = roundi(cy / OCS)
+		rm["cx"] = rm.gx * OCS
+		rm["cy"] = rm.gy * OCS
+		cell[_k(rm.gx, rm.gy)] = rm
+		var is_b: bool = rm.get("boss", false)
+		var is_m: bool = rm.get("midb", false)
+		rm["R"] = 540 if is_b else (430 if is_m else 600)
+		rm["sq"] = false
+		if (is_b or is_m) and (decor == "castle" or decor == "ice"):
+			rm["sq"] = true
+			rm["R"] = 560 if is_b else 450
+		rm["doors"] = []
+		_seed(absi(_i32(rm.gx * 977 + rm.gy * 131)) + seed_v % 1000000)
+		var holes: Array = []
+		if decor == "ice" and not rm.safe and not is_b and not is_m:
+			var n := 3 + int(_rnd() * 3)
+			for k in n:
+				var hor := _rnd() < 0.5
+				var L := 360 + _rnd() * 380
+				var Tk := 100 + _rnd() * 50
+				var off := (-1.0 if _rnd() < 0.5 else 1.0) * (240 + _rnd() * 260)
+				var al := (_rnd() - 0.5) * 500
+				holes.append({"rect": true, "x": rm.cx + al - L / 2 if hor else rm.cx + off - Tk / 2,
+					"y": rm.cy + off - Tk / 2 if hor else rm.cy + al - L / 2, "w": L if hor else Tk, "h": Tk if hor else L})
+		elif not rm.safe and not is_b and not is_m:
+			var hl := decor == "hell"
+			var n := (1 if hl else 2) + int(_rnd() * 3)
+			for k in n:
+				var ang := _rnd() * 6.28
+				var d := 220 + _rnd() * 330
+				holes.append({"x": rm.cx + cos(ang) * d, "y": rm.cy + sin(ang) * d, "r": (90.0 if hl else 60.0) + _rnd() * (130.0 if hl else 90.0)})
+		elif rm.safe and not rm.get("camp", false):
+			var ang := _rnd() * 6.28
+			holes.append({"x": rm.cx + cos(ang) * 480, "y": rm.cy + sin(ang) * 480, "r": 90.0})
+		rm["holes"] = holes
+	var hl := decor == "hell"
+	var ds := decor == "desert"
+	for e in edges:
+		var i: int = e[0]
+		var j: int = e[1]
+		var wide: bool = e[2]
+		var ra: Dictionary = rooms[i]
+		var rb: Dictionary = rooms[j]
+		var ar: bool = ra.get("boss", false) or ra.midb or rb.get("boss", false) or rb.midb
+		_seed(i * 131 + j * 17 + 3)
+		var o := {}
+		if wide:
+			o["w"] = 480 + _rnd() * 260 if hl else 900 + _rnd() * 400
+		elif hl:
+			o["w"] = 380.0 if ar else 340 + _rnd() * 200
+		elif ar:
+			o["w"] = 620.0
+		elif ds:
+			o["w"] = 900 + _rnd() * 420
+		else:
+			o["w"] = 620 + _rnd() * 560
+		o["c"] = 0.0 if ar else (_rnd() - 0.5) * (500.0 if hl else 300.0)
+		if decor == "ice" and not ar:
+			o["w"] = 620 + _rnd() * 200 if wide else 360 + _rnd() * 160
+			o["c"] = (_rnd() - 0.5) * 600
+		ops[_k(ra.gx, ra.gy) + "|" + _k(rb.gx, rb.gy)] = o
+		ops[_k(rb.gx, rb.gy) + "|" + _k(ra.gx, ra.gy)] = o
+		for rm in [ra, rb]:
+			if rm.get("boss", false) or rm.midb:
+				var ot: Dictionary = rb if rm == ra else ra
+				var d := {"dx": signi(ot.gx - rm.gx), "dy": signi(ot.gy - rm.gy), "locked": rm.get("boss", false)}
+				rm.doors.append(d)
+				doors.append(d)
+	var bx0 := 1e9
+	var by0 := 1e9
+	var bx1 := -1e9
+	var by1 := -1e9
+	for rm in rooms:
+		bx0 = minf(bx0, rm.cx - OHF)
+		bx1 = maxf(bx1, rm.cx + OHF)
+		by0 = minf(by0, rm.cy - OHF)
+		by1 = maxf(by1, rm.cy + OHF)
+		if rm.get("boss", false):
+			br = {"cx": rm.cx, "cy": rm.cy, "R": rm.R, "sq": rm.sq}
+	bounds = Rect2(bx0 - 300, by0 - 300, bx1 - bx0 + 600, by1 - by0 + 600)
+
+
+# ------------------------------------------------------------------ 3. 마스크 (buildField + openMask)
+func _build_mask() -> void:
+	var M := 200
+	x0 = floori((bounds.position.x - M) / FC) * FC
+	y0 = floori((bounds.position.y - M) / FC) * FC
+	cw = ceili((bounds.size.x + 2 * M) / FC)
+	ch = ceili((bounds.size.y + 2 * M) / FC)
+	a = PackedByteArray()
+	a.resize(cw * ch)
+	var TW := 230.0 if decor == "hell" else 120.0
+	var ice := decor == "ice"
+	var WA := 60.0 if ice else 360.0
+	var WB := 10.0 if ice else 70.0
+	for j in ch:
+		var y := y0 + j * FC + FC / 2.0
+		for i in cw:
+			var x := x0 + i * FC + FC / 2.0
+			var wx := x + (fvn(x, y, 340) - 0.5) * WA + (fvn(x + 500, y, 90) - 0.5) * WB
+			var wy := y + (fvn(x + 977, y + 311, 340) - 0.5) * WA + (fvn(x, y + 500, 90) - 0.5) * WB
+			var gx := roundi(wx / OCS)
+			var gy := roundi(wy / OCS)
+			var rm = cell.get(_k(gx, gy))
+			if rm == null:
+				continue
+			var lx := wx - gx * OCS
+			var ly := wy - gy * OCS
+			var ok := true
+			if lx > OHF - TW and not _side(gx, gy, 1, 0, ly):
+				ok = false
+			elif lx < -OHF + TW and not _side(gx, gy, -1, 0, ly):
+				ok = false
+			if ok and ly > OHF - TW and not _side(gx, gy, 0, 1, lx):
+				ok = false
+			elif ok and ly < -OHF + TW and not _side(gx, gy, 0, -1, lx):
+				ok = false
+			if ok and (rm.get("boss", false) or rm.midb):
+				var d: float = maxf(absf(x - rm.cx), absf(y - rm.cy)) if rm.sq else Vector2(x - rm.cx, y - rm.cy).length()
+				var rr: float = rm.R if rm.sq else rm.R * (0.98 + 0.04 * fvn(x, y, 40))
+				if d > rr:
+					var gap := false
+					for dd in rm.doors:
+						if dd.dx != 0:
+							if signf(x - rm.cx) == dd.dx and absf(y - rm.cy) < 125:
+								gap = true
+						elif signf(y - rm.cy) == dd.dy and absf(x - rm.cx) < 125:
+							gap = true
+					if not gap:
+						ok = false
+			if ok:
+				for hh in rm.holes:
+					var inside := false
+					if hh.get("rect", false):
+						inside = x > hh.x and x < hh.x + hh.w and y > hh.y and y < hh.y + hh.h
+					else:
+						inside = Vector2(x - hh.x, (y - hh.y) * 1.2).length() < hh.r * (0.75 + 0.5 * fvn(x, y, 35))
+					if inside:
+						ok = false
+						break
+			if ok:
+				a[j * cw + i] = 1
+	# 시작 방에서 닿지 않는 조각 지우기
+	var r0: Dictionary = rooms[0]
+	var si := floori((r0.cx - x0) / float(FC))
+	var sj := floori((r0.cy - y0) / float(FC))
+	var s0 := sj * cw + si
+	if a[s0] == 1:
+		var seen := PackedByteArray()
+		seen.resize(cw * ch)
+		seen[s0] = 1
+		var stack := PackedInt32Array([s0])
+		while stack.size() > 0:
+			var k: int = stack[stack.size() - 1]
+			stack.resize(stack.size() - 1)
+			var ii := k % cw
+			for qq in [k - 1, k + 1, k - cw, k + cw]:
+				if qq < 0 or qq >= cw * ch or seen[qq] == 1 or a[qq] == 0:
+					continue
+				if (qq == k - 1 and ii == 0) or (qq == k + 1 and ii == cw - 1):
+					continue
+				seen[qq] = 1
+				stack.append(qq)
+		for k in cw * ch:
+			if a[k] == 1 and seen[k] == 0:
+				a[k] = 0
+	# 야영지 대장간 건물 자리
+	for rm in rooms:
+		if rm.get("camp", false):
+			var fx0: float = rm.cx - 196
+			var fy0: float = rm.cy - 60 - 112
+			var fx1: float = rm.cx + 196
+			var fy1: float = rm.cy - 60
+			for j in range(maxi(0, floori((fy0 - y0) / FC)), mini(ch - 1, floori((fy1 - y0) / FC)) + 1):
+				for i in range(maxi(0, floori((fx0 - x0) / FC)), mini(cw - 1, floori((fx1 - x0) / FC)) + 1):
+					a[j * cw + i] = 0
+
+
+func _side(gx: int, gy: int, dx: int, dy: int, t: float) -> bool:
+	if not cell.has(_k(gx + dx, gy + dy)):
+		return false
+	var o = ops.get(_k(gx, gy) + "|" + _k(gx + dx, gy + dy))
+	if o == null:
+		return false
+	return absf(t - o.c) < o.w / 2.0
+
+
+func at(i: int, j: int) -> int:
+	if i < 0 or j < 0 or i >= cw or j >= ch:
+		return 0
+	return a[j * cw + i]
+
+
+# ------------------------------------------------------------------ 4. 픽셀 색 (fChunk 한 점)
+func color_at(x: int, y: int) -> Color:
+	var i := floori(float(x - x0) / FC)
+	var j := floori(float(y - y0) / FC)
+	var r := 0.0
+	var g := 0.0
+	var b := 0.0
+	if at(i, j) == 1:
+		var t := fvn(x, y, 46)
+		var in_b := false
+		if th.has("bfl") and not br.is_empty():
+			if br.sq:
+				in_b = maxf(absf(x - br.cx), absf(y - br.cy)) < br.R
+			else:
+				in_b = Vector2(x - br.cx, y - br.cy).length() < br.R * (0.9 + 0.1 * fvn(x, y, 50))
+		var fl: Array = th.bfl if in_b else th.fl
+		r = fl[0][0] + (fl[1][0] - fl[0][0]) * t
+		g = fl[0][1] + (fl[1][1] - fl[0][1]) * t
+		b = fl[0][2] + (fl[1][2] - fl[0][2]) * t
+		if th.has("tile"):
+			var tx := floorf(x / 32.0)
+			var ty := floorf(y / 32.0)
+			if fh(tx + 31, ty * 7 + 5) < 0.025 or (fvn(x, y, 260) < 0.18 and fh(tx, ty + 9) < 0.35):
+				var nn := fh(x >> 2, y >> 2)
+				r = 70 + nn * 14
+				g = 60 + nn * 10
+				b = 50 + nn * 8
+		if th.has("moss"):
+			var mn := fvn(x + 3000, y, 150) + (fvn(x, y, 40) - 0.5) * 0.35
+			if mn > 0.6:
+				var p := minf(0.75, (mn - 0.6) * 4)
+				r += (th.moss[0] - r) * p
+				g += (th.moss[1] - g) * p
+				b += (th.moss[2] - b) * p
+			var sn := fvn(x, y + 4000, 190)
+			if sn < 0.24:
+				var p := minf(0.5, (0.24 - sn) * 4)
+				r += (th.soil[0] - r) * p
+				g += (th.soil[1] - g) * p
+				b += (th.soil[2] - b) * p
+		var hn := fh(x >> 2, y >> 2)
+		if hn < 0.06:
+			r *= 0.8; g *= 0.8; b *= 0.8
+		elif hn > 0.97:
+			r *= 1.15; g *= 1.15; b *= 1.15
+		if th.has("tile"):
+			var tx := posmod(x, 32)
+			var ty := posmod(y, 32)
+			if tx < 2 or ty < 2:
+				r *= 0.8; g *= 0.8; b *= 0.83
+			else:
+				var tt := (fh(floorf(x / 32.0), floorf(y / 32.0)) * 0.22 - 0.11) * 0.45
+				r *= 1 + tt; g *= 1 + tt; b *= 1 + tt
+		var lava := th.has("lava")
+		var cr := absf(fvn(x, y, 60.0 if th.has("tile") else (58.0 if lava else 34.0)) - 0.5)
+		if lava and fvn(x + 311, y, 140) < 0.42:
+			cr += 1
+		if th.has("dune"):
+			cr += 1
+		if not lava and fvn(x + 77, y, 160) < (0.75 if th.has("tile") else 0.55):
+			cr += 1
+		if cr < 0.018:
+			if lava:
+				var p := 1 - cr / 0.018
+				r = r + (255 - r) * p
+				g = g + (110 - g) * p * 0.9
+				b = b * (1 - p) + 30 * p
+			else:
+				r *= 0.55; g *= 0.55; b *= 0.55
+		if th.has("dune"):
+			var w := sin(y * 0.09 + fvn(x, y, 80) * 9)
+			if w > 0.85:
+				r *= 1.07; g *= 1.07; b *= 1.05
+			elif w < -0.8:
+				r *= 0.9; g *= 0.9; b *= 0.9
+		if th.has("spk") and fh(x >> 1, y >> 1) < 0.004:
+			var sp: Array = th.bspk if in_b else th.spk
+			r = sp[0]; g = sp[1]; b = sp[2]
+		var sh := 0.0
+		for k in range(1, 4):
+			if at(i, j - k) == 0:
+				sh = (4 - k) / 3.0
+				break
+		if sh == 0.0 and (at(i - 1, j) == 0 or at(i + 1, j) == 0):
+			sh = 0.35
+		var f := 1 - 0.42 * sh
+		r *= f; g *= f; b *= f
+	else:
+		var k := 0
+		for q in range(1, FWH / FC + 1):
+			if at(i, j + q) == 1:
+				k = (y0 + (j + q) * FC) - y
+				break
+		var face: Array = th.face
+		var rim: Array = th.rim
+		if k > 0 and k <= FWH:
+			var tile := th.has("tile")
+			var kk := float(k) / FWH
+			var rh := 10 if tile else 9
+			var row := floori(y / float(rh))
+			var off := (posmod(row, 2)) * (11 if tile else 7)
+			var bw := 22 if tile else 15
+			var bx := fposmod(x + off + fh(row, 3) * 6, bw)
+			var by := posmod(y, rh)
+			var st := fh(floorf((x + off) / float(bw)), row)
+			var t := 0.25 + kk * 0.6
+			r = face[0][0] + (face[1][0] - face[0][0]) * t
+			g = face[0][1] + (face[1][1] - face[0][1]) * t
+			b = face[0][2] + (face[1][2] - face[0][2]) * t
+			var v := 0.85 + st * 0.3
+			r *= v; g *= v; b *= v
+			if th.has("cob"):
+				var cb := fcob(x, y, th.cob)
+				r = face[0][0] + (face[1][0] - face[0][0]) * t
+				g = face[0][1] + (face[1][1] - face[0][1]) * t
+				b = face[0][2] + (face[1][2] - face[0][2]) * t
+				var v2 := 0.75 + cb.y * 0.5 - cb.z * 0.25
+				r *= v2; g *= v2; b *= v2
+				if cb.x < 2.2:
+					r *= 0.35; g *= 0.35; b *= 0.35
+				if th.has("vein") and cb.y > (0.97 if not th.has("lava") else 0.86):
+					r += (th.vein[0] - r) * 0.75
+					g += (th.vein[1] - g) * 0.75
+					b += (th.vein[2] - b) * 0.75
+			elif bx < 2 or by < 2:
+				r *= 0.55; g *= 0.55; b *= 0.55
+			if th.has("vein") and th.has("lava") and absf(fvn(x, y, 26) - 0.5) < 0.03 and fh(x >> 3, y >> 3) < 0.6:
+				r += (th.vein[0] - r) * 0.95
+				g += (th.vein[1] - g) * 0.95
+				b += (th.vein[2] - b) * 0.95
+			if k > FWH - 4:
+				r = rim[0]; g = rim[1]; b = rim[2]
+			if k < 5:
+				r *= 0.7; g *= 0.7; b *= 0.7
+		elif not th.has("voidc"):
+			var n := fvn(x, y, 46)
+			var fl: Array = th.fl
+			r = (fl[0][0] + (fl[1][0] - fl[0][0]) * n) * 0.78
+			g = (fl[0][1] + (fl[1][1] - fl[0][1]) * n) * 0.78
+			b = (fl[0][2] + (fl[1][2] - fl[0][2]) * n) * 0.78
+			if th.has("moss"):
+				var mn := fvn(x + 3000, y, 110) + (fvn(x, y, 30) - 0.5) * 0.4
+				if mn > 0.55:
+					var p := minf(0.85, (mn - 0.55) * 4)
+					r += (th.moss[0] * 0.8 - r) * p
+					g += (th.moss[1] * 0.8 - g) * p
+					b += (th.moss[2] * 0.8 - b) * p
+			if th.has("dune"):
+				var w := sin(x * 0.016 + y * 0.03 + fvn(x, y, 140) * 7)
+				r = th.top[0] * 1.62 + w * 16
+				g = th.top[1] * 1.75 + w * 12
+				b = th.top[2] * 1.7 + w * 9
+			var bump := 0.5 if th.has("dune") else fvn(x, y, 22)
+			if bump > 0.7:
+				r *= 1.18; g *= 1.18; b *= 1.15
+			elif bump < 0.25:
+				r *= 0.72; g *= 0.72; b *= 0.74
+			if th.has("cob"):
+				if fcob(x, y, th.cob * 2.2).x < 2:
+					r *= 0.6; g *= 0.6; b *= 0.6
+			if at(i - 1, j) == 1 or at(i + 1, j) == 1 or at(i, j - 1) == 1:
+				r = rim[0] * 0.85; g = rim[1] * 0.85; b = rim[2] * 0.85
+		else:
+			var c := fvn(x, y, 160)
+			r = th.top[0] + c * 90
+			g = th.top[1] + c * 34
+			b = th.top[2] + c * 8
+			if fh(x >> 2, y >> 2) < 0.003:
+				r = 255; g = 170; b = 80
+	return Color8(clampi(int(r), 0, 255), clampi(int(g), 0, 255), clampi(int(b), 0, 255))
+
+
+## 월드 영역을 2px 픽셀로 칠한 그림 (웹판 fChunk와 같은 해상도)
+func render(rect: Rect2i) -> Image:
+	var w := rect.size.x / 2
+	var h := rect.size.y / 2
+	var img := Image.create_empty(w, h, false, Image.FORMAT_RGB8)
+	for py in h:
+		for px in w:
+			img.set_pixel(px, py, color_at(rect.position.x + px * 2, rect.position.y + py * 2))
+	img.resize(w * 2, h * 2, Image.INTERPOLATE_NEAREST)
+	return img
+
+
+## 전체 지도 (마스크 1칸 = 1픽셀)
+func overview() -> Image:
+	var img := Image.create_empty(cw, ch, false, Image.FORMAT_RGB8)
+	var fl: Array = th.fl
+	var c_floor := Color8(fl[1][0], fl[1][1], fl[1][2])
+	var c_wall := Color8(th.top[0], th.top[1], th.top[2])
+	for j in ch:
+		for i in cw:
+			img.set_pixel(i, j, c_floor if a[j * cw + i] == 1 else c_wall)
+	for rm in rooms:
+		var c := Color.WHITE
+		if rm.get("boss", false):
+			c = Color(1, 0.3, 0.3)
+		elif rm.get("camp", false):
+			c = Color(1, 0.85, 0.3)
+		elif rm.midb:
+			c = Color(1, 0.6, 0.2)
+		elif rm.safe:
+			c = Color(0.4, 1, 0.5)
+		elif rm.get("filler", false):
+			continue
+		var ci := floori((rm.cx - x0) / float(FC))
+		var cj := floori((rm.cy - y0) / float(FC))
+		for oy in range(-6, 7):
+			for ox in range(-6, 7):
+				if ox * ox + oy * oy <= 36:
+					var pi := ci + ox
+					var pj := cj + oy
+					if pi >= 0 and pj >= 0 and pi < cw and pj < ch:
+						img.set_pixel(pi, pj, c)
+	return img

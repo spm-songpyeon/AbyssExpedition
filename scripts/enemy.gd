@@ -18,7 +18,9 @@ var xp := 10.0
 var gold := 1.0
 var boss := ""            # "", "mid", "act"
 var spawner := false
+var dummy := false        # 훈련장 짚인형: 움직이지 않고, 죽지 않고, 받은 피해로 DPS를 재요
 var dead := false
+var _hits: Array = []     # 짚인형이 받은 피해 [시각, 피해]
 var stun := 0.0
 var slow := 0.0
 
@@ -56,6 +58,14 @@ func setup(w: Node, k: String, ep: int, diff: int, act_i: int) -> void:
 		gold *= 2.8 if (ep == 0 and diff == 0) else 2.5
 		if not spawner:
 			xp /= DB.A1_MOB
+	if def.has("dummy"):
+		dummy = true
+		mhp = float(def.get("hp", 10000))
+		hp = mhp
+		ar = 0.0
+		dmg = 0.0
+		xp = 0.0
+		gold = 0.0
 	motion_mode = MOTION_MODE_FLOATING
 	collision_layer = 2
 	collision_mask = 1
@@ -87,8 +97,29 @@ func take_hit(raw: float, magic: bool, src: Node, crit_ok: bool = true) -> void:
 		Color(1, 0.85, 0.3) if crit else (Color(0.75, 0.6, 1) if magic else Color.WHITE), 17 if crit else 14)
 	if src and src.has_method("on_dealt"):
 		src.on_dealt(d)
+	if dummy:
+		_hits.append([_now(), d])
+		if hp < mhp * 0.2:
+			hp = mhp
+		return
 	if hp <= 0:
 		_die(src)
+
+
+func _now() -> float:
+	return Time.get_ticks_msec() / 1000.0
+
+
+## 짚인형: 최근 5초 동안 받은 초당 피해 (5초 넘게 안 맞으면 0)
+func dps() -> float:
+	var t := _now()
+	_hits = _hits.filter(func(h): return t - h[0] < 5.0)
+	if _hits.is_empty():
+		return 0.0
+	var s := 0.0
+	for h in _hits:
+		s += h[1]
+	return s / clampf(t - float(_hits[0][0]), 1.0, 5.0)
 
 
 func _die(src: Node) -> void:
@@ -99,7 +130,7 @@ func _die(src: Node) -> void:
 
 
 func _physics_process(dt: float) -> void:
-	if dead:
+	if dead or dummy:
 		return
 	var p: Node2D = world.player
 	if p == null or p.dead:

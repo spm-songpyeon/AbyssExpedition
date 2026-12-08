@@ -13,6 +13,7 @@ var xp := 0.0
 var hp := 1.0
 var mp := 1.0
 var gold := 200
+var stones := 0                            # 마법의 돌 (막 완수 +1, 스킬 연마·기도에 씀)
 var stats: Dictionary = {}
 var dead := false
 var face := PI / 2
@@ -229,9 +230,7 @@ func cast(i: int, aim: Vector2) -> void:
 	if mp < cost:
 		FX.text_at(world.fx_layer, position + Vector2(0, -60), "마나 부족", Color(0.56, 0.7, 1), 14)
 		return
-	if world.in_town:
-		FX.text_at(world.fx_layer, position + Vector2(0, -60), "마을에서는 쓸 수 없어요", Color(0.66, 0.6, 0.53), 13)
-		return
+	# 마을에도 훈련장 짚인형이 있어서 웹판처럼 스킬을 쓸 수 있어요 (웹판 castRaw: S.dummyAt)
 	mp -= cost
 	cd[i] = float(k.get("cd", 5))
 	face = (aim - position).angle()

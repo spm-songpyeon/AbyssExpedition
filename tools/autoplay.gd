@@ -27,11 +27,18 @@ func _process(dt: float) -> bool:
 	if p == null:
 		return false
 	var g = root.get_node("Game")
-	if not acts_seen.has(g.act):
-		acts_seen[g.act] = t
-		print("[%.1fs] 막 %d 시작: %s" % [t, g.act + 1, world.act_def.n])
+	var sk := ("town%d" % world.act_i) if world.in_town else ("act%d" % world.act_i)
+	if not acts_seen.has(sk):
+		acts_seen[sk] = t
+		if world.in_town:
+			print("[%.1fs] 마을 도착 (다음: %s)  골드 %d  돌 %d" % [t, g.act + 1, p.gold, p.stones])
+		else:
+			print("[%.1fs] 막 %d 시작: %s" % [t, world.act_i + 1, world.act_def.n])
+	if world.hud.settle_open():
+		print("[%.1fs] 정산: 골드 %d  돌 %d" % [t, p.gold, p.stones])
+		world.hud.settle_continue()
 	p.hp = maxf(p.hp, p.stats.hp * 0.5)   # 검사용: 죽지 않게
-	if world.cleared and world.portal_pos != Vector2.INF:
+	if world.portal_pos != Vector2.INF:
 		if p.path.is_empty(): p.order_move(world.portal_pos)
 	elif p.target == null or not is_instance_valid(p.target) or p.target.dead:
 		var best = null

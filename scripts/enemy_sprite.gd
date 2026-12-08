@@ -42,6 +42,9 @@ func _process(dt: float) -> void:
 
 func _draw() -> void:
 	var feet := radius * 0.55
+	if kind == "dummy":
+		_draw_dummy(feet)
+		return
 	if _tex == null:
 		draw_set_transform(Vector2(0, feet), 0, Vector2(1, 0.36))
 		draw_circle(Vector2.ZERO, radius, Color(0, 0, 0, 0.4))
@@ -76,4 +79,22 @@ func _draw() -> void:
 		var gc := Color(g[0], g[1], g[2], float(g[3]) * 0.35)
 		draw_texture_rect_region(_tex, Rect2(-fw * sc / 2 - 2, -fh * sc - 2, fw * sc + 4, fh * sc + 4), Rect2(d * fw, 0, fw, fh), gc)
 	draw_texture_rect_region(_tex, Rect2(-fw * sc / 2, -fh * sc, fw * sc, fh * sc), Rect2(d * fw, 0, fw, fh), mod)
+	draw_set_transform(Vector2.ZERO)
+
+
+## 훈련용 짚인형: 나무 기둥 + 가로대 + 짚 몸통 (맞으면 살짝 흔들림)
+func _draw_dummy(feet: float) -> void:
+	draw_set_transform(Vector2(0, feet), 0, Vector2(1, 0.36))
+	draw_circle(Vector2.ZERO, 16, Color(0, 0, 0, 0.4))
+	draw_set_transform(Vector2(sin(_t * 40) * 2 if hurt > 0 else 0.0, 0))
+	var wood := Color(0.42, 0.29, 0.17)
+	var straw := col if hurt <= 0.04 else col.lightened(0.4)
+	draw_rect(Rect2(-3, -44, 6, 44 + feet), wood)
+	draw_rect(Rect2(-20, -34, 40, 5), wood)
+	draw_rect(Rect2(-11, -40, 22, 26), straw)
+	draw_rect(Rect2(-11, -40, 22, 4), col2)
+	draw_rect(Rect2(-11, -24, 22, 3), col2)
+	draw_circle(Vector2(0, -50), 9, straw)
+	draw_circle(Vector2(-3, -51), 1.5, Color(0.2, 0.15, 0.1))
+	draw_circle(Vector2(3, -51), 1.5, Color(0.2, 0.15, 0.1))
 	draw_set_transform(Vector2.ZERO)

@@ -11,6 +11,9 @@ var _pause: Control
 var _end: Control
 var _end_title: Label
 var _end_sub: Label
+var _settle: Control
+var _settle_box: VBoxContainer
+var _settle_cb: Callable
 var _portrait: Texture2D
 
 const PANEL := Color(0.07, 0.06, 0.055, 0.88)
@@ -31,6 +34,7 @@ func _ready() -> void:
 	_portrait = DB.tex("res://art/portraits/%s.png" % Game.hero)
 	_build_pause()
 	_build_end()
+	_build_settle()
 
 
 func _process(dt: float) -> void:
@@ -55,7 +59,7 @@ func banner(title: String, sub: String) -> void:
 
 
 func blocking() -> bool:
-	if _pause.visible or _end.visible:
+	if _pause.visible or _end.visible or _settle.visible:
 		return true
 	var m := canvas.get_local_mouse_position()
 	return _bar_rect().has_point(m) or _mini_rect().has_point(m)
@@ -107,9 +111,15 @@ func _on_draw() -> void:
 	_panel(Rect2(14, 12, 240, 70))
 	_txt(Vector2(26, 32), "%s · %s" % [DB.episodes[Game.ep].n, DB.diff[Game.diff].n], 12, Color(0.8, 0.75, 0.65), font_r)
 	_txt(Vector2(26, 56), str(world.act_def.n), 19, GOLD)
-	_txt(Vector2(26, 74), "깊은 곳의 보스를 찾으세요" if not world.cleared else "포털로 다음 막", 12, Color(0.7, 0.68, 0.62), font_r)
-	# 오른쪽 위: 골드·시간
+	var hint := "깊은 곳의 보스를 찾으세요"
+	if world.in_town:
+		hint = "북문 포털로 " + str(DB.acts[Game.act].n).split(" · ")[0]
+	elif world.cleared:
+		hint = "포털을 타고 마을로" if world.portal_pos != Vector2.INF else "임무 완수!"
+	_txt(Vector2(26, 74), hint, 12, Color(0.7, 0.68, 0.62), font_r)
+	# 오른쪽 위: 마법의 돌·골드·시간
 	var tt := int(world.time)
+	_pill(Vector2(s.x - 318, 14), "돌 %d" % p.stones, Color(0.56, 0.89, 1))
 	_pill(Vector2(s.x - 214, 14), "%d G" % p.gold, GOLD)
 	_pill(Vector2(s.x - 110, 14), "%d:%02d" % [tt / 60, tt % 60], Color.WHITE)
 	_minimap()
@@ -151,9 +161,9 @@ func _minimap() -> void:
 	var pc: Vector2 = o + world.player.position / Dungeon.TILE * k
 	for e in world.enemies():
 		var c := d.cell_of(e.position)
-		if world.seen[c.y * d.w + c.x] == 1 and e.aggro:
+		if world.seen[c.y * d.w + c.x] == 1 and e.aggro and not e.dummy:
 			canvas.draw_circle(o + e.position / Dungeon.TILE * k, 1.6 if e.boss == "" else 3.0, Color(1, 0.35, 0.3) if e.boss == "" else Color(1, 0.6, 0.2))
-	if world.cleared and world.portal_pos != Vector2.INF:
+	if world.portal_pos != Vector2.INF:
 		canvas.draw_circle(o + world.portal_pos / Dungeon.TILE * k, 3, Color(0.6, 0.9, 1))
 	canvas.draw_circle(pc, 2.8, Color(1, 0.95, 0.6))
 
@@ -292,8 +302,92 @@ func _build_end() -> void:
 	v.add_child(b)
 
 
+## 막 완수 정산 창 (웹판 actClear의 settle)
+func _build_settle() -> void:
+	_settle = _overlay()
+	var pc := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.09, 0.075, 0.065, 0.97)
+	sb.border_color = EDGE
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(22)
+	pc.add_theme_stylebox_override("panel", sb)
+	pc.set_anchors_preset(Control.PRESET_CENTER)
+	pc.custom_minimum_size = Vector2(400, 0)
+	pc.position = Vector2(-200, -170)
+	_settle.add_child(pc)
+	_settle_box = VBoxContainer.new()
+	_settle_box.add_theme_constant_override("separation", 8)
+	pc.add_child(_settle_box)
+
+
+func _settle_row(a: String, b: String, c: Color, big := false) -> void:
+	var h := HBoxContainer.new()
+	var l := Label.new()
+	l.text = a
+	l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	l.add_theme_font_override("font", font if big else font_r)
+	l.add_theme_font_size_override("font_size", 17 if big else 15)
+	h.add_child(l)
+	var r := Label.new()
+	r.text = b
+	r.add_theme_font_override("font", font)
+	r.add_theme_font_size_override("font_size", 17 if big else 15)
+	r.add_theme_color_override("font_color", c)
+	h.add_child(r)
+	_settle_box.add_child(h)
+
+
+func show_settle(title: String, sub: String, rows: Array, tot: int, badges: int, cb: Callable) -> void:
+	for ch in _settle_box.get_children():
+		ch.queue_free()
+	var t := Label.new()
+	t.text = title
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_font_override("font", font)
+	t.add_theme_font_size_override("font_size", 30)
+	t.add_theme_color_override("font_color", GOLD)
+	_settle_box.add_child(t)
+	var s := Label.new()
+	s.text = sub
+	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	s.add_theme_color_override("font_color", Color(0.8, 0.75, 0.65))
+	_settle_box.add_child(s)
+	_settle_box.add_child(HSeparator.new())
+	for r in rows:
+		_settle_row(str(r[0]), "+%dG" % int(r[1]), GOLD)
+	_settle_row("마법의 돌", "+1", Color(0.56, 0.89, 1))
+	_settle_box.add_child(HSeparator.new())
+	_settle_row("합계", "+%dG" % tot, GOLD, true)
+	var bl := Label.new()
+	bl.text = "원정 휘장 %d개 확보 중" % badges
+	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	bl.add_theme_color_override("font_color", Color(0.75, 0.7, 0.6))
+	_settle_box.add_child(bl)
+	var b := _btn("계속", settle_continue)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	_settle_box.add_child(b)
+	_settle_cb = cb
+	_settle.visible = true
+	get_tree().paused = true
+
+
+func settle_open() -> bool:
+	return _settle.visible
+
+
+func settle_continue() -> void:
+	if not _settle.visible:
+		return
+	_settle.visible = false
+	get_tree().paused = false
+	if _settle_cb.is_valid():
+		_settle_cb.call()
+
+
 func toggle_pause() -> void:
-	if _end.visible:
+	if _end.visible or _settle.visible:
 		return
 	_pause.visible = not _pause.visible
 	get_tree().paused = _pause.visible

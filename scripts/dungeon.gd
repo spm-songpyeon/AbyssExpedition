@@ -55,6 +55,62 @@ func generate(seed_v: int, n_rooms: int = 9) -> void:
 	_build_astar()
 
 
+## 마을: 원형 목책 안쪽 한 공간 + 북문 길 (웹판 TOWN: 중심 900, 걷는 반지름 652, 세로 0.92배)
+## 웹판 좌표를 그대로 쓰려고 town_c - (900, 900) 만큼 옮겨서 놓아요.
+var town_c := Vector2.ZERO
+
+
+const TOWN_BLOCKS := [
+	[1200, 612, 215, 120],    # 상점
+	[1300, 905, 205, 125],    # 파란 지붕 집
+	[470, 952, 170, 130],     # 빨간 지붕 집
+	[1375, 1110, 55, 55],     # 우물
+	[1225, 1262, 75, 60],     # 수레
+	[1350, 1228, 60, 50],     # 장작
+	[1100, 1280, 65, 60],     # 상자
+	[770, 600, 60, 50],       # 통
+	[900, 940, 42, 34],       # 화톳불
+	[1380, 1320, 16, 24], [420, 720, 16, 24], [1450, 1200, 16, 24],   # 마을 안 나무 줄기
+]
+
+
+func make_town() -> void:
+	w = 38
+	h = 38
+	grid.resize(w * h)
+	grid.fill(0)
+	rooms.clear()
+	town_c = Vector2(w, h) * TILE * 0.5
+	var walk_r := 652.0 - 20.0
+	for y in h:
+		for x in w:
+			var p := center_of(Vector2i(x, y))
+			var dx := (p.x - town_c.x) / walk_r
+			var dy := (p.y - town_c.y) / (walk_r * 0.92)
+			var inside := dx * dx + dy * dy <= 1.0
+			if absf(p.x - town_c.x) < 50 and p.y < town_c.y and p.y > town_c.y - 670:
+				inside = true   # 북문으로 나가는 길
+			if inside:
+				grid[y * w + x] = 1
+	# 대장간 건물 자리 (웹판 blocks: x 362~754, y 392~504)
+	var blocks: Array = [Rect2(town_pos(Vector2(362, 392)), Vector2(392, 112))]
+	# 건물·소품 자리 (웹판 좌표 [발밑 x, 발밑 y, 반폭, 깊이]) — tools/town_tiles.gd 배치와 같아요
+	for b in TOWN_BLOCKS:
+		blocks.append(Rect2(town_pos(Vector2(b[0] - b[2], b[1] - b[3])), Vector2(b[2] * 2, b[3])).grow(6))
+	for y in h:
+		for x in w:
+			for r in blocks:
+				if (r as Rect2).has_point(center_of(Vector2i(x, y))):
+					grid[y * w + x] = 0
+	rooms.append(Rect2i(cell_of(town_c) - Vector2i(3, 3), Vector2i(7, 7)))
+	_build_astar()
+
+
+## 웹판 마을 좌표 → 이 격자의 위치
+func town_pos(p: Vector2) -> Vector2:
+	return p + town_c - Vector2(900, 900)
+
+
 func _carve(r: Rect2i) -> void:
 	for y in range(r.position.y, r.end.y):
 		for x in range(r.position.x, r.end.x):
