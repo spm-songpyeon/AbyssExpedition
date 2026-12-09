@@ -224,7 +224,32 @@ func path(from: Vector2, to: Vector2) -> PackedVector2Array:
 	var pts := astar.get_point_path(a, b, true)
 	if pts.size() > 0:
 		pts[pts.size() - 1] = to if walkable(to) else pts[pts.size() - 1]
-	return pts
+	return _smooth(from, pts)
+
+
+## 길 곧게 펴기: 칸 가운데를 하나하나 밟지 않고, 벽에 안 막히는 가장 먼 점으로 바로 가요.
+## (서 있는 칸 가운데로 되돌아가는 점도 빠져서, 꾹 눌러 이동할 때 위아래로 흔들리지 않아요)
+func _smooth(from: Vector2, pts: PackedVector2Array) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	var cur := from
+	var i := 0
+	var n := pts.size()
+	while i < n:
+		var j := i
+		while j + 1 < n and _clear_wide(cur, pts[j + 1]):
+			j += 1
+		out.append(pts[j])
+		cur = pts[j]
+		i = j + 1
+	return out
+
+
+## 몸통 폭(양옆 14)까지 벽에 안 걸리는지
+func _clear_wide(a: Vector2, b: Vector2) -> bool:
+	if not line_clear(a, b):
+		return false
+	var nrm := (b - a).orthogonal().normalized() * 14.0
+	return line_clear(a + nrm, b + nrm) and line_clear(a - nrm, b - nrm)
 
 
 func nearest_floor(c: Vector2i) -> Vector2i:

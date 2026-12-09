@@ -322,7 +322,8 @@ func _btn(text: String, cb: Callable) -> Button:
 	b.custom_minimum_size = Vector2(220, 44)
 	b.add_theme_font_override("font", font)
 	b.add_theme_font_size_override("font_size", 18)
-	b.pressed.connect(cb)
+	if cb.is_valid():
+		b.pressed.connect(cb)
 	return b
 
 
@@ -339,7 +340,7 @@ func _build_pause() -> void:
 	_pause = _overlay()
 	var v := VBoxContainer.new()
 	v.set_anchors_preset(Control.PRESET_CENTER)
-	v.position = Vector2(-110, -80)
+	v.position = Vector2(-170, -110)
 	v.add_theme_constant_override("separation", 12)
 	_pause.add_child(v)
 	var l := Label.new()
@@ -349,6 +350,13 @@ func _build_pause() -> void:
 	l.add_theme_font_size_override("font_size", 30)
 	v.add_child(l)
 	v.add_child(_btn("계속하기", toggle_pause))
+	var cb := _btn("조작: " + Game.ctrl_name(), Callable())
+	cb.custom_minimum_size = Vector2(340, 44)
+	cb.add_theme_font_size_override("font_size", 15)
+	cb.pressed.connect(func():
+		Game.set_ctrl("keys" if Game.ctrl == "mouse" else "mouse")
+		cb.text = "조작: " + Game.ctrl_name())
+	v.add_child(cb)
 	v.add_child(_btn("타이틀로", _to_title))
 
 

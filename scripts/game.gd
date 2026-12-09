@@ -42,8 +42,16 @@ var _pre_key := ""
 var _pre: Dictionary = {}
 
 
+## 조작 방식: "mouse" = 마우스 이동 + QWER (스킬은 커서 쪽), "keys" = 방향키 + QWER (스킬은 가까운 적 자동 조준)
+var ctrl := "mouse"
+const SETTINGS := "user://settings.cfg"
+
+
 func _ready() -> void:
 	_setup_input()
+	var cf := ConfigFile.new()
+	if cf.load(SETTINGS) == OK:
+		ctrl = str(cf.get_value("play", "ctrl", "mouse"))
 
 
 func new_run(h: String, d: int, e: int, b: String = "") -> void:
@@ -402,3 +410,16 @@ func aug_cd_sec(slot: int) -> float:
 ## 평타 피해 보너스 합 (평타 증강 강화 단계마다 +15%)
 func aug_basic() -> float:
 	return 0.15 * aug_ups("atk")
+
+
+## 조작 방식 바꾸기 (설정 파일에 저장)
+func set_ctrl(m: String) -> void:
+	ctrl = m
+	var cf := ConfigFile.new()
+	cf.load(SETTINGS)
+	cf.set_value("play", "ctrl", m)
+	cf.save(SETTINGS)
+
+
+func ctrl_name() -> String:
+	return "방향키 + QWER (자동 조준)" if ctrl == "keys" else "마우스 + QWER (커서 조준)"

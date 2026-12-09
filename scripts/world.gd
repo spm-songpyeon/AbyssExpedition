@@ -981,14 +981,15 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton and ev.pressed and (ev.button_index == MOUSE_BUTTON_LEFT or ev.button_index == MOUSE_BUTTON_RIGHT):
 		_hold = 0.2
 		_click(get_global_mouse_position(), true)
-	var aim := get_global_mouse_position()
+	var aim := get_global_mouse_position() if Game.ctrl == "mouse" else auto_aim()
 	for i in 4:
 		if ev.is_action_pressed(["skill_q", "skill_w", "skill_e", "skill_r"][i]):
 			player.cast(i, aim)
 	if ev.is_action_pressed("spell_d"):
 		player.cast(4, aim)
 	if ev.is_action_pressed("spell_f"):
-		player.cast(5, aim)
+		# 방향키 조작: 점멸은 바라보는 방향으로
+		player.cast(5, aim if Game.ctrl == "mouse" else player.position + Vector2.from_angle(player.face) * 230)
 	if ev.is_action_pressed("potion_hp"):
 		player.drink(0)
 	if ev.is_action_pressed("potion_mp"):
@@ -1012,6 +1013,22 @@ func _unhandled_input(ev: InputEvent) -> void:
 		hud.info.toggle("skill")
 	if ev.is_action_pressed("pause"):
 		hud.toggle_pause()
+
+
+## 방향키 조작의 자동 조준 (웹판 autoAim): 공격 중인 적 → 720 안 가장 가까운 적 → 바라보는 방향 220
+func auto_aim() -> Vector2:
+	var t = player.target
+	if t != null and is_instance_valid(t) and not t.dead and t.position.distance_to(player.position) < 720:
+		return t.position
+	var best: Enemy = null
+	var bd := 720.0
+	for e in _enemy_list:
+		if not e.dead and e.position.distance_to(player.position) < bd:
+			bd = e.position.distance_to(player.position)
+			best = e
+	if best:
+		return best.position
+	return player.position + Vector2.from_angle(player.face) * 220
 
 
 func _click(p: Vector2, fresh: bool) -> void:
