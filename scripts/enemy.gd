@@ -25,6 +25,8 @@ var stun := 0.0
 var slow := 0.0
 var vuln := 0.0          # 받는 피해 증가 (표식·낙인)
 var vuln_t := 0.0
+var cmark := 0.0         # 핵심 룬 사냥꾼의 표식 (받는 피해 증가)
+var cmark_t := 0.0
 var mvuln := 0.0         # 받는 마법 피해 증가
 var mvuln_t := 0.0
 var marked := 0.0        # 저격수 표적 (지뢰·포탑이 먼저 노림)
@@ -107,10 +109,12 @@ func setup(w: Node, k: String, ep: int, diff: int, act_i: int) -> void:
 func take_hit(raw: float, magic: bool, src: Node, crit_ok: bool = true, show_crit: bool = false) -> float:
 	if dead:
 		return 0.0
-	if vuln_t > 0:
-		raw *= 1.0 + vuln
+	if vuln_t > 0 or cmark_t > 0:   # 표식끼리는 더해요
+		raw *= 1.0 + (vuln if vuln_t > 0 else 0.0) + (cmark if cmark_t > 0 else 0.0)
 	if magic and mvuln_t > 0:
 		raw *= 1.0 + mvuln
+	if src is Player and src.hp < float(src.stats.hp) * 0.5:   # 핵심 룬 궁지의 분노
+		raw *= 1.0 + Meta.core_v("c_rage")
 	if src and boss != "" and float(src.stats.get("bd", 0.0)) > 0:
 		raw *= 1.0 + float(src.stats.bd)          # 엘리트·보스에게 주는 피해
 	var d := raw * DB.armor_mul(maxf(0.0, ar - (ar_down if ar_down_t > 0 else 0.0)), magic)
@@ -213,6 +217,7 @@ func _physics_process(dt: float) -> void:
 	stun = maxf(0.0, stun - dt)
 	slow = maxf(0.0, slow - dt)
 	vuln_t = maxf(0.0, vuln_t - dt)
+	cmark_t = maxf(0.0, cmark_t - dt)
 	mvuln_t = maxf(0.0, mvuln_t - dt)
 	marked = maxf(0.0, marked - dt)
 	dis_t = maxf(0.0, dis_t - dt)
@@ -290,6 +295,7 @@ func _proxy_tick(dt: float) -> void:
 	stun = maxf(0.0, stun - dt)
 	slow = maxf(0.0, slow - dt)
 	vuln_t = maxf(0.0, vuln_t - dt)
+	cmark_t = maxf(0.0, cmark_t - dt)
 	mvuln_t = maxf(0.0, mvuln_t - dt)
 	marked = maxf(0.0, marked - dt)
 	dis_t = maxf(0.0, dis_t - dt)

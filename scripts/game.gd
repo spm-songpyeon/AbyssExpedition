@@ -29,6 +29,7 @@ var boons: Array = []        # 받은 축복 id (같은 것 여러 번 = 겹침)
 var rerolls := 0             # 축복 새로고침 남은 수 (영구 강화 '운명 바꾸기', 막에 들어갈 때마다 채움)
 var free_rr := 0             # 증강 무료 다시 뽑기 (영구 강화 '운명 개척')
 var undy := false            # 불사의 각인을 이번 원정에 썼는지
+var s_calls := 0             # 룬 보급로: 이번 원정에 남은 대장간 부르기 횟수 (S 키)
 var kills := 0
 var run_time := 0.0
 const PHYS := ["glad", "trk", "sni", "barb", "gun", "pal"]   # 물리 영웅 ('영창 가속' 안 나옴)
@@ -80,6 +81,7 @@ func new_run(h: String, d: int, e: int, b: String = "") -> void:
 	rerolls = 0
 	free_rr = Meta.up_r("fate")
 	undy = false
+	s_calls = int(Meta.rune_v("supply"))
 	kills = 0
 	run_time = 0.0
 	aug_pick = 1 + Meta.up_r("fore")

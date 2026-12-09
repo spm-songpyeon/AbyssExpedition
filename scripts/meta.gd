@@ -58,7 +58,7 @@ func _fix(v: Variant) -> Variant:
 
 
 func _blank() -> Dictionary:
-	return {"badges": 0, "shards": 0, "up": {}, "titles": {}, "eq": "", "runes": {}, "req": [], "slots": 0, "core": "",
+	return {"badges": 0, "shards": 0, "cshards": 0, "up": {}, "titles": {}, "eq": "", "runes": {}, "req": [], "slots": 0, "core": "",
 		"spl": ["heal", "flash"], "epClr": {}, "runs": 0, "wins": 0, "best": 0, "ts": 0}
 
 
@@ -145,9 +145,151 @@ func spent(upg: Dictionary) -> int:
 	return t
 
 
+# ------------------------------------------------------------------ 룬 (웹판 runeLv · coreV · rslots · offerRunes)
+const SLOTC := [40, 90]                       # 일반 룬 칸 추가 비용 (휘장)
+const CORECH := [[0.0, 0.0, 0.0], [0.0, 0.0, 0.01], [0.10, 0.13, 0.15], [0.18, 0.22, 0.25], [0.29, 0.33, 0.35]]   # [에피소드][난이도] 핵심 룬 확률 (웹판 + 에피소드 2 어려움 1%)
+const GLAD_N := [1, 1, 2, 2, 3]                 # 투기장의 함성: 레벨별 Q 추가 횟수
+const BARB_CAP := [0.7, 0.75, 0.8, 0.85, 0.9]   # 피의 광란: 레벨별 체력 상한
+const BARB_LOW := [0.5, 0.55, 0.6, 0.65, 0.7]   # 피의 광란: 레벨별 발동 체력 (이하)
+const SHARD_COST := 100                      # 파편으로 미보유 일반 룬 얻기
+## 핵심 룬 파편 (에피소드 2부터, 사용자 규칙): [에피소드][난이도] = [확률, 개수]. 쉬움은 확률, 보통·어려움은 확정
+const CSHARD := [[[0, 0], [0, 0], [0, 0]], [[0.5, 3], [1.0, 5], [1.0, 8]]]
+const CSHARD_COST := 130                     # 핵심 룬 파편으로 미보유 핵심 룬 얻기
+var last_cshards := 0                        # 방금 보상에서 받은 핵심 룬 파편 (보상 창 표시용)
+
+
+func is_core(id: String) -> bool:
+	return id.begins_with("c_")
+
+
+func rune_lv(id: String) -> int:
+	return int(data.get("runes", {}).get(id, 0))
+
+
+func r_max(id: String) -> int:
+	return 5 if is_core(id) else 3
+
+
+## 일반 룬 장착 칸 수
+func rslots() -> int:
+	return 2 + int(data.get("slots", 0))
+
+
+func rune_def(id: String) -> Dictionary:
+	for r in (DB.cores if is_core(id) else DB.runes):
+		if r.id == id:
+			return r
+	return {}
+
+
+## 장착한 일반 룬 id 목록 (보유한 것만)
+func equipped() -> Array:
+	return data.get("req", []).filter(func(x): return rune_lv(str(x)) > 0).slice(0, rslots())
+
+
+## 장착한 일반 룬의 값 (안 꼈으면 0)
+func rune_v(id: String) -> float:
+	var lv := rune_lv(id)
+	if lv <= 0 or not equipped().has(id):
+		return 0.0
+	return float(rune_def(id).v[lv - 1])
+
+
+## 장착한 핵심 룬의 값 (안 꼈으면 0)
+func core_v(id: String) -> float:
+	if str(data.get("core", "")) != id:
+		return 0.0
+	var lv := rune_lv(id)
+	return float(rune_def(id).v[lv - 1]) if lv > 0 else 0.0
+
+
+func _num(r: Dictionary, lv: int) -> String:
+	var v: float = float(r.v[clampi(lv, 1, r.v.size()) - 1])
+	if r.get("p", 0):
+		var s := "%.1f" % (v * 100.0)
+		return (s.trim_suffix(".0")) + "%"
+	return (str(int(v)) if v == floorf(v) else str(v)) + str(r.get("unit", ""))
+
+
+## 룬 설명 한 줄 (웹판 runeTxt / coreTxt)
+func rune_txt(id: String, lv: int) -> String:
+	var r := rune_def(id)
+	if is_core(id):
+		var u := str(r.u).replace("{cap}", "%d%%" % int(BARB_CAP[clampi(lv, 1, 5) - 1] * 100)).replace("{low}", "%d%%" % int(BARB_LOW[clampi(lv, 1, 5) - 1] * 100)).replace("{n}", "%d번" % GLAD_N[clampi(lv, 1, 5) - 1])
+		return "%s %s%s%s" % [u, r.get("pre", ""), _num(r, lv), r.get("tail", "")]
+	return "%s %s%s" % [r.u, "" if r.get("act", 0) else "+", _num(r, lv)]
+
+
+## 원정 성공 룬 보상 (웹판 offerRunes, 무작위) → [{id, core, from, lv, sh}]
+func offer_runes() -> Array:
+	if slot < 0:
+		return []
+	var e: int = clampi(Game.ep, 0, CORECH.size() - 1)
+	var d: int = clampi(Game.diff, 0, 2)
+	var clr: Dictionary = data.get("epClr", {})
+	if int(clr.get(str(e), 0)) < d + 1:
+		clr[str(e)] = d + 1
+	data.epClr = clr
+	# 개수 (사용자 규칙): 쉬움 1 · 보통 1 + 파편 · 어려움 2 + 파편. 같은 룬이 이미 최대면 파편으로 바꿔 줘요
+	var n := 2 if d == 2 else 1
+	var got: Array = []
+	var rs: Dictionary = data.get("runes", {})
+	var cores_got := 0
+	for k in n:
+		var core := randf() < float(CORECH[e][d])
+		if core and e == 1 and cores_got >= 1:   # 에피소드 2: 핵심 룬은 떠도 하나만
+			core = false
+		if core:
+			cores_got += 1
+		var list: Array = DB.cores if core else DB.runes
+		var id := str(list[randi() % list.size()].id)
+		var cur := rune_lv(id)
+		if cur < r_max(id):
+			rs[id] = cur + 1
+			if core:
+				if str(data.get("core", "")) == "":
+					data.core = id
+			else:
+				var req: Array = data.get("req", [])
+				if not req.has(id) and equipped().size() < rslots():
+					req.append(id)
+				data.req = req
+			got.append({"id": id, "core": core, "from": cur, "lv": cur + 1, "sh": 0})
+		else:
+			var sh := 10 + 5 * e + 5 * d
+			data.shards = int(data.get("shards", 0)) + sh
+			got.append({"id": id, "core": core, "from": cur, "lv": cur, "sh": sh})
+		data.runes = rs
+	if d >= 1:   # 보통·어려움 완수: 파편 추가
+		data.shards = int(data.get("shards", 0)) + 10 + 5 * e + 5 * d
+	last_cshards = 0
+	if e < CSHARD.size():
+		var cs: Array = CSHARD[e][d]
+		if float(cs[1]) > 0 and randf() < float(cs[0]):
+			last_cshards = int(cs[1])
+			data.cshards = int(data.get("cshards", 0)) + last_cshards
+	save()
+	return got
+
+
+## 이번 원정 보상 안내 (원정 준비 화면 문구)
+func reward_hint(e: int, d: int) -> String:
+	var n := "2개" if d == 2 else "1개"
+	var ch := float(CORECH[clampi(e, 0, CORECH.size() - 1)][clampi(d, 0, 2)])
+	var s := "원정 성공 보상: 무작위 룬 %s" % n
+	if ch > 0:
+		s += " · 핵심 룬 확률 %d%%" % int(round(ch * 100))
+	if d >= 1:
+		s += " · 룬 파편 +%d" % (10 + 5 * e + 5 * d)
+	if e < CSHARD.size() and float(CSHARD[e][d][1]) > 0:
+		var cs: Array = CSHARD[e][d]
+		s += " · 핵심 룬 파편 %s%d" % ["" if float(cs[0]) >= 1.0 else "%d%% 확률로 " % int(float(cs[0]) * 100), int(cs[1])]
+	return s
+
+
 # ------------------------------------------------------------------ 진행 중 원정 저장 / 이어하기
 const RUN_KEYS := ["hero", "build", "diff", "ep", "act", "run_seed", "in_town", "badge", "carry", "inv", "boots",
-	"sup", "sk_up", "myth", "mercs", "augs", "aug_pick", "boons", "rerolls", "free_rr", "undy", "kills", "run_time"]
+	"sup", "sk_up", "myth", "mercs", "augs", "aug_pick", "boons", "rerolls", "free_rr", "undy", "kills", "run_time", "s_calls"]
 
 
 ## 마을·막에 들어갈 때마다 불러요 (멀티에서는 저장 안 함)

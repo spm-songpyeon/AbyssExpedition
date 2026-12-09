@@ -824,6 +824,9 @@ func on_enemy_dead(e: Enemy) -> void:
 	var g := int(round(e.gold * rn * (1.0 + float(player.stats.gm))))
 	if player.stats.khB > 0:
 		player.hp = minf(player.stats.hp, player.hp + player.stats.khB * (10.0 + player.stats.hp * 0.1))
+	if float(player.stats.kh) > 0:   # 룬 포식자: 처치 시 최대 체력 %
+		player.hp = minf(player.stats.hp, player.hp + player.stats.hp * player.stats.kh)
+	_core_burst(e)
 	if player.stats.km > 0:
 		player.mp = minf(player.stats.mp, player.mp + player.stats.km * (10.0 + player.stats.mp * 0.1))
 	player.gold += g
@@ -1018,8 +1021,14 @@ func _settle(last: bool) -> void:
 
 func _after_settle(last: bool) -> void:
 	if last:
-		Game.badge += 20
-		run_end(true)
+		var got := Meta.offer_runes()   # 원정 성공 룬 보상 (웹판 offerRunes)
+		var fin := func():
+			Game.badge += 20
+			run_end(true)
+		if got.is_empty():
+			fin.call()
+		else:
+			hud.show_runes(got, fin)
 		return
 	hud.show_boons("막을 돌파한 보상", _open_town_portal)
 
@@ -1216,6 +1225,22 @@ func _on_player_died() -> void:
 	run_end(false)
 
 
+## 핵심 룬 시체 폭발: 보스가 아닌 적을 처치하면 그 자리가 폭발 (재사용 = 값 초)
+var _burst_t := -99.0
+func _core_burst(e: Enemy) -> void:
+	var bv := Meta.core_v("c_burst")
+	var now := Time.get_ticks_msec() / 1000.0
+	if bv <= 0.0 or e.boss != "" or now < _burst_t or player.dead:
+		return
+	_burst_t = now + bv
+	var c := e.position
+	var dmg := (2.0 + 0.5 * (float(player.stats.ad) + float(player.stats.ap))) * 2.0
+	for o in player.skills._in(c, 100):
+		o.take_hit(dmg, true, player, false)
+	FX.ring(fx_layer, c, 100, Color(0.9, 0.85, 1), 0.35)
+	FX.burst(fx_layer, c, Color(0.8, 0.7, 1), 12)
+
+
 ## 원정 끝: 휘장 정산 후 결과 창 (웹판 runEnd)
 func run_end(win: bool, gave_up := false) -> void:
 	var r := Meta.settle(win)
@@ -1360,6 +1385,10 @@ func _unhandled_input(ev: InputEvent) -> void:
 			hud.show_augs()
 	if ev.is_action_pressed("shop"):
 		if in_town or (town_npc != Vector2.INF and player.position.distance_to(town_npc) < 160):
+			hud.shop.open_shop()
+		elif Game.s_calls > 0:   # 룬 보급로: 어디서나 대장간 부르기
+			Game.s_calls -= 1
+			log_msg("보급로: 대장간을 불렀습니다 (남은 횟수 %d)" % Game.s_calls, Color(0.8, 0.7, 1))
 			hud.shop.open_shop()
 		else:
 			log_msg("대장간에 가까이 가야 합니다", Color(0.66, 0.6, 0.53))

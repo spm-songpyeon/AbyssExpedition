@@ -24,6 +24,16 @@ func _initialize() -> void:
 	for x in OS.get_environment("AP_MERCS").split(",", false):
 		var q: PackedStringArray = x.split(":")
 		g.mercs.append({"h": q[0], "b": int(q[1]) if q.size() > 1 else 0, "hpf": 1.0, "dead": false})
+	# 룬: AP_RUNES="c_thunder:5,adr:3,focus:3" (핵심 룬은 장착 칸, 일반 룬은 일반 칸)
+	var M = root.get_node("Meta")
+	if OS.get_environment("AP_RUNES") != "":   # 진짜 저장 슬롯은 건드리지 않게
+		M.slot = -1
+		M.data = M._blank()
+	for x in OS.get_environment("AP_RUNES").split(",", false):
+		var q: PackedStringArray = x.split(":")
+		M.data.runes[q[0]] = int(q[1]) if q.size() > 1 else 1
+		if q[0].begins_with("c_"): M.data.core = q[0]
+		else: M.data.req.append(q[0])
 	change_scene_to_file("res://scenes/world.tscn")
 
 ## 마을 대장간: 가진 계열 강화 먼저, 그다음 공격·방어 1단계 (자동 검사용 단순 규칙)
@@ -88,6 +98,10 @@ func _process(dt: float) -> bool:
 		var c0: Dictionary = world.hud._aug_cards[0]
 		print("[%.1fs] 증강 선택: %s (%s)" % [t, c0.n, c0.id])
 		world.hud.pick_aug(str(c0.id))
+	if world.hud.runes_open():
+		print("[%.1fs] 룬 보상 창 → 확인" % t)
+		world.hud.close_runes()
+		return false
 	if world.hud.boons_open():
 		var c: Array = Game_boons_first(world)
 		print("[%.1fs] 축복 선택: %s" % [t, c])

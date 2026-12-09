@@ -20,6 +20,7 @@ var supg: Array = []
 var upg: Array = []
 var boons: Array = []
 var runes: Array = []
+var cores: Array = []          # 핵심 룬 17종 (1개만 장착, 최대 Lv5)
 var spells: Array = []
 var augs: Dictionary = {}       # 스킬 증강 (영웅 → 목록). tools/gen_augs.js 로 만들어요
 var mb: Dictionary = {}         # 용병 빌드 (영웅 → 2개)
@@ -58,6 +59,7 @@ func _ready() -> void:
 	items = _j("it")
 	boots = _j("boots")
 	supg = _j("supg")
+	cores = _j("cores")
 	upg = _j("upg")
 	boons = _j("boons")
 	runes = _j("runes")

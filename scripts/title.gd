@@ -11,6 +11,7 @@ var _diff_btns: Array = []
 var _info: Label
 var _build := ""
 var _upg_btn: Button
+var _rune_btn: Button
 var _bwin: Control
 var _cards: Dictionary = {}
 var _pv: SkillPreview
@@ -123,6 +124,17 @@ func _ready() -> void:
 	_upg_btn.add_theme_color_override("font_color", GOLD)
 	_upg_btn.pressed.connect(open_upg)
 	add_child(_upg_btn)
+	# 룬 (휘장 강화 왼쪽)
+	_rune_btn = Button.new()
+	_rune_btn.position = Vector2(780, 20)
+	_rune_btn.custom_minimum_size = Vector2(216, 52)
+	_rune_btn.icon = DB.tex("res://art/runes/shard.png")
+	_rune_btn.expand_icon = true
+	_rune_btn.add_theme_font_override("font", font)
+	_rune_btn.add_theme_font_size_override("font_size", 17)
+	_rune_btn.add_theme_color_override("font_color", Color(0.85, 0.75, 1))
+	_rune_btn.pressed.connect(open_runes)
+	add_child(_rune_btn)
 	var sl := _label("슬롯 %d" % (Meta.slot + 1) if Meta.slot >= 0 else "", 14, Color(0.8, 0.75, 0.65))
 	sl.position = Vector2(1012, 76)
 	add_child(sl)
@@ -130,6 +142,12 @@ func _ready() -> void:
 	if Meta.open_upg:
 		Meta.open_upg = false
 		open_upg()
+
+
+func open_runes() -> void:
+	var w := RuneWin.new(font, load("res://fonts/Pretendard-Regular.otf"), _hero)
+	w.on_close = _refresh
+	add_child(w)
 
 
 func open_upg() -> void:
@@ -187,8 +205,15 @@ func _refresh() -> void:
 	for b in DB.builds.get(_hero, []):
 		bn.append(str(b.n))
 	_info.text = "%s — %s · %s\n빌드: %s  (원정 시작을 누르면 빌드를 골라요)" % [hd.name, hd.role, hd.desc, " / ".join(bn)]
+	_info.text += "\n" + Meta.reward_hint(_ep, _diff)
 	if _upg_btn:
 		_upg_btn.text = " 휘장 강화 · 보유 %d" % Meta.badges()
+	if _rune_btn:
+		var nr := 0
+		for k in Meta.data.get("runes", {}):
+			nr += 1
+		_rune_btn.text = " 룬 · 보유 %d" % nr
+		_rune_btn.visible = Meta.slot >= 0
 
 
 func _start() -> void:

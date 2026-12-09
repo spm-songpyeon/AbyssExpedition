@@ -579,7 +579,21 @@ func show_boons(why: String, cb: Callable) -> void:
 
 
 func boons_open() -> bool:
-	return _boon.visible
+	return _boon.visible and not _rune_mode
+
+
+func runes_open() -> bool:
+	return _boon.visible and _rune_mode
+
+
+func close_runes() -> void:
+	if not runes_open():
+		return
+	_boon.visible = false
+	_rune_mode = false
+	Net.pause(get_tree(), false)
+	if _rune_cb.is_valid():
+		_rune_cb.call()
 
 
 func _fill_boons(cards: Array) -> void:
@@ -659,8 +673,128 @@ func _fill_boons(cards: Array) -> void:
 		_boon_box.add_child(rr)
 
 
+## 원정 성공 룬 보상 창 (웹판 offerRunes 화면) — 축복 창 자리를 같이 써요
+const RUNE_TC := {"정밀": Color(1, 0.72, 0.42), "마법": Color(0.62, 0.72, 1), "지배": Color(1, 0.5, 0.5), "결의": Color(0.55, 0.9, 0.6), "영감": Color(0.55, 0.88, 0.95)}
+const CORE_C := Color(0.8, 0.7, 1)
+
+var _rune_mode := false
+var _rune_cb: Callable
+
+func show_runes(got: Array, cb: Callable) -> void:
+	_rune_mode = true
+	_rune_cb = cb
+	for ch in _boon_box.get_children():
+		ch.queue_free()
+	var t := Label.new()
+	t.text = "룬 획득"
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_font_override("font", font)
+	t.add_theme_font_size_override("font_size", 32)
+	t.add_theme_color_override("font_color", CORE_C)
+	_boon_box.add_child(t)
+	var ep: Dictionary = DB.episodes[clampi(Game.ep, 0, DB.episodes.size() - 1)]
+	var sub := Label.new()
+	sub.text = "%s · %s 완수 보상" % [ep.get("n", ""), DB.diff[Game.diff].n]
+	var ch := float(Meta.CORECH[clampi(Game.ep, 0, 4)][Game.diff])
+	if ch > 0:
+		sub.text += " · 핵심 룬 확률 %d%%" % int(round(ch * 100))
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_font_override("font", font_r)
+	sub.add_theme_color_override("font_color", Color(0.85, 0.8, 0.75))
+	_boon_box.add_child(sub)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 16)
+	_boon_box.add_child(row)
+	for g in got:
+		var id := str(g.id)
+		var r := Meta.rune_def(id)
+		var core: bool = g.core
+		var col: Color = CORE_C if core else RUNE_TC.get(str(r.t), GOLD)
+		var card := PanelContainer.new()
+		card.custom_minimum_size = Vector2(250, 300)
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.12, 0.09, 0.16, 0.97) if core else Color(0.1, 0.08, 0.07, 0.97)
+		sb.border_color = col
+		sb.set_border_width_all(3 if core else 2)
+		sb.set_corner_radius_all(8)
+		sb.content_margin_left = 14
+		sb.content_margin_right = 14
+		sb.content_margin_top = 14
+		sb.content_margin_bottom = 14
+		card.add_theme_stylebox_override("panel", sb)
+		var v := VBoxContainer.new()
+		v.add_theme_constant_override("separation", 8)
+		card.add_child(v)
+		var k := Label.new()
+		k.text = "핵심 룬" if core else "일반 룬 · %s" % r.t
+		k.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		k.add_theme_font_override("font", font)
+		k.add_theme_font_size_override("font_size", 14)
+		k.add_theme_color_override("font_color", col)
+		v.add_child(k)
+		var ic := TextureRect.new()
+		ic.texture = DB.tex("res://art/runes/%s.png" % id)
+		ic.custom_minimum_size = Vector2(80, 80)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ic.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		v.add_child(ic)
+		var n := Label.new()
+		n.text = str(r.n)
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		n.add_theme_font_override("font", font)
+		n.add_theme_font_size_override("font_size", 22)
+		n.add_theme_color_override("font_color", GOLD)
+		v.add_child(n)
+		var lv := Label.new()
+		var sh := int(g.sh)
+		if sh > 0:
+			lv.text = "이미 최대 Lv %d → 룬 파편 +%d" % [int(g.lv), sh]
+		elif int(g.from) == 0:
+			lv.text = "새 룬! Lv 1"
+		else:
+			lv.text = "Lv %d → Lv %d" % [int(g.from), int(g.lv)]
+		lv.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		lv.add_theme_font_override("font", font)
+		lv.add_theme_font_size_override("font_size", 15)
+		lv.add_theme_color_override("font_color", Color(0.7, 0.95, 0.7) if sh == 0 else Color(0.8, 0.75, 0.95))
+		v.add_child(lv)
+		var d := Label.new()
+		d.text = Meta.rune_txt(id, int(g.lv))
+		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		d.custom_minimum_size = Vector2(220, 0)
+		d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		d.add_theme_font_override("font", font_r)
+		d.add_theme_font_size_override("font_size", 14)
+		d.add_theme_color_override("font_color", Color(0.88, 0.84, 0.78))
+		v.add_child(d)
+		row.add_child(card)
+		log_msg(("%s은(는) 이미 최대입니다. 룬 파편 +%d" % [r.n, sh]) if sh > 0 else ("룬 획득: %s Lv %d" % [r.n, int(g.lv)]), CORE_C)
+	if Game.diff >= 1:
+		var sp := Label.new()
+		sp.text = "%s 완수 보너스: 룬 파편 +%d  (보유 %d)" % [DB.diff[Game.diff].n, 10 + 5 * Game.ep + 5 * Game.diff, int(Meta.data.get("shards", 0))]
+		sp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		sp.add_theme_font_override("font", font_r)
+		sp.add_theme_color_override("font_color", CORE_C)
+		_boon_box.add_child(sp)
+	if Meta.last_cshards > 0:
+		var cl := Label.new()
+		cl.text = "핵심 룬 파편 +%d  (보유 %d · %d개면 핵심 룬 하나를 얻어요)" % [Meta.last_cshards, int(Meta.data.get("cshards", 0)), Meta.CSHARD_COST]
+		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		cl.add_theme_font_override("font", font)
+		cl.add_theme_color_override("font_color", Color(0.95, 0.7, 1))
+		_boon_box.add_child(cl)
+	var ok := _btn("확인", close_runes)
+	ok.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	ok.custom_minimum_size = Vector2(200, 46)
+	_boon_box.add_child(ok)
+	_boon.visible = true
+	Net.pause(get_tree(), true)
+
+
 func pick_boon(id: String) -> void:
-	if not _boon.visible:
+	if not _boon.visible or _rune_mode:
 		return
 	Game.boons.append(id)
 	if id == "pot":

@@ -95,6 +95,7 @@ func calc() -> void:
 		"mr": 1.4 + L * 0.2, "rg": 0.15 + L * 0.035,
 		"ls": 0.0, "th": 0.0, "ha": 0.0, "cs": 0.0, "apm": 0.0, "mag": 0.0, "bd": 0.0, "pet": 0.0, "ally": 0.0, "ms": 0.0,
 		"gm": 0.0, "khB": 0.0, "km": 0.0,
+		"bas": 0.0, "skd": 0.0, "kh": 0.0, "healp": 0.0, "buffp": 0.0, "shp": 0.0, "xpm": 0.0,
 	}
 	var asb := 0.0   # 공격 속도 보너스 (웹판 s.as)
 	# 대장간 아이템 (웹판 calc: for id of P.inv)
@@ -188,6 +189,30 @@ func calc() -> void:
 	s.cs += 0.03 * (Meta.up_r("cast") + Meta.up_r("cast2"))
 	s.ha += 0.02 * (Meta.up_r("haste") + Meta.up_r("haste2"))
 	s.ms += 0.02 * (Meta.up_r("ms") + Meta.up_r("ms2"))
+	# 장착한 일반 룬 (웹판 RUNES f) — % 효과는 모두 더해요
+	for id in Meta.equipped():
+		var v := Meta.rune_v(str(id))
+		match str(id):
+			"focus": s.bas += v
+			"crit": s.cr += v
+			"adr": s.ad += v
+			"arcane": s.skd += v
+			"haste": s.ha += v
+			"apr": s.ap += v
+			"hunter": s.bd += v
+			"feast": s.kh += v
+			"skin": s.ar += v
+			"vital": hpp += v
+			"healp": s.healp += v
+			"buffp": s.buffp += v
+			"shieldp": s.shp += v
+			"loot": s.gm += v
+			"xp": s.xpm += v
+	# 핵심 룬 · 성스러운 보호: 아군 대상 회복·버프·보호막
+	var hv := Meta.core_v("c_holy")
+	s.healp += hv
+	s.buffp += hv
+	s.shp += hv
 	s.hp *= 1.0 + hpp
 	s.ad *= 1.0 + adp
 	if pas == "lore":
@@ -260,6 +285,10 @@ func skill_unlocked(i: int) -> bool:
 func skill_cd(i: int) -> float:
 	var base := float(skill_def(i).get("cd", 5)) - (1.0 if i == 3 else 0.5) * int(Game.sk_up[i]) - Game.aug_cd_sec(i)
 	var pct := float(stats.get("ha", 0.0)) + Game.aug_cd_pct(i) + (0.3 if i == 0 and buff.has("bomb") else 0.0)
+	if hero == "pri" and i < 3:   # 핵심 룬 빛의 메아리: Q·W·E
+		pct += Meta.core_v("c_pri")
+	if hero == "bard" and i < 3 and Game.build == "dis":   # 핵심 룬 앙코르 (불협화음은 대합창이 없어서 Q·W·E 재사용 대기, 절반만)
+		pct += Meta.core_v("c_bard") * 0.5
 	return maxf(0.5, base) * maxf(0.25, 1.0 - pct)
 
 
@@ -273,6 +302,8 @@ func skill_dmg(i: int) -> float:
 ## 상황에 따라 붙는 스킬 피해 증강 (합연산으로 위에 더해요)
 func skills_bonus(i: int) -> float:
 	var b := 0.0
+	if i == 0 and hero == "glad":   # 핵심 룬 투기장의 함성: Q 피해
+		b += Meta.core_v("c_glad")
 	if i == 0 and buff.has("bomb") and Game.al("sn_rq") > 0:
 		b += Game.av("sn_rq") - 1.0
 	return b
@@ -319,6 +350,7 @@ func _physics_process(dt: float) -> void:
 			FX.text_at(world.fx_layer, position + Vector2(0, -60), "도끼 줍기", Color(0.9, 0.9, 1), 12)
 	_atk_cd -= dt
 	hp = minf(stats.hp, hp + stats.rg * dt)
+	hp = minf(hp, hp_cap())
 	mp = minf(stats.mp, mp + stats.mr * dt)
 	# 휘장 강화 '보호막 수련': 8초 동안 안 맞으면 최대 체력 2%씩 보호막
 	_calm += dt
@@ -380,8 +412,15 @@ func _follow_path() -> bool:
 
 
 # ---------------------------------------------------------------- 평타
+## 피의 광란(바바리안 핵심 룬): 체력이 최대 70%(Lv1)~90%(Lv5)까지만 차요
+func hp_cap() -> float:
+	var lv := Meta.rune_lv("c_barb") if Meta.core_v("c_barb") > 0.0 else 0
+	return float(stats.hp) * Meta.BARB_CAP[lv - 1] if hero == "barb" and lv > 0 else float(stats.hp)
+
+
 func _attack_interval() -> float:
 	var k := 1.0
+	if hero == "barb" and Meta.core_v("c_barb") > 0.0 and hp <= float(stats.hp) * Meta.BARB_LOW[Meta.rune_lv("c_barb") - 1]: k += Meta.core_v("c_barb")   # 핵심 룬 피의 광란
 	if buff.has("frenzy"): k += 0.25
 	if buff.has("thirst") and Game.al("br_wad") == 0: k += 0.4
 	if buff.has("vigor"): k += Game.av("bh_qas") / 100.0 if Game.al("bh_qas") > 0 else 0.25
@@ -415,6 +454,7 @@ func move_spd() -> float:
 	if buff.has("wms"): m += Game.av("du_wms") / 100.0
 	if buff.has("focus"): m += Game.av("ts_rms") / 100.0
 	if buff.has("barrage"): m += Game.av("gt_rmove") / 100.0
+	if buff.has("swift"): m += Meta.core_v("c_swift")   # 핵심 룬 질주
 	return float(stats.spd) * (1.0 + m)
 
 
@@ -425,7 +465,7 @@ func blood_k() -> float:
 
 ## 평타 피해 보너스 합 (합연산): 평타 증강 강화, 핸드 캐논, 피의 힘, 분노, 사냥 본능
 func basic_bonus() -> float:
-	var b := Game.aug_basic()
+	var b := Game.aug_basic() + float(stats.get("bas", 0.0))   # 룬 집중 공격
 	if pas == "cannon":
 		b += Game.av("gc_heavy") / 100.0 if Game.al("gc_heavy") > 0 else 1.3
 	if buff.has("thirst") and Game.al("br_wad") > 0:
@@ -502,6 +542,11 @@ func _land_attack() -> void:
 					_basic_shot(a + (t - 0.5) * 0.06, d2 * tk, magic, spr, crit_ok, shown)
 			else:
 				_basic_shot(a + n * 0.08, d2, magic, spr, crit_ok, shown)
+		if hero == "gun" and atk_n % 5 == 0:   # 핵심 룬 총잡이의 리듬: 5번째마다 추가 탄환 (60%)
+			for n in int(Meta.core_v("c_gun")):
+				get_tree().create_timer(0.05 * (n + 1)).timeout.connect(func():
+					if not dead and is_instance_valid(target) and not target.dead:
+						_basic_shot((target.position - position).angle(), dmg * 0.6, magic, spr, crit_ok, shown))
 		# 다발 사격: 집중 사격 중 화살 추가
 		if buff.has("volley") and Game.al("tr_rm") > 0:
 			for n in int(Game.av("tr_rm", 0)):
@@ -764,7 +809,7 @@ func cloaked() -> bool:
 func gain_xp(v: float) -> void:
 	if lv >= DB.lvmax:
 		return
-	xp += v
+	xp += v * (1.0 + float(stats.get("xpm", 0.0)))   # 룬 학자
 	while lv < DB.lvmax and xp >= float(DB.xpn[lv - 1]):
 		xp -= float(DB.xpn[lv - 1])
 		lv += 1
