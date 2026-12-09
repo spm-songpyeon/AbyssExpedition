@@ -35,6 +35,7 @@ func _ready() -> void:
 	_multi = _build_multi()
 	_room = _build_room()
 	_slots = _build_slots()
+	add_child(UpdateCheck.new(font, font_r))   # 새 버전 알림 (켤 때 한 번)
 	if Meta.menu_to != "":
 		show_screen(Meta.menu_to)
 		Meta.menu_to = ""
@@ -85,7 +86,7 @@ func _build_main() -> Control:
 		cb.text = "  조작: %s  " % Game.ctrl_name())
 	box.add_child(cb)
 	box.add_child(_big_btn("게임 종료", "", func(): get_tree().quit(), Color(0.85, 0.55, 0.5)))
-	var ver := _label("Godot 버전 · 시험판", 13, Color(0.7, 0.66, 0.6), false)
+	var ver := _label("Godot 버전 · 시험판 %s" % ProjectSettings.get_setting("application/config/version", ""), 13, Color(0.7, 0.66, 0.6), false)
 	ver.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	ver.position = Vector2(-220, -34)
 	root.add_child(ver)

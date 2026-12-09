@@ -5,6 +5,7 @@ var dungeon: Dungeon
 var field: Field = null
 var interacts: Array = []      # G로 쓰는 것: 축복의 정수(orb)·축복의 제단(altar) {pos, kind, used}
 var gate: Dictionary = {}      # 보스방 관문 (중간 보스를 잡으면 열려요)
+var seal: Dictionary = {}      # 보스방 봉인: 들어가면 보스를 잡을 때까지 못 나가요 (걷기·점멸·돌진 모두)
 var _field_segs := PackedVector2Array()   # 벽 테두리 선분 (마을에서 미리 계산)
 var _wall_shapes: Array[RID] = []
 var act_def: Dictionary = {}
@@ -1255,6 +1256,70 @@ func run_end(win: bool, gave_up := false) -> void:
 	hud.show_result(win, sub, int(r.got), int(r.total))
 
 
+## 보스방 봉인 ------------------------------------------------
+## 보스방(field.br) 안쪽 85%까지 들어오면 닫히고, 보스가 죽으면 열려요.
+## 닫힌 동안 플레이어가 방 밖(반지름 R)으로 나가면 방 안으로 되돌려요. 점멸·순간이동은 in_seal 로 도착점을 미리 막아요.
+func in_seal(p: Vector2) -> bool:
+	if seal.is_empty():
+		return true
+	var v: Vector2 = p - seal.c
+	var lim: float = seal.R * 0.97
+	return maxf(absf(v.x), absf(v.y)) <= lim if seal.sq else v.length() <= lim
+
+
+func _seal_tick() -> void:
+	if field == null or field.br.is_empty() or player == null:
+		return
+	var alive := boss_ref != null and is_instance_valid(boss_ref) and not boss_ref.dead
+	if not seal.is_empty():
+		if not alive or player.dead:
+			_unseal()
+			return
+		if not in_seal(player.position):
+			var v: Vector2 = player.position - seal.c
+			var lim: float = seal.R * 0.95
+			var q: Vector2 = seal.c + (Vector2(clampf(v.x, -lim, lim), clampf(v.y, -lim, lim)) if seal.sq else v.limit_length(lim))
+			while not dungeon.walkable(q) and q.distance_to(seal.c) > 20:
+				q = q.move_toward(seal.c, 16)
+			player.position = q
+			player.reset_physics_interpolation()
+			player._dash = {}
+			player.path = PackedVector2Array()
+		return
+	if not alive or player.dead:
+		return
+	var b: Dictionary = field.br
+	var c := dungeon.fpos(Vector2(b.cx, b.cy))
+	seal = {"c": c, "R": float(b.R), "sq": bool(b.sq)}
+	if not in_seal(player.position) or player.position.distance_to(c) > float(b.R) * 0.85:
+		seal = {}
+		return
+	# 문 자리에 붉은 결계
+	var fx := Node2D.new()
+	ent_layer.add_child(fx)
+	for dd in b.doors:
+		var dir := Vector2(dd.dx, dd.dy)
+		var bar := ColorRect.new()
+		var sz := Vector2(22, 300) if dir.x != 0 else Vector2(300, 22)
+		bar.size = sz
+		bar.position = c + dir * float(b.R) - sz / 2
+		bar.color = Color(1, 0.25, 0.2, 0.55)
+		bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		fx.add_child(bar)
+		var tw := bar.create_tween().set_loops()
+		tw.tween_property(bar, "modulate:a", 0.35, 0.6)
+		tw.tween_property(bar, "modulate:a", 1.0, 0.6)
+	seal.fx = fx
+	FX.ring(fx_layer, player.position, 90, Color(1, 0.3, 0.25), 0.6)
+	log_msg("보스방이 닫혔어요! 보스를 쓰러뜨려야 나갈 수 있어요.", Color(1, 0.55, 0.45))
+
+
+func _unseal() -> void:
+	if seal.has("fx") and is_instance_valid(seal.fx):
+		seal.fx.queue_free()
+	seal = {}
+
+
 func log_msg(s: String, c: Color = Color.WHITE) -> void:
 	if hud:
 		hud.log_msg(s, c)
@@ -1271,6 +1336,7 @@ func _process(dt: float) -> void:
 			Game.run_time += dt
 	_aug_check(dt)
 	_net_tick(dt)
+	_seal_tick()
 	if _shake > 0:
 		_shake = maxf(0.0, _shake - dt * 30)
 		cam.offset = Vector2(randf_range(-_shake, _shake), randf_range(-_shake, _shake))

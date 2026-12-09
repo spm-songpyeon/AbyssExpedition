@@ -727,7 +727,7 @@ func _cast_spell(i: int) -> void:
 		var to: Vector2 = world.get_global_mouse_position()
 		var d := position.direction_to(to) * minf(230.0, position.distance_to(to))
 		var dst := position + d
-		while d.length() > 10 and not world.dungeon.walkable(dst):
+		while d.length() > 10 and not (world.dungeon.walkable(dst) and world.in_seal(dst)):   # 보스방이 닫혀 있으면 밖으로는 못 가요
 			d *= 0.85
 			dst = position + d
 		FX.burst(world.fx_layer, position, Color(1, 1, 0.7), 12, 120)

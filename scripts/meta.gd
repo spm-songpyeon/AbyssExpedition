@@ -220,6 +220,11 @@ func rune_txt(id: String, lv: int) -> String:
 	return "%s %s%s" % [r.u, "" if r.get("act", 0) else "+", _num(r, lv)]
 
 
+## 에피소드 개방: 에피소드 1은 처음부터, 다음 에피소드는 앞 에피소드를 어려움으로 깨야 열려요 (epClr 3 = 어려움 완수)
+func ep_open(e: int) -> bool:
+	return e <= 0 or int(data.get("epClr", {}).get(str(e - 1), 0)) >= 3
+
+
 ## 원정 성공 룬 보상 (웹판 offerRunes, 무작위) → [{id, core, from, lv, sh}]
 func offer_runes() -> Array:
 	if slot < 0:

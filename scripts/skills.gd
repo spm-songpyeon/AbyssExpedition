@@ -174,14 +174,14 @@ func clamp_to(from: Vector2, to: Vector2, maxd: float) -> Vector2:
 	if v.length() > maxd:
 		v = v.normalized() * maxd
 	var dst := from + v
-	while v.length() > 10 and not w.dungeon.walkable(dst):
+	while v.length() > 10 and not (w.dungeon.walkable(dst) and w.in_seal(dst)):
 		v *= 0.85
 		dst = from + v
 	return dst
 
 
 func teleport(to: Vector2) -> void:
-	if w.dungeon.walkable(to):
+	if w.dungeon.walkable(to) and w.in_seal(to):
 		p.position = to
 		p.reset_physics_interpolation()
 

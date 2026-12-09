@@ -45,7 +45,7 @@ func _ready() -> void:
 
 	var t := _label("심연의 원정대", 54, GOLD)
 	box.add_child(t)
-	box.add_child(_label("Godot 버전 · 1단계 시험판", 15, Color(0.8, 0.75, 0.65)))
+	box.add_child(_label("Godot 버전 · 시험판 %s" % ProjectSettings.get_setting("application/config/version", ""), 15, Color(0.8, 0.75, 0.65)))
 
 	box.add_child(_label("영웅", 18, Color.WHITE))
 	var grid := GridContainer.new()
@@ -184,7 +184,8 @@ func _pick_hero(h: String) -> void:
 
 
 func _pick_ep(i: int) -> void:
-	_ep = i
+	if Meta.ep_open(i):   # 잠긴 에피소드는 고를 수 없어요
+		_ep = i
 	_refresh()
 
 
@@ -196,8 +197,14 @@ func _pick_diff(i: int) -> void:
 func _refresh() -> void:
 	for h in _hero_btns:
 		_hero_btns[h].button_pressed = h == _hero
+	while _ep > 0 and not Meta.ep_open(_ep):
+		_ep -= 1
 	for i in _ep_btns.size():
 		_ep_btns[i].button_pressed = i == _ep
+		var op := Meta.ep_open(i)
+		_ep_btns[i].disabled = not op
+		_ep_btns[i].text = str(DB.episodes[i].n) if op else "🔒 " + str(DB.episodes[i].n)
+		_ep_btns[i].tooltip_text = "" if op else "%s 어려움을 깨면 열려요" % DB.episodes[i - 1].n
 	for i in _diff_btns.size():
 		_diff_btns[i].button_pressed = i == _diff
 	var hd: Dictionary = DB.heroes[_hero]
@@ -206,6 +213,8 @@ func _refresh() -> void:
 		bn.append(str(b.n))
 	_info.text = "%s — %s · %s\n빌드: %s  (원정 시작을 누르면 빌드를 골라요)" % [hd.name, hd.role, hd.desc, " / ".join(bn)]
 	_info.text += "\n" + Meta.reward_hint(_ep, _diff)
+	if _ep + 1 < DB.episodes.size() and not Meta.ep_open(_ep + 1):
+		_info.text += "  ·  어려움을 깨면 %s 열림" % DB.episodes[_ep + 1].n
 	if _upg_btn:
 		_upg_btn.text = " 휘장 강화 · 보유 %d" % Meta.badges()
 	if _rune_btn:
