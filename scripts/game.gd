@@ -26,7 +26,11 @@ var augs: Dictionary = {}     # 스킬 증강 id → 레벨 (1~3) — docs/augme
 var aug_pick := 0            # 아직 안 고른 증강 수 (원정 시작 1 + Lv 3·5·7·9·11·13·15)
 const AUG_LV := [3, 5, 7, 9, 11, 13, 15]
 var boons: Array = []        # 받은 축복 id (같은 것 여러 번 = 겹침) — docs/run-progression.md 3
-var rerolls := 0             # 축복 새로고침 남은 수 (영구 강화 '운명 바꾸기', 막마다 채움 — 휘장 단계에서 연결)
+var rerolls := 0             # 축복 새로고침 남은 수 (영구 강화 '운명 바꾸기', 막에 들어갈 때마다 채움)
+var free_rr := 0             # 증강 무료 다시 뽑기 (영구 강화 '운명 개척')
+var undy := false            # 불사의 각인을 이번 원정에 썼는지
+var kills := 0
+var run_time := 0.0
 const PHYS := ["glad", "trk", "sni", "barb", "gun", "pal"]   # 물리 영웅 ('영창 가속' 안 나옴)
 const STONE_COST := [0, 0, 1, 3, 10]                  # 등급별 마법의 돌 (t2 1, t3 3, t4 10)
 const MODC_G := [[250, 450, 700], [250, 450, 700], [250, 450, 700], [400, 650, 900]]
@@ -74,6 +78,15 @@ func new_run(h: String, d: int, e: int, b: String = "") -> void:
 	aug_pick = 1
 	mercs = []
 	rerolls = 0
+	free_rr = Meta.up_r("fate")
+	undy = false
+	kills = 0
+	run_time = 0.0
+	aug_pick = 1 + Meta.up_r("fore")
+	# 휘장 강화: 시작 골드·마법의 돌·체력 물약
+	carry = {"lv": 1, "xp": 0.0, "gold": 200 + 60 * (Meta.up_r("gold") + Meta.up_r("gold2")),
+		"stones": Meta.up_r("vault"), "pots": [2 + Meta.up_r("pot"), 1]}
+	Meta.settled = false
 	run_seed = randi()
 
 
@@ -151,8 +164,17 @@ func owned_in_line(id: String) -> String:
 	return ""
 
 
+## 대장간 가격 (휘장 강화 '상인의 인맥': 아이템·물약 -5% 씩, 강화·버프는 그대로)
 func price(id: String) -> int:
-	return int(DB.items[id].c)
+	return disc(int(DB.items[id].c))
+
+
+func disc(c: int) -> int:
+	return int(round(c * (1.0 - 0.05 * Meta.up_r("merchant"))))
+
+
+func pot_cost() -> int:
+	return disc(POT_COST)
 
 
 ## 살 수 있으면 "", 아니면 안 되는 이유
@@ -319,7 +341,9 @@ func aug_text(x: Dictionary, lv: int, to := 0) -> String:
 
 
 ## 카드 n장: 강화할 수 있는 증강이 있으면 1장 이상 강화 카드, Lv5 이상인데 R 증강이 없으면 R 증강 먼저 (웹판 규칙)
-func aug_cards(plv: int, n := 3) -> Array:
+func aug_cards(plv: int, n := -1) -> Array:
+	if n < 0:
+		n = mini(5, 3 + Meta.up_r("augn"))   # 휘장 강화 '증강 통찰': 카드 +1장씩
 	var pool: Array = []
 	for x in aug_list():
 		var slot = aug_slot(x)

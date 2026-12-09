@@ -10,6 +10,7 @@ var _ep_btns: Array = []
 var _diff_btns: Array = []
 var _info: Label
 var _build := ""
+var _upg_btn: Button
 var _bwin: Control
 var _cards: Dictionary = {}
 var _pv: SkillPreview
@@ -107,9 +108,34 @@ func _ready() -> void:
 	back.position = Vector2(20, 20)
 	back.add_theme_font_override("font", font)
 	back.add_theme_font_size_override("font_size", 16)
-	back.pressed.connect(func(): get_tree().change_scene_to_file("res://scenes/menu.tscn"))
+	back.pressed.connect(func():
+		Meta.menu_to = "slots"
+		get_tree().change_scene_to_file("res://scenes/menu.tscn"))
 	add_child(back)
+	# 휘장 강화 (오른쪽 위)
+	_upg_btn = Button.new()
+	_upg_btn.position = Vector2(1010, 20)
+	_upg_btn.custom_minimum_size = Vector2(250, 52)
+	_upg_btn.icon = DB.tex("res://art/icons/glyph/badge.png")
+	_upg_btn.expand_icon = true
+	_upg_btn.add_theme_font_override("font", font)
+	_upg_btn.add_theme_font_size_override("font_size", 17)
+	_upg_btn.add_theme_color_override("font_color", GOLD)
+	_upg_btn.pressed.connect(open_upg)
+	add_child(_upg_btn)
+	var sl := _label("슬롯 %d" % (Meta.slot + 1) if Meta.slot >= 0 else "", 14, Color(0.8, 0.75, 0.65))
+	sl.position = Vector2(1012, 76)
+	add_child(sl)
 	_refresh()
+	if Meta.open_upg:
+		Meta.open_upg = false
+		open_upg()
+
+
+func open_upg() -> void:
+	var w := UpgWin.new(font, load("res://fonts/Pretendard-Regular.otf"))
+	w.on_close = _refresh
+	add_child(w)
 
 
 func _label(s: String, sz: int, c: Color) -> Label:
@@ -161,6 +187,8 @@ func _refresh() -> void:
 	for b in DB.builds.get(_hero, []):
 		bn.append(str(b.n))
 	_info.text = "%s — %s · %s\n빌드: %s  (원정 시작을 누르면 빌드를 골라요)" % [hd.name, hd.role, hd.desc, " / ".join(bn)]
+	if _upg_btn:
+		_upg_btn.text = " 휘장 강화 · 보유 %d" % Meta.badges()
 
 
 func _start() -> void:

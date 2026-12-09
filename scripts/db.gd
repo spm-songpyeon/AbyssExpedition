@@ -17,6 +17,7 @@ var branch: Dictionary = {}
 var items: Dictionary = {}
 var boots: Array = []
 var supg: Array = []
+var upg: Array = []
 var boons: Array = []
 var runes: Array = []
 var spells: Array = []
@@ -57,6 +58,7 @@ func _ready() -> void:
 	items = _j("it")
 	boots = _j("boots")
 	supg = _j("supg")
+	upg = _j("upg")
 	boons = _j("boons")
 	runes = _j("runes")
 	spells = _j("spells")

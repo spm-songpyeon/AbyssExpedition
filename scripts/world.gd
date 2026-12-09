@@ -102,6 +102,9 @@ func _ready() -> void:
 		var ep_n: String = DB.episodes[Game.ep].n
 		hud.banner(str(act_def.n), "%s · %s" % [ep_n, DB.diff[Game.diff].n])
 		log_msg("깊은 곳의 보스를 찾아 쓰러뜨리세요.", Color(1, 0.84, 0.63))
+	if not in_town:
+		Game.rerolls = Meta.up_r("reroll")   # 휘장 강화 '운명 바꾸기': 막마다 축복 새로고침 1번
+	Meta.save_run()   # 마을·막에 들어올 때마다 자동 저장 (이어하기)
 	_ready_done = true
 	if Net.online:
 		log_msg("멀티플레이 · %d명 · 포털은 방장이 들어가면 모두 함께 이동해요" % Net.roster.size(), Color(0.6, 0.85, 1))
@@ -642,6 +645,7 @@ func enemies() -> Array:
 func on_enemy_dead(e: Enemy) -> void:
 	_enemy_list.erase(e)
 	eid.erase(e.nid)
+	Game.kills += 1
 	if player.target == e:
 		player.target = null
 	# 웹판 rewardKill: 보스가 아니면 rewNorm 보정, 경험치는 XPM(0.605) 곱
@@ -844,7 +848,7 @@ func _settle(last: bool) -> void:
 func _after_settle(last: bool) -> void:
 	if last:
 		Game.badge += 20
-		hud.show_end("원정 성공!", "%s 정복 · Lv %d · 휘장 %d개" % [DB.episodes[Game.ep].n, player.lv, int(floor(Game.badge * Game.badge_mul()))])
+		run_end(true)
 		return
 	hud.show_boons("막을 돌파한 보상", _open_town_portal)
 
@@ -863,6 +867,8 @@ func _rew_norm() -> float:
 func _on_level(lv: int) -> void:
 	if lv in Game.AUG_LV:
 		Game.aug_pick += 1
+		if lv == 5 and Meta.up_r("fore5") > 0:   # 휘장 강화 '깨달음'
+			Game.aug_pick += 1
 		aug_later = 0.0
 		log_msg("스킬 증강을 고를 수 있습니다 (주변에 적이 없으면 열려요 · G)", Color(0.55, 0.85, 1))
 	FX.ring(fx_layer, player.position, 80, Color(0.8, 0.7, 1), 0.6)
@@ -1036,7 +1042,21 @@ func _on_player_died() -> void:
 		_revive_t = 10.0
 		log_msg("쓰러졌습니다 — 10초 뒤에 다시 일어나요", Color(1, 0.5, 0.45))
 		return
-	hud.show_end("쓰러졌습니다", "Lv %d · %s · %d초" % [player.lv, act_def.n, int(time)])
+	run_end(false)
+
+
+## 원정 끝: 휘장 정산 후 결과 창 (웹판 runEnd)
+func run_end(win: bool, gave_up := false) -> void:
+	var r := Meta.settle(win)
+	var hn: String = DB.heroes[Game.hero].name
+	var sub := ""
+	if win:
+		sub = "%s의 원정대가 %s의 모든 막을 돌파했습니다." % [hn, DB.episodes[Game.ep].n]
+	elif gave_up:
+		sub = "%s에서 원정을 포기했습니다." % ("마을" if in_town else str(act_def.n))
+	else:
+		sub = "%s에서 쓰러졌습니다." % ("마을" if in_town else str(act_def.n))
+	hud.show_result(win, sub, int(r.got), int(r.total))
 
 
 func log_msg(s: String, c: Color = Color.WHITE) -> void:
@@ -1051,6 +1071,8 @@ func shake(v: float) -> void:
 func _process(dt: float) -> void:
 	if not player.dead:
 		time += dt
+		if not hud._end.visible:
+			Game.run_time += dt
 	_aug_check(dt)
 	_net_tick(dt)
 	if _shake > 0:

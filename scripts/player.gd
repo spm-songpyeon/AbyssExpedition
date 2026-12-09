@@ -43,6 +43,7 @@ var _swing := 0.0          # 평타 휘두르는 중 (근접: 맞는 순간까�
 var _dash: Dictionary = {}
 var sprite: HeroSprite
 var dealt := 0.0
+var _calm := 0.0          # 마지막으로 맞은 뒤 지난 시간 (보호막 수련)
 
 const SPELLS := [
 	{"id": "heal", "n": "회복", "cd": 120.0},
@@ -121,6 +122,7 @@ func calc() -> void:
 	# 축복 (웹판 BOONS f)
 	var adp := 0.0
 	var app: float = s.apm
+	var hpp := 0.0   # 최대 체력 % (축복·패시브·휘장 강화 모두 더해요)
 	for b in Game.boons:
 		match b:
 			"atk": adp += 0.15
@@ -128,7 +130,7 @@ func calc() -> void:
 			"as": asb += 0.15
 			"cs": s.cs += 0.12
 			"cr": s.cr += 0.12
-			"hp": s.hp *= 1.18
+			"hp": hpp += 0.18
 			"ar": s.ar += 20.0
 			"ls": s.ls += 0.02
 			"ha": s.ha += 0.12
@@ -167,7 +169,7 @@ func calc() -> void:
 			s.cdm += 0.075
 		"range": s.cdm += 0.3
 		"oath":
-			s.hp *= 1.2
+			hpp += 0.2
 			s.ar += 20.0
 		"lore":
 			app += 0.2
@@ -175,6 +177,18 @@ func calc() -> void:
 	if buff.has("overflow"):
 		adp += overflow_k
 		app += overflow_k
+	# 휘장 강화 (웹판 upR) — 모두 더해요
+	adp += 0.01 * Meta.up_r("atk") + 0.03 * Meta.up_r("atk2")
+	app += 0.01 * Meta.up_r("mag") + 0.03 * Meta.up_r("mag2")
+	s.ad += 0.2 * Meta.up_r("wsmith") + Meta.up_r("wsmith2")
+	s.ap += 0.2 * Meta.up_r("msmith") + Meta.up_r("msmith2")
+	hpp += 0.05 * Meta.up_r("hp")
+	s.ar += 2.0 * Meta.up_r("armor")
+	s.bd += 0.05 * (Meta.up_r("hunt") + Meta.up_r("hunt2"))
+	s.cs += 0.03 * (Meta.up_r("cast") + Meta.up_r("cast2"))
+	s.ha += 0.02 * (Meta.up_r("haste") + Meta.up_r("haste2"))
+	s.ms += 0.02 * (Meta.up_r("ms") + Meta.up_r("ms2"))
+	s.hp *= 1.0 + hpp
 	s.ad *= 1.0 + adp
 	if pas == "lore":
 		s.ap += s.ad * (0.75 if Game.al("nm_conv") > 0 else 0.5)
@@ -306,6 +320,14 @@ func _physics_process(dt: float) -> void:
 	_atk_cd -= dt
 	hp = minf(stats.hp, hp + stats.rg * dt)
 	mp = minf(stats.mp, mp + stats.mr * dt)
+	# 휘장 강화 '보호막 수련': 8초 동안 안 맞으면 최대 체력 2%씩 보호막
+	_calm += dt
+	var sr := Meta.up_r("shield")
+	if sr > 0 and not world.in_town and _calm > 8.0:
+		var cap: float = stats.hp * 0.02 * sr
+		if shield < cap:
+			shield = cap
+			FX.ring(world.fx_layer, position, 24, Color(0.75, 0.89, 1), 0.3)
 
 	if not _dash.is_empty():
 		_dash_tick(dt)
@@ -588,7 +610,7 @@ func cast(i: int, aim: Vector2) -> void:
 	if cd[i] > 0:
 		return
 	var k := skill_def(i)
-	var cost := float(k.get("mp", 0))
+	var cost: float = round(float(k.get("mp", 0)) * (1.0 - 0.03 * Meta.up_r("mana")))   # 휘장 강화 '마나 절약'
 	if buff.has("overflow") and Game.al("ea_rmis") > 0 and str(k.get("id", "")) == "arc_missile":
 		cost = 0.0   # 넘치는 마나 증강
 	if mp < cost:
@@ -713,11 +735,21 @@ func take_hit(raw: float, magic: bool, src: Node) -> void:
 						e.stun = maxf(e.stun, 0.8)
 				FX.burst(world.fx_layer, position, Color(0.92, 0.9, 0.8), 20, 220)
 	hp -= d
+	if d > 0:
+		_calm = 0.0
 	var th := float(stats.get("th", 0.0))
 	if th > 0 and src is Enemy and not src.dead and src.position.distance_to(position) < 220:
 		src.take_hit(d * th, false, null, false)
 	sprite.hurt = 0.15
 	FX.text_at(world.fx_layer, position + Vector2(0, -50), ("%.1f" % d) if d < 10 else str(int(d)), Color(1, 0.42, 0.36), 15)
+	if hp <= 0 and Meta.up_r("undying") > 0 and not Game.undy:   # 휘장 강화 '불사의 각인': 원정당 1번
+		Game.undy = true
+		hp = maxf(1.0, stats.hp * 0.3)
+		buff["inv"] = 2.0
+		FX.ring(world.fx_layer, position, 80, Color(1, 0.85, 0.42), 0.8)
+		FX.burst(world.fx_layer, position, Color(1, 0.85, 0.42), 40, 260)
+		world.log_msg("불사의 각인: 쓰러지기 직전에 되살아났습니다", Color(1, 0.85, 0.42))
+		return
 	if hp <= 0:
 		hp = 0
 		dead = true

@@ -34,13 +34,22 @@ func _ready() -> void:
 	_main = _build_main()
 	_multi = _build_multi()
 	_room = _build_room()
-	show_screen("multi" if _status.text != "" else "main")
+	_slots = _build_slots()
+	if Meta.menu_to != "":
+		show_screen(Meta.menu_to)
+		Meta.menu_to = ""
+	else:
+		show_screen("multi" if _status.text != "" else "main")
 
 
 func show_screen(n: String) -> void:
 	_main.visible = n == "main"
 	_multi.visible = n == "multi"
 	_room.visible = n == "room"
+	_slots.visible = n == "slots"
+	if n == "slots":
+		_arm = ""
+		_fill_slots()
 
 
 func _unhandled_input(ev: InputEvent) -> void:
@@ -48,7 +57,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if _room.visible:
 			Net.leave()
 			show_screen("multi")
-		elif _multi.visible:
+		elif _multi.visible or _slots.visible:
 			show_screen("main")
 
 
@@ -68,7 +77,7 @@ func _build_main() -> Control:
 	var gap := Control.new()
 	gap.custom_minimum_size = Vector2(0, 8)
 	box.add_child(gap)
-	box.add_child(_big_btn("싱글플레이", "혼자 원정을 떠나요", func(): get_tree().change_scene_to_file("res://scenes/title.tscn")))
+	box.add_child(_big_btn("싱글플레이", "혼자 원정을 떠나요", func(): show_screen("slots")))
 	box.add_child(_big_btn("멀티플레이", "IP로 친구와 함께 (최대 4명)", func(): show_screen("multi")))
 	var cb := _small_btn("조작: " + Game.ctrl_name(), Callable())
 	cb.pressed.connect(func():
@@ -504,3 +513,160 @@ func _local_ip() -> String:
 		if a.begins_with("192.168.") or a.begins_with("10.") or a.begins_with("172."):
 			return a
 	return "127.0.0.1"
+
+
+# ------------------------------------------------------------------ 싱글: 저장 슬롯 3칸
+var _slots: Control
+var _slot_row: HBoxContainer
+var _slot_msg: Label
+var _arm := ""          # 두 번 눌러야 하는 버튼 ("del0", "quit1" …)
+
+
+func _build_slots() -> Control:
+	var root := _panel_root(Vector2(1160, 520), "저장 슬롯")
+	var body: VBoxContainer = root.get_meta("body")
+	body.add_child(_label("슬롯마다 휘장·휘장 강화·원정 기록이 따로 저장돼요. 원정 중에는 마을·막에 들어갈 때마다 자동 저장돼요.", 14, DIM, false, font_r))
+	_slot_row = HBoxContainer.new()
+	_slot_row.add_theme_constant_override("separation", 14)
+	body.add_child(_slot_row)
+	_slot_msg = _label("", 15, GOLD, false)
+	body.add_child(_slot_msg)
+	var back := _small_btn("← 뒤로", func(): show_screen("main"))
+	back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	body.add_child(back)
+	return root
+
+
+func _fill_slots() -> void:
+	for c in _slot_row.get_children():
+		c.queue_free()
+	for i in Meta.SLOTS:
+		_slot_row.add_child(_slot_card(i))
+
+
+func _slot_card(i: int) -> Control:
+	var d = Meta.peek(i)
+	var p := _card(366, 360)
+	var v: VBoxContainer = p.get_meta("v")
+	if i == Meta.slot and d != null:
+		var sb: StyleBoxFlat = p.get_theme_stylebox("panel").duplicate()
+		sb.border_color = GOLD
+		sb.set_border_width_all(2)
+		p.add_theme_stylebox_override("panel", sb)
+	var top := HBoxContainer.new()
+	v.add_child(top)
+	var t := _label("슬롯 %d" % (i + 1), 22, GOLD, false)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(t)
+	if i == Meta.slot and d != null:
+		var rc := Label.new()
+		rc.text = "최근 사용"
+		rc.add_theme_font_override("font", font)
+		rc.add_theme_font_size_override("font_size", 12)
+		rc.add_theme_color_override("font_color", Color(0.12, 0.09, 0.05))
+		var rb := PanelContainer.new()
+		var rs := StyleBoxFlat.new()
+		rs.bg_color = GOLD
+		rs.set_corner_radius_all(3)
+		rs.content_margin_left = 6
+		rs.content_margin_right = 6
+		rb.add_theme_stylebox_override("panel", rs)
+		rb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		rb.add_child(rc)
+		top.add_child(rb)
+		var sp := Control.new()
+		sp.custom_minimum_size = Vector2(8, 0)
+		top.add_child(sp)
+	if d == null:
+		top.add_child(_label("비어 있음", 15, DIM, false, font_r))
+		var g := Control.new()
+		g.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		v.add_child(g)
+		v.add_child(_label("새 기록을 시작해요", 15, DIM, true, font_r))
+		v.add_child(_wide_btn("새로 시작", func():
+			Meta.use_slot(i)
+			get_tree().change_scene_to_file("res://scenes/title.tscn"), true))
+		return p
+	var bd := HBoxContainer.new()
+	bd.add_theme_constant_override("separation", 6)
+	var ic := TextureRect.new()
+	ic.texture = DB.tex("res://art/icons/glyph/badge.png")
+	ic.custom_minimum_size = Vector2(24, 24)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	bd.add_child(ic)
+	bd.add_child(_label("휘장 %d" % int(d.badges), 20, Color.WHITE, false))
+	top.add_child(bd)
+	var n_up := 0
+	for k in d.up:
+		n_up += int(d.up[k])
+	v.add_child(_kv("휘장 강화", "%d단계" % n_up))
+	v.add_child(_kv("원정", "%d번 · 성공 %d번" % [int(d.runs), int(d.wins)]))
+	v.add_child(_kv("최고 기록", "%d막 돌파" % int(d.best)))
+	if int(d.get("ts", 0)) > 0:
+		var dt := Time.get_datetime_dict_from_unix_time(int(d.ts) + int(Time.get_time_zone_from_system().bias) * 60)
+		v.add_child(_kv("마지막", "%d.%02d.%02d %02d:%02d" % [dt.year, dt.month, dt.day, dt.hour, dt.minute]))
+	var g2 := Control.new()
+	g2.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(g2)
+	var r = d.get("run")
+	if r is Dictionary:
+		var hn: String = DB.heroes[r.hero].name
+		var bn := ""
+		for b in DB.builds.get(r.hero, []):
+			if b.id == r.build:
+				bn = " · " + str(b.n)
+		var where := "%d막 앞 마을" % (int(r.act) + 1) if r.in_town else "%d막" % (int(r.act) + 1)
+		var box := _card(340, 0)
+		var bv: VBoxContainer = box.get_meta("v")
+		bv.add_theme_constant_override("separation", 2)
+		bv.add_child(_label("진행 중인 원정", 13, Color(0.55, 0.85, 1), false, font_r))
+		bv.add_child(_label("%s%s · Lv %d" % [hn, bn, int(r.carry.get("lv", 1))], 16, Color.WHITE, false))
+		bv.add_child(_label("%s %s · %s" % [DB.episodes[int(r.ep)].n, DB.diff[int(r.diff)].n, where], 14, DIM, false, font_r))
+		v.add_child(box)
+		v.add_child(_wide_btn("이어하기", func():
+			Meta.use_slot(i)
+			Meta.resume()
+			get_tree().change_scene_to_file("res://scenes/world.tscn"), true))
+		var key := "quit%d" % i
+		var q := _wide_btn("정말 포기할까요? (한 번 더)" if _arm == key else "원정 포기 (휘장 정산)", func():
+			if _arm != key:
+				_arm = key
+				_fill_slots()
+				return
+			_arm = ""
+			Meta.use_slot(i)
+			Meta.resume()
+			var res := Meta.settle(false)
+			_slot_msg.text = "슬롯 %d: 원정을 포기했어요 · 휘장 +%d (보유 %d)" % [i + 1, int(res.got), int(res.total)]
+			_fill_slots())
+		q.add_theme_color_override("font_color", Color(1, 0.6, 0.5))
+		v.add_child(q)
+	else:
+		v.add_child(_wide_btn("원정 준비", func():
+			Meta.use_slot(i)
+			get_tree().change_scene_to_file("res://scenes/title.tscn"), true))
+	var dk := "del%d" % i
+	var del := _small_btn("정말 지울까요? 되돌릴 수 없어요" if _arm == dk else "슬롯 지우기", func():
+		if _arm != dk:
+			_arm = dk
+			_fill_slots()
+			return
+		_arm = ""
+		Meta.erase_slot(i)
+		_slot_msg.text = "슬롯 %d을 지웠어요" % (i + 1)
+		_fill_slots())
+	del.add_theme_color_override("font_color", Color(1, 0.55, 0.45) if _arm == dk else Color(0.7, 0.62, 0.55))
+	del.add_theme_font_size_override("font_size", 13)
+	del.custom_minimum_size = Vector2(0, 30)
+	v.add_child(del)
+	return p
+
+
+func _wide_btn(t: String, cb: Callable, main := false) -> Button:
+	var b := _small_btn(t, cb)
+	b.size_flags_horizontal = Control.SIZE_FILL
+	b.custom_minimum_size = Vector2(340, 44)
+	if main:
+		b.add_theme_color_override("font_color", GOLD)
+	return b

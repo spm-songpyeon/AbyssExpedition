@@ -11,6 +11,9 @@ var _pause: Control
 var _end: Control
 var _end_title: Label
 var _end_sub: Label
+var _end_stats: HBoxContainer
+var _end_badge: RichTextLabel
+var _end_upg: Button
 var _settle: Control
 var _settle_box: VBoxContainer
 var _settle_cb: Callable
@@ -357,17 +360,40 @@ func _build_pause() -> void:
 		Game.set_ctrl("keys" if Game.ctrl == "mouse" else "mouse")
 		cb.text = "조작: " + Game.ctrl_name())
 	v.add_child(cb)
-	v.add_child(_btn("타이틀로", _to_title))
+	if Net.online:
+		v.add_child(_btn("방 나가기", _to_title))
+	else:
+		v.add_child(_btn("저장하고 나가기", _to_title))
+		var gv := _btn("원정 포기", Callable())
+		gv.add_theme_color_override("font_color", Color(1, 0.6, 0.5))
+		gv.pressed.connect(func():
+			if gv.text == "원정 포기":
+				gv.text = "정말 포기할까요? (한 번 더)"
+				return
+			gv.text = "원정 포기"
+			world.run_end(false, true))
+		v.add_child(gv)
 
 
 func _build_end() -> void:
 	_end = _overlay()
+	_end.process_mode = Node.PROCESS_MODE_ALWAYS
+	_end.color = Color(0, 0, 0, 0.72)
+	var pc := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.09, 0.075, 0.065, 0.97)
+	sb.border_color = EDGE
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(26)
+	pc.add_theme_stylebox_override("panel", sb)
+	pc.set_anchors_preset(Control.PRESET_CENTER)
+	pc.custom_minimum_size = Vector2(560, 0)
+	pc.position = Vector2(-280, -200)
+	_end.add_child(pc)
 	var v := VBoxContainer.new()
-	v.set_anchors_preset(Control.PRESET_CENTER)
-	v.position = Vector2(-160, -90)
-	v.custom_minimum_size = Vector2(320, 0)
 	v.add_theme_constant_override("separation", 14)
-	_end.add_child(v)
+	pc.add_child(v)
 	_end_title = Label.new()
 	_end_title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_end_title.add_theme_font_override("font", font)
@@ -376,10 +402,67 @@ func _build_end() -> void:
 	v.add_child(_end_title)
 	_end_sub = Label.new()
 	_end_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_end_sub.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_end_sub.add_theme_font_override("font", font_r)
+	_end_sub.add_theme_color_override("font_color", Color(0.85, 0.82, 0.75))
 	v.add_child(_end_sub)
-	var b := _btn("타이틀로", _to_title)
-	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	v.add_child(b)
+	_end_stats = HBoxContainer.new()
+	_end_stats.alignment = BoxContainer.ALIGNMENT_CENTER
+	_end_stats.add_theme_constant_override("separation", 10)
+	v.add_child(_end_stats)
+	_end_badge = RichTextLabel.new()
+	_end_badge.bbcode_enabled = true
+	_end_badge.fit_content = true
+	_end_badge.scroll_active = false
+	_end_badge.add_theme_font_override("normal_font", font_r)
+	_end_badge.add_theme_font_override("bold_font", font)
+	_end_badge.add_theme_font_size_override("normal_font_size", 19)
+	_end_badge.add_theme_font_size_override("bold_font_size", 22)
+	v.add_child(_end_badge)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 12)
+	v.add_child(row)
+	_end_upg = _btn("휘장 강화하러 가기", func():
+		get_tree().paused = false
+		Meta.open_upg = true
+		get_tree().change_scene_to_file("res://scenes/title.tscn"))
+	row.add_child(_end_upg)
+	row.add_child(_btn("메인 화면으로", _to_title))
+
+
+## 원정 결과 (웹판 runEnd): 성공·실패, 돌파한 막·레벨·처치·시간, 받은 휘장
+func show_result(win: bool, sub: String, got: int, total: int) -> void:
+	_end_title.text = "원정 성공" if win else "원정 실패"
+	_end_title.add_theme_color_override("font_color", GOLD if win else Color(0.89, 0.31, 0.18))
+	_end_sub.text = sub
+	for ch in _end_stats.get_children():
+		ch.queue_free()
+	var t := int(Game.run_time)
+	for kv in [["%d / %d" % [Game.act, Game.acts_total()], "돌파한 막"], ["Lv %d" % world.player.lv, "레벨"],
+			["%d" % Game.kills, "처치"], ["%d:%02d" % [t / 60, t % 60], "시간"]]:
+		var c := VBoxContainer.new()
+		c.custom_minimum_size = Vector2(118, 0)
+		var a := Label.new()
+		a.text = kv[0]
+		a.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		a.add_theme_font_override("font", font)
+		a.add_theme_font_size_override("font_size", 24)
+		c.add_child(a)
+		var b := Label.new()
+		b.text = kv[1]
+		b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		b.add_theme_font_override("font", font_r)
+		b.add_theme_font_size_override("font_size", 13)
+		b.add_theme_color_override("font_color", Color(0.7, 0.66, 0.6))
+		c.add_child(b)
+		_end_stats.add_child(c)
+	var where := "" if Meta.slot >= 0 else "  (저장 슬롯 없음)"
+	_end_badge.text = "[center]원정 휘장 [b][color=#ffd36a]+%d[/color][/b]   (보유 %d)%s[/center]" % [got, total, where]
+	_end_upg.visible = Meta.slot >= 0 and not Net.online
+	_end.visible = true
+	_pause.visible = false
+	Net.pause(get_tree(), true)
 
 
 ## 막 완수 정산 창 (웹판 actClear의 settle)
@@ -603,19 +686,14 @@ func toggle_pause() -> void:
 	Net.pause(get_tree(), _pause.visible)
 
 
-func show_end(title: String, sub: String) -> void:
-	_end_title.text = title
-	_end_sub.text = sub
-	_end.visible = true
-
-
 func _to_title() -> void:
 	get_tree().paused = false
 	if Net.online:   # 멀티: 방에서 나가 메인 화면으로
 		Net.leave()
 		get_tree().change_scene_to_file("res://scenes/menu.tscn")
 		return
-	get_tree().change_scene_to_file("res://scenes/title.tscn")
+	Meta.menu_to = "slots"
+	get_tree().change_scene_to_file("res://scenes/menu.tscn")
 
 
 # ------------------------------------------------------------------ 스킬 증강 고르기 (웹판 offerAug)
@@ -685,7 +763,7 @@ func _fill_augs() -> void:
 		var lv := Game.al(str(x.id))
 		var up := lv > 0
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(250, 190)
+		btn.custom_minimum_size = Vector2([250, 250, 250, 250, 236, 200][mini(5, _aug_cards.size())], 190)
 		btn.focus_mode = Control.FOCUS_NONE
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = Color(0.07, 0.1, 0.16, 0.97)
@@ -746,14 +824,18 @@ func _fill_augs() -> void:
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	bar.add_theme_constant_override("separation", 14)
 	_aug_box.add_child(bar)
-	var rr := _btn("다시 뽑기 (마법의 돌 1 · 보유 %d)" % world.player.stones, func():
-		if world.player.stones < 1:
+	var free := Game.free_rr > 0   # 휘장 강화 '운명 개척': 원정마다 1번 무료
+	var rr := _btn("다시 뽑기 · 무료 (%d)" % Game.free_rr if free else "다시 뽑기 (마법의 돌 1 · 보유 %d)" % world.player.stones, func():
+		if Game.free_rr > 0:
+			Game.free_rr -= 1
+		elif world.player.stones >= 1:
+			world.player.stones -= 1
+		else:
 			return
-		world.player.stones -= 1
 		_aug_cards = Game.aug_cards(world.player.lv)
 		_fill_augs())
 	rr.custom_minimum_size = Vector2(320, 44)
-	rr.disabled = world.player.stones < 1
+	rr.disabled = not free and world.player.stones < 1
 	bar.add_child(rr)
 	bar.add_child(_btn("나중에 (G로 다시 열기)", close_augs))
 
