@@ -16,7 +16,7 @@ compatibility/default_parent_skeleton_in_mesh_instance_3d=true
 
 config/name="심연의 원정대"
 config/description="쿼터뷰 픽셀 로그라이크 던전크롤러"
-run/main_scene="res://scenes/title.tscn"
+run/main_scene="res://scenes/menu.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://icon.png"
 
