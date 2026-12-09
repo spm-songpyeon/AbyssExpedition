@@ -418,14 +418,14 @@ func _edie(key: String, nid: int) -> void:
 
 func espawn(w: Node, e: Enemy) -> void:
 	if online and is_host and is_instance_valid(e):
-		_espawn.rpc(scene_key(w), e.nid, e.key, e.position, e.xp, e.gold)
+		_espawn.rpc(scene_key(w), e.nid, e.key, e.position, e.xp, e.gold, e.elite)
 
 
 @rpc("authority", "reliable")
-func _espawn(key: String, nid: int, k: String, pos: Vector2, xp: float, gold: float) -> void:
+func _espawn(key: String, nid: int, k: String, pos: Vector2, xp: float, gold: float, el: Array) -> void:
 	var w := world()
 	if w and scene_key(w) == key:
-		w.net_espawn(nid, k, pos, xp, gold)
+		w.net_espawn(nid, k, pos, xp, gold, el)
 
 
 ## 방장의 몬스터가 다른 사람 캐릭터를 때림 → 그 사람에게
@@ -470,3 +470,24 @@ func _portal(key: String) -> void:
 ## 일시정지: 멀티에서는 게임을 멈추지 않아요 (다른 사람은 계속 움직여요)
 func pause(tree: SceneTree, v: bool) -> void:
 	tree.paused = v and not online
+
+
+## 장면 안 사건 (모닥불·상자·경고 장판·상태 이상·얼음 감옥 …): peer 0 이면 모두에게, 아니면 그 사람에게만
+## 받는 쪽은 world.net_wev(kind, args, 보낸 사람) — 받아서 처리하는 동안은 다시 보내지 않아요 (mute)
+func wev(kind: String, args: Array, peer := 0) -> void:
+	var w := world()
+	if not send_ok() or w == null:
+		return
+	if peer == 0:
+		_wev.rpc(scene_key(w), kind, args)
+	elif peer != me:
+		_wev.rpc_id(peer, scene_key(w), kind, args)
+
+
+@rpc("any_peer", "reliable")
+func _wev(key: String, kind: String, args: Array) -> void:
+	var w := world()
+	if w and scene_key(w) == key:
+		mute += 1
+		w.net_wev(kind, args, multiplayer.get_remote_sender_id())
+		mute -= 1

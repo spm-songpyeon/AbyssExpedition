@@ -18,6 +18,7 @@ var taunt := false
 var sprite: HeroSprite
 var _to := Vector2.ZERO
 var _pets: Array = []         # 소환수 그림자 (Summon.puppet)
+var ice: IceBox = null        # 얼어붙은 모습
 
 
 func setup(w: Node, id: int, h: String, name_s: String) -> void:
@@ -28,6 +29,8 @@ func setup(w: Node, id: int, h: String, name_s: String) -> void:
 	sprite = HeroSprite.new()
 	sprite.setup(h)
 	add_child(sprite)
+	ice = IceBox.new()
+	add_child(ice)
 
 
 func cloaked() -> bool:
@@ -49,6 +52,7 @@ func apply(d: Array) -> void:
 	shield = d[9]
 	visible = true
 	modulate.a = 0.45 if cloak else (0.5 if dead else 1.0)
+	ice.set_t(float(d[11]) if d.size() > 11 else 0.0)
 	var pets: Array = d[10] if d.size() > 10 else []
 	while _pets.size() < pets.size():
 		var s := Summon.new()

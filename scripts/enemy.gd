@@ -480,8 +480,8 @@ func _strike(p: Node2D) -> void:
 		world.proj_layer.add_child(pr)
 	elif position.distance_to(p.position) <= rng + radius + 22:
 		p.take_hit(dmg, false, self)
-		if def.has("poison") and p is Player:   # 독침 전갈: 3초 동안 독
-			p.poison(dmg * 0.12)
+		if def.has("poison"):   # 독침 전갈: 3초 동안 독 (다른 사람 그림자면 그 사람에게)
+			world.status_on(p, "poison", dmg * 0.12)
 
 func _spawner_tick(dt: float, dist: float) -> void:
 	sprite.moving = false
@@ -509,14 +509,27 @@ func _spawner_tick(dt: float, dist: float) -> void:
 # ---------------------------------------------------------------- 엘리트 (웹판 makeElite)
 ## 접두어 na개. 체력 ×1.7~2.8(막), 공격력 ×1.3, 방어력 +5, 크기 ×1.25, 경험치·골드 증가.
 ## 강철의 접두어는 1막에서 나오지 않아요 (모든 에피소드·난이도)
-func make_elite(na: int) -> void:
+## rng 를 주면 그걸로 골라요 (멀티: 모든 컴퓨터에서 같은 결과)
+func make_elite(na: int, rng: RandomNumberGenerator = null) -> void:
 	if not elite.is_empty() or boss != "" or spawner or dummy:
 		return
 	var pool: Array = DB.affix.keys()
+	pool.sort()
 	if Game.act == 0:
 		pool.erase("iron")
-	pool.shuffle()
-	elite = pool.slice(0, na)
+	for i in range(pool.size() - 1, 0, -1):
+		var j: int = rng.randi_range(0, i) if rng else randi_range(0, i)
+		var tmp = pool[i]
+		pool[i] = pool[j]
+		pool[j] = tmp
+	apply_elite(pool.slice(0, na))
+
+
+## 정해진 접두어로 엘리트 만들기 (멀티: 방장이 보낸 목록)
+func apply_elite(list: Array) -> void:
+	if not elite.is_empty() or list.is_empty():
+		return
+	elite = list.duplicate()
 	mhp = round(mhp * [1.7, 2.1, 2.5, 2.8][mini(Game.act, 3)])
 	hp = mhp
 	dmg *= 1.3
@@ -590,7 +603,11 @@ func bleed(total: float, t: float) -> void:
 func _jail_tick(dt: float) -> void:
 	jail_t -= dt
 	var v := jail_who
-	if is_instance_valid(v) and not v.dead:
+	if is_instance_valid(v) and v is Ghost:   # 다른 사람을 가뒀으면: 처음 한 번 그 사람에게 알려요 (그쪽에서 붙잡아요)
+		if not has_meta("jail_sent"):
+			set_meta("jail_sent", true)
+			Net.wev("jail", [nid, jail_t], v.peer)
+	elif is_instance_valid(v) and not v.dead:
 		v.position = position
 		v.velocity = Vector2.ZERO
 		if v is Player:
@@ -600,8 +617,7 @@ func _jail_tick(dt: float) -> void:
 	if jail_t <= 0:
 		if is_instance_valid(v) and not v.dead:
 			v.take_hit(jail_d * 2.5, false, jail_src if is_instance_valid(jail_src) else null)
-			if v is Player:   # 얼음 감옥이 터지면 추위 +40
-				v.cold += 40.0
+			world.status_on(v, "cold", 40.0)   # 얼음 감옥이 터지면 추위 +40
 		FX.ring(world.fx_layer, position, 80, Color(0.88, 0.96, 1), 0.4)
 		world.shake(8.0)
 		_die(null)

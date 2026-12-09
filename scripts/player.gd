@@ -26,6 +26,7 @@ var nbr := ""
 var bdef: Dictionary = {}          # 고른 빌드 (data/builds.json)
 var cold := 0.0                    # 5막 추위 (0~100, 100이면 얼어붙어요)
 var frz := 0.0                     # 얼어붙은 남은 시간 (그림)
+var ice: IceBox = null
 var _chit: Dictionary = {}         # 추위: 적마다 마지막으로 맞은 시각
 var pois_t := 0.0                  # 독 (독침 전갈): 남은 시간·0.5초마다 피해
 var pois_d := 0.0
@@ -111,6 +112,8 @@ func setup(w: Node, h: String) -> void:
 	sprite.setup(h)
 	sprite.nbr = nbr
 	add_child(sprite)
+	ice = IceBox.new()   # 얼어붙은 모습 (5막 추위)
+	add_child(ice)
 	calc()
 	hp = stats.hp
 	mp = stats.mp
@@ -398,6 +401,8 @@ func _physics_process(dt: float) -> void:
 	if dead:
 		return
 	Game.shield_tick(self, dt)
+	if ice:
+		ice.set_t(frz)
 	if pois_t > 0:
 		pois_t -= dt
 		_pois_a += dt

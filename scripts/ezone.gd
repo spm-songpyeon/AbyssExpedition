@@ -22,6 +22,7 @@ var col := Color(1, 0.3, 0.2)
 var slow := false             # 맞으면 둔화 (모래폭풍 띠)
 var stun_t := 0.0             # 맞으면 기절 (얼음 덫)
 var on_fire: Callable         # 터질 때 (이 장판을 넘겨요)
+var visual := false           # 멀티: 방장이 보낸 그림 (피해 없음)
 
 var _t := 0.0
 var _fired := false
@@ -30,6 +31,27 @@ var _next := 0.0
 
 func _ready() -> void:
 	z_index = -4
+	if not visual and Net.online and Net.is_host:   # 다른 사람 화면에도 경고가 보이게
+		Net.wev("ez", [kind, position, r, r0, a, len, w, h, delay, dur, col.to_html()])
+
+
+## 방장이 보낸 경고 장판 그림 만들기
+static func from_net(wd: Node, d: Array) -> void:
+	var z := EZone.new()
+	z.world = wd
+	z.visual = true
+	z.kind = str(d[0])
+	z.position = d[1]
+	z.r = d[2]
+	z.r0 = d[3]
+	z.a = d[4]
+	z.len = d[5]
+	z.w = d[6]
+	z.h = d[7]
+	z.delay = d[8]
+	z.dur = d[9]
+	z.col = Color.html(str(d[10]))
+	wd.fx_layer.add_child(z)
 
 
 func _targets() -> Array:
@@ -62,17 +84,18 @@ func inside(p: Vector2) -> bool:
 
 
 func _hit(mult: float) -> void:
+	if visual:
+		return
 	for o in _targets():
 		if not inside(o.position):
 			continue
 		if dmg > 0:
 			o.take_hit(dmg * mult, false, src if is_instance_valid(src) else null)
-		if o == world.player:
-			if slow:
-				world.player.buff["hazslow"] = maxf(float(world.player.buff.get("hazslow", 0.0)), 0.8)
-			if stun_t > 0 and not world.player.buff.has("inv"):
-				world.player.buff["stun"] = stun_t
-				FX.text_at(world.fx_layer, o.position + Vector2(0, -40), "얼음 덫", Color(0.75, 0.91, 1), 13)
+		if slow:
+			world.status_on(o, "slow", 0.8)
+		if stun_t > 0:
+			world.status_on(o, "stun", stun_t)
+			FX.text_at(world.fx_layer, o.position + Vector2(0, -40), "얼음 덫", Color(0.75, 0.91, 1), 13)
 
 
 func _physics_process(dt: float) -> void:
@@ -80,7 +103,7 @@ func _physics_process(dt: float) -> void:
 	if not _fired and _t >= delay:
 		_fired = true
 		_hit(1.0)
-		if on_fire.is_valid():
+		if on_fire.is_valid() and not visual:
 			on_fire.call(self)
 		_next = tick
 	elif _fired and dur > 0 and _t < delay + dur:

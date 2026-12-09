@@ -497,16 +497,23 @@ func _populate_field() -> void:
 					if e and not rm.get("boss", false) and not rm.get("midb", false):
 						mobs.append(e)
 		# 엘리트 (웹판 spawnRoom): 방마다 확률 p로 n마리 (접두어 aff개), 나머지도 extra 확률로 접두어 1개
+		# 멀티: 모든 컴퓨터가 같은 씨앗으로 골라서 같은 몬스터가 같은 엘리트가 돼요
 		var cfg := elite_cfg(true)
+		var er := RandomNumberGenerator.new()
+		er.seed = Game.run_seed * 7 + Game.act * 977 + int(rm.cx) * 31 + int(rm.cy) * 17 + 99
 		mobs = mobs.filter(func(x): return not x.spawner)
-		mobs.shuffle()
-		var n: int = int(cfg.n) if randf() < float(cfg.p) else 0
+		for i in range(mobs.size() - 1, 0, -1):
+			var j := er.randi_range(0, i)
+			var tmp = mobs[i]
+			mobs[i] = mobs[j]
+			mobs[j] = tmp
+		var n: int = int(cfg.n) if er.randf() < float(cfg.p) else 0
 		for e in mobs:
 			if n > 0:
-				e.make_elite(int(cfg.aff))
+				e.make_elite(int(cfg.aff), er)
 				n -= 1
-			elif randf() < float(cfg.extra):
-				e.make_elite(1)
+			elif er.randf() < float(cfg.extra):
+				e.make_elite(1, er)
 	if boss_ref == null:
 		var b: Dictionary = field.rooms[-1]
 		boss_ref = spawn_enemy(str(act_def.boss), dungeon.fpos(Vector2(b.cx, b.cy)))
@@ -1313,7 +1320,7 @@ func net_my_state() -> Array:
 		if n is Summon and not n.puppet and (n.lead == null or n.lead == player) and not n.is_queued_for_deletion():
 			pets.append([n.kind, n.position.x, n.position.y, n.col, n.aura_r])
 	var p := player
-	return [p.position.x, p.position.y, p.face, p.velocity.length() > 5, p.hp, float(p.stats.hp), p.dead, p.buff.has("cloak"), p.lv, p.shield, pets]
+	return [p.position.x, p.position.y, p.face, p.velocity.length() > 5, p.hp, float(p.stats.hp), p.dead, p.buff.has("cloak"), p.lv, p.shield, pets, p.frz]
 
 
 func net_pstate(peer: int, d: Array) -> void:
@@ -1352,7 +1359,7 @@ func net_enemy_snap() -> PackedFloat32Array:
 	for e in _enemy_list:
 		if e.dead or e.nid < 0:
 			continue
-		var fl := (1 if e.sprite.moving else 0) | (2 if e.sprite.attacking else 0)
+		var fl := (1 if e.sprite.moving else 0) | (2 if e.sprite.attacking else 0) | (4 if not e.visible else 0)
 		a.append_array([e.nid, e.position.x, e.position.y, e.hp, e.face, fl])
 	return a
 
@@ -1369,6 +1376,7 @@ func net_esnap(d: PackedFloat32Array) -> void:
 			var fl := int(d[i + 5])
 			e.sprite.moving = fl & 1 != 0
 			e.sprite.attacking = fl & 2 != 0
+			e.visible = fl & 4 == 0   # 카심 연막: 숨으면 다른 사람 화면에서도 안 보여요
 			if e.hp < e.mhp:
 				e.aggro = true
 		i += 6
@@ -1396,10 +1404,12 @@ func net_edie(nid: int) -> void:
 	e.queue_free()
 
 
-func net_espawn(nid: int, k: String, pos: Vector2, xp: float, gold: float) -> void:
+func net_espawn(nid: int, k: String, pos: Vector2, xp: float, gold: float, el: Array = []) -> void:
 	var e := spawn_enemy(k, pos)
 	if e == null:
 		return
+	if not el.is_empty():   # 방장 쪽에서 엘리트가 된 몬스터 (둥지 새끼 등)
+		e.apply_elite(el)
 	eid.erase(e.nid)
 	e.nid = nid
 	eid[nid] = e
@@ -1566,6 +1576,7 @@ func _process(dt: float) -> void:
 	_meter_tick()
 	_haz_tick(dt)
 	_cold_tick(dt)
+	_jail_pin(dt)
 	_seal_tick()
 	if _shake > 0:
 		_shake = maxf(0.0, _shake - dt * 30)
@@ -1901,8 +1912,22 @@ static func chest_res(roll: float) -> Array:
 	return ["mimic", 50, "미믹"]
 
 
-func _open_chest(a: Dictionary) -> void:
+func _open_chest(a: Dictionary, remote := false) -> void:
 	a.used = true
+	if remote:   # 다른 사람이 연 상자: 그림만 (보상·미믹은 연 사람·방장이 처리)
+		a.st = 1
+		a.t0 = Time.get_ticks_msec()
+		(a.node as Node2D).queue_redraw()
+		get_tree().create_timer(1.7, true).timeout.connect(func():
+			var mim: bool = chest_res(float(a.roll))[0] == "mimic"
+			a.st = 3 if mim else 2
+			if mim and Net.is_host:
+				var m := spawn_enemy("mimic", a.pos)
+				if m:
+					m.aggro = true
+			(a.node as Node2D).queue_redraw())
+		return
+	Net.wev("chest", [interacts.find(a)])
 	a.st = 1
 	a.t0 = Time.get_ticks_msec()
 	player.buff["inv"] = maxf(float(player.buff.get("inv", 0.0)), 1.0)
@@ -1929,9 +1954,10 @@ func _chest_resolve(a: Dictionary) -> void:
 		FX.burst(fx_layer, pos, Color(0.79, 0.64, 0.29), 30, 240)
 		hud.banner("미믹이다!", "보물상자가 미믹으로 변했습니다")
 		log_msg("보물상자가 미믹이었습니다! 므엑~!", Color(1, 0.7, 0.54))
-		var e := spawn_enemy("mimic", pos)
-		if e:
-			e.aggro = true
+		if not Net.online or Net.is_host:   # 멀티: 몬스터는 방장만 만들어요 (방장이 모두에게 보내요)
+			var e := spawn_enemy("mimic", pos)
+			if e:
+				e.aggro = true
 	else:
 		a.st = 2
 		var nm: String = r[2] if k != "gold" else "골드 %dG" % int(a.g)
@@ -2284,6 +2310,7 @@ func _build_hearths() -> void:
 
 func _light_hearth(h: Dictionary) -> void:
 	h.used = true
+	Net.wev("hlit", [hearths.find(h)])
 	FX.burst(fx_layer, h.pos + Vector2(0, -10), Color(1, 0.7, 0.28), 30, 220)
 	FX.ring(fx_layer, h.pos, HEARTH_R, Color(1, 0.81, 0.54), 0.6)
 	log_msg("모닥불을 피웠습니다. 곁에 있으면 추위가 가십니다.", Color(1, 0.81, 0.42))
@@ -2291,6 +2318,7 @@ func _light_hearth(h: Dictionary) -> void:
 
 ## 엘퀴네스 체력 50%: 모든 모닥불이 꺼져요 (다시 피울 수 있어요)
 func hearths_out() -> void:
+	Net.wev("hout", [])
 	for h in hearths:
 		if h.used:
 			h.used = false
@@ -2346,3 +2374,65 @@ func _draw_hearths() -> void:
 				var r := 12.0 + sin(k2) * 4.0
 				c.draw_circle(Vector2(sin(k2 * 0.7) * 7, -8 - i * 5), r * (1.0 - i * 0.13), Color(1, 0.45 + i * 0.08, 0.15, 0.6))
 	c.draw_set_transform(Vector2.ZERO)
+
+
+# ------------------------------------------------------------------ 멀티: 장면 안 사건 (Net.wev)
+## hlit 모닥불 켜짐 · hout 모닥불 모두 꺼짐 · chest 상자 열림 · ez 보스 경고 장판(그림)
+## st 상태 이상 (방장 몬스터가 내 캐릭터에게: slow·stun·poison·cold) · jail 얼음 감옥에 갇힘
+func net_wev(kind: String, a: Array, _peer: int) -> void:
+	match kind:
+		"hlit":
+			var i := int(a[0])
+			if i >= 0 and i < hearths.size() and not hearths[i].used:
+				_light_hearth(hearths[i])
+		"hout":
+			hearths_out()
+		"chest":
+			var i := int(a[0])
+			if i >= 0 and i < interacts.size() and interacts[i].kind == "chest" and not interacts[i].used:
+				_open_chest(interacts[i], true)
+		"ez":
+			EZone.from_net(self, a)
+		"st":
+			status_on(player, str(a[0]), float(a[1]))
+		"jail":
+			var e: Enemy = eid.get(int(a[0]))
+			if e and not e.dead:
+				e.jail_who = player
+				e.jail_t = float(a[1])
+				log_msg("얼음 감옥에 갇혔습니다! 감옥을 부수세요", Color(0.62, 0.9, 1))
+
+
+## 상태 이상 걸기: 내 캐릭터면 바로, 다른 사람 그림자(Ghost)면 그 사람에게 보내요
+func status_on(o: Node, kind: String, v: float) -> void:
+	if o is Ghost:
+		Net.wev("st", [kind, v], o.peer)
+		return
+	if o != player or player.dead:
+		return
+	match kind:
+		"slow":
+			player.buff["hazslow"] = maxf(float(player.buff.get("hazslow", 0.0)), v)
+		"stun":
+			if not player.buff.has("inv"):
+				player.buff["stun"] = maxf(float(player.buff.get("stun", 0.0)), v)
+		"poison":
+			player.poison(v)
+		"cold":
+			if cold_map():
+				player.cold += v
+
+
+## 얼음 감옥 (다른 사람 컴퓨터의 그림자 감옥): 갇힌 동안 내 캐릭터를 감옥 자리에 붙잡아 둬요
+func _jail_pin(dt: float) -> void:
+	if not Net.online or Net.is_host or player == null:
+		return
+	for e in _enemy_list:
+		if e.key == "iprison" and e.jail_who == player and not e.dead:
+			e.jail_t -= dt
+			if e.jail_t > 0 and not player.dead:
+				player.position = e.position
+				player.velocity = Vector2.ZERO
+				player.path = PackedVector2Array()
+				if player.target == null:
+					player.target = e

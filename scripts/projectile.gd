@@ -96,8 +96,8 @@ func _physics_process(dt: float) -> void:
 		for p in ts:
 			if p and is_instance_valid(p) and not p.dead and position.distance_to(p.position) < 14 + radius:
 				p.take_hit(dmg, magic, shooter if is_instance_valid(shooter) else null)
-				if slow_t > 0 and p is Player:
-					p.buff["hazslow"] = slow_t
+				if slow_t > 0:
+					world.status_on(p, "slow", slow_t)
 				_burn()
 				queue_free()
 				return

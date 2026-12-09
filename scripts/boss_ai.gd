@@ -351,7 +351,7 @@ func _dash_line(p: Node2D, ln: float, dl: float, dm: float, bz: float, c: String
 
 ## 얼음 감옥: 플레이어를 가둬요. 4초 안에 부수지 못하면 큰 피해 (최대 공격력 ×2.5)
 func _jail(p: Node2D) -> void:
-	if not p is Player:
+	if not (p is Player or p is Ghost):
 		return
 	var j: Enemy = _w().spawn_enemy("iprison", p.position)
 	if j == null:
