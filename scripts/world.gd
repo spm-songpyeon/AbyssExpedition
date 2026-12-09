@@ -23,6 +23,7 @@ var town_npc := Vector2.INF     # 대장장이 위치
 var town_fire := Vector2.INF    # 모닥불 위치
 var _want_smith := false
 var _labels: Node2D             # 글씨(대장간·북문·훈련장·DPS) 그리는 층
+var _shadows: Node2D           # 4막 소품 그림자
 var _decor: Node2D              # 목책·울타리·모닥불 그리는 층
 var _font: Font
 var _leaving := false
@@ -47,9 +48,22 @@ var _portal_msg_t := 0.0
 var _revive_t := 0.0
 
 
+## 캐릭터·몬스터 테두리 색: 막 바닥과 반대되는 옅은 색 [r, g, b, 진하기]
+const OUTLINE := {
+	"town": [0.10, 0.07, 0.04, 0.6],    # 밝은 풀밭·흙 → 진한 갈색
+	"cave": [0.95, 0.88, 0.74, 0.62],    # 어두운 잿빛 → 옅은 크림
+	"castle": [1.0, 0.80, 0.50, 0.6],   # 푸른 회색 판석 → 옅은 호박색
+	"hell": [0.62, 0.92, 1.0, 0.6],     # 검붉은 현무암·용암 → 옅은 하늘색
+	"desert": [0.70, 1.0, 0.92, 0.6],   # 붉은 보랏빛 노을 모래 → 옅은 청록
+	"ice": [0.16, 0.08, 0.05, 0.65],      # 하얀 얼음 → 진한 적갈색
+}
+
+
 func _ready() -> void:
 	in_town = Game.in_town
 	act_i = Game.act
+	var oc: Array = OUTLINE.get("town" if Game.in_town else str(DB.acts[Game.act].get("decor", "cave")), OUTLINE.cave)
+	HeroSprite.outline = Color(oc[0], oc[1], oc[2], oc[3])
 	dungeon = Dungeon.new()
 	if in_town:
 		act_def = DB.town
@@ -272,14 +286,35 @@ func _populate() -> void:
 const FIELD_SKIN := {
 	"cave": {   # 1막 잿빛 거미굴: 갈색 흙 → 회색 재, 벽에 거미줄 커튼, 재 점
 		"fl0": [58, 56, 57], "fl1": [74, 71, 70], "moss": [62, 66, 54], "soil": [78, 70, 64], "has_moss": 1.0,
-		"face0": [98, 93, 90], "face1": [50, 47, 49], "top": [44, 42, 44], "rim": [112, 106, 100], "cob": 13.0,
+		"face0": [98, 93, 90], "face1": [50, 47, 49], "top": [44, 42, 44], "rim": [112, 106, 100], "cob": 13.0, "wallh": 112.0, "ceil_dark": 1.0,
 		"vein": [255, 120, 40], "has_vein": 1.0, "spk": [255, 150, 70], "has_spk": 1.0,
 		"has_bfl": 1.0, "bfl0": [60, 50, 70], "bfl1": [80, 66, 94], "bspk": [210, 110, 255],
 		"sig_ash": 1.0, "sig_web": 1.0},
 	"castle": {   # 2막 몰락한 왕성: 푸른 회색 판석, 벽돌 벽에 아치 창, 석재 윗면, 보스 방 찢어진 융단
 		"fl0": [62, 65, 77], "fl1": [82, 86, 100], "moss": [74, 84, 64], "soil": [78, 64, 52], "has_moss": 0.0,
-		"face0": [102, 87, 79], "face1": [53, 45, 44], "top": [40, 40, 50], "rim": [120, 112, 104], "tile": 32.0,
+		"face0": [102, 87, 79], "face1": [53, 45, 44], "top": [40, 40, 50], "rim": [120, 112, 104], "tile": 32.0, "wallh": 112.0, "ceil_dark": 1.0,
 		"sig_arch": 1.0, "acc0": [104, 28, 38], "acc1": [168, 136, 64]},
+	"ice": {   # 5막 얼어붙은 미궁: 밝고 조용한 얼음 바닥, 얼음 벽돌 벽 + 얼어붙은 그림자, 눈 덮인 윗면, 크레바스
+		"fl0": [116, 142, 178], "fl1": [136, 162, 198], "moss": [104, 116, 136], "soil": [214, 226, 240], "has_moss": 0.0,
+		"face0": [84, 124, 176], "face1": [40, 62, 104], "top": [142, 164, 194], "rim": [206, 222, 240], "wallh": 112.0, "ceil_dark": 0.85,
+		"ice": 1.0, "has_spk": 1.0, "spk": [240, 250, 255]},
+	"hell": {   # 3막 불꽃 첨탑: 흑요석 벽돌 바닥 + 웹판 용암 금, 용암 웅덩이, 허공 위에 뜬 첨탑, 떨어지는 옆면의 불빛
+		"fl0": [44, 38, 37], "fl1": [58, 48, 45], "has_moss": 0.0, "lava": 1.0, "voidc": 1.0, "obs": 1.0,
+		"face0": [75, 38, 27], "face1": [33, 16, 12], "top": [16, 6, 6], "rim": [130, 76, 52], "wallh": 112.0,
+		"vein": [255, 110, 30], "has_vein": 1.0, "cob": 13.0},
+	"desert": {   # 4막 황혼 사구: 해 질 녘 붉은 보랏빛 모래(전갈 모래색과 구분), 부드러운 모래 비탈, 긴 그림자
+		"fl0": [138, 92, 84], "fl1": [162, 112, 94], "has_moss": 0.0, "dune": 1.0,
+		"face0": [176, 122, 102], "face1": [98, 60, 78], "top": [112, 74, 72], "rim": [190, 136, 110], "sand": 1.0, "wallh": 112.0, "ceil_dark": 0.7},
+}
+
+## 막별 소품: 벽 밑 / 바닥 / 빛 나는 소품 (art/field/<막>/)
+const FIELD_PROPS := {
+	"hell": {"wall": ["brazier", "spikes", "spikes", "skulls"], "floor": ["skulls", "spikes", "brazier"],
+		"glow": {"brazier": [1.0, 0.54, 0.23, 0.85]}},
+	"desert": {"wall": ["obelisk", "buried_pillar", "dune", "dune", "pot"], "floor": ["bones", "dune", "pot", "buried_pillar"],
+		"glow": {}, "shadow": true},
+	"ice": {"wall": ["ice_pillar", "crystal", "crystal_b", "snowrock", "snowrock"], "floor": ["snowrock", "crystal", "crystal_b"],
+		"glow": {"ice_pillar": [0.55, 0.88, 1.0, 0.55], "crystal": [0.55, 0.88, 1.0, 0.5], "crystal_b": [0.55, 0.88, 1.0, 0.5], "hearth": [1.0, 0.62, 0.25, 0.9]}},
 }
 
 
@@ -288,6 +323,15 @@ func _build_field_floor() -> void:
 	for k in d.size():
 		if d[k] != 0:
 			d[k] = 255
+	if field.decor == "ice" or field.decor == "hell":
+		_mark_holes(d)
+	var hm: ImageTexture = null
+	if field.decor == "ice":   # 크레바스만 흰색 → 셰이더가 부드럽게 읽어 테두리를 매끈하게
+		var h := PackedByteArray()
+		h.resize(d.size())
+		for k in d.size():
+			h[k] = 255 if d[k] == 128 else 0
+		hm = ImageTexture.create_from_image(Image.create_from_data(field.cw, field.ch, false, Image.FORMAT_R8, h))
 	var mask := Image.create_from_data(field.cw, field.ch, false, Image.FORMAT_R8, d)
 	var spr := Sprite2D.new()
 	spr.texture = ImageTexture.create_from_image(mask)
@@ -298,6 +342,10 @@ func _build_field_floor() -> void:
 	mat.shader = load("res://shaders/field.gdshader")
 	mat.set_shader_parameter("origin", dungeon.origin)
 	mat.set_shader_parameter("mask", spr.texture)
+	if hm:
+		mat.set_shader_parameter("hmask", hm)
+	if FIELD_SKIN.get(field.decor, {}).get("ceil_dark", 0.0) > 0.0:
+		mat.set_shader_parameter("cdist", _ceil_dist(d, int(FIELD_SKIN[field.decor].get("wallh", 64.0))))
 	var skin: Dictionary = FIELD_SKIN.get(field.decor, {})
 	for k in skin:
 		var v = skin[k]
@@ -311,6 +359,78 @@ func _build_field_floor() -> void:
 		mat.set_shader_parameter("carpet_v", 1.0 if cr.size.y > cr.size.x else 0.0)
 	spr.material = mat
 	floor_layer.add_child(spr)
+
+
+## 바닥·벽 앞면에서 떨어진 거리 (가로세로 10, 대각 14, 최대 255) → 셰이더가 벽 윗면 띠와 천장 그림자를 그려요
+func _ceil_dist(d: PackedByteArray, wallh: int) -> ImageTexture:
+	var W := field.cw
+	var H := field.ch
+	var N := wallh / Field.FC
+	var D := PackedInt32Array()
+	D.resize(W * H)
+	D.fill(255)
+	for i in W:
+		var run := 999
+		for j in range(H - 1, -1, -1):
+			var k := j * W + i
+			run = 0 if d[k] != 0 else run + 1
+			if run <= N:
+				D[k] = 0
+	for j in H:
+		for i in W:
+			var k := j * W + i
+			var v := D[k]
+			if v == 0:
+				continue
+			if i > 0: v = mini(v, D[k - 1] + 10)
+			if j > 0:
+				v = mini(v, D[k - W] + 10)
+				if i > 0: v = mini(v, D[k - W - 1] + 14)
+				if i < W - 1: v = mini(v, D[k - W + 1] + 14)
+			D[k] = v
+	for j in range(H - 1, -1, -1):
+		for i in range(W - 1, -1, -1):
+			var k := j * W + i
+			var v := D[k]
+			if v == 0:
+				continue
+			if i < W - 1: v = mini(v, D[k + 1] + 10)
+			if j < H - 1:
+				v = mini(v, D[k + W] + 10)
+				if i < W - 1: v = mini(v, D[k + W + 1] + 14)
+				if i > 0: v = mini(v, D[k + W - 1] + 14)
+			D[k] = v
+	var b := PackedByteArray()
+	b.resize(W * H)
+	for k in W * H:
+		b[k] = mini(D[k], 255)
+	return ImageTexture.create_from_image(Image.create_from_data(W, H, false, Image.FORMAT_R8, b))
+
+
+## 방 안 구멍(field.gd rm.holes)을 마스크에 128로 표시 → 셰이더가 크레바스·용암으로 그려요 (벽 칸만)
+func _mark_holes(d: PackedByteArray) -> void:
+	var F := Field.FC
+	for rm in field.rooms:
+		for hh in rm.get("holes", []):
+			var r0: Rect2
+			if hh.get("rect", false):
+				r0 = Rect2(hh.x, hh.y, hh.w, hh.h)
+			else:
+				r0 = Rect2(hh.x - hh.r * 1.3, hh.y - hh.r * 1.1, hh.r * 2.6, hh.r * 2.2)
+			for j in range(maxi(0, floori((r0.position.y - field.y0) / F)), mini(field.ch, ceili((r0.end.y - field.y0) / F) + 1)):
+				for i in range(maxi(0, floori((r0.position.x - field.x0) / F)), mini(field.cw, ceili((r0.end.x - field.x0) / F) + 1)):
+					var k := j * field.cw + i
+					if d[k] != 0:
+						continue
+					var x := field.x0 + i * F + F / 2.0
+					var y := field.y0 + j * F + F / 2.0
+					var inside := false
+					if hh.get("rect", false):
+						inside = r0.has_point(Vector2(x, y))
+					else:
+						inside = Vector2(x - hh.x, (y - hh.y) * 1.2).length() < hh.r * 1.25
+					if inside:
+						d[k] = 128
 
 
 ## 2막 보스 방 융단: 보스 방 입구에서 가운데(왕좌)까지, Field 좌표
@@ -368,6 +488,9 @@ func _build_field_decor() -> void:
 	if field.decor == "castle":
 		_build_castle_decor()
 		return
+	if FIELD_PROPS.has(field.decor):
+		_build_props_decor(FIELD_PROPS[field.decor])
+		return
 	if field.decor != "cave":
 		return
 	var wall_layer := Node2D.new()
@@ -408,6 +531,54 @@ func _build_field_decor() -> void:
 		# 바닥을 가로지르는 거미줄 가닥
 		if rng.randf() < 0.6:
 			_silk(c, R)
+
+
+## 3·4·5막 소품: 벽 밑 (벽에 기대는 것) + 바닥 (방 가운데는 싸움 자리라 비워요) + 빛
+func _build_props_decor(pr: Dictionary) -> void:
+	var rng := dungeon.rng
+	var glow: Dictionary = pr.get("glow", {})
+	for rm in field.rooms:
+		var c := dungeon.fpos(Vector2(rm.cx, rm.cy))
+		var R := float(rm.R)
+		var boss_room: bool = rm.get("boss", false)
+		for k in rng.randi_range(3, 6):
+			var p := _below_wall(c, R)
+			if p != Vector2.INF:
+				_prop_lit(str(pr.wall[rng.randi() % pr.wall.size()]), p + Vector2(0, 8), glow)
+		if not boss_room:
+			for k in rng.randi_range(1, 3):
+				_prop_lit(str(pr.floor[rng.randi() % pr.floor.size()]), dungeon.random_floor_near(c, R * 0.85, R * 0.4), glow)
+	# 5막: 시작 방에 모닥불, 보스 방 네 귀퉁이에 얼음 기둥
+	if field.decor == "ice":
+		var s0: Dictionary = field.rooms[0]
+		var sp := dungeon.random_floor_near(dungeon.fpos(Vector2(s0.cx, s0.cy)), 160.0, 90.0)
+		_prop_lit("hearth", sp, glow)
+		if not field.br.is_empty():
+			var bc := dungeon.fpos(Vector2(field.br.cx, field.br.cy))
+			for o in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+				var q: Vector2 = bc + o * float(field.br.R) * Vector2(0.55, 0.45)
+				if dungeon.walkable(q):
+					_prop_lit("ice_pillar", q, glow)
+
+
+func _prop_lit(n: String, foot: Vector2, glow: Dictionary) -> void:
+	var s := _field_prop(ent_layer, n, foot)
+	if field.decor == "desert":   # 낮은 해(왼쪽) → 오른쪽으로 길게 눕는 그림자
+		if _shadows == null:
+			_shadows = Node2D.new()
+			_shadows.z_index = -6
+			add_child(_shadows)
+		var sh := Sprite2D.new()
+		sh.texture = s.texture
+		sh.centered = false
+		sh.offset = s.offset
+		sh.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		sh.transform = Transform2D(Vector2(2, 0), Vector2(-3.2, 0.7), foot)
+		sh.modulate = Color(0.1, 0.04, 0.12, 0.42)
+		_shadows.add_child(sh)
+	if glow.has(n):
+		var g: Array = glow[n]
+		_small_light(foot + Vector2(0, -s.texture.get_height()), Color(g[0], g[1], g[2]), g[3])
 
 
 ## 2막 소품: 벽 밑 기둥·석상, 촛불(따뜻한 빛), 바닥 돌무더기·뼈, 창으로 드는 달빛, 보스 방 왕좌

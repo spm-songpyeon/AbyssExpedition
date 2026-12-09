@@ -28,6 +28,30 @@ var _sk_dur := 0.5
 var _meta: Dictionary = {}
 var _tex: Texture2D
 
+## 테두리: 막 배경과 반대되는 옅은 색 (world.gd 가 막에 들어갈 때 정해요). a = 진하기
+static var outline := Color(0, 0, 0, 0.0)
+static var _omat: ShaderMaterial
+
+
+static func outline_mat() -> ShaderMaterial:
+	if _omat == null:
+		_omat = ShaderMaterial.new()
+		_omat.shader = load("res://shaders/outline.gdshader")
+	return _omat
+
+
+## 같은 그림을 상하좌우로 조금씩 밀어서 한 가지 색으로 찍어요 → 바깥에 얇은 테두리
+static func stamp(ci: CanvasItem, tex: Texture2D, dst: Rect2, src: Rect2, w := 1.6) -> void:
+	if outline.a <= 0.0:
+		return
+	var c := Color(outline.r + 4.0, outline.g + 4.0, outline.b + 4.0, outline.a)
+	for o in [Vector2(w, 0), Vector2(-w, 0), Vector2(0, w), Vector2(0, -w)]:
+		ci.draw_texture_rect_region(tex, Rect2(dst.position + o, dst.size), src, c)
+
+
+func _enter_tree() -> void:
+	material = outline_mat()
+
 
 func setup(h: String) -> void:
 	hero = h
@@ -145,6 +169,7 @@ func _draw() -> void:
 	var src := Rect2(fr[0], fr[1], fr[2], fr[3])
 	var dst := Rect2(-float(fr[4]) * K, -float(fr[5]) * K, float(fr[2]) * K, float(fr[3]) * K)
 	var mod := Color(1.8, 1.8, 1.8) if hurt > 0.04 else Color.WHITE
+	stamp(self, _tex, dst, src)
 	draw_texture_rect_region(_tex, dst, src, mod)
 	draw_set_transform(Vector2.ZERO)
 

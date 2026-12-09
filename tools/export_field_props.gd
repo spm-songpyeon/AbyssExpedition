@@ -13,6 +13,12 @@ func _initialize() -> void:
 	th = ts[1]
 	_save("castle", {"pillar": pillar(false), "pillar_broken": pillar(true), "rubble": rubble(), "candle": candle(),
 		"bones": bones(), "statue": statue(), "throne": throne()})
+	th = ts[2]
+	_save("hell", {"spikes": spikes(), "skulls": skulls(), "brazier": brazier()})
+	th = ts[3]
+	_save("desert", {"bones": bones(), "obelisk": obelisk(), "dune": dune(), "pot": pot(), "buried_pillar": buried_pillar()})
+	th = ts[4]
+	_save("ice", {"crystal": crystal(0), "crystal_b": crystal(1), "snowrock": snowrock(), "ice_pillar": ice_pillar(), "hearth": hearth()})
 	print("저장: ", OUT)
 	quit()
 

@@ -38,7 +38,7 @@ const MODC_S := [[1, 1, 2], [1, 1, 2], [1, 1, 2], [1, 2, 3]]
 const POT_COST := 50
 
 const DMUL := [1.0, 1.2, 1.45]
-const FIELD_DECORS := ["cave", "castle"]  # 웹판 열린 필드 + 막 특징(4차 시안)을 쓰는 막. 하나씩 늘려요.
+const FIELD_DECORS := ["cave", "castle", "hell", "desert", "ice"]  # 웹판 열린 필드 + 막 특징(4차 시안)을 쓰는 막. 하나씩 늘려요.
 
 # 다음 막 맵을 마을에 있는 동안 뒤에서 미리 만들어 둬요 (들어갈 때 렉 없게)
 var _pre_task := -1

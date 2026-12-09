@@ -17,6 +17,9 @@ func _initialize() -> void:
 	var g = root.get_node("Game")
 	g.new_run(hero, 0, 0)
 	if a.size() > 3: g.build = a[3]   # 빌드 (없으면 첫 번째)
+	if OS.get_environment("AP_ACT") != "":   # 시작 막 (1부터): AP_ACT=3
+		g.act = int(OS.get_environment("AP_ACT")) - 1
+		g.in_town = false
 	# 용병: AP_MERCS="glad:0,pri:0,nec:1"
 	for x in OS.get_environment("AP_MERCS").split(",", false):
 		var q: PackedStringArray = x.split(":")

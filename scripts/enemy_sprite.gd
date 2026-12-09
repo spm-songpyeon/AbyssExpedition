@@ -28,6 +28,10 @@ func setup(k: String, def: Dictionary) -> void:
 	_t = randf() * 6.0
 
 
+func _enter_tree() -> void:
+	material = HeroSprite.outline_mat()
+
+
 func top() -> float:
 	if _tex:
 		return _tex.get_height() * float(_cfg.get("sc", 1.0)) * big * 0.92 - radius * 0.55
@@ -73,11 +77,12 @@ func _draw() -> void:
 	draw_set_transform(Vector2(0, feet), 0, Vector2(sx, sy))
 	var mod := Color.WHITE
 	if hurt > 0.04:
-		mod = Color(2, 2, 2)
+		mod = Color(2, 2, 2)   # 테두리 표시(4 이상)와 겹치지 않게 4 아래로
 	if _cfg.has("glow"):
 		var g: Array = _cfg["glow"]
 		var gc := Color(g[0], g[1], g[2], float(g[3]) * 0.35)
 		draw_texture_rect_region(_tex, Rect2(-fw * sc / 2 - 2, -fh * sc - 2, fw * sc + 4, fh * sc + 4), Rect2(d * fw, 0, fw, fh), gc)
+	HeroSprite.stamp(self, _tex, Rect2(-fw * sc / 2, -fh * sc, fw * sc, fh * sc), Rect2(d * fw, 0, fw, fh))
 	draw_texture_rect_region(_tex, Rect2(-fw * sc / 2, -fh * sc, fw * sc, fh * sc), Rect2(d * fw, 0, fw, fh), mod)
 	draw_set_transform(Vector2.ZERO)
 
