@@ -59,6 +59,8 @@ func _draw() -> void:
 		draw_circle(Vector2(0, -radius * 0.4), radius, col if hurt <= 0.04 else col.lightened(0.6))
 		draw_circle(Vector2(cos(face) * radius * 0.5, -radius * 0.5), radius * 0.25, col2)
 		return
+	if float(get_parent().get("esh")) > 0:   # 보호막 고리
+		draw_arc(Vector2(0, -radius * 0.4), radius + 12, 0, TAU, 32, Color(0.75, 0.86, 1, 0.85), 2.5)
 	var nf := int(_cfg.get("n", 8))
 	var sc := float(_cfg.get("sc", 1.0)) * big
 	var fw := float(_tex.get_width()) / nf

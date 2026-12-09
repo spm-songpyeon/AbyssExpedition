@@ -11,8 +11,6 @@ var hero := ""                 # 지금 고른 영웅 (직업 전용 핵심 룬 
 var _shards: Label
 var _cshards: Label
 var _slots: HBoxContainer
-var _spl: HBoxContainer        # 스펠 줄: D·F 칸 + 고를 수 있는 스펠 6개
-var _sp_slot := 0              # 지금 바꿀 칸 (0 = D, 1 = F)
 
 
 func _init(f: Font, fr: Font, h := "") -> void:
@@ -39,8 +37,8 @@ func _ready() -> void:
 	var top := HBoxContainer.new()
 	top.add_theme_constant_override("separation", 14)
 	v.add_child(top)
-	top.add_child(_label("스펠 · 룬", 30, PURPLE, font))
-	var sub := _label("스펠 2개(D·F)를 고르고, 원정 성공 보상으로 얻은 룬을 끼워요 · 언제든 바꿀 수 있어요", 14, DIM, font_r)
+	top.add_child(_label("룬", 30, PURPLE, font))
+	var sub := _label("원정 성공 보상으로 얻은 룬을 끼워요 · 핵심 룬 1개 + 일반 룬 여러 개 · 언제든 바꿀 수 있어요", 14, DIM, font_r)
 	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(sub)
@@ -48,10 +46,6 @@ func _ready() -> void:
 	_cshards = _chip(top, "res://art/runes/shard.png", Color(0.95, 0.7, 1), Color(1.3, 0.7, 1.4))
 	_cur = _chip(top, "res://art/icons/glyph/badge.png", GOLD)
 	top.add_child(_btn("✕ 닫기", close, Vector2(100, 40)))
-	# 스펠 줄
-	_spl = HBoxContainer.new()
-	_spl.add_theme_constant_override("separation", 8)
-	v.add_child(_spl)
 	# 장착 칸
 	_slots = HBoxContainer.new()
 	_slots.add_theme_constant_override("separation", 10)
@@ -67,7 +61,7 @@ func _ready() -> void:
 	_tabs.add_theme_constant_override("separation", 6)
 	left.add_child(_tabs)
 	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(740, 340)
+	sc.custom_minimum_size = Vector2(740, 404)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	left.add_child(sc)
 	_grid = GridContainer.new()
@@ -77,7 +71,7 @@ func _ready() -> void:
 	sc.add_child(_grid)
 	var dp := PanelContainer.new()
 	dp.add_theme_stylebox_override("panel", _box(Color(0.11, 0.09, 0.12), Color(0.45, 0.38, 0.6), 18))
-	dp.custom_minimum_size = Vector2(380, 392)
+	dp.custom_minimum_size = Vector2(380, 456)
 	mid.add_child(dp)
 	_detail = VBoxContainer.new()
 	_detail.add_theme_constant_override("separation", 9)
@@ -121,7 +115,6 @@ func refresh() -> void:
 	_shards.text = "룬 파편 %d" % int(Meta.data.get("shards", 0))
 	_cshards.text = "핵심 파편 %d" % int(Meta.data.get("cshards", 0))
 	_cur.text = "휘장 %d" % Meta.badges()
-	_fill_spells()
 	# 장착 칸
 	for c in _slots.get_children():
 		c.queue_free()
@@ -379,73 +372,3 @@ func _buy_shard(id: String) -> void:
 	Meta.data.req = req
 	Meta.save()
 	refresh()
-
-
-# ---------------------------------------------------------------- 스펠 (웹판 룬 설정 1단계 '스펠')
-## D·F 칸을 눌러 바꿀 칸을 고르고, 오른쪽 스펠을 누르면 그 칸에 들어가요 (이미 다른 칸에 있으면 서로 바꿔요)
-func _fill_spells() -> void:
-	for c in _spl.get_children():
-		c.queue_free()
-	var cur: Array = Player.spell_list().map(func(x): return str(x.id))
-	var lb := _label("스펠", 16, Color(0.56, 0.89, 1), font)
-	lb.custom_minimum_size = Vector2(52, 0)
-	lb.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_spl.add_child(lb)
-	for k in 2:
-		var id: String = cur[k]
-		var b := _sp_btn(id, "%s 칸" % ["D", "F"][k], Vector2(150, 56), k == _sp_slot, Color(0.56, 0.89, 1))
-		b.pressed.connect(func():
-			_sp_slot = k
-			refresh())
-		_spl.add_child(b)
-	var sep := _label("→", 18, DIM, font)
-	sep.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_spl.add_child(sep)
-	for id in Player.SPELL_DEF:
-		var o: int = cur.find(id)
-		var b := _sp_btn(id, ("%s 장착 중" % ["D", "F"][o]) if o >= 0 else "", Vector2(112, 56), false, GOLD if o >= 0 else EDGE)
-		b.tooltip_text = "%s — %s · 재사용 %d초" % [Player.SPELL_DEF[id].n, Player.SPELL_DEF[id].d, int(Player.SPELL_DEF[id].cd)]
-		b.pressed.connect(func():
-			var sp: Array = Player.spell_list().map(func(x): return str(x.id))   # 누르는 순간의 칸 상태
-			var o2: int = sp.find(id)
-			var kk := _sp_slot
-			if o2 == kk:
-				return
-			if o2 >= 0:
-				sp[o2] = sp[kk]
-			sp[kk] = id
-			Meta.data["spl"] = sp
-			Meta.save()
-			_sp_slot = 1 - kk
-			refresh())
-		_spl.add_child(b)
-
-
-func _sp_btn(id: String, sub: String, sz: Vector2, on: bool, edge: Color) -> Button:
-	var b := Button.new()
-	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = sz
-	b.add_theme_stylebox_override("normal", _box(Color(0.12, 0.17, 0.22) if on else Color(0.1, 0.08, 0.11), GOLD if on else edge))
-	b.add_theme_stylebox_override("hover", _box(Color(0.16, 0.2, 0.26), GOLD))
-	var h := HBoxContainer.new()
-	h.set_anchors_preset(Control.PRESET_FULL_RECT)
-	h.offset_left = 6
-	h.add_theme_constant_override("separation", 6)
-	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	b.add_child(h)
-	var ic := TextureRect.new()
-	ic.texture = DB.tex("res://art/icons/spell/%s.png" % id)
-	ic.custom_minimum_size = Vector2(40, 40)
-	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-	ic.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_child(ic)
-	var v := VBoxContainer.new()
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	h.add_child(v)
-	if sub != "":
-		v.add_child(_label(sub, 11, Color(0.56, 0.89, 1) if sub.ends_with("칸") else GOLD, font_r))
-	v.add_child(_label(str(Player.SPELL_DEF[id].n), 15, Color.WHITE, font))
-	return b

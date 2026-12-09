@@ -106,6 +106,20 @@ func _blasts(p: Node2D, n: int, r: float, dl: float, step: float, dm: float, c: 
 			"on_fire": func(z): FX.burst(_w().fx_layer, z.position, Color.html(c).lightened(0.2), 16, 220)})
 
 
+## 기절로 패턴 끊기: 돌진·칼날 폭풍·준비 동작과 아직 안 터진 경고 장판을 없애요. 끊은 게 있으면 true
+func interrupt() -> bool:
+	var cut := dash_t > 0 or whirl > 0 or busy > 0
+	dash_t = 0.0
+	whirl = 0.0
+	busy = 0.0
+	for z in _w().fx_layer.get_children():
+		if z is EZone and z.src == e and not z._fired and z.dur < 30.0:
+			z.queue_free()
+			cut = true
+	e.sprite.attacking = false
+	return cut
+
+
 ## 한 프레임. true 면 이번 프레임 움직임을 보스 패턴이 맡았어요 (기본 AI 건너뜀)
 func tick(dt: float, p: Node2D) -> bool:
 	if home == Vector2.INF:

@@ -23,6 +23,7 @@ var rehome := false        # 대상이 사라지면 가까운 다른 적을 쫓�
 var turn := 6.0
 var scale_k := 0.7
 var visual := false        # 멀티: 다른 사람이 쏜 그림 (맞히지 않아요)
+var burn := false            # 몬스터 탄: 맞거나 떨어진 자리에 불길 장판 (불꽃 술사)
 var slow_t := 0.0           # 몬스터 탄: 맞으면 이만큼 둔화 (보스 거미줄·모래 탄)
 var tag := ""              # 피해 집계 꼬리표 (만들 때의 world.dmg_tag: Q·W·E·R, 비면 기본 공격)
 
@@ -61,6 +62,7 @@ func _physics_process(dt: float) -> void:
 		queue_redraw()
 		return
 	if _dist > max_dist or not world.dungeon.walkable(position):
+		_burn()
 		if on_end.is_valid():
 			on_end.call(position)
 		queue_free()
@@ -96,6 +98,7 @@ func _physics_process(dt: float) -> void:
 				p.take_hit(dmg, magic, shooter if is_instance_valid(shooter) else null)
 				if slow_t > 0 and p is Player:
 					p.buff["hazslow"] = slow_t
+				_burn()
 				queue_free()
 				return
 
@@ -109,3 +112,22 @@ func _draw() -> void:
 	else:
 		draw_circle(Vector2.ZERO, radius, Color(col, 0.35))
 		draw_circle(Vector2.ZERO, radius * 0.55, col)
+
+
+## 불꽃 술사 탄: 떨어진 자리에 2.5초 불길 (0.5초마다 탄 피해의 20%)
+func _burn() -> void:
+	if not burn or from_player or visual:
+		return
+	burn = false
+	var z := EZone.new()
+	z.world = world
+	z.src = shooter if is_instance_valid(shooter) else null
+	z.position = position
+	z.r = 55.0
+	z.delay = 0.05
+	z.dmg = dmg * 0.2
+	z.dur = 2.5
+	z.tick = 0.5
+	z.tick_mul = 1.0
+	z.col = Color.html("#ff7a2a")
+	world.fx_layer.add_child(z)

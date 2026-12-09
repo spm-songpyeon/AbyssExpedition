@@ -66,6 +66,13 @@ var jail_who: Node2D = null    # 얼음 감옥: 가둔 사람·남은 시간·�
 var jail_t := 0.0
 var jail_d := 0.0
 var jail_src: Node = null
+var esh := 0.0                 # 보호막 (눈보라 무녀가 걸어 줘요)
+var _rev := false              # 붕대 미라: 한 번 다시 일어났는지
+var _sup_t := -1.0             # 사제 치유·무녀 보호막 간격
+var _hatch := 8.0              # 거미 알: 부화까지 남은 시간
+var cc_imm := 0.0              # 보스 광폭화: 군중제어 면역 남은 시간
+var _cc_acc := 0.0             # 보스가 군중제어에 묶여 있던 시간 (5초면 광폭화)
+var _stun_c := false
 
 
 func setup(w: Node, k: String, ep: int, diff: int, act_i: int) -> void:
@@ -135,6 +142,13 @@ func take_hit(raw: float, magic: bool, src: Node, crit_ok: bool = true, show_cri
 		crit = true
 	last_crit = crit
 	d = maxf(0.1, round(d * 10.0) / 10.0)
+	if esh > 0:   # 보호막이 먼저 막아요
+		var ab := minf(esh, d)
+		esh -= ab
+		d -= ab
+		if d <= 0.0:
+			FX.text_at(world.fx_layer, position + Vector2(0, -sprite.top() - 6), "흡수", Color(0.75, 0.85, 1), 12)
+			return 0.0
 	world.meter_add(src, d if dummy else minf(d, maxf(0.0, hp)))   # 피해 집계
 	if src is Player and src.buff.has("clar") and str(world.get("dmg_tag")) in ["Q", "W", "E", "R"]:   # 스펠 총명: 스킬 피해 4% 마나 흡수
 		src.mp = minf(float(src.stats.mp), src.mp + d * 0.04)
@@ -195,6 +209,13 @@ func dps() -> float:
 
 
 func _die(src: Node) -> void:
+	if def.has("revive") and not _rev and not proxy:   # 붕대 미라: 한 번은 체력 50%로 다시 일어나요
+		_rev = true
+		hp = mhp * 0.5
+		stun = 1.6
+		FX.text_at(world.fx_layer, position + Vector2(0, -sprite.top() - 14), "다시 일어남", Color(0.85, 0.78, 0.63), 13)
+		FX.burst(world.fx_layer, position, Color(0.85, 0.78, 0.63), 14, 120)
+		return
 	dead = true
 	if key == "iprison" and jail_t > 0 and is_instance_valid(jail_who):
 		FX.text_at(world.fx_layer, jail_who.position + Vector2(0, -44), "탈출!", Color(0.75, 0.91, 1), 15)
@@ -231,6 +252,18 @@ func _physics_process(dt: float) -> void:
 	if key == "iprison":
 		_jail_tick(dt)
 		return
+	if def.has("prop"):   # 움직이지 않는 물건 (알·핵·분신): 알은 8초 뒤 부화
+		if def.has("egg"):
+			_hatch -= dt
+			if _hatch <= 0:
+				var c: Enemy = world.spawn_enemy(str(def.egg), position)
+				if c:
+					c.aggro = true
+					FX.burst(world.fx_layer, position, Color(0.71, 1, 0.42), 16, 160)
+				xp = 0.0
+				gold = 0.0
+				_die(null)
+		return
 	taunt_t = maxf(0.0, taunt_t - dt)
 	var p := _target(dt)
 	if p == null:   # 노릴 사람이 없어요 (모두 쓰러짐)
@@ -264,6 +297,10 @@ func _physics_process(dt: float) -> void:
 	if spawner:
 		_spawner_tick(dt, dist)
 		return
+	if boss != "":
+		_boss_cc(dt)
+	if aggro and (def.has("heal") or def.has("shield")):
+		_support_tick(dt)
 	if not aggro or stun > 0:
 		velocity = Vector2.ZERO
 		sprite.moving = false
@@ -273,6 +310,14 @@ func _physics_process(dt: float) -> void:
 			_bai = BossAI.new(self)
 		if _bai.tick(dt, p):
 			return
+	# 투창병·얼음 망령: 가까이 오면 뒷걸음질 (웹판 kite)
+	if def.has("kite") and dist < 190 and _wind <= 0:
+		face = to_p.angle()
+		sprite.face = face
+		velocity = -to_p.normalized() * spd * (0.6 if slow > 0 else 1.0)
+		move_and_slide()
+		sprite.moving = true
+		return
 	var reach := rng + radius + 14
 	if _wind > 0:
 		_wind -= dt
@@ -404,22 +449,39 @@ func _strike(p: Node2D) -> void:
 	if p.dead:
 		return
 	var ranged := rng > 100
-	if ranged:
+	if ranged and def.has("beam"):   # 태양 사제: 경고 띠 뒤 광선
+		var z := EZone.new()
+		z.world = world
+		z.src = self
+		z.kind = "line"
+		z.position = position
+		z.a = (p.position - position).angle()
+		z.len = rng + 90.0
+		z.w = 36.0
+		z.delay = 0.75
+		z.dmg = dmg * 1.2
+		z.col = Color.html("#ffd86b")
+		world.fx_layer.add_child(z)
+	elif ranged:
+		var sh: Dictionary = def.get("shot", {})
 		var pr := Projectile.new()
 		pr.world = world
 		pr.from_player = false
 		pr.position = position
-		pr.vel = (p.position - position).normalized() * 330
+		pr.vel = (p.position - position).normalized() * float(sh.get("spd", 330))
 		pr.dmg = dmg
 		pr.magic = key in ["gsham", "priest", "cultist", "sunpr", "fshaman"]
 		pr.max_dist = rng + 80
-		pr.col = sprite.col2
+		pr.col = Color.html(str(sh.col)) if sh.has("col") else sprite.col2
 		pr.radius = 6
 		pr.shooter = self
+		pr.slow_t = 1.5 if float(sh.get("slow", 0)) > 0 else 0.0   # 독침 거미·얼음 망령: 맞으면 둔화
+		pr.burn = sh.has("burn")                                   # 불꽃 술사: 떨어진 자리에 불길
 		world.proj_layer.add_child(pr)
 	elif position.distance_to(p.position) <= rng + radius + 22:
 		p.take_hit(dmg, false, self)
-
+		if def.has("poison") and p is Player:   # 독침 전갈: 3초 동안 독
+			p.poison(dmg * 0.12)
 
 func _spawner_tick(dt: float, dist: float) -> void:
 	sprite.moving = false
@@ -541,3 +603,67 @@ func _jail_tick(dt: float) -> void:
 		FX.ring(world.fx_layer, position, 80, Color(0.88, 0.96, 1), 0.4)
 		world.shake(8.0)
 		_die(null)
+
+
+## 사제: 4초마다 가까운(260) 다친 동료 치유 / 무녀: 5초마다 가까운(280) 동료에게 보호막 (체력 비율이 낮은 쪽부터)
+func _support_tick(dt: float) -> void:
+	var cfg: Dictionary = def.get("heal", def.get("shield", {}))
+	if _sup_t < 0:
+		_sup_t = float(cfg.every)
+	_sup_t -= dt
+	if _sup_t > 0:
+		return
+	_sup_t = float(cfg.every)
+	var heal := def.has("heal")
+	var best: Enemy = null
+	for o in world.enemies():
+		if o == self or o.dead or o.def.has("prop") or o.position.distance_to(position) > float(cfg.r):
+			continue
+		if heal and o.hp >= o.mhp:
+			continue
+		if not heal and o.esh > 0:
+			continue
+		if best == null or o.hp / o.mhp < best.hp / best.mhp:
+			best = o
+	if best == null:
+		return
+	var m: float = DB.mob_mul(Game.ep, Game.diff)["hp"]
+	if heal:
+		var h := minf(best.mhp - best.hp, float(cfg.amt) * m)
+		best.hp += h
+		FX.text_at(world.fx_layer, best.position + Vector2(0, -best.sprite.top() - 8), "+%s" % (("%.1f" % h) if h < 10 else str(int(h))), Color(0.49, 1, 0.6), 12)
+		FX.ring(world.fx_layer, best.position, best.radius + 10, Color(0.49, 1, 0.6), 0.5)
+	else:
+		best.esh = float(cfg.amt) * m
+		FX.ring(world.fx_layer, best.position, best.radius + 12, Color(0.75, 0.85, 1), 0.5)
+
+
+## 보스: 기절하면 준비 중이던 패턴이 끊기고, 5초 넘게 묶이면 광폭화 (10초 동안 군중제어 면역)
+func _boss_cc(dt: float) -> void:
+	if cc_imm > 0:
+		cc_imm -= dt
+		stun = 0.0
+		slow = 0.0
+		return
+	if stun > 0 or slow > 0:
+		_cc_acc += dt
+		if _cc_acc >= 5.0:
+			_cc_acc = 0.0
+			cc_imm = 10.0
+			stun = 0.0
+			slow = 0.0
+			FX.text_at(world.fx_layer, position + Vector2(0, -sprite.top() - 30), "광폭화! (군중제어 면역)", Color(1, 0.35, 0.29), 20)
+			FX.ring(world.fx_layer, position, radius + 60, Color(1, 0.35, 0.29), 0.6)
+			world.shake(8.0)
+			world.log_msg("%s이(가) 광폭화했습니다! 10초 동안 군중제어에 면역입니다" % display_name, Color(1, 0.54, 0.48))
+			return
+	else:
+		_cc_acc = maxf(0.0, _cc_acc - dt * 0.5)
+	if stun > 0 and not _stun_c:
+		_stun_c = true
+		_wind = 0.0
+		if _bai != null and _bai.interrupt():
+			FX.text_at(world.fx_layer, position + Vector2(0, -sprite.top() - 30), "패턴 차단!", Color(1, 0.88, 0.54), 18)
+			FX.ring(world.fx_layer, position, radius + 30, Color(1, 0.88, 0.54), 0.4)
+	elif stun <= 0:
+		_stun_c = false

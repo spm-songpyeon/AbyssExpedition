@@ -12,6 +12,7 @@ var _info: Label
 var _build := ""
 var _upg_btn: Button
 var _rune_btn: Button
+var _spell_btn: Button
 var _bwin: Control
 var _cards: Dictionary = {}
 var _pv: SkillPreview
@@ -115,33 +116,52 @@ func _ready() -> void:
 	add_child(back)
 	# 휘장 강화 (오른쪽 위)
 	_upg_btn = Button.new()
-	_upg_btn.position = Vector2(1010, 20)
-	_upg_btn.custom_minimum_size = Vector2(250, 52)
+	_upg_btn.position = Vector2(1036, 120)   # 오른쪽 위 세로 줄: 스펠 · 룬 · 휘장 강화
+	_upg_btn.custom_minimum_size = Vector2(224, 46)
 	_upg_btn.icon = DB.tex("res://art/icons/glyph/badge.png")
 	_upg_btn.expand_icon = true
 	_upg_btn.add_theme_font_override("font", font)
-	_upg_btn.add_theme_font_size_override("font_size", 17)
+	_upg_btn.add_theme_font_size_override("font_size", 16)
+	_upg_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_upg_btn.add_theme_color_override("font_color", GOLD)
 	_upg_btn.pressed.connect(open_upg)
 	add_child(_upg_btn)
 	# 룬 (휘장 강화 왼쪽)
 	_rune_btn = Button.new()
-	_rune_btn.position = Vector2(780, 20)
-	_rune_btn.custom_minimum_size = Vector2(216, 52)
+	_rune_btn.position = Vector2(1036, 68)
+	_rune_btn.custom_minimum_size = Vector2(224, 46)
 	_rune_btn.icon = DB.tex("res://art/runes/shard.png")
 	_rune_btn.expand_icon = true
 	_rune_btn.add_theme_font_override("font", font)
-	_rune_btn.add_theme_font_size_override("font_size", 17)
+	_rune_btn.add_theme_font_size_override("font_size", 16)
+	_rune_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	_rune_btn.add_theme_color_override("font_color", Color(0.85, 0.75, 1))
 	_rune_btn.pressed.connect(open_runes)
 	add_child(_rune_btn)
+	# 스펠 (룬 왼쪽)
+	_spell_btn = Button.new()
+	_spell_btn.position = Vector2(1036, 16)
+	_spell_btn.custom_minimum_size = Vector2(224, 46)
+	_spell_btn.expand_icon = true
+	_spell_btn.add_theme_font_override("font", font)
+	_spell_btn.add_theme_font_size_override("font_size", 16)
+	_spell_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_spell_btn.add_theme_color_override("font_color", Color(0.56, 0.89, 1))
+	_spell_btn.pressed.connect(open_spells)
+	add_child(_spell_btn)
 	var sl := _label("슬롯 %d" % (Meta.slot + 1) if Meta.slot >= 0 else "", 14, Color(0.8, 0.75, 0.65))
-	sl.position = Vector2(1012, 76)
+	sl.position = Vector2(24, 64)
 	add_child(sl)
 	_refresh()
 	if Meta.open_upg:
 		Meta.open_upg = false
 		open_upg()
+
+
+func open_spells() -> void:
+	var w := SpellWin.new(font, load("res://fonts/Pretendard-Regular.otf"))
+	w.on_close = _refresh
+	add_child(w)
 
 
 func open_runes() -> void:
@@ -217,11 +237,15 @@ func _refresh() -> void:
 		_info.text += "  ·  어려움을 깨면 %s 열림" % DB.episodes[_ep + 1].n
 	if _upg_btn:
 		_upg_btn.text = " 휘장 강화 · 보유 %d" % Meta.badges()
+	if _spell_btn:   # 스펠 버튼: 지금 고른 D·F 이름과 아이콘
+		var sp := Player.spell_list()
+		_spell_btn.text = " 스펠 · %s / %s" % [sp[0].n, sp[1].n]
+		_spell_btn.icon = DB.tex("res://art/icons/spell/%s.png" % sp[0].id)
 	if _rune_btn:
 		var nr := 0
 		for k in Meta.data.get("runes", {}):
 			nr += 1
-		_rune_btn.text = " 스펠·룬 · 보유 %d" % nr
+		_rune_btn.text = " 룬 · 보유 %d" % nr
 		_rune_btn.visible = Meta.slot >= 0
 
 

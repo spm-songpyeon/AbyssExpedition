@@ -24,6 +24,9 @@ var shield := 0.0
 var sh_layers: Array = []   # 보호막 겹 (Game.shield_tick)
 var nbr := ""
 var bdef: Dictionary = {}          # 고른 빌드 (data/builds.json)
+var pois_t := 0.0                  # 독 (독침 전갈): 남은 시간·0.5초마다 피해
+var pois_d := 0.0
+var _pois_a := 0.0
 var move_a := 0.0                  # 방향키로 마지막에 나아가던 방향 (구르기류 스킬)
 var pas := ""                      # 빌드 패시브 id
 var skills: Skills
@@ -392,6 +395,16 @@ func _physics_process(dt: float) -> void:
 	if dead:
 		return
 	Game.shield_tick(self, dt)
+	if pois_t > 0:
+		pois_t -= dt
+		_pois_a += dt
+		if _pois_a >= 0.5:
+			_pois_a = 0.0
+			if not buff.has("inv"):
+				hp -= pois_d
+				FX.text_at(world.fx_layer, position + Vector2(0, -30), ("%.1f" % pois_d) if pois_d < 10 else str(int(pois_d)), Color(0.61, 0.88, 0.36), 12)
+				if hp <= 0:
+					take_hit(0.1, true, null)
 	for i in cd.size():
 		if i < 4 and skills and skills.cd_frozen(i):
 			continue
@@ -926,3 +939,9 @@ func gain_xp(v: float) -> void:
 
 func xp_need() -> float:
 	return float(DB.xpn[mini(lv - 1, DB.xpn.size() - 1)])
+
+
+## 독침 전갈에게 맞으면: 3초 동안 0.5초마다 d 피해
+func poison(d: float) -> void:
+	pois_t = 3.0
+	pois_d = maxf(0.01, d)
