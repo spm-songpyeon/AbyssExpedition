@@ -1,0 +1,410 @@
+class_name Shop
+extends Control
+## 대장간 상점 창 (웹판 #shop · docs/town-smith-meta.md D-2)
+## 탭: 공격 · 주문력 · 방어 · 유틸 · 스킬  (칭호·용병 탭은 그 기능을 만들 때 추가)
+## 아래: 내 아이템 칸 — 누르면 판매 확인, 한 번 더 누르면 판매(계열에 쓴 골드의 60%)
+
+const GOLD := Color(0.95, 0.76, 0.31)
+const STONE := Color(0.56, 0.89, 1)
+const EDGE := Color(0.55, 0.45, 0.3, 0.9)
+const TABS := [["atk", "공격"], ["ap", "주문력"], ["def", "방어"], ["util", "유틸"], ["skill", "스킬"]]
+const TIER_N := ["", "기본", "강화", "전설", "신화"]
+const TIER_C := [Color.WHITE, Color(0.78, 0.68, 0.55), Color(0.8, 0.85, 0.92), Color(1, 0.82, 0.35), Color(1, 0.55, 0.25)]
+const STAT_N := {
+	"ad": ["공격력", 0], "ap": ["주문력", 0], "ar": ["방어력", 0], "hp": ["최대 체력", 0], "mp": ["최대 마나", 0],
+	"cr": ["치명타 확률", 1], "cdm": ["치명타 피해", 1], "ls": ["생명력 흡수", 1], "th": ["받은 피해 반사", 1],
+	"as": ["공격 속도", 1], "ha": ["스킬 가속", 1], "mr": ["마나 재생/초", 0], "rg": ["체력 재생/초", 0],
+	"cs": ["시전 속도", 1], "apm": ["주문력", 1], "bd": ["엘리트·보스 피해", 1],
+	"pet": ["소환물 피해", 1], "ally": ["아군 회복·보호", 1],
+}
+
+var world: Node
+var font: Font
+var font_r: Font
+var tab := "atk"
+var _body: VBoxContainer
+var _tabs: HBoxContainer
+var _money: Label
+var _info: RichTextLabel
+var _inv_row: HBoxContainer
+var _sell_pending := ""
+
+
+func setup(w: Node, f: Font, fr: Font) -> void:
+	world = w
+	font = f
+	font_r = fr
+	visible = false
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	var bg := TextureRect.new()
+	bg.texture = DB.tex("res://art/town/shop_bg.jpg")
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	add_child(bg)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.3)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(dim)
+	var center := CenterContainer.new()
+	add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var pc := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.06, 0.05, 0.04, 0.88)
+	sb.border_color = EDGE
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(16)
+	pc.add_theme_stylebox_override("panel", sb)
+	pc.custom_minimum_size = Vector2(980, 600)
+	center.add_child(pc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	pc.add_child(v)
+	# 제목 줄
+	var top := HBoxContainer.new()
+	v.add_child(top)
+	top.add_child(_lbl("원정대 대장간", 24, GOLD, font, true))
+	_money = _lbl("", 17, Color.WHITE, font)
+	top.add_child(_money)
+	var close := Button.new()
+	close.text = "닫기 (Esc)"
+	close.add_theme_font_override("font", font)
+	close.pressed.connect(close_shop)
+	top.add_child(close)
+	# 탭
+	_tabs = HBoxContainer.new()
+	_tabs.add_theme_constant_override("separation", 6)
+	v.add_child(_tabs)
+	# 내용 (스크롤)
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(0, 330)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(sc)
+	_body = VBoxContainer.new()
+	_body.add_theme_constant_override("separation", 8)
+	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(_body)
+	# 설명 칸
+	_info = RichTextLabel.new()
+	_info.bbcode_enabled = true
+	_info.custom_minimum_size = Vector2(0, 62)
+	_info.add_theme_font_override("normal_font", font_r)
+	_info.add_theme_font_override("bold_font", font)
+	_info.add_theme_font_size_override("normal_font_size", 14)
+	_info.add_theme_font_size_override("bold_font_size", 15)
+	_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(_info)
+	# 내 아이템 칸
+	_inv_row = HBoxContainer.new()
+	_inv_row.add_theme_constant_override("separation", 6)
+	v.add_child(_inv_row)
+
+
+func _lbl(t: String, sz: int, c: Color, f: Font, expand := false) -> Label:
+	var l := Label.new()
+	l.text = t
+	l.add_theme_font_override("font", f)
+	l.add_theme_font_size_override("font_size", sz)
+	l.add_theme_color_override("font_color", c)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if expand:
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return l
+
+
+func open_shop() -> void:
+	_sell_pending = ""
+	visible = true
+	refresh()
+
+
+func close_shop() -> void:
+	visible = false
+
+
+func _unhandled_key_input(ev: InputEvent) -> void:
+	if visible and ev.is_action_pressed("pause"):
+		close_shop()
+		get_viewport().set_input_as_handled()
+
+
+# ------------------------------------------------------------------ 그리기
+func refresh() -> void:
+	var p: Player = world.player
+	_money.text = "%d G    돌 %d    " % [p.gold, p.stones]
+	for c in _tabs.get_children():
+		c.queue_free()
+	for t in TABS:
+		var b := Button.new()
+		b.text = "  %s  " % t[1]
+		b.toggle_mode = true
+		b.button_pressed = tab == t[0]
+		b.add_theme_font_override("font", font)
+		b.add_theme_font_size_override("font_size", 16)
+		b.pressed.connect(func(): tab = t[0]; _info.text = ""; refresh())
+		_tabs.add_child(b)
+	for c in _body.get_children():
+		c.queue_free()
+	match tab:
+		"util": _util_tab(p)
+		"skill": _skill_tab(p)
+		_: _item_tab(p)
+	_inv(p)
+
+
+## 공격·주문력·방어 탭: 1단계 아이템마다 한 줄 (기본 → 강화 → 전설 → 신화)
+func _item_tab(p: Player) -> void:
+	for id in DB.items:
+		var it: Dictionary = DB.items[id]
+		if int(it.t) != 1 or str(it.get("cat", "")) != tab:
+			continue
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 6)
+		var line: Array = Game.line_of(id)
+		var have := Game.owned_in_line(id)
+		var have_t := int(DB.items[have].t) if have != "" else 0
+		for x in line:
+			var xt := int(DB.items[x].t)
+			var state := ""
+			var why: String = Game.can_buy(x, p.gold, p.stones)
+			if x == have:
+				state = "own"
+			elif xt < have_t:
+				state = "done"
+			elif why == "":
+				state = "buy"
+			elif xt == have_t + 1:
+				state = "next"
+			else:
+				state = "lock"
+			row.add_child(_item_cell(x, state, why))
+		_body.add_child(row)
+
+
+func _item_cell(id: String, state: String, why: String) -> Button:
+	var it: Dictionary = DB.items[id]
+	var t := int(it.t)
+	var sub := "%dG" % Game.price(id)
+	if Game.STONE_COST[t] > 0:
+		sub += " · 돌 %d" % Game.STONE_COST[t]
+	var tag: String = {"own": "보유", "done": "✓ 완료", "buy": sub, "next": sub, "lock": sub}[state]
+	var tag_c: Color = {"own": GOLD, "done": Color(0.55, 0.75, 0.55), "buy": Color.WHITE, "next": Color(1, 0.5, 0.45), "lock": Color(0.5, 0.5, 0.5)}[state]
+	var b := _cell(load("res://art/icons/item/%s.png" % id), str(it.n), tag, TIER_C[t], tag_c, 228)
+	if state in ["lock", "done"]:
+		b.modulate = Color(0.55, 0.55, 0.55)
+	if state == "own":
+		_edge(b, GOLD)
+	b.mouse_entered.connect(func(): _info.text = _item_info(id, state, why))
+	b.pressed.connect(func(): _try_buy(id))
+	return b
+
+
+func _cell(icon: Texture2D, title: String, sub: String, title_c: Color, sub_c: Color, w: int) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(w, 64)
+	b.focus_mode = Control.FOCUS_NONE
+	var h := HBoxContainer.new()
+	h.set_anchors_preset(Control.PRESET_FULL_RECT)
+	h.offset_left = 6
+	h.offset_top = 4
+	h.add_theme_constant_override("separation", 8)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(h)
+	if icon:
+		var tr := TextureRect.new()
+		tr.texture = icon
+		tr.custom_minimum_size = Vector2(54, 54)
+		tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		h.add_child(tr)
+	var v := VBoxContainer.new()
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_theme_constant_override("separation", 2)
+	h.add_child(v)
+	v.add_child(_lbl(title, 15, title_c, font))
+	v.add_child(_lbl(sub, 13, sub_c, font_r))
+	return b
+
+
+func _edge(b: Button, c: Color) -> void:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.2, 0.16, 0.1)
+	sb.border_color = c
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(4)
+	b.add_theme_stylebox_override("normal", sb)
+	b.add_theme_stylebox_override("hover", sb)
+
+
+func _stats_text(st: Dictionary) -> String:
+	var out: Array = []
+	for k in st:
+		if k == "mag":
+			continue          # 탄창은 없어진 방식이라 표시 안 해요
+		var nm: Array = STAT_N.get(k, [k, 0])
+		var v := float(st[k])
+		if int(nm[1]) == 1:
+			out.append("%s +%d%%" % [nm[0], roundi(v * 100)])
+		else:
+			out.append("%s +%s" % [nm[0], str(v) if v != floor(v) else str(int(v))])
+	return ", ".join(out)
+
+
+func _item_info(id: String, state: String, why: String) -> String:
+	var it: Dictionary = DB.items[id]
+	var t := int(it.t)
+	var s := "[b]%s[/b]  [color=#%s]%s[/color]   %s" % [it.n, TIER_C[t].to_html(false), TIER_N[t], _stats_text(it.get("s", {}))]
+	if it.has("my"):
+		s += "\n[color=#ff9a50]신화 효과: %s[/color]" % it.my
+	match state:
+		"own": s += "\n[color=#f2c14e]가지고 있어요. 아래 칸을 누르면 팔 수 있어요.[/color]"
+		"done": s += "\n[color=#8fbf8f]이미 더 높은 단계를 가지고 있어요.[/color]"
+		"buy": s += "\n[color=#ffffff]누르면 사요%s[/color]" % (" (이전 단계 칸이 이걸로 바뀌어요)" if t >= 2 else "")
+		_: s += "\n[color=#ff7a70]%s[/color]" % why
+	return s
+
+
+func _try_buy(id: String) -> void:
+	var p: Player = world.player
+	var why: String = Game.can_buy(id, p.gold, p.stones)
+	if why != "":
+		world.log_msg(why, Color(1, 0.5, 0.45))
+		return
+	var cost: Array = Game.buy(id)
+	p.gold -= int(cost[0])
+	p.stones -= int(cost[1])
+	p.calc()
+	world.log_msg("%s 구매!" % DB.items[id].n, GOLD)
+	refresh()
+
+
+## 유틸 탭: 물약, 장화(원정당 1개), 스탯 강화
+func _util_tab(p: Player) -> void:
+	var r1 := HBoxContainer.new()
+	r1.add_theme_constant_override("separation", 6)
+	for i in 2:
+		var nm := "체력 물약" if i == 0 else "마나 물약"
+		var b := _cell(load("res://art/icons/util/%s.png" % ["pot_hp", "pot_mp"][i]), nm, "%dG · 가진 수 %d" % [Game.POT_COST, p.pots[i]], Color.WHITE, Color.WHITE if p.gold >= Game.POT_COST else Color(1, 0.5, 0.45), 228)
+		b.mouse_entered.connect(func(): _info.text = "[b]%s[/b]   %s" % [nm, "최대 체력 40% 회복 (1 키)" if i == 0 else "최대 마나 50% 회복 (2 키)"])
+		b.pressed.connect(func():
+			if p.gold >= Game.POT_COST:
+				p.gold -= Game.POT_COST
+				p.pots[i] += 1
+				refresh())
+		r1.add_child(b)
+	_body.add_child(_lbl("물약", 15, GOLD, font))
+	_body.add_child(r1)
+	_body.add_child(_lbl("장화 (원정당 1개)", 15, GOLD, font))
+	var r2 := HBoxContainer.new()
+	r2.add_theme_constant_override("separation", 6)
+	for bt in DB.boots:
+		var id := str(bt.id)
+		var own := Game.boots == id
+		var ok := Game.boots == "" and p.gold >= int(bt.c)
+		var b := _cell(load("res://art/icons/boots/%s.png" % id), str(bt.n), "보유" if own else "%dG" % int(bt.c), Color.WHITE, GOLD if own else (Color.WHITE if ok else Color(1, 0.5, 0.45)), 228)
+		if own:
+			_edge(b, GOLD)
+		elif Game.boots != "":
+			b.modulate = Color(0.55, 0.55, 0.55)
+		b.mouse_entered.connect(func(): _info.text = "[b]%s[/b]   %s%s" % [bt.n, bt.d, "" if Game.boots == "" or own else "\n[color=#ff7a70]장화는 원정당 1개예요[/color]"])
+		b.pressed.connect(func():
+			if Game.boots == "" and p.gold >= int(bt.c):
+				p.gold -= int(bt.c)
+				Game.boots = id
+				p.calc()
+				refresh())
+		r2.add_child(b)
+	_body.add_child(r2)
+	_body.add_child(_lbl("스탯 강화 (살 때마다 50G씩 비싸져요)", 15, GOLD, font))
+	var r3 := HBoxContainer.new()
+	r3.add_theme_constant_override("separation", 6)
+	for u in DB.supg:
+		var k := str(u.id)
+		var c: int = Game.sup_cost(k)
+		var b := _cell(load("res://art/icons/stat/%s.png" % k), "%s  Lv %d" % [u.n, int(Game.sup[k])], "%dG" % c, Color.WHITE, Color.WHITE if p.gold >= c else Color(1, 0.5, 0.45), 228)
+		b.mouse_entered.connect(func(): _info.text = "[b]%s[/b]   %s (지금 %d단계)" % [u.n, u.d, int(Game.sup[k])])
+		b.pressed.connect(func():
+			var cc: int = Game.sup_cost(k)
+			if p.gold >= cc:
+				p.gold -= cc
+				Game.sup[k] = int(Game.sup[k]) + 1
+				p.calc()
+				refresh())
+		r3.add_child(b)
+	_body.add_child(r3)
+
+
+## 스킬 탭: 스킬 연마 (Q·W·E 단계마다 재사용 대기 −0.5초, R −1초, 최대 3단계)
+func _skill_tab(p: Player) -> void:
+	var br := ""
+	for b in DB.branch.get(Game.hero, []):
+		if str(b[0]) == p.nbr:
+			br = str(b[1]) if b.size() > 1 else p.nbr
+	if br != "":
+		_body.add_child(_lbl("빌드: %s — 원정 중에는 바꿀 수 없어요" % br, 14, Color(0.8, 0.75, 0.65), font_r))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	var keys := ["Q", "W", "E", "R"]
+	for i in 4:
+		var lvl := int(Game.sk_up[i])
+		var k: Dictionary = p.skill_def(i)
+		var mx := lvl >= 3
+		var g: int = 0 if mx else Game.MODC_G[i][lvl]
+		var s: int = 0 if mx else Game.MODC_S[i][lvl]
+		var ok: bool = not mx and p.gold >= g and p.stones >= s
+		var sub := "최대 단계" if mx else "%dG · 돌 %d" % [g, s]
+		var b := _cell(world.hud._icons[i] if world.hud._icons.size() > i else null, "%s %s  %d/3" % [keys[i], k.n, lvl], sub, Color.WHITE, GOLD if mx else (Color.WHITE if ok else Color(1, 0.5, 0.45)), 228)
+		var red := "1초" if i == 3 else "0.5초"
+		b.mouse_entered.connect(func(): _info.text = "[b]%s 연마[/b]   단계마다 재사용 대기 −%s (지금 %.1f초)" % [k.n, red, p.skill_cd(i)])
+		b.pressed.connect(func():
+			var l2 := int(Game.sk_up[i])
+			if l2 >= 3:
+				return
+			var gg: int = Game.MODC_G[i][l2]
+			var ss: int = Game.MODC_S[i][l2]
+			if p.gold >= gg and p.stones >= ss:
+				p.gold -= gg
+				p.stones -= ss
+				Game.sk_up[i] = l2 + 1
+				refresh()
+			else:
+				world.log_msg("골드나 마법의 돌이 부족해요", Color(1, 0.5, 0.45)))
+		row.add_child(b)
+	_body.add_child(row)
+
+
+## 내 아이템 칸 (n / 칸 수). 누르면 판매 확인 → 한 번 더 누르면 판매
+func _inv(p: Player) -> void:
+	for c in _inv_row.get_children():
+		c.queue_free()
+	_inv_row.add_child(_lbl("내 아이템 %d/%d" % [Game.inv.size(), Game.inv_cap()], 14, GOLD, font))
+	for k in Game.inv_cap():
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(58, 58)
+		b.focus_mode = Control.FOCUS_NONE
+		if k < Game.inv.size():
+			var id: String = Game.inv[k]
+			b.icon = load("res://art/icons/item/%s.png" % id)
+			b.expand_icon = true
+			if _sell_pending == id:
+				_edge(b, Color(1, 0.45, 0.35))
+			b.mouse_entered.connect(func(): _info.text = "[b]%s[/b]   %s\n[color=#ffb070]누르면 판매 (+%dG)[/color]" % [DB.items[id].n, _stats_text(DB.items[id].get("s", {})), Game.sell_value(id)])
+			b.pressed.connect(func():
+				if _sell_pending != id:
+					_sell_pending = id
+					_info.text = "[color=#ff8a70][b]%s[/b]을(를) %dG에 팔까요? 한 번 더 누르면 팔아요.[/color]" % [DB.items[id].n, Game.sell_value(id)]
+					_inv(p)
+					return
+				_sell_pending = ""
+				var v: int = Game.sell(id)
+				p.gold += v
+				p.calc()
+				world.log_msg("%s 판매 +%dG" % [DB.items[id].n, v], GOLD)
+				refresh())
+		_inv_row.add_child(b)

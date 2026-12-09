@@ -1,0 +1,1443 @@
+{
+ "icons": [
+  {
+   "cat": "skill",
+   "id": "glad_q",
+   "png": "art/icons/skill/glad_q.png",
+   "hero": "glad",
+   "slot": "Q"
+  },
+  {
+   "cat": "skill",
+   "id": "glad_w",
+   "png": "art/icons/skill/glad_w.png",
+   "hero": "glad",
+   "slot": "W"
+  },
+  {
+   "cat": "skill",
+   "id": "glad_e",
+   "png": "art/icons/skill/glad_e.png",
+   "hero": "glad",
+   "slot": "E"
+  },
+  {
+   "cat": "skill",
+   "id": "glad_r",
+   "png": "art/icons/skill/glad_r.png",
+   "hero": "glad",
+   "slot": "R"
+  },
+  {
+   "cat": "skill",
+   "id": "trk_q",
+   "png": "art/icons/skill/trk_q.png",
+   "hero": "trk",
+   "slot": "Q"
+  },
+  {
+   "cat": "skill",
+   "id": "trk_w",
+   "png": "art/icons/skill/trk_w.png",
+   "hero": "trk",
+   "slot": "W"
+  },
+  {
+   "cat": "skill",
+   "id": "trk_e",
+   "png": "art/icons/skill/trk_e.png",
+   "hero": "trk",
+   "slot": "E"
+  },
+  {
+   "cat": "skill",
+   "id": "trk_r",
+   "png": "art/icons/skill/trk_r.png",
+   "hero": "trk",
+   "slot": "R"
+  },
+  {
+   "cat": "skill",
+   "id": "sni_q",
+   "png": "art/icons/skill/sni_q.png",
+   "hero": "sni",
+   "slot": "Q"
+  },
+  {
+   "cat": "skill",
+   "id": "sni_w",
+   "png": "art/icons/skill/sni_w.png",
+   "hero": "sni",
+   "slot": "W"
+  },
+  {
+   "cat": "skill",
+   "id": "sni_e",
+   "png": "art/icons/skill/sni_e.png",
+   "hero": "sni",
+   "slot": "E"
+  },
+  {
+   "cat": "skill",
+   "id": "sni_r",
+   "png": "art/icons/skill/sni_r.png",
+   "hero": "sni",
+   "slot": "R"
+  },
+  {
+   "cat": "skill",
+   "id": "pri_q",
+   "png": "art/icons/skill/pri_q.png",
+   "hero": "pri",
+   "slot": "Q"
+  },
+  {
+   "cat": "skill",
+   "id": "pri_w",
+   "png": "art/icons/skill/pri_w.png",
+   "hero": "pri",
+   "slot": "W"
+  },
+  {
+   "cat": "skill",
+   "id": "pri_e",
+   "png": "art/icons/skill/pri_e.png",
+   "hero": "pri",
+   "slot": "E"
+  },
+  {
+   "cat": "skill",
+   "id": "pri_r",
+   "png": "art/icons/skill/pri_r.png",
+   "hero": "pri",
+   "slot": "R"
+  },
+  {
+   "cat": "skill",
+   "id": "nec_q",
+   "png": "art/icons/skill/nec_q.png",
+   "hero": "nec",
+   "slot": "Q"
+  },
+  {
+   "cat": "skill",
+   "id": "nec_w",
+   "png": "art/icons/skill/nec_w.png",
+   "hero": "nec",
+   "slot": "W"
+  },
+  {
+   "cat": "skill",
+   "id": "nec_e",
+   "png": "art/icons/skill/nec_e.png",
+   "hero": "nec",
+   "slot": "E"
+  },
+  {
+   "cat": "skill",
+   "id": "nec_r",
+   "png": "art/icons/skill/nec_r.png",
+   "hero": "nec",
+   "slot": "R"
+  },
+  {
+   "cat": "skill",
+   "id": "barb_q",
+   "png": "art/icons/skill/barb_q.png",
+   "hero": "barb",
+   "slot": "Q"
+  },
+  {
+   "cat": "skill",
+   "id": "barb_w",
+   "png": "art/icons/skill/barb_w.png",
+   "hero": "barb",
+   "slot": "W"
+  },
+  {
+   "cat": "skill",
+   "id": "barb_e",
+   "png": "art/icons/skill/barb_e.png",
+   "hero": "barb",
+   "slot": "E"
+  },
+  {
+   "cat": "skill",
+   "id": "barb_r",
+   "png": "art/icons/skill/barb_r.png",
+   "hero": "barb",
+   "slot": "R"
+  },
+  {
+   "cat": "skill",
+   "id": "gun_q",
+   "png": "art/icons/skill/gun_q.png",
+   "hero": "gun",
+   "slot": "Q"
+  },
+  {
+   "cat": "skill",
+   "id": "gun_w",
+   "png": "art/icons/skill/gun_w.png",
+   "hero": "gun",
+   "slot": "W"
+  },
+  {
+   "cat": "skill",
+   "id": "gun_e",
+   "png": "art/icons/skill/gun_e.png",
+   "hero": "gun",
+   "slot": "E"
+  },
+  {
+   "cat": "skill",
+   "id": "gun_r",
+   "png": "art/icons/skill/gun_r.png",
+   "hero": "gun",
+   "slot": "R"
+  },
+  {
+   "cat": "skill",
+   "id": "pal_q",
+   "png": "art/icons/skill/pal_q.png",
+   "hero": "pal",
+   "slot": "Q"
+  },
+  {
+   "cat": "skill",
+   "id": "pal_w",
+   "png": "art/icons/skill/pal_w.png",
+   "hero": "pal",
+   "slot": "W"
+  },
+  {
+   "cat": "skill",
+   "id": "pal_e",
+   "png": "art/icons/skill/pal_e.png",
+   "hero": "pal",
+   "slot": "E"
+  },
+  {
+   "cat": "skill",
+   "id": "pal_r",
+   "png": "art/icons/skill/pal_r.png",
+   "hero": "pal",
+   "slot": "R"
+  },
+  {
+   "cat": "skill",
+   "id": "bard_q",
+   "png": "art/icons/skill/bard_q.png",
+   "hero": "bard",
+   "slot": "Q"
+  },
+  {
+   "cat": "skill",
+   "id": "bard_w",
+   "png": "art/icons/skill/bard_w.png",
+   "hero": "bard",
+   "slot": "W"
+  },
+  {
+   "cat": "skill",
+   "id": "bard_e",
+   "png": "art/icons/skill/bard_e.png",
+   "hero": "bard",
+   "slot": "E"
+  },
+  {
+   "cat": "skill",
+   "id": "bard_r",
+   "png": "art/icons/skill/bard_r.png",
+   "hero": "bard",
+   "slot": "R"
+  },
+  {
+   "cat": "skill",
+   "id": "ele_q",
+   "png": "art/icons/skill/ele_q.png",
+   "hero": "ele",
+   "slot": "Q"
+  },
+  {
+   "cat": "skill",
+   "id": "ele_w",
+   "png": "art/icons/skill/ele_w.png",
+   "hero": "ele",
+   "slot": "W"
+  },
+  {
+   "cat": "skill",
+   "id": "ele_e",
+   "png": "art/icons/skill/ele_e.png",
+   "hero": "ele",
+   "slot": "E"
+  },
+  {
+   "cat": "skill",
+   "id": "ele_r",
+   "png": "art/icons/skill/ele_r.png",
+   "hero": "ele",
+   "slot": "R"
+  },
+  {
+   "cat": "skill",
+   "id": "trk_shot_w",
+   "png": "art/icons/skill/trk_shot_w.png",
+   "hero": "trk",
+   "build": "shot",
+   "slot": "W"
+  },
+  {
+   "cat": "skill",
+   "id": "trk_shot_r",
+   "png": "art/icons/skill/trk_shot_r.png",
+   "hero": "trk",
+   "build": "shot",
+   "slot": "R"
+  },
+  {
+   "cat": "skill",
+   "id": "pal_hammer_q",
+   "png": "art/icons/skill/pal_hammer_q.png",
+   "hero": "pal",
+   "build": "hammer",
+   "slot": "Q"
+  },
+  {
+   "cat": "skill",
+   "id": "pal_hammer_w",
+   "png": "art/icons/skill/pal_hammer_w.png",
+   "hero": "pal",
+   "build": "hammer",
+   "slot": "W"
+  },
+  {
+   "cat": "skill",
+   "id": "pal_hammer_e",
+   "png": "art/icons/skill/pal_hammer_e.png",
+   "hero": "pal",
+   "build": "hammer",
+   "slot": "E"
+  },
+  {
+   "cat": "skill",
+   "id": "pal_hammer_r",
+   "png": "art/icons/skill/pal_hammer_r.png",
+   "hero": "pal",
+   "build": "hammer",
+   "slot": "R"
+  },
+  {
+   "cat": "skill",
+   "id": "bard_harm_e",
+   "png": "art/icons/skill/bard_harm_e.png",
+   "hero": "bard",
+   "build": "harm",
+   "slot": "E"
+  },
+  {
+   "cat": "skill",
+   "id": "sni_flag_q",
+   "png": "art/icons/skill/sni_flag_q.png",
+   "hero": "sni",
+   "build": "flag",
+   "slot": "Q"
+  },
+  {
+   "cat": "skill",
+   "id": "nec_magic_q",
+   "png": "art/icons/skill/nec_magic_q.png",
+   "hero": "nec",
+   "build": "magic",
+   "slot": "Q"
+  },
+  {
+   "cat": "skill",
+   "id": "nec_summon_w",
+   "png": "art/icons/skill/nec_summon_w.png",
+   "hero": "nec",
+   "build": "summon",
+   "slot": "W"
+  },
+  {
+   "cat": "spell",
+   "id": "heal",
+   "png": "art/icons/spell/heal.png"
+  },
+  {
+   "cat": "spell",
+   "id": "clar",
+   "png": "art/icons/spell/clar.png"
+  },
+  {
+   "cat": "spell",
+   "id": "barr",
+   "png": "art/icons/spell/barr.png"
+  },
+  {
+   "cat": "spell",
+   "id": "dance",
+   "png": "art/icons/spell/dance.png"
+  },
+  {
+   "cat": "spell",
+   "id": "ghost",
+   "png": "art/icons/spell/ghost.png"
+  },
+  {
+   "cat": "spell",
+   "id": "flash",
+   "png": "art/icons/spell/flash.png"
+  },
+  {
+   "cat": "item",
+   "id": "sword",
+   "png": "art/icons/item/sword.png",
+   "t": 1,
+   "n": "녹슨 장검"
+  },
+  {
+   "cat": "item",
+   "id": "axe",
+   "png": "art/icons/item/axe.png",
+   "t": 2,
+   "n": "피의 도끼"
+  },
+  {
+   "cat": "item",
+   "id": "doom",
+   "png": "art/icons/item/doom.png",
+   "t": 3,
+   "n": "파멸의 대검"
+  },
+  {
+   "cat": "item",
+   "id": "ragna",
+   "png": "art/icons/item/ragna.png",
+   "t": 4,
+   "n": "종말의 대검"
+  },
+  {
+   "cat": "item",
+   "id": "mail",
+   "png": "art/icons/item/mail.png",
+   "t": 1,
+   "n": "사슬 갑옷"
+  },
+  {
+   "cat": "item",
+   "id": "spike",
+   "png": "art/icons/item/spike.png",
+   "t": 2,
+   "n": "가시 흉갑"
+  },
+  {
+   "cat": "item",
+   "id": "wall",
+   "png": "art/icons/item/wall.png",
+   "t": 3,
+   "n": "수호자의 성벽"
+  },
+  {
+   "cat": "item",
+   "id": "fort",
+   "png": "art/icons/item/fort.png",
+   "t": 4,
+   "n": "불멸의 요새"
+  },
+  {
+   "cat": "item",
+   "id": "cloak",
+   "png": "art/icons/item/cloak.png",
+   "t": 1,
+   "n": "바람 망토"
+  },
+  {
+   "cat": "item",
+   "id": "bow",
+   "png": "art/icons/item/bow.png",
+   "t": 2,
+   "n": "질풍 활시위"
+  },
+  {
+   "cat": "item",
+   "id": "storm",
+   "png": "art/icons/item/storm.png",
+   "t": 3,
+   "n": "폭풍 사냥꾼"
+  },
+  {
+   "cat": "item",
+   "id": "thund",
+   "png": "art/icons/item/thund.png",
+   "t": 4,
+   "n": "천둥 사냥꾼"
+  },
+  {
+   "cat": "item",
+   "id": "tome",
+   "png": "art/icons/item/tome.png",
+   "t": 1,
+   "n": "견습 마도서"
+  },
+  {
+   "cat": "item",
+   "id": "grim",
+   "png": "art/icons/item/grim.png",
+   "t": 2,
+   "n": "주문 증폭서"
+  },
+  {
+   "cat": "item",
+   "id": "crown",
+   "png": "art/icons/item/crown.png",
+   "t": 3,
+   "n": "대마법사의 관"
+  },
+  {
+   "cat": "item",
+   "id": "starc",
+   "png": "art/icons/item/starc.png",
+   "t": 4,
+   "n": "별을 삼킨 관"
+  },
+  {
+   "cat": "item",
+   "id": "crys",
+   "png": "art/icons/item/crys.png",
+   "t": 1,
+   "n": "푸른 수정"
+  },
+  {
+   "cat": "item",
+   "id": "staff",
+   "png": "art/icons/item/staff.png",
+   "t": 2,
+   "n": "현자의 지팡이"
+  },
+  {
+   "cat": "item",
+   "id": "aeon",
+   "png": "art/icons/item/aeon.png",
+   "t": 3,
+   "n": "영겁의 지팡이"
+  },
+  {
+   "cat": "item",
+   "id": "infst",
+   "png": "art/icons/item/infst.png",
+   "t": 4,
+   "n": "무한의 지팡이"
+  },
+  {
+   "cat": "item",
+   "id": "dag",
+   "png": "art/icons/item/dag.png",
+   "t": 1,
+   "n": "날렵한 단검"
+  },
+  {
+   "cat": "item",
+   "id": "rapier",
+   "png": "art/icons/item/rapier.png",
+   "t": 2,
+   "n": "결투가의 세검"
+  },
+  {
+   "cat": "item",
+   "id": "chrono",
+   "png": "art/icons/item/chrono.png",
+   "t": 3,
+   "n": "시간을 가르는 검"
+  },
+  {
+   "cat": "item",
+   "id": "chronx",
+   "png": "art/icons/item/chronx.png",
+   "t": 4,
+   "n": "시간 붕괴의 검"
+  },
+  {
+   "cat": "item",
+   "id": "buck",
+   "png": "art/icons/item/buck.png",
+   "t": 1,
+   "n": "무쇠 방패"
+  },
+  {
+   "cat": "item",
+   "id": "kshield",
+   "png": "art/icons/item/kshield.png",
+   "t": 2,
+   "n": "수호 기사의 방패"
+  },
+  {
+   "cat": "item",
+   "id": "aegis",
+   "png": "art/icons/item/aegis.png",
+   "t": 3,
+   "n": "불멸 군주의 방패"
+  },
+  {
+   "cat": "item",
+   "id": "godsh",
+   "png": "art/icons/item/godsh.png",
+   "t": 4,
+   "n": "신왕의 방패"
+  },
+  {
+   "cat": "item",
+   "id": "mblade",
+   "png": "art/icons/item/mblade.png",
+   "t": 1,
+   "n": "마나 깃든 단도"
+  },
+  {
+   "cat": "item",
+   "id": "maxe",
+   "png": "art/icons/item/maxe.png",
+   "t": 2,
+   "n": "마력 전투도끼"
+  },
+  {
+   "cat": "item",
+   "id": "arcblade",
+   "png": "art/icons/item/arcblade.png",
+   "t": 3,
+   "n": "비전 학살자"
+  },
+  {
+   "cat": "item",
+   "id": "arcex",
+   "png": "art/icons/item/arcex.png",
+   "t": 4,
+   "n": "비전 처형자"
+  },
+  {
+   "cat": "item",
+   "id": "band",
+   "png": "art/icons/item/band.png",
+   "t": 1,
+   "n": "룬 새긴 팔찌"
+  },
+  {
+   "cat": "item",
+   "id": "rmail",
+   "png": "art/icons/item/rmail.png",
+   "t": 2,
+   "n": "룬 갑주"
+  },
+  {
+   "cat": "item",
+   "id": "robe",
+   "png": "art/icons/item/robe.png",
+   "t": 3,
+   "n": "대현자의 성의"
+  },
+  {
+   "cat": "item",
+   "id": "sanct",
+   "png": "art/icons/item/sanct.png",
+   "t": 4,
+   "n": "현자의 성역"
+  },
+  {
+   "cat": "item",
+   "id": "charm",
+   "png": "art/icons/item/charm.png",
+   "t": 1,
+   "n": "순례자의 부적"
+  },
+  {
+   "cat": "item",
+   "id": "spring",
+   "png": "art/icons/item/spring.png",
+   "t": 2,
+   "n": "생명샘 목걸이"
+  },
+  {
+   "cat": "item",
+   "id": "yggd",
+   "png": "art/icons/item/yggd.png",
+   "t": 3,
+   "n": "세계수의 심장"
+  },
+  {
+   "cat": "item",
+   "id": "yggs",
+   "png": "art/icons/item/yggs.png",
+   "t": 4,
+   "n": "세계수의 영혼"
+  },
+  {
+   "cat": "item",
+   "id": "scope",
+   "png": "art/icons/item/scope.png",
+   "t": 1,
+   "n": "예리한 조준경"
+  },
+  {
+   "cat": "item",
+   "id": "barrel",
+   "png": "art/icons/item/barrel.png",
+   "t": 2,
+   "n": "명사수의 총열"
+  },
+  {
+   "cat": "item",
+   "id": "bullseye",
+   "png": "art/icons/item/bullseye.png",
+   "t": 3,
+   "n": "백발백중"
+  },
+  {
+   "cat": "item",
+   "id": "abso",
+   "png": "art/icons/item/abso.png",
+   "t": 4,
+   "n": "절대 명중"
+  },
+  {
+   "cat": "item",
+   "id": "badge",
+   "png": "art/icons/item/badge.png",
+   "t": 1,
+   "n": "조련사의 휘장"
+  },
+  {
+   "cat": "item",
+   "id": "banner",
+   "png": "art/icons/item/banner.png",
+   "t": 2,
+   "n": "군단장의 깃발"
+  },
+  {
+   "cat": "item",
+   "id": "crownw",
+   "png": "art/icons/item/crownw.png",
+   "t": 3,
+   "n": "망령 군주의 왕관"
+  },
+  {
+   "cat": "item",
+   "id": "marshal",
+   "png": "art/icons/item/marshal.png",
+   "t": 4,
+   "n": "포격 원수의 지휘봉"
+  },
+  {
+   "cat": "item",
+   "id": "necro",
+   "png": "art/icons/item/necro.png",
+   "t": 4,
+   "n": "사령 황제의 왕관"
+  },
+  {
+   "cat": "item",
+   "id": "bonef",
+   "png": "art/icons/item/bonef.png",
+   "t": 1,
+   "n": "사령의 뼈피리"
+  },
+  {
+   "cat": "item",
+   "id": "slayp",
+   "png": "art/icons/item/slayp.png",
+   "t": 2,
+   "n": "도살자의 계약서"
+  },
+  {
+   "cat": "item",
+   "id": "voidh",
+   "png": "art/icons/item/voidh.png",
+   "t": 3,
+   "n": "포식귀의 심장"
+  },
+  {
+   "cat": "item",
+   "id": "psalm",
+   "png": "art/icons/item/psalm.png",
+   "t": 1,
+   "n": "순례자의 성서"
+  },
+  {
+   "cat": "item",
+   "id": "grail",
+   "png": "art/icons/item/grail.png",
+   "t": 2,
+   "n": "축복의 성배"
+  },
+  {
+   "cat": "item",
+   "id": "relic",
+   "png": "art/icons/item/relic.png",
+   "t": 3,
+   "n": "성인의 유물"
+  },
+  {
+   "cat": "item",
+   "id": "sgrail",
+   "png": "art/icons/item/sgrail.png",
+   "t": 4,
+   "n": "성자의 성배"
+  },
+  {
+   "cat": "item",
+   "id": "ring",
+   "png": "art/icons/item/ring.png",
+   "t": 1,
+   "n": "생명의 고리"
+  },
+  {
+   "cat": "item",
+   "id": "pulse",
+   "png": "art/icons/item/pulse.png",
+   "t": 2,
+   "n": "거인의 맥박"
+  },
+  {
+   "cat": "item",
+   "id": "heart",
+   "png": "art/icons/item/heart.png",
+   "t": 3,
+   "n": "불굴의 심장"
+  },
+  {
+   "cat": "item",
+   "id": "titan",
+   "png": "art/icons/item/titan.png",
+   "t": 4,
+   "n": "거신의 심장"
+  },
+  {
+   "cat": "boots",
+   "id": "swift",
+   "png": "art/icons/boots/swift.png"
+  },
+  {
+   "cat": "boots",
+   "id": "mobi",
+   "png": "art/icons/boots/mobi.png"
+  },
+  {
+   "cat": "boots",
+   "id": "zeph",
+   "png": "art/icons/boots/zeph.png"
+  },
+  {
+   "cat": "boots",
+   "id": "sorc",
+   "png": "art/icons/boots/sorc.png"
+  },
+  {
+   "cat": "stat",
+   "id": "ad",
+   "png": "art/icons/stat/ad.png"
+  },
+  {
+   "cat": "stat",
+   "id": "ap",
+   "png": "art/icons/stat/ap.png"
+  },
+  {
+   "cat": "stat",
+   "id": "hp",
+   "png": "art/icons/stat/hp.png"
+  },
+  {
+   "cat": "util",
+   "id": "pot_hp",
+   "png": "art/icons/util/pot_hp.png"
+  },
+  {
+   "cat": "util",
+   "id": "pot_mp",
+   "png": "art/icons/util/pot_mp.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "sword",
+   "png": "art/icons/glyph/sword.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "gsword",
+   "png": "art/icons/glyph/gsword.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "axe",
+   "png": "art/icons/glyph/axe.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "whirl",
+   "png": "art/icons/glyph/whirl.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "shield",
+   "png": "art/icons/glyph/shield.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "shieldS",
+   "png": "art/icons/glyph/shieldS.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "spikeS",
+   "png": "art/icons/glyph/spikeS.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "tower",
+   "png": "art/icons/glyph/tower.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "buckler",
+   "png": "art/icons/glyph/buckler.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "dash",
+   "png": "art/icons/glyph/dash.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "slam",
+   "png": "art/icons/glyph/slam.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "arrow",
+   "png": "art/icons/glyph/arrow.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "bow",
+   "png": "art/icons/glyph/bow.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "rain",
+   "png": "art/icons/glyph/rain.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "roll",
+   "png": "art/icons/glyph/roll.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "cross",
+   "png": "art/icons/glyph/cross.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "mine",
+   "png": "art/icons/glyph/mine.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "tank",
+   "png": "art/icons/glyph/tank.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "plane",
+   "png": "art/icons/glyph/plane.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "star",
+   "png": "art/icons/glyph/star.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "hex",
+   "png": "art/icons/glyph/hex.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "halo",
+   "png": "art/icons/glyph/halo.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "wings",
+   "png": "art/icons/glyph/wings.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "skull",
+   "png": "art/icons/glyph/skull.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "hand",
+   "png": "art/icons/glyph/hand.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "claw",
+   "png": "art/icons/glyph/claw.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "flame",
+   "png": "art/icons/glyph/flame.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "fireball",
+   "png": "art/icons/glyph/fireball.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "snow",
+   "png": "art/icons/glyph/snow.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "swirl",
+   "png": "art/icons/glyph/swirl.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "meteor",
+   "png": "art/icons/glyph/meteor.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "heart",
+   "png": "art/icons/glyph/heart.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "heartP",
+   "png": "art/icons/glyph/heartP.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "drop",
+   "png": "art/icons/glyph/drop.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "bubble",
+   "png": "art/icons/glyph/bubble.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "blades",
+   "png": "art/icons/glyph/blades.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "ghost",
+   "png": "art/icons/glyph/ghost.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "bolt",
+   "png": "art/icons/glyph/bolt.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "book",
+   "png": "art/icons/glyph/book.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "bookS",
+   "png": "art/icons/glyph/bookS.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "crown",
+   "png": "art/icons/glyph/crown.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "gem",
+   "png": "art/icons/glyph/gem.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "staff",
+   "png": "art/icons/glyph/staff.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "dagger",
+   "png": "art/icons/glyph/dagger.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "rapier",
+   "png": "art/icons/glyph/rapier.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "hourglass",
+   "png": "art/icons/glyph/hourglass.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "band",
+   "png": "art/icons/glyph/band.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "mail",
+   "png": "art/icons/glyph/mail.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "robe",
+   "png": "art/icons/glyph/robe.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "amulet",
+   "png": "art/icons/glyph/amulet.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "tree",
+   "png": "art/icons/glyph/tree.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "barrel",
+   "png": "art/icons/glyph/barrel.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "target",
+   "png": "art/icons/glyph/target.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "badge",
+   "png": "art/icons/glyph/badge.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "flag",
+   "png": "art/icons/glyph/flag.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "cup",
+   "png": "art/icons/glyph/cup.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "ring",
+   "png": "art/icons/glyph/ring.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "pulse",
+   "png": "art/icons/glyph/pulse.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "cloak",
+   "png": "art/icons/glyph/cloak.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "potR",
+   "png": "art/icons/glyph/potR.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "potB",
+   "png": "art/icons/glyph/potB.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "rsword",
+   "png": "art/icons/glyph/rsword.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "baxe",
+   "png": "art/icons/glyph/baxe.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "doom",
+   "png": "art/icons/glyph/doom.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "wcloak",
+   "png": "art/icons/glyph/wcloak.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "wbow",
+   "png": "art/icons/glyph/wbow.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "sbow",
+   "png": "art/icons/glyph/sbow.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "grim",
+   "png": "art/icons/glyph/grim.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "mcrown",
+   "png": "art/icons/glyph/mcrown.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "bgem",
+   "png": "art/icons/glyph/bgem.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "sstaff",
+   "png": "art/icons/glyph/sstaff.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "astaff",
+   "png": "art/icons/glyph/astaff.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "csword",
+   "png": "art/icons/glyph/csword.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "kshield",
+   "png": "art/icons/glyph/kshield.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "aegis",
+   "png": "art/icons/glyph/aegis.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "mdag",
+   "png": "art/icons/glyph/mdag.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "maxe",
+   "png": "art/icons/glyph/maxe.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "arcsw",
+   "png": "art/icons/glyph/arcsw.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "rmail",
+   "png": "art/icons/glyph/rmail.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "srobe",
+   "png": "art/icons/glyph/srobe.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "lspring",
+   "png": "art/icons/glyph/lspring.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "ytree",
+   "png": "art/icons/glyph/ytree.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "scope",
+   "png": "art/icons/glyph/scope.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "rifle",
+   "png": "art/icons/glyph/rifle.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "paw",
+   "png": "art/icons/glyph/paw.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "lflag",
+   "png": "art/icons/glyph/lflag.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "gcrown",
+   "png": "art/icons/glyph/gcrown.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "hbook",
+   "png": "art/icons/glyph/hbook.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "grail",
+   "png": "art/icons/glyph/grail.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "relic",
+   "png": "art/icons/glyph/relic.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "lring",
+   "png": "art/icons/glyph/lring.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "iheart",
+   "png": "art/icons/glyph/iheart.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "melee",
+   "png": "art/icons/glyph/melee.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "holy",
+   "png": "art/icons/glyph/holy.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "range",
+   "png": "art/icons/glyph/range.png"
+  },
+  {
+   "cat": "glyph",
+   "id": "magic",
+   "png": "art/icons/glyph/magic.png"
+  }
+ ],
+ "glyphs": {
+  "sword": "<path d=\"M19 3l2 2-11 11-3 1 1-3z\" fill=\"#fff\"/><path d=\"M6 14l4 4M3 21l3-3\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/>",
+  "gsword": "<path d=\"M20 2l2 2-12 13-4 1 1-4z\" fill=\"#fff\"/><path d=\"M4 13l7 7M2 22l3-3\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"2.6\"/>",
+  "axe": "<path d=\"M5 21L16 6\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"2.4\"/><path d=\"M12 3c5 0 9 4 9 9-4 0-7-2-9-5z\" fill=\"#fff\"/>",
+  "whirl": "<path d=\"M12 4a8 8 0 1 1-7.4 5\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M3 4.5l1.6 4.8L9.3 8\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M9 15l7-7\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"2.6\"/><path d=\"M15 6l3 3\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/>",
+  "shield": "<path d=\"M12 2.5l8 3v6c0 5.5-3.5 8.6-8 10.5-4.5-1.9-8-5-8-10.5v-6z\" fill=\"#fff\"/>",
+  "shieldS": "<path d=\"M12 2.5l8 3v6c0 5.5-3.5 8.6-8 10.5-4.5-1.9-8-5-8-10.5v-6z\" fill=\"#fff\"/><path d=\"M12 7l1.5 3.2 3.4.4-2.5 2.3.7 3.4L12 14.6l-3.1 1.7.7-3.4-2.5-2.3 3.4-.4z\" fill=\"#0006\"/>",
+  "spikeS": "<path d=\"M12 4l7 3v5c0 5-3 8-7 9.5C8 20 5 17 5 12V7z\" fill=\"#fff\"/><path d=\"M12 1v3M3 8l2 1M21 8l-2 1M4 15l2-.5M20 15l-2-.5\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/>",
+  "tower": "<path d=\"M5 4h3v2h2.5V4h3v2H16V4h3v17H5z\" fill=\"#fff\"/><path d=\"M10 21v-5h4v5\" fill=\"#0005\"/>",
+  "buckler": "<circle cx=\"12\" cy=\"12\" r=\"9\" fill=\"#fff\"/><circle cx=\"12\" cy=\"12\" r=\"3\" fill=\"#0005\"/><circle cx=\"12\" cy=\"12\" r=\"6.5\" fill=\"none\" stroke=\"#0004\" stroke-width=\"1.4\"/>",
+  "dash": "<path d=\"M9 12h12M16 7l5 5-5 5\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M3 7h4M2 12h4M3 17h4\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"1.8\"/>",
+  "slam": "<path d=\"M7 2h10v7H7z\" fill=\"#fff\"/><path d=\"M12 9v5\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"3\"/><path d=\"M2 21l5-4 3 2 2-3 3 3 4-3 3 2\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/>",
+  "arrow": "<path d=\"M4 20L19 5\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M13 4.5h6.5V11\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M4 15l5 5M6.5 12.5l5 5\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"1.8\"/>",
+  "bow": "<path d=\"M7 2c9 3 9 17 0 20\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M7 2v20\" stroke=\"#fff\" stroke-width=\"1.2\"/><path d=\"M3 12h16M16 9l3 3-3 3\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/>",
+  "rain": "<path d=\"M6 3v12M12 2v14M18 3v12\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M3.5 12.5L6 16l2.5-3.5M9.5 13.5L12 17l2.5-3.5M15.5 12.5L18 16l2.5-3.5\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M3 21h18\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"1.6\"/>",
+  "roll": "<path d=\"M19 13a7 7 0 1 1-2.2-6.3\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M19.5 3v5h-5\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><circle cx=\"12\" cy=\"13\" r=\"2.4\" fill=\"#fff\"/>",
+  "cross": "<circle cx=\"12\" cy=\"12\" r=\"7.5\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M12 2v6M12 16v6M2 12h6M16 12h6\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><circle cx=\"12\" cy=\"12\" r=\"1.6\" fill=\"#fff\"/>",
+  "mine": "<path d=\"M4 17a8 8 0 0 1 16 0z\" fill=\"#fff\"/><path d=\"M2 19h20\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M12 5V2M6 8L4 6M18 8l2-2\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><circle cx=\"12\" cy=\"13\" r=\"1.8\" fill=\"#e33\"/>",
+  "tank": "<path d=\"M3 13h18v5H3z\" fill=\"#fff\"/><path d=\"M7 8h9v5H7z\" fill=\"#fff\"/><path d=\"M16 10h6\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"2.6\"/><circle cx=\"7\" cy=\"18\" r=\"1.4\" fill=\"#0006\"/><circle cx=\"12\" cy=\"18\" r=\"1.4\" fill=\"#0006\"/><circle cx=\"17\" cy=\"18\" r=\"1.4\" fill=\"#0006\"/>",
+  "plane": "<path d=\"M2 11h14l5-4v10l-5-4H2z\" fill=\"#fff\"/><path d=\"M9 11l-3-6h3l5 6M9 13l-3 6h3l5-6\" fill=\"#fff\"/><circle cx=\"6\" cy=\"21\" r=\"1.3\" fill=\"#fff\"/><circle cx=\"11\" cy=\"22\" r=\"1.1\" fill=\"#fff\"/>",
+  "star": "<path d=\"M12 2l2.6 7.4L22 12l-7.4 2.6L12 22l-2.6-7.4L2 12l7.4-2.6z\" fill=\"#fff\"/>",
+  "hex": "<path d=\"M12 2l8.5 5v10L12 22l-8.5-5V7z\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M12 7l4.3 2.5v5L12 17l-4.3-2.5v-5z\" fill=\"#fff\"/>",
+  "halo": "<circle cx=\"12\" cy=\"12\" r=\"4.5\" fill=\"#fff\"/><path d=\"M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/>",
+  "wings": "<path d=\"M12 9C9 4 4 3 1.5 5c2 1.2 3 3.5 3.6 6.5C8 12 10 11 12 9zM12 9c3-5 8-6 10.5-4-2 1.2-3 3.5-3.6 6.5C16 12 14 11 12 9z\" fill=\"#fff\"/><path d=\"M12 9v12M8.5 14h7\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/>",
+  "skull": "<path d=\"M12 2.5a8 8 0 0 0-8 8c0 3 1.6 5 3 6v3.5h10V16.5c1.4-1 3-3 3-6a8 8 0 0 0-8-8z\" fill=\"#fff\"/><circle cx=\"8.8\" cy=\"11\" r=\"2.2\" fill=\"#000a\"/><circle cx=\"15.2\" cy=\"11\" r=\"2.2\" fill=\"#000a\"/><path d=\"M10 20v-2M14 20v-2\" stroke=\"#000a\" stroke-width=\"1.4\"/>",
+  "hand": "<path d=\"M7 13V6a1.5 1.5 0 0 1 3 0v5V4a1.5 1.5 0 0 1 3 0v7V5a1.5 1.5 0 0 1 3 0v8l1-2a1.5 1.5 0 0 1 2.6 1.4L16 19a5 5 0 0 1-9-2z\" fill=\"#fff\"/><path d=\"M9 21v1.5M13 21.5v1\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"1.6\"/>",
+  "claw": "<path d=\"M5 3c4 5 5 11 3 18M10.5 2c4 6 4.5 12 2.5 19M16 3c4 5 4.5 11 2.5 18\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/>",
+  "flame": "<path d=\"M12 2c1 4.5 6.5 6.5 6.5 12.5a6.5 6.5 0 0 1-13 0c0-3.2 2-4.6 2.3-7.6 2 1.8 3 3.3 3.2 5.3 1.2-3.3 1.2-6.3 1-10.2z\" fill=\"#fff\"/><path d=\"M12 21a3 3 0 0 1-3-3c0-1.8 1.5-2.6 1.8-4.2 1.6 1.4 4.2 2.4 4.2 4.2a3 3 0 0 1-3 3z\" fill=\"#0004\"/>",
+  "fireball": "<circle cx=\"15\" cy=\"9\" r=\"5.5\" fill=\"#fff\"/><path d=\"M11 13L3 21M9 10l-6 4M14 15l-4 6\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/>",
+  "snow": "<path d=\"M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M9.5 3.5L12 6l2.5-2.5M9.5 20.5L12 18l2.5 2.5\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"1.6\"/>",
+  "swirl": "<path d=\"M12 12a2 2 0 1 1 2-2 4 4 0 1 1-4-4 6 6 0 1 1-6 6 8 8 0 0 1 8-8\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/>",
+  "meteor": "<circle cx=\"15.5\" cy=\"15.5\" r=\"5.5\" fill=\"#fff\"/><path d=\"M11.5 11.5L3 3M10 15L4 11M15 10l-4-6\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/>",
+  "heart": "<path d=\"M12 21s-8.5-5.2-8.5-11.2A4.8 4.8 0 0 1 12 6.6a4.8 4.8 0 0 1 8.5 3.2C20.5 15.8 12 21 12 21z\" fill=\"#fff\"/>",
+  "heartP": "<path d=\"M12 21s-8.5-5.2-8.5-11.2A4.8 4.8 0 0 1 12 6.6a4.8 4.8 0 0 1 8.5 3.2C20.5 15.8 12 21 12 21z\" fill=\"#fff\"/><path d=\"M5 12h3l1.5-3 3 6 1.5-3H19\" stroke=\"#0007\" stroke-width=\"1.6\" fill=\"none\" stroke-linejoin=\"round\"/>",
+  "drop": "<path d=\"M12 2.5c3.5 5 6.5 8.4 6.5 12.5a6.5 6.5 0 0 1-13 0c0-4.1 3-7.5 6.5-12.5z\" fill=\"#fff\"/><path d=\"M9 15a3 3 0 0 0 3 3\" stroke=\"#0005\" stroke-width=\"1.6\" fill=\"none\"/>",
+  "bubble": "<circle cx=\"12\" cy=\"12\" r=\"9\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><circle cx=\"12\" cy=\"12\" r=\"5.5\" fill=\"#fff8\"/><path d=\"M7.5 8.5a5 5 0 0 1 3-2.5\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"1.6\"/>",
+  "blades": "<path d=\"M4 3l9 9M20 3l-9 9\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"2.6\"/><path d=\"M7 13l-3 3 4 4 3-3M17 13l3 3-4 4-3-3\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/>",
+  "ghost": "<path d=\"M5 21V10a7 7 0 0 1 14 0v11l-2.5-2-2.3 2-2.2-2-2.2 2-2.3-2z\" fill=\"#fff\"/><circle cx=\"9.5\" cy=\"10.5\" r=\"1.5\" fill=\"#000a\"/><circle cx=\"14.5\" cy=\"10.5\" r=\"1.5\" fill=\"#000a\"/>",
+  "bolt": "<path d=\"M13 2L4 14h7l-1 8 9-12h-7z\" fill=\"#fff\"/>",
+  "book": "<path d=\"M3 5c3-1 6-1 9 1 3-2 6-2 9-1v14c-3-1-6-1-9 1-3-2-6-2-9-1z\" fill=\"#fff\"/><path d=\"M12 6v14\" stroke=\"#0005\" stroke-width=\"1.4\"/>",
+  "bookS": "<path d=\"M3 5c3-1 6-1 9 1 3-2 6-2 9-1v14c-3-1-6-1-9 1-3-2-6-2-9-1z\" fill=\"#fff\"/><path d=\"M12 6v14\" stroke=\"#0005\" stroke-width=\"1.4\"/><path d=\"M7 9l.8 1.8 1.9.2-1.4 1.3.4 1.9L7 13.3l-1.7.9.4-1.9-1.4-1.3 1.9-.2z\" fill=\"#0007\"/>",
+  "crown": "<path d=\"M3 18l1.5-10 5 4.5L12 5l2.5 7.5 5-4.5L21 18z\" fill=\"#fff\"/><path d=\"M3 21h18\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/>",
+  "gem": "<path d=\"M6 3h12l4 6-10 13L2 9z\" fill=\"#fff\"/><path d=\"M2 9h20M9 3l3 6 3-6M12 9v13\" stroke=\"#0004\" stroke-width=\"1.2\" fill=\"none\"/>",
+  "staff": "<path d=\"M6 22L16 8\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"2.6\"/><circle cx=\"17.5\" cy=\"6\" r=\"3.5\" fill=\"#fff\"/><path d=\"M17.5 1v1.5M22.5 6H21M21 2.5l-1 1\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"1.6\"/>",
+  "dagger": "<path d=\"M17 3l3 1-9 9-2-2z\" fill=\"#fff\"/><path d=\"M7 11l6 6M4.5 19.5L8 16\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/>",
+  "rapier": "<path d=\"M21 2L10 13\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"1.8\"/><path d=\"M7 12a3.5 3.5 0 0 0 5 5\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M3 21l5-5\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"2.6\"/>",
+  "hourglass": "<path d=\"M6 2h12M6 22h12\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M7 3c0 5 5 6 5 9s-5 4-5 9h10c0-5-5-6-5-9s5-4 5-9z\" fill=\"#fff\"/><path d=\"M9 19h6l-3-3z\" fill=\"#0005\"/>",
+  "band": "<ellipse cx=\"12\" cy=\"12\" rx=\"9\" ry=\"6\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"3\"/><path d=\"M8 10.5l1 2 1-2M12 10l1 3M15 10.5l1.2 2\" stroke=\"#fff\" stroke-width=\"1.3\" fill=\"none\"/>",
+  "mail": "<path d=\"M6 3l3 2h6l3-2 3 4-3 2v12H6V9L3 7z\" fill=\"#fff\"/><path d=\"M9 9h6M9 13h6M9 17h6\" stroke=\"#0004\" stroke-width=\"1.4\"/>",
+  "robe": "<path d=\"M9 2h6l1 4 4 15H4L8 6z\" fill=\"#fff\"/><path d=\"M12 6v15M9 2l3 4 3-4\" stroke=\"#0005\" stroke-width=\"1.4\" fill=\"none\"/>",
+  "amulet": "<path d=\"M5 3c0 6 3 9 7 9s7-3 7-9\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"1.6\"/><path d=\"M12 11l4 5-4 6-4-6z\" fill=\"#fff\"/>",
+  "tree": "<circle cx=\"12\" cy=\"9\" r=\"6.5\" fill=\"#fff\"/><path d=\"M12 13v9M12 18l-4-3M12 17l4-3\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"2.4\"/><path d=\"M5 22h14\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/>",
+  "barrel": "<path d=\"M2 9h15v4H2z\" fill=\"#fff\"/><path d=\"M17 8h4v6h-4zM6 13l-1.5 6h4l1.5-6\" fill=\"#fff\"/><path d=\"M11 13l1 3h2\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"1.6\"/>",
+  "target": "<circle cx=\"12\" cy=\"12\" r=\"9.5\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><circle cx=\"12\" cy=\"12\" r=\"5.5\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><circle cx=\"12\" cy=\"12\" r=\"2\" fill=\"#fff\"/><path d=\"M20 4l-6.5 6.5M20 4v3.5M20 4h-3.5\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"1.8\"/>",
+  "badge": "<path d=\"M12 2l3 3h4v4l3 3-3 3v4h-4l-3 3-3-3H5v-4l-3-3 3-3V5h4z\" fill=\"#fff\"/><path d=\"M9 12l2 2 4-4\" stroke=\"#0007\" stroke-width=\"2\" fill=\"none\" stroke-linecap=\"round\"/>",
+  "flag": "<path d=\"M5 22V2\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M6 3h13l-3 5 3 5H6z\" fill=\"#fff\"/>",
+  "cup": "<path d=\"M5 3h14c0 7-3 10-7 10S5 10 5 3z\" fill=\"#fff\"/><path d=\"M12 13v5M7 21h10M8 18h8\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/>",
+  "ring": "<circle cx=\"12\" cy=\"14\" r=\"7\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"3\"/><path d=\"M9 5l3-3 3 3-3 3z\" fill=\"#fff\"/>",
+  "pulse": "<path d=\"M2 12h5l2.5-6 4 12 2.5-6H22\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"2.6\"/>",
+  "cloak": "<path d=\"M9 2h6l2 3 3 16-4-2-4 3-4-3-4 2L7 5z\" fill=\"#fff\"/><path d=\"M9 2l3 4 3-4\" stroke=\"#0005\" stroke-width=\"1.4\" fill=\"none\"/>",
+  "potR": "<path d=\"M9 2h6v2h-1v4.2l5.2 7A5 5 0 0 1 15 22H9a5 5 0 0 1-4.2-6.8L10 8.2V4H9z\" fill=\"#fff\"/><path d=\"M6.2 15h11.6a4 4 0 0 1-3.6 5.6H9.8A4 4 0 0 1 6.2 15z\" fill=\"#e8323a\"/><circle cx=\"10\" cy=\"17.5\" r=\"1\" fill=\"#fff9\"/>",
+  "potB": "<path d=\"M9 2h6v2h-1v4.2l5.2 7A5 5 0 0 1 15 22H9a5 5 0 0 1-4.2-6.8L10 8.2V4H9z\" fill=\"#fff\"/><path d=\"M6.2 15h11.6a4 4 0 0 1-3.6 5.6H9.8A4 4 0 0 1 6.2 15z\" fill=\"#3a7cff\"/><circle cx=\"10\" cy=\"17.5\" r=\"1\" fill=\"#fff9\"/>",
+  "rsword": "<path d=\"M19 3l2 2-11 11-3 1 1-3z\" fill=\"#fff\"/><path d=\"M6 14l4 4M3 21l3-3\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><circle cx=\"15\" cy=\"8\" r=\"1.1\" fill=\"#c0642a\"/><circle cx=\"12.3\" cy=\"11\" r=\".9\" fill=\"#c0642a\"/><circle cx=\"16.6\" cy=\"5.8\" r=\".7\" fill=\"#c0642a\"/>",
+  "baxe": "<path d=\"M5 21L16 6\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"2.4\"/><path d=\"M12 3c5 0 9 4 9 9-4 0-7-2-9-5z\" fill=\"#fff\"/><path d=\"M15.5 12.5c0 1.6-1.2 2.4-1.2 3.6a1.2 1.2 0 0 0 2.4 0c0-1.2-1.2-2-1.2-3.6z\" fill=\"#e8323a\"/>",
+  "doom": "<path d=\"M20 2l2 2-12 13-4 1 1-4z\" fill=\"#fff\"/><path d=\"M4 13l7 7M2 22l3-3\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"2.6\"/><path d=\"M19 4L9 15\" stroke=\"#e8323a\" stroke-width=\"1.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><circle cx=\"4\" cy=\"20\" r=\"2\" fill=\"#e8323a\"/>",
+  "wcloak": "<path d=\"M9 2h6l2 3 3 16-4-2-4 3-4-3-4 2L7 5z\" fill=\"#fff\"/><path d=\"M9 2l3 4 3-4\" stroke=\"#0005\" stroke-width=\"1.4\" fill=\"none\"/><path d=\"M1 9c3-1 5 0 6 1M0 13c3-1 5 0 6 1\" stroke=\"#bff\" stroke-width=\"1.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/>",
+  "wbow": "<path d=\"M7 2c9 3 9 17 0 20\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M7 2v20\" stroke=\"#fff\" stroke-width=\"1.2\"/><path d=\"M3 12h16M16 9l3 3-3 3\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M15 4c2 0 3 1 3 2M17 17c2 0 3 1 3 2\" stroke=\"#bff\" stroke-width=\"1.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/>",
+  "sbow": "<path d=\"M5 2c9 3 9 17 0 20\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M5 2v20\" stroke=\"#fff\" stroke-width=\"1.2\"/><path d=\"M16 3l-4 8h4l-3 9 7-11h-4l3-6z\" fill=\"#ffd34d\"/>",
+  "grim": "<path d=\"M3 5c3-1 6-1 9 1 3-2 6-2 9-1v14c-3-1-6-1-9 1-3-2-6-2-9-1z\" fill=\"#fff\"/><path d=\"M12 6v14\" stroke=\"#0005\" stroke-width=\"1.4\"/><path d=\"M7 9l.9 2 2.1.2-1.6 1.4.5 2.1L7 13.6l-1.9 1.1.5-2.1L4 11.2l2.1-.2z\" fill=\"#b07aff\"/><path d=\"M17 9l.9 2 2.1.2-1.6 1.4.5 2.1-1.9-1.1-1.9 1.1.5-2.1-1.6-1.4 2.1-.2z\" fill=\"#b07aff\"/>",
+  "mcrown": "<path d=\"M3 18l1.5-10 5 4.5L12 5l2.5 7.5 5-4.5L21 18z\" fill=\"#fff\"/><path d=\"M3 21h18\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><circle cx=\"12\" cy=\"13\" r=\"2\" fill=\"#4ab0ff\"/><circle cx=\"7\" cy=\"14\" r=\"1.2\" fill=\"#b07aff\"/><circle cx=\"17\" cy=\"14\" r=\"1.2\" fill=\"#b07aff\"/>",
+  "bgem": "<path d=\"M6 3h12l4 6-10 13L2 9z\" fill=\"#8fdcff\"/><path d=\"M2 9h20M9 3l3 6 3-6M12 9v13\" stroke=\"#fff\" stroke-width=\"1.1\" fill=\"none\" opacity=\".8\"/>",
+  "sstaff": "<path d=\"M6 22L16 8\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"2.6\"/><circle cx=\"17.5\" cy=\"6\" r=\"3.5\" fill=\"#fff\"/><path d=\"M17.5 1v1.5M22.5 6H21M21 2.5l-1 1\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"1.6\"/><circle cx=\"17.5\" cy=\"6\" r=\"2\" fill=\"#bfe3ff\"/>",
+  "astaff": "<path d=\"M6 22L15 9\" stroke=\"#fff\" stroke-width=\"2.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M13 6a3.5 3.5 0 1 1 5 0 3.5 3.5 0 1 1-5 0z\" stroke=\"#ffd34d\" stroke-width=\"1.8\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M15.5 6l-2-2.5M15.5 6l2-2.5\" stroke=\"#ffd34d\" stroke-width=\"1.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/>",
+  "csword": "<circle cx=\"11\" cy=\"13\" r=\"8\" stroke=\"#bfe3ff\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M11 13V8M11 13l3 2\" stroke=\"#bfe3ff\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M20 2l2 2-12 12-3 1 1-3z\" fill=\"#fff\"/>",
+  "kshield": "<path d=\"M12 2.5l8 3v6c0 5.5-3.5 8.6-8 10.5-4.5-1.9-8-5-8-10.5v-6z\" fill=\"#fff\"/><path d=\"M12 6v12M7.5 10h9\" stroke=\"#c0392b\" stroke-width=\"2.4\" stroke-linecap=\"round\"/>",
+  "aegis": "<path d=\"M12 4l7 2.8v5.4c0 5-3.2 7.8-7 9.6-3.8-1.8-7-4.6-7-9.6V6.8z\" fill=\"#fff\"/><path d=\"M5 8C3 6 1 6 0 7c1 1 2 3 2 5M19 8c2-2 4-2 5-1-1 1-2 3-2 5\" stroke=\"#ffd34d\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M12 8l1.4 3 3.2.3-2.4 2.1.7 3.1L12 14.9l-2.9 1.6.7-3.1-2.4-2.1 3.2-.3z\" fill=\"#ffd34d\"/>",
+  "mdag": "<path d=\"M17 3l3 1-9 9-2-2z\" fill=\"#fff\"/><path d=\"M7 11l6 6M4.5 19.5L8 16\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M6 2.5c1.6 2.4 3 4 3 6a3 3 0 0 1-6 0c0-2 1.4-3.6 3-6z\" fill=\"#4a8cff\"/>",
+  "maxe": "<path d=\"M12 22V6\" stroke=\"#fff\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M12 4c-3 0-7 1-8 5 2 1 5 1 8-1zM12 4c3 0 7 1 8 5-2 1-5 1-8-1z\" fill=\"#fff\"/><path d=\"M12 13l-1.5 2h3L12 17\" stroke=\"#4ab0ff\" stroke-width=\"1.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/>",
+  "arcsw": "<path d=\"M20 2l2 2-12 13-4 1 1-4z\" fill=\"#fff\"/><path d=\"M4 13l7 7M2 22l3-3\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"2.6\"/><path d=\"M7 3l.9 2 2.1.2-1.6 1.4.5 2.1L7 7.6 5.1 8.7l.5-2.1L4 5.2l2.1-.2z\" fill=\"#c08aff\"/><path d=\"M18 5L9 14\" stroke=\"#c08aff\" stroke-width=\"1.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/>",
+  "rmail": "<path d=\"M6 3l3 2h6l3-2 3 4-3 2v12H6V9L3 7z\" fill=\"#fff\"/><path d=\"M9 9h6M9 13h6M9 17h6\" stroke=\"#0004\" stroke-width=\"1.4\"/><path d=\"M10 10l2 3 2-3M12 13v4\" stroke=\"#4ab0ff\" stroke-width=\"1.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/>",
+  "srobe": "<path d=\"M9 2h6l1 4 4 15H4L8 6z\" fill=\"#fff\"/><path d=\"M12 6v15M9 2l3 4 3-4\" stroke=\"#0005\" stroke-width=\"1.4\" fill=\"none\"/><path d=\"M12 11l1 2.2 2.4.3-1.8 1.6.5 2.4-2.1-1.2-2.1 1.2.5-2.4-1.8-1.6 2.4-.3z\" fill=\"#ffd34d\"/>",
+  "lspring": "<path d=\"M5 3c0 6 3 9 7 9s7-3 7-9\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"1.6\"/><path d=\"M12 11l4 5-4 6-4-6z\" fill=\"#fff\"/><path d=\"M12 12.5c1.4 2 2.2 3 2.2 4.2a2.2 2.2 0 0 1-4.4 0c0-1.2.8-2.2 2.2-4.2z\" fill=\"#5fd38a\"/>",
+  "ytree": "<circle cx=\"12\" cy=\"9\" r=\"6.5\" fill=\"#7fdc9a\"/><path d=\"M12 13v9M12 18l-4-3M12 17l4-3\" stroke=\"#fff\" stroke-width=\"2.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M5 22h14\" stroke=\"#fff\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M12 6.5a2 2 0 0 1 2 2c0 2-2 3-2 3s-2-1-2-3a2 2 0 0 1 2-2z\" fill=\"#e8323a\"/>",
+  "scope": "<path d=\"M3 9h14v6H3z\" fill=\"#fff\"/><path d=\"M17 8l4-2v12l-4-2z\" fill=\"#fff\"/><circle cx=\"20\" cy=\"12\" r=\"1.5\" fill=\"#4ab0ff\"/><path d=\"M7 15v3M13 15v3M5 18h10\" stroke=\"#fff\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/>",
+  "rifle": "<path d=\"M2 9h15v4H2z\" fill=\"#fff\"/><path d=\"M17 8h4v6h-4zM6 13l-1.5 6h4l1.5-6\" fill=\"#fff\"/><path d=\"M11 13l1 3h2\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"1.6\"/><path d=\"M2 11h15\" stroke=\"#ffd34d\" stroke-width=\"1\"/>",
+  "paw": "<circle cx=\"12\" cy=\"12\" r=\"10\" stroke=\"#fff\" stroke-width=\"1.4\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><ellipse cx=\"12\" cy=\"15\" rx=\"4\" ry=\"3.2\" fill=\"#fff\"/><circle cx=\"7.5\" cy=\"10\" r=\"1.7\" fill=\"#fff\"/><circle cx=\"10.5\" cy=\"7.3\" r=\"1.7\" fill=\"#fff\"/><circle cx=\"13.5\" cy=\"7.3\" r=\"1.7\" fill=\"#fff\"/><circle cx=\"16.5\" cy=\"10\" r=\"1.7\" fill=\"#fff\"/>",
+  "lflag": "<path d=\"M5 22V2\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M6 3h13l-3 5 3 5H6z\" fill=\"#c0392b\"/><path d=\"M10.5 6a2 2 0 0 1 2 2c0 1-.6 1.4-.6 2h-2.8c0-.6-.6-1-.6-2a2 2 0 0 1 2-2z\" fill=\"#fff\"/>",
+  "gcrown": "<path d=\"M3 18l1.5-10 5 4.5L12 5l2.5 7.5 5-4.5L21 18z\" fill=\"#8fe3c8\"/><path d=\"M3 21h18\" stroke=\"#fff\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><circle cx=\"12\" cy=\"14\" r=\"2.4\" fill=\"#1e2a2a\"/><circle cx=\"11.2\" cy=\"13.6\" r=\".6\" fill=\"#8fe3c8\"/><circle cx=\"12.8\" cy=\"13.6\" r=\".6\" fill=\"#8fe3c8\"/>",
+  "hbook": "<path d=\"M3 5c3-1 6-1 9 1 3-2 6-2 9-1v14c-3-1-6-1-9 1-3-2-6-2-9-1z\" fill=\"#fff\"/><path d=\"M12 6v14\" stroke=\"#0005\" stroke-width=\"1.4\"/><path d=\"M7 8v6M5 10h4\" stroke=\"#ffd34d\" stroke-width=\"1.6\" stroke-linecap=\"round\"/><path d=\"M17 8v6M15 10h4\" stroke=\"#ffd34d\" stroke-width=\"1.6\" stroke-linecap=\"round\"/>",
+  "grail": "<circle cx=\"12\" cy=\"7\" r=\"7\" fill=\"#ffd34d\" opacity=\".25\"/><path d=\"M5 3h14c0 7-3 10-7 10S5 10 5 3z\" fill=\"#ffd34d\"/><path d=\"M12 13v5M7 21h10M8 18h8\" stroke=\"#fff\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/>",
+  "relic": "<ellipse cx=\"12\" cy=\"4\" rx=\"6\" ry=\"2\" stroke=\"#ffd34d\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M9 8h6v3l2 2v8H7v-8l2-2z\" fill=\"#fff\"/><path d=\"M12 13v5M10 15h4\" stroke=\"#c0392b\" stroke-width=\"1.6\"/>",
+  "lring": "<circle cx=\"12\" cy=\"14\" r=\"7\" stroke=\"#fff\" stroke-width=\"3\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\"/><path d=\"M12 2.5l3.2 3.2L12 9 8.8 5.7z\" fill=\"#5fd38a\"/>",
+  "iheart": "<path d=\"M12 21s-8.5-5.2-8.5-11.2A4.8 4.8 0 0 1 12 6.6a4.8 4.8 0 0 1 8.5 3.2C20.5 15.8 12 21 12 21z\" fill=\"#fff\"/><path d=\"M4 10h16M6 14h12\" stroke=\"#7d8796\" stroke-width=\"2\"/><circle cx=\"12\" cy=\"10\" r=\"1.2\" fill=\"#7d8796\"/>",
+  "melee": "<path d=\"M5 21L16 6\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"2.4\"/><path d=\"M12 3c5 0 9 4 9 9-4 0-7-2-9-5z\" fill=\"#fff\"/>",
+  "holy": "<path d=\"M10 2h4v6h6v4h-6v10h-4V12H4V8h6z\" fill=\"#fff\"/>",
+  "range": "<path d=\"M6 2c9 3 9 17 0 20\" stroke=\"#fff\" stroke-width=\"2.2\" fill=\"none\" stroke-linecap=\"round\"/><path d=\"M6 2v20\" stroke=\"#fff\" stroke-width=\"1.2\"/><path d=\"M2 12h17M15 8l5 4-5 4\" stroke=\"#fff\" stroke-width=\"2.2\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\"/>",
+  "magic": "<path d=\"M6 22L16 8\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"2.6\"/><circle cx=\"17.5\" cy=\"6\" r=\"3.5\" fill=\"#fff\"/><path d=\"M17.5 1v1.5M22.5 6H21M21 2.5l-1 1\" stroke=\"#fff\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" fill=\"none\" stroke-width=\"1.6\"/>"
+ },
+ "skill_key_colors": [
+  "#ffb36b",
+  "#8fe3ff",
+  "#9fe7a8",
+  "#ff7ab0"
+ ]
+}

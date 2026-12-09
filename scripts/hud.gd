@@ -15,6 +15,13 @@ var _settle: Control
 var _settle_box: VBoxContainer
 var _settle_cb: Callable
 var _portrait: Texture2D
+var shop: Shop
+var info: InfoWin
+var _boon: Control
+var _boon_box: VBoxContainer
+var _boon_cb: Callable
+var _boon_why := ""
+var _icons: Array = []        # 하단 8칸 아이콘 (Q W E R D F 1 2)
 
 const PANEL := Color(0.07, 0.06, 0.055, 0.88)
 const EDGE := Color(0.55, 0.45, 0.3, 0.9)
@@ -30,11 +37,19 @@ func _ready() -> void:
 	canvas.set_anchors_preset(Control.PRESET_FULL_RECT)
 	canvas.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	canvas.draw.connect(_on_draw)
+	canvas.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR   # 아이콘은 매끈한 그림
 	add_child(canvas)
 	_portrait = DB.tex("res://art/portraits/%s.png" % Game.hero)
 	_build_pause()
 	_build_end()
 	_build_settle()
+	_build_boons()
+	shop = Shop.new()
+	add_child(shop)
+	shop.setup(world, font, font_r)
+	info = InfoWin.new()
+	add_child(info)
+	info.setup(world, font)
 
 
 func _process(dt: float) -> void:
@@ -59,7 +74,7 @@ func banner(title: String, sub: String) -> void:
 
 
 func blocking() -> bool:
-	if _pause.visible or _end.visible or _settle.visible:
+	if _pause.visible or _end.visible or _settle.visible or shop.visible or _boon.visible or info.visible:
 		return true
 	var m := canvas.get_local_mouse_position()
 	return _bar_rect().has_point(m) or _mini_rect().has_point(m)
@@ -125,6 +140,15 @@ func _on_draw() -> void:
 	_minimap()
 	_boss_bar()
 	_bottom_bar(p)
+	# G로 할 수 있는 일 (웹판 updGAct)
+	var gh: String = world.g_hint()
+	if gh != "":
+		var tw := font.get_string_size("G  " + gh, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 28
+		var gr := Rect2(s.x / 2 - tw / 2, s.y - 140, tw, 34)
+		canvas.draw_rect(gr, Color(0.1, 0.08, 0.14, 0.9))
+		canvas.draw_rect(gr, Color(0.8, 0.7, 1, 0.9), false, 1.5)
+		_txt(gr.position + Vector2(14, 23), "G", 16, GOLD)
+		_txt(gr.position + Vector2(36, 23), gh, 16, Color(0.92, 0.88, 1))
 	# 기록
 	var y := s.y - 112.0
 	for i in range(_logs.size() - 1, -1, -1):
@@ -201,6 +225,8 @@ func _bottom_bar(p: Player) -> void:
 	_bar(Rect2(bx, r.position.y + 60, 190, 8), p.xp / p.xp_need() if p.lv < DB.lvmax else 1.0, Color(0.72, 0.55, 1), "")
 	# 스킬 칸
 	var keys := ["Q", "W", "E", "R", "D", "F", "1", "2"]
+	if _icons.is_empty():
+		_load_icons(p)
 	var sx := bx + 206
 	for i in 8:
 		var cr := Rect2(sx + i * 62, r.position.y + 12, 56, 64)
@@ -227,16 +253,35 @@ func _bottom_bar(p: Player) -> void:
 		else:
 			nm = "체력 물약" if i == 6 else "마나 물약"
 			extra = "×%d" % p.pots[i - 6]
-		var col := Color(0.85, 0.7, 0.45) if i < 4 else (Color(0.5, 0.9, 0.6) if i < 6 else Color(0.9, 0.5, 0.5))
-		canvas.draw_rect(Rect2(cr.position + Vector2(4, 4), Vector2(48, 36)), Color(col, 0.22 if not locked else 0.06))
+		var ic: Texture2D = _icons[i]
+		if ic:
+			var dim: bool = locked or (i >= 6 and p.pots[i - 6] <= 0)
+			canvas.draw_texture_rect(ic, Rect2(cr.position + Vector2(5, 3), Vector2(46, 46)), false, Color(0.35, 0.35, 0.35) if dim else Color.WHITE)
+		else:
+			var col := Color(0.85, 0.7, 0.45) if i < 4 else (Color(0.5, 0.9, 0.6) if i < 6 else Color(0.9, 0.5, 0.5))
+			canvas.draw_rect(Rect2(cr.position + Vector2(4, 4), Vector2(48, 36)), Color(col, 0.22 if not locked else 0.06))
 		_txt(cr.position + Vector2(6, 18), keys[i], 14, Color.WHITE if not locked else Color(0.5, 0.5, 0.5))
 		if extra != "":
 			_txt(cr.position + Vector2(52 - font.get_string_size(extra, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x, 18), extra, 12, GOLD)
-		_txt_c(cr.position + Vector2(28, 58), _short(nm), 10, Color(0.85, 0.82, 0.75) if not locked else Color(0.45, 0.45, 0.45), font_r)
+		_txt_c(cr.position + Vector2(28, 61), _short(nm), 10, Color(0.85, 0.82, 0.75) if not locked else Color(0.45, 0.45, 0.45), font_r)
 		if cdv > 0:
 			canvas.draw_rect(Rect2(cr.position, Vector2(cr.size.x, cr.size.y * cdv / cdmax)), Color(0, 0, 0, 0.6))
 			_txt_c(cr.get_center() + Vector2(0, 2), str(int(ceil(cdv))), 16, Color.WHITE)
 		canvas.draw_rect(cr, EDGE if not locked else Color(0.3, 0.3, 0.3), false, 1)
+
+
+## 하단 칸 아이콘 (docs/icons.md 규칙: 빌드 전용 아이콘이 있으면 그것, 없으면 영웅 기본)
+func _load_icons(p: Player) -> void:
+	_icons = []
+	for k in ["q", "w", "e", "r"]:
+		var a := "res://art/icons/skill/%s_%s_%s.png" % [Game.hero, p.nbr, k]
+		var b := "res://art/icons/skill/%s_%s.png" % [Game.hero, k]
+		_icons.append(load(a) if p.nbr != "" and ResourceLoader.exists(a) else (load(b) if ResourceLoader.exists(b) else null))
+	for sp in p.SPELLS:
+		var f := "res://art/icons/spell/%s.png" % sp.id
+		_icons.append(load(f) if ResourceLoader.exists(f) else null)
+	_icons.append(load("res://art/icons/util/pot_hp.png"))
+	_icons.append(load("res://art/icons/util/pot_mp.png"))
 
 
 func _short(s: String) -> String:
@@ -386,8 +431,135 @@ func settle_continue() -> void:
 		_settle_cb.call()
 
 
+# ------------------------------------------------------------------ 축복 선택 (웹판 offerBoons)
+func _build_boons() -> void:
+	_boon = _overlay()
+	_boon.process_mode = Node.PROCESS_MODE_ALWAYS
+	var bg := TextureRect.new()
+	bg.texture = DB.tex("res://art/town/altar_bg.jpg")
+	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg.modulate = Color(0.55, 0.52, 0.5)
+	bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	_boon.add_child(bg)
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_boon.add_child(cc)
+	_boon_box = VBoxContainer.new()
+	_boon_box.add_theme_constant_override("separation", 14)
+	cc.add_child(_boon_box)
+
+
+## 카드 3장(칭호 '축복받은 자'면 4장 — 칭호 단계에서 연결). 고르면 게임이 다시 움직이고 cb 실행
+func show_boons(why: String, cb: Callable) -> void:
+	_boon_cb = cb
+	_boon_why = why
+	_fill_boons(Game.boon_pool(3))
+	_boon.visible = true
+	get_tree().paused = true
+
+
+func boons_open() -> bool:
+	return _boon.visible
+
+
+func _fill_boons(cards: Array) -> void:
+	for ch in _boon_box.get_children():
+		ch.queue_free()
+	var t := Label.new()
+	t.text = "축복 선택"
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_font_override("font", font)
+	t.add_theme_font_size_override("font_size", 32)
+	t.add_theme_color_override("font_color", Color(0.8, 0.7, 1))
+	_boon_box.add_child(t)
+	var sub := Label.new()
+	sub.text = "%s — 하나를 고르세요. 이번 원정 동안 유지됩니다." % _boon_why
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_font_override("font", font_r)
+	sub.add_theme_color_override("font_color", Color(0.85, 0.8, 0.75))
+	_boon_box.add_child(sub)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	_boon_box.add_child(row)
+	for b in cards:
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(220, 150)
+		btn.focus_mode = Control.FOCUS_NONE
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.12, 0.09, 0.16, 0.97)
+		sb.border_color = Color(0.7, 0.58, 0.95)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(8)
+		btn.add_theme_stylebox_override("normal", sb)
+		var sh := sb.duplicate()
+		sh.bg_color = Color(0.2, 0.15, 0.28, 0.98)
+		sh.border_color = GOLD
+		btn.add_theme_stylebox_override("hover", sh)
+		var v := VBoxContainer.new()
+		v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		v.offset_left = 12
+		v.offset_right = -12
+		v.offset_top = 14
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_theme_constant_override("separation", 8)
+		btn.add_child(v)
+		var n := Label.new()
+		n.text = str(b.n)
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		n.add_theme_font_override("font", font)
+		n.add_theme_font_size_override("font_size", 20)
+		n.add_theme_color_override("font_color", GOLD)
+		v.add_child(n)
+		var d := Label.new()
+		d.text = str(b.d)
+		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		d.add_theme_font_override("font", font_r)
+		d.add_theme_font_size_override("font_size", 15)
+		v.add_child(d)
+		var have: int = Game.boon_count(str(b.id))
+		if have > 0:
+			var h := Label.new()
+			h.text = "보유 %d" % have
+			h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			h.add_theme_font_override("font", font_r)
+			h.add_theme_font_size_override("font_size", 13)
+			h.add_theme_color_override("font_color", Color(0.75, 0.7, 0.9))
+			v.add_child(h)
+		for c in v.get_children():
+			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.pressed.connect(pick_boon.bind(str(b.id)))
+		row.add_child(btn)
+	if Game.rerolls > 0:
+		var rr := _btn("새로고침 (%d)" % Game.rerolls, func():
+			Game.rerolls -= 1
+			_fill_boons(Game.boon_pool(3)))
+		rr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+		_boon_box.add_child(rr)
+
+
+func pick_boon(id: String) -> void:
+	if not _boon.visible:
+		return
+	Game.boons.append(id)
+	if id == "pot":
+		world.player.pots[0] += 2
+		world.player.pots[1] += 2
+	world.player.calc()
+	_boon.visible = false
+	get_tree().paused = false
+	for b in DB.boons:
+		if b.id == id:
+			log_msg("축복: %s — %s" % [b.n, b.d], Color(0.8, 0.7, 1))
+	if _boon_cb.is_valid():
+		_boon_cb.call()
+
+
 func toggle_pause() -> void:
-	if _end.visible or _settle.visible:
+	if _end.visible or _settle.visible or _boon.visible:
 		return
 	_pause.visible = not _pause.visible
 	get_tree().paused = _pause.visible

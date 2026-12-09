@@ -34,12 +34,17 @@
 - 몬스터 배율 EPD[에피소드][난이도] = [체력, 공격력, 방어력], 1막 보정(일반 몹 경험치 ÷1.3, 골드 ×2.5, EP1 쉬움 ×2.8)
 - 방어력 공식: 피해 × 100 / (100 + 방어력) (마법은 방어력 절반)
 - 그림: 웹판 H2 영웅 시트(glad, trk, sni, pri, nec, ele + 소환수) + 몬스터 8방향 시트 그대로 사용
-- (2026-12-08, `feature/town` 브랜치, 커밋 전) 마을 1차: 원정은 마을에서 시작 → 북문 포털 → 막 → 보스 처치 → 정산 창(완수 보상금·생존 보상금·마법의 돌 +1, 휘장 점수 Game.badge) → 포털 "마을로" → 마을 → 다음 막. 훈련장 짚인형 3개(죽지 않음, 머리 위 DPS 표시). 대장장이 클릭 시 "곧 문을 연다" 안내만. 웹판 코드처럼 마을에서도 스킬 사용 가능(짚인형 때문, 9-1의 "Q·E·R 불가"와 다름 — 웹판 castRaw는 S.dummyAt이 있으면 허용). Game.act는 보스 처치 순간 +1(웹판 actClear와 같음), world.act_i가 그 장면의 막 번호. 마을 그림 2차(2026-12-08): 바닥·숲·목책·울타리·화톳불 받침은 `art/town/gen/town_ground.png` 한 장(웹판 좌표 0~1800을 2배, `tools/town_tiles.gd`가 구움 — 풀·흙·돌 색과 질감은 원본 대장간 그림 `art/town/src/smithy_original.webp`에서 뽑음). 건물·소품은 제미나이로 만든 그림(`art/town/src/*.webp`, 분홍 배경)을 `tools/cut_town_art.gd`로 배경 지우고 0.43배로 줄여 `art/town/gen/*.png`에 저장, world.gd `_build_town`이 발밑 기준 Sprite2D로 세움(y정렬). 충돌 자리는 dungeon.gd `TOWN_BLOCKS`(두 곳 좌표를 같이 고쳐야 해요). 마을 어둠 0.05, 플레이어 빛 0.1. 시작 위치 웹판 (900,1080). 그림을 바꾸면: cut_town_art → town_tiles → `--import` 순서로 실행.
 
 임시이거나 아직 없는 것:
 - **검투사 스킬 4개만 웹판대로**. 나머지 9명은 `player.gd`의 `_generic_skill`(범위 공격/투사체/회복+공속 버프) 임시 동작.
 - 바바리안·건슬링거·성기사·바드는 그림이 없어서 도형으로 그림(`hero_sprite.gd`의 `_draw_placeholder`).
-- 마을(막 사이 거점)·대장간 상점, 아이템·인벤토리, 스킬 증강, 빌드(BRANCH) 선택, 엘리트, 보물상자, 축복 제단, 보스 패턴, 영구 휘장·영구 강화, 룬, 칭호, 저장, 용병, 사운드 없음.
+- (2026-12-08, `feature/town` 브랜치, 커밋 f651a6b) 마을 1차: 원정은 마을에서 시작 → 북문 포털 → 막 → 보스 처치 → 정산 창(완수 보상금·생존 보상금·마법의 돌 +1, 휘장 점수 Game.badge) → 포털 "마을로" → 마을 → 다음 막. 훈련장 짚인형 3개(죽지 않음, 머리 위 DPS 표시). 대장장이 클릭 시 "곧 문을 연다" 안내만. 웹판 코드처럼 마을에서도 스킬 사용 가능(짚인형 때문, 9-1의 "Q·E·R 불가"와 다름 — 웹판 castRaw는 S.dummyAt이 있으면 허용). Game.act는 보스 처치 순간 +1(웹판 actClear와 같음), world.act_i가 그 장면의 막 번호. 마을 그림 2차(2026-12-08): 바닥·숲·목책·울타리·화톳불 받침은 `art/town/gen/town_ground.png` 한 장(웹판 좌표 0~1800을 2배, `tools/town_tiles.gd`가 구움 — 풀·흙·돌 색과 질감은 원본 대장간 그림 `art/town/src/smithy_original.webp`에서 뽑음). 건물·소품은 제미나이로 만든 그림(`art/town/src/*.webp`, 분홍 배경)을 `tools/cut_town_art.gd`로 배경 지우고 0.43배로 줄여 `art/town/gen/*.png`에 저장, world.gd `_build_town`이 발밑 기준 Sprite2D로 세움(y정렬). 충돌 자리는 dungeon.gd `TOWN_BLOCKS`(두 곳 좌표를 같이 고쳐야 해요). 마을 어둠 0.05, 플레이어 빛 0.1. 시작 위치 웹판 (900,1080). 그림을 바꾸면: cut_town_art → town_tiles → `--import` 순서로 실행.
+- (2026-12-09, 작업 중) 웹판 열린 필드 연결: `world.gd` `FIELD_DECORS`(지금 "cave" = 1막만)에 든 막은 `field.gd`(웹판 genRooms/openShapes/openMask 이식)로 맵을 만들고, 바닥·절벽·지붕은 `shaders/field.gdshader`(웹판 fChunk 이식 + 막 특징 uniform)가 그려요. 길찾기는 48px 칸(dungeon.gd `make_field`), 걷기 판정·벽은 8px 마스크. 몬스터는 웹판 방별 예산(rm.sp). 1막 특징(4차 시안: 회색 재 바닥, 벽 거미줄 커튼, 고치·큰 거미줄·알·버섯·보라 수정, 바닥 거미줄 가닥) 소품 그림은 `tools/export_field_props.gd` → `art/field/cave/`. 시안 도구: `tools/field_tiles3.gd`(3차·4차 시안, 웹 비교판).
+- (2026-12-09) 빌드 2차: 영웅 10명 × 빌드 2개 = 20개, 스킬 80칸 전부 구현 (설계 docs/build-design.md, 숫자 data/builds.json ← tools/gen_builds.js). 스킬 동작 scripts/skills.gd(id로 찾음), 패시브는 player.gd(calc·평타·피격)와 skills.gd(_after_cast). 공통 부품: zone.gd(장판), summon.gd(해골·밴시·정령·포탑), projectile 유도·hit_fn·on_end, FX.line/beam. 타이틀 → 원정 시작 → 빌드 고르기(카드 2장 + ▶ 미리보기). 캐릭터 창 C / 스킬 창 K(info_win.gd, 패시브 칸·실제 피해·미리보기). 미리보기 skill_preview.gd(진짜 Player 코드를 작은 무대에서). 시험: tools/skill_test.gd(빌드별 스킬 피해 표), tools/shot_builds.gd. 아직: 증강(다음 단계), 용병(성직자 유성 보호막은 용병 생기면), 신규 빌드 전용 아이콘 없음(기본 아이콘 씀).
+- (2026-12-09) 대장간·축복 1차: 하단 칸 아이콘(art/icons). 대장간 상점 `scripts/shop.gd`(탭 공격·주문력·방어·유틸·스킬, 아이템 60종 사기·강화·팔기 60%, 장화·스탯 강화·물약·스킬 연마, 마을에서 NPC 클릭/S키, 배경 shop_bg.jpg). 원정 상태는 Game(inv·boots·sup·sk_up·myth·boons·rerolls), 효과는 player.calc(아이템·장화·축복) + 흡혈(평타)·가시·엘리트/보스 피해·스킬 가속. 축복 18종 고르기 창(hud.show_boons, 배경 altar_bg.jpg), 받는 곳: 막 돌파 후·축복의 제단(막다른 방, G)·축복의 정수(중간 보스, G). 보스방 관문(중간 보스 처치 시 열림 + 카메라 연출). 아직: 신화 고유 효과, 야영지 대장간·모닥불 기도, 보물상자, 칭호 탭, 용병 탭. 벽 충돌은 매끈한 선분(field.wall_segments), 물리 보간 켬, 다음 막 맵은 마을에서 미리 만듦(Game.preload_act). 2막(castle)도 새 맵.
+- **아래 시스템은 Godot에 없어요(만든 적 없음, 마을은 위 1차만 있음):** 마을의 대장간 기능, 대장간(상호작용·상점·스킬 연마·모닥불 기도), 아이템·인벤토리, 막 완수 정산(1차 창만 있음: 완수·생존 보상금·마법의 돌), 빌드(갈림길) 선택, 스킬 증강, 축복, 축복의 정수(중간 보스), 축복의 제단, 스킬 강화 제단, 보물상자·미믹, 엘리트, 보스 패턴, 영구 휘장·휘장 강화, 룬, 칭호, 주문 선택, 저장 슬롯, 용병, 사운드.
+  → 사양서: `docs/town-smith-meta.md`, `docs/run-progression.md` (수치표 `docs/meta-systems.md`)
+- 1단계 `player.gd`는 빌드를 영웅의 첫 번째 빌드로 고정해 둔 상태예요(선택 화면 없음).
 - 웹판의 방 단위 진행(문·잠긴 방·방 클리어), 안개(fog), 난이도 속도 DSP(적 투사체/이동/공격 속도 배율) 미적용.
 - 방 하나당 일반 몹 수는 임시(3~6마리). 웹판 `spawnRoom`/`genRooms` 기준으로 다시 맞춰야 해요.
 - 소환 건물(둥지 등) 체력이 지금은 enemy.json 값(둥지 33) × EPD 배율이에요. 웹판 스냅샷은 둥지 325 등 별도 값이라 `spawnE(`·`spawn` 처리 확인 후 맞춰야 해요.
@@ -63,7 +68,7 @@ scripts/
   enemy_sprite.gd 8방향 몬스터 시트 (가로 8칸, 0=오른쪽부터 시계방향, data/enemy_sprites.json)
 data/      웹판에서 뽑은 데이터 JSON 38종 (heroes, aug, branch, enemy, acts, epd, it, items, runes, titles, ...)
            JS 함수였던 값은 {"__fn": 소스, "v": [Lv1,Lv2,Lv3 결과]} 형태
-art/       heroes/(H2 시트 + fx.png) enemies/(*8.png 8방향, *1.png 건물) portraits/ town/(대장간·제단) runes/(룬 아이콘) lobby_bg.jpg
+art/       heroes/(H2 시트 + fx.png) enemies/(*8.png 8방향, *1.png 건물) portraits/ town/(대장간·제단) runes/(룬 아이콘) icons/(웹판 아이콘 PNG 221개) field/(막별 필드 소품) lobby_bg.jpg
 fonts/     Pretendard Regular/Bold (OFL) — 한글 표시용. 기본 폰트는 한글이 안 나와요
 tools/     autoplay.gd(자동 플레이 검사), shot_title.gd, export_data.py(웹판→JSON 재추출)
 reference/web/index.html   웹판 싱글 버전 원본 (이식 기준. .gdignore로 Godot이 무시함)
@@ -71,6 +76,12 @@ docs/sprite-sheet-spec.md  새 캐릭터 스프라이트 시트 규격 (사용�
 docs/meta-systems.md       룬·핵심 룬·영구 강화·칭호·주문 수치표
 docs/map-generation.md     ★ 웹판 맵 생성·그리기 방식 (레이아웃·마스크·절벽·바닥 질감·장식·안개, Godot 이식 방법)
 docs/map-ref/act1~5.png    웹판 실제 맵 화면 (목표 모습)
+docs/town-smith-meta.md    ★ 마을·대장간(상호작용·상점)·막 완수 정산·영구 휘장·휘장 강화·칭호·룬·저장 — 새로 만들 사양서
+docs/run-progression.md    ★ 빌드·스킬 증강(영웅별 목록)·축복·축복의 정수·스킬 강화 제단·보물상자 — 새로 만들 사양서
+docs/heroes.md             ★ 영웅 10명: 능력치·패시브·빌드 고르는 과정(원정 준비 화면)·빌드별 스킬 전체
+reference/web/skill-code.js 웹판 스킬·패시브·빌드·평타·소환수 코드 발췌 (약 3900줄)
+docs/remaining-systems.md  ★ 웹판 기능 전체 목록(어느 문서에 있는지) + 피해 공식·상태 이상·엘리트·보스·진화 보스·소환수·용병·신화 효과·사망·UI·소리
+docs/icons.md              아이콘 안내 — art/icons/(스킬·주문·아이템·장화·스탯·물약 PNG, 웹판과 동일), art/runes/(룬), art/town/(대장간)
 reference/web/map-code.js  웹판 맵 관련 함수만 뽑아 줄바꿈한 코드 (약 3500줄)
 ```
 
@@ -101,13 +112,14 @@ reference/web/map-code.js  웹판 맵 관련 함수만 뽑아 줄바꿈한 코�
 
 ## 8. 다음 단계 (사용자와 합의한 순서 제안 — 시작 전에 사용자에게 확인)
 0. **맵을 웹판 열린 필드 방식으로 교체** (`docs/map-generation.md`, 목표 그림 `docs/map-ref/`). 사용자가 지금 맵 모양에 불만이 있어서 가장 먼저 할 일이에요. 막마다 웹판 그림과 나란히 비교해서 보여 주세요.
-1. 마을(TOWN) 거점 흐름(막 사이에 마을), 막 완수 정산, 대장간 상점·스킬 연마·모닥불 기도, 아이템·인벤토리(6칸+막마다 1칸, IT/ITEMS), 물약 구매, 훈련장 — 9번 참고
-2. 영웅별 스킬을 웹판대로 하나씩 이식 (castRaw 분기 기준) + 빌드(BRANCH) 선택 + 스킬 증강(AUG)
+1. 마을·대장간·막 완수 정산·저장 — `docs/town-smith-meta.md` I단계 1~4
+1-2. 빌드 선택·스킬 증강·축복·축복의 정수·제단·보물상자 — `docs/run-progression.md` 8번
+2. 영웅별 패시브·빌드 선택 화면·스킬을 웹판대로 이식 (`docs/heroes.md`, 코드 `reference/web/skill-code.js`) + 스킬 피해 공식(×1.15 등, remaining-systems 2절)
    - 증강은 Lv 1·3·5·7·9·11·13·15마다 선택 창이 자동으로 떠요(전투 중이면 끝난 뒤, G로도 열기).
    - 증강은 빌드 전용(br)인 것이 있어요: 추적자 증강은 전부 '속사 궁수', 성기사는 전부 '수호 서약' 전용.
      현재 추적자 '사냥꾼의 기술', 성기사 '마법 망치', 성직자·강령술사·원소술사·건슬링거·바드는 증강이 없어요(웹판도 동일, 설계 필요).
 3. 엘리트 접두사(makeElite), 보물상자, 축복 제단(BOONS), 보스 패턴(bossAI), 방 단위 진행
-4. 영구 휘장 정산, 영구 강화(UPG) 화면, 룬(일반·핵심·파편·슬롯), 칭호, 주문 선택, 에피소드 해금, 저장 슬롯 3개 — 9번과 docs/meta-systems.md 참고
+4. 영구 휘장 정산, 휘장 강화 화면, 칭호, 룬, 주문 선택, 에피소드 해금 — `docs/town-smith-meta.md` I단계 5~8
 5. 용병(최대 3명, 60G씩, 마을에서만 고용)·소환수
 6. 새 스프라이트 시트 적용 (docs/sprite-sheet-spec.md 규격, 128×128 칸, 5방향)
 7. Windows 내보내기 (export_presets.cfg 있음, 내보내기 템플릿 설치 필요), 이후 모바일
@@ -127,7 +139,7 @@ reference/web/map-code.js  웹판 맵 관련 함수만 뽑아 줄바꿈한 코�
 
 ### 9-2. 마을 「여명의 쉼터」 (TOWN)
 - 밝은 안전 지대(어둠 0.12), 1400×1400 한 공간. 건물·소품은 웹판 `drawTown2`, 마을 꾸미기 코드 참고(그림: `art/town/`(대장간 smithy_town.png, 대장장이 smith.jpg, 상점 배경 shop_bg.jpg, 제단 altar_*), 룬 아이콘 `art/runes/<id>.png`).
-- **대장간(NPC)**: 다가가거나 클릭하면 상점 창. 탭: 아이템(공격·방어·유틸 등, 하위 아이템을 올려 상위 아이템으로 조합 `buy(`, `lineOf`), **스킬 연마**(골드+마법의 돌로 스킬 재사용 대기 감소, Q·W·E는 단계당 -0.5초, R은 -1초, 최대 3단계. 비용 MODC: 골드 [250,450,700] / R [400,650,900], 돌 [1,1,2] / R [1,2,3]), **칭호**, **용병**, **모닥불 기도**(마법의 돌 2개 → 축복 1개, 마을 방문당 1번).
+- **대장간(NPC)**: 다가가거나 클릭하면 상점 창. 탭: 아이템(공격·방어·유틸 등, 하위 아이템을 올려 상위 아이템으로 조합 `buy(`, `lineOf`), **스킬 연마**(골드+마법의 돌로 스킬 재사용 대기 감소, Q·W·E는 단계당 -0.5초, R은 -1초, 최대 3단계. 비용 MODC: 골드 [250,450,700] / R [400,650,900], 돌 [1,1,2] / R [1,2,3]), **칭호**, **용병**, **모닥불 기도**(야영지 대장간에서만, 마법의 돌 2개 → 축복 1개, 막마다 1번).
 - **훈련장**: 짚인형 3개(dummy, 체력 10000)로 DPS 측정. 피해 집계 창과 연동.
 - **북문 포털**: 다음 막으로.
 - 마법의 돌 얻는 곳: 막 완수 +1, 중간 보스·보물상자·소환 건물(stoneP 확률) 등.

@@ -1,0 +1,223 @@
+class_name InfoWin
+extends Control
+## 캐릭터 창(C) · 스킬 창(K). 둘 다 맨 위에 빌드 패시브를 보여 줘요.
+## 스킬 창은 지금 내 능력치로 계산한 실제 피해와, 고른 스킬의 미리보기를 보여 줘요.
+
+var world: Node
+var font: Font
+var mode := ""
+var _box: VBoxContainer
+var _pv: SkillPreview
+var _pv_txt: RichTextLabel
+
+const GOLD := Color(0.95, 0.76, 0.31)
+const KEYS := ["Q", "W", "E", "R"]
+const STAT_ROWS := [
+	["hp", "최대 체력", "%d"], ["mp", "최대 마나", "%d"], ["ad", "공격력", "%.1f"], ["ap", "주문력", "%.1f"],
+	["ar", "방어력", "%.1f"], ["as", "공격 속도", "%.2f/초"], ["cr", "치명타 확률", "%%"], ["cdm", "치명타 피해 추가", "%%"],
+	["ha", "스킬 가속", "%%"], ["ls", "생명력 흡수", "%%"], ["spd", "이동 속도", "%d"], ["rng", "사거리", "%d"],
+	["rg", "체력 재생", "%.2f/초"], ["mr", "마나 재생", "%.2f/초"], ["bd", "엘리트·보스 피해", "%%"], ["th", "가시", "%%"],
+]
+
+
+func setup(w: Node, f: Font) -> void:
+	world = w
+	font = f
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	visible = false
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.55)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(dim)
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(cc)
+	var pc := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.07, 0.06, 0.05, 0.96)
+	sb.border_color = Color(0.55, 0.45, 0.3)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(10)
+	sb.set_content_margin_all(16)
+	pc.add_theme_stylebox_override("panel", sb)
+	cc.add_child(pc)
+	_box = VBoxContainer.new()
+	_box.add_theme_constant_override("separation", 8)
+	_box.custom_minimum_size = Vector2(860, 0)
+	pc.add_child(_box)
+
+
+func _unhandled_input(ev: InputEvent) -> void:
+	if not visible:
+		return
+	if ev.is_action_pressed("pause"):
+		close()
+		get_viewport().set_input_as_handled()
+	elif ev.is_action_pressed("char") or ev.is_action_pressed("skills"):
+		toggle("char" if ev.is_action_pressed("char") else "skill")
+		get_viewport().set_input_as_handled()
+
+
+func toggle(m: String) -> void:
+	if visible and mode == m:
+		close()
+		return
+	mode = m
+	visible = true
+	get_tree().paused = true
+	_fill()
+
+
+func close() -> void:
+	visible = false
+	if _pv:
+		_pv.stop()
+	get_tree().paused = false
+
+
+func _fill() -> void:
+	for c in _box.get_children():
+		c.queue_free()
+	_pv = null
+	var p: Player = world.player
+	var b: Dictionary = p.bdef
+	var head := HBoxContainer.new()
+	_box.add_child(head)
+	var t := _rt("[b][font_size=22][color=#f2c14e]%s[/color][/font_size][/b]   %s · 빌드 %s  ·  Lv %d" % ["캐릭터" if mode == "char" else "스킬", DB.heroes[p.hero].name, b.get("n", "-"), p.lv], 14)
+	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(t)
+	for m in [["char", "캐릭터 (C)"], ["skill", "스킬 (K)"]]:
+		var tb := Button.new()
+		tb.text = m[1]
+		tb.toggle_mode = true
+		tb.button_pressed = mode == m[0]
+		tb.add_theme_font_override("font", font)
+		tb.pressed.connect(func():
+			mode = m[0]
+			_fill())
+		head.add_child(tb)
+	var x := Button.new()
+	x.text = "닫기 (Esc)"
+	x.add_theme_font_override("font", font)
+	x.pressed.connect(close)
+	head.add_child(x)
+	_box.add_child(_passive_box(p))
+	if mode == "char":
+		_fill_char(p)
+	else:
+		_fill_skill(p)
+
+
+## 패시브 칸: 이름 + 설명 + 지금 상태(쌓인 스택 등)
+func _passive_box(p: Player) -> Control:
+	var pas: Dictionary = p.bdef.get("pas", {})
+	var now := ""
+	match p.pas:
+		"gale": now = "칼바람 %d/3" % p.gale_n
+		"overcharge": now = "과충전 %d/3%s" % [p.charge_n, " · 다음 평타 폭발" if p.buff.has("charged") else ""]
+		"faith": now = "신앙 %d/5" % p.faith
+		"resonance": now = "공명 %d/5 · 보호막·회복 +%d%%" % [p.res_n, int((p.res_mul() - 1.0) * 100)]
+		"blood": now = "지금 공속 +%d%% · 흡혈 +%d%%" % [int(40 * p.blood_k()), int(10 * p.blood_k())]
+		"grit": now = "주변 적 %d명 → 방어력 +%d" % [mini(5, p.skills._in(p.position, 200).size()), 2 * mini(5, p.skills._in(p.position, 200).size())]
+		"lord": now = "최대 마나 %d · 열린 능력: %s" % [int(p.stats.mp), _lord_open(float(p.stats.mp))]
+	var pc := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.16, 0.12, 0.06, 0.9)
+	sb.border_color = Color(0.7, 0.55, 0.25)
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(10)
+	pc.add_theme_stylebox_override("panel", sb)
+	pc.add_child(_rt("[b][color=#f2c14e]패시브 · %s[/color][/b]%s\n%s" % [pas.get("n", "-"), ("   [color=#9fd27a]%s[/color]" % now) if now != "" else "", pas.get("d", "")], 14))
+	return pc
+
+
+func _lord_open(mp: float) -> String:
+	var o: Array = []
+	if mp >= 600: o.append("해골 +1")
+	if mp >= 900: o.append("불화살")
+	if mp >= 1200: o.append("밴시 비명")
+	return "없음" if o.is_empty() else ", ".join(o)
+
+
+func _fill_char(p: Player) -> void:
+	var g := GridContainer.new()
+	g.columns = 4
+	g.add_theme_constant_override("h_separation", 26)
+	g.add_theme_constant_override("v_separation", 4)
+	_box.add_child(g)
+	for r in STAT_ROWS:
+		var v := float(p.stats.get(r[0], 0.0))
+		var s: String = ("%d%%" % int(round(v * 100))) if r[2] == "%%" else (r[2] % v)
+		var cell := _rt("[color=#9c958a]%s[/color]  [b]%s[/b]" % [r[1], s], 15)
+		cell.custom_minimum_size = Vector2(196, 0)
+		g.add_child(cell)
+	var extra: Array = []
+	if p.shield > 0:
+		extra.append("보호막 %d" % int(p.shield))
+	if not Game.boons.is_empty():
+		extra.append("축복 %d개" % Game.boons.size())
+	if not Game.inv.is_empty():
+		extra.append("아이템 %d개" % Game.inv.size())
+	if not extra.is_empty():
+		_box.add_child(_rt("[color=#9c958a]%s[/color]" % " · ".join(extra), 13))
+
+
+func _fill_skill(p: Player) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 14)
+	_box.add_child(row)
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 6)
+	left.custom_minimum_size = Vector2(430, 0)
+	row.add_child(left)
+	for i in 4:
+		var k := p.skill_def(i)
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 8)
+		var ic := TextureRect.new()
+		ic.texture = world.hud._icons[i] if i < world.hud._icons.size() else null
+		ic.custom_minimum_size = Vector2(40, 40)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		h.add_child(ic)
+		var lock := "" if p.skill_unlocked(i) else "  [color=#d27a7a](Lv %d에 해금)[/color]" % int(DB.unl[i])
+		var up := int(Game.sk_up[i])
+		var txt := "[b]%s %s[/b]%s%s\n[color=#cfc6b4]%s[/color]\n%s[color=#9c958a]재사용 %.1f초 · 마나 %s[/color]" % [KEYS[i], k.n, ("  [color=#9fd27a]연마 %d[/color]" % up) if up > 0 else "", lock, k.d, SkillText.dmg_line(k, p.stats), p.skill_cd(i), SkillText._n(float(k.mp))]
+		var r := _rt(txt, 13)
+		r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(r)
+		var pb := Button.new()
+		pb.text = "▶"
+		pb.custom_minimum_size = Vector2(34, 30)
+		pb.pressed.connect(_preview.bind(i))
+		h.add_child(pb)
+		left.add_child(h)
+	var side := VBoxContainer.new()
+	row.add_child(side)
+	_pv = SkillPreview.new()
+	_pv.custom_minimum_size = Vector2(400, 250)
+	side.add_child(_pv)
+	_pv_txt = _rt("", 13)
+	_pv_txt.custom_minimum_size = Vector2(400, 0)
+	side.add_child(_pv_txt)
+	_preview(0)
+
+
+func _preview(i: int) -> void:
+	var p: Player = world.player
+	_pv.show_skill(p.hero, p.nbr, i)
+	_pv_txt.text = "[b][color=#f2c14e]미리보기 · %s %s[/color][/b]\n[color=#9c958a]연습장 짚인형 5개 · Lv 9 기준[/color]" % [KEYS[i], p.skill_def(i).n]
+
+
+func _rt(bb: String, sz: int) -> RichTextLabel:
+	var r := RichTextLabel.new()
+	r.bbcode_enabled = true
+	r.fit_content = true
+	r.scroll_active = false
+	r.add_theme_font_size_override("normal_font_size", sz)
+	r.add_theme_font_size_override("bold_font_size", sz)
+	r.add_theme_font_override("bold_font", font)
+	r.text = bb
+	return r

@@ -23,6 +23,14 @@ var dead := false
 var _hits: Array = []     # 짚인형이 받은 피해 [시각, 피해]
 var stun := 0.0
 var slow := 0.0
+var vuln := 0.0          # 받는 피해 증가 (표식·낙인)
+var vuln_t := 0.0
+var mvuln := 0.0         # 받는 마법 피해 증가
+var mvuln_t := 0.0
+var marked := 0.0        # 저격수 표적 (지뢰·포탑이 먼저 노림)
+var dis := 0             # 바드 불협 스택
+var dis_t := 0.0
+var _knock := Vector2.ZERO
 
 var aggro := false
 var face := PI / 2
@@ -80,11 +88,17 @@ func setup(w: Node, k: String, ep: int, diff: int, act_i: int) -> void:
 	_acd = randf_range(0.3, 1.2)
 
 
-func take_hit(raw: float, magic: bool, src: Node, crit_ok: bool = true) -> void:
+func take_hit(raw: float, magic: bool, src: Node, crit_ok: bool = true, show_crit: bool = false) -> float:
 	if dead:
-		return
+		return 0.0
+	if vuln_t > 0:
+		raw *= 1.0 + vuln
+	if magic and mvuln_t > 0:
+		raw *= 1.0 + mvuln
+	if src and boss != "" and float(src.stats.get("bd", 0.0)) > 0:
+		raw *= 1.0 + float(src.stats.bd)          # 엘리트·보스에게 주는 피해
 	var d := raw * DB.armor_mul(ar, magic)
-	var crit := false
+	var crit := show_crit
 	if src and crit_ok and randf() < src.stats.get("cr", 0.0):
 		d *= 1.5 + src.stats.get("cdm", 0.0)
 		crit = true
@@ -101,9 +115,16 @@ func take_hit(raw: float, magic: bool, src: Node, crit_ok: bool = true) -> void:
 		_hits.append([_now(), d])
 		if hp < mhp * 0.2:
 			hp = mhp
-		return
+		return d
 	if hp <= 0:
 		_die(src)
+	return d
+
+
+## 밀쳐내기 (속도, 점점 줄어요)
+func knock(v: Vector2) -> void:
+	if boss == "" and not dummy:
+		_knock = v
 
 
 func _now() -> float:
@@ -138,6 +159,21 @@ func _physics_process(dt: float) -> void:
 		return
 	stun = maxf(0.0, stun - dt)
 	slow = maxf(0.0, slow - dt)
+	vuln_t = maxf(0.0, vuln_t - dt)
+	mvuln_t = maxf(0.0, mvuln_t - dt)
+	marked = maxf(0.0, marked - dt)
+	dis_t = maxf(0.0, dis_t - dt)
+	if dis_t <= 0:
+		dis = 0
+	if _knock.length() > 5:
+		velocity = _knock
+		move_and_slide()
+		_knock *= 0.82
+		return
+	if p.buff.has("cloak"):
+		velocity = Vector2.ZERO
+		sprite.moving = false
+		return
 	_acd -= dt
 	var to_p := p.position - position
 	var dist := to_p.length()

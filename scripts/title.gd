@@ -9,6 +9,11 @@ var _hero_btns: Dictionary = {}
 var _ep_btns: Array = []
 var _diff_btns: Array = []
 var _info: Label
+var _build := ""
+var _bwin: Control
+var _cards: Dictionary = {}
+var _pv: SkillPreview
+var _pv_txt: RichTextLabel
 
 const ORDER := ["glad", "pal", "barb", "trk", "sni", "gun", "ele", "nec", "pri", "bard"]
 const GOLD := Color(0.95, 0.76, 0.31)
@@ -145,13 +150,159 @@ func _refresh() -> void:
 	for i in _diff_btns.size():
 		_diff_btns[i].button_pressed = i == _diff
 	var hd: Dictionary = DB.heroes[_hero]
-	var sk := ""
-	for i in 4:
-		sk += ("QWER"[i] + " " + str(hd.sk[i].n) + "   ")
-	var note := "" if _hero == "glad" else "\n(이번 단계에서는 검투사만 웹판 스킬 그대로예요. 다른 영웅 스킬은 임시 공통 동작)"
-	_info.text = "%s — %s · %s\n%s%s" % [hd.name, hd.role, hd.desc, sk, note]
+	var bn: Array = []
+	for b in DB.builds.get(_hero, []):
+		bn.append(str(b.n))
+	_info.text = "%s — %s · %s\n빌드: %s  (원정 시작을 누르면 빌드를 골라요)" % [hd.name, hd.role, hd.desc, " / ".join(bn)]
 
 
 func _start() -> void:
-	Game.new_run(_hero, _diff, _ep)
+	if _bwin == null:
+		_open_builds()
+		return
+	_pv.stop()
+	Game.new_run(_hero, _diff, _ep, _build)
 	get_tree().change_scene_to_file("res://scenes/world.tscn")
+
+
+# ---------------------------------------------------------------- 빌드 고르기 (원정 준비)
+const KEYS := ["Q", "W", "E", "R"]
+
+
+func _open_builds() -> void:
+	var bl: Array = DB.builds.get(_hero, [])
+	_build = str(bl[0].id)
+	_bwin = Control.new()
+	_bwin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_bwin)
+	var dim := ColorRect.new()
+	dim.color = Color(0.03, 0.025, 0.03, 0.92)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_bwin.add_child(dim)
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_bwin.add_child(cc)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 10)
+	cc.add_child(col)
+	col.add_child(_label("%s · 빌드 선택" % DB.heroes[_hero].name, 28, GOLD))
+	col.add_child(_label("이번 원정 동안 바꿀 수 없어요. 스킬 옆 ▶ 를 누르면 오른쪽에서 미리 볼 수 있어요.", 14, Color(0.8, 0.76, 0.68)))
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	col.add_child(row)
+	for b in bl:
+		row.add_child(_build_card(b))
+	var side := VBoxContainer.new()
+	side.add_theme_constant_override("separation", 6)
+	row.add_child(side)
+	_pv = SkillPreview.new()
+	_pv.custom_minimum_size = Vector2(380, 250)
+	side.add_child(_pv)
+	_pv_txt = _wrap("", 13)
+	_pv_txt.custom_minimum_size = Vector2(380, 0)
+	side.add_child(_pv_txt)
+	var btns := HBoxContainer.new()
+	btns.alignment = BoxContainer.ALIGNMENT_CENTER
+	btns.add_theme_constant_override("separation", 14)
+	col.add_child(btns)
+	var back := Button.new()
+	back.text = "← 이전"
+	back.custom_minimum_size = Vector2(140, 48)
+	back.add_theme_font_override("font", font)
+	back.pressed.connect(_close_builds)
+	btns.add_child(back)
+	var go := Button.new()
+	go.text = "원정 출발"
+	go.custom_minimum_size = Vector2(240, 48)
+	go.add_theme_font_override("font", font)
+	go.add_theme_font_size_override("font_size", 20)
+	go.pressed.connect(_start)
+	btns.add_child(go)
+	_pick_build(_build)
+	_preview(bl[0], 0)
+
+
+func _close_builds() -> void:
+	_pv.stop()
+	_bwin.queue_free()
+	_bwin = null
+	_cards = {}
+
+
+func _build_card(b: Dictionary) -> Control:
+	var pc := PanelContainer.new()
+	pc.custom_minimum_size = Vector2(360, 0)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	pc.add_child(v)
+	var head := Button.new()
+	head.text = "%s  ·  %s" % [b.n, b.tag]
+	head.toggle_mode = true
+	head.custom_minimum_size = Vector2(0, 40)
+	head.add_theme_font_override("font", font)
+	head.add_theme_font_size_override("font_size", 18)
+	head.pressed.connect(_pick_build.bind(str(b.id)))
+	v.add_child(head)
+	v.add_child(_wrap("[color=#cfc6b4]%s[/color]" % b.d, 13))
+	v.add_child(_wrap("[b][color=#f2c14e]패시브 · %s[/color][/b]\n%s" % [b.pas.n, b.pas.d], 13))
+	for i in 4:
+		var k: Dictionary = b.sk[i]
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 6)
+		var ic := TextureRect.new()
+		ic.texture = _icon(str(b.id), i)
+		ic.custom_minimum_size = Vector2(34, 34)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		h.add_child(ic)
+		var t := _wrap("[b]%s %s[/b]  [color=#9c958a]재사용 %s · 마나 %s[/color]" % [KEYS[i], k.n, SkillText._n(float(k.cd)), SkillText._n(float(k.mp))], 13)
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(t)
+		var pb := Button.new()
+		pb.text = "▶"
+		pb.custom_minimum_size = Vector2(34, 30)
+		pb.pressed.connect(_preview.bind(b, i))
+		h.add_child(pb)
+		v.add_child(h)
+	_cards[str(b.id)] = [pc, head]
+	return pc
+
+
+func _wrap(bb: String, sz: int) -> RichTextLabel:
+	var r := RichTextLabel.new()
+	r.bbcode_enabled = true
+	r.fit_content = true
+	r.scroll_active = false
+	r.add_theme_font_size_override("normal_font_size", sz)
+	r.add_theme_font_size_override("bold_font_size", sz)
+	r.add_theme_font_override("bold_font", font)
+	r.text = bb
+	return r
+
+
+func _icon(build: String, i: int) -> Texture2D:
+	var k: String = ["q", "w", "e", "r"][i]
+	var a := "res://art/icons/skill/%s_%s_%s.png" % [_hero, build, k]
+	var b := "res://art/icons/skill/%s_%s.png" % [_hero, k]
+	return DB.tex(a) if ResourceLoader.exists(a) else DB.tex(b)
+
+
+func _pick_build(id: String) -> void:
+	_build = id
+	for k in _cards:
+		var on: bool = k == id
+		_cards[k][1].button_pressed = on
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.11, 0.09, 0.07, 0.95) if on else Color(0.07, 0.065, 0.06, 0.9)
+		sb.border_color = GOLD if on else Color(0.3, 0.27, 0.22)
+		sb.set_border_width_all(2 if on else 1)
+		sb.set_corner_radius_all(8)
+		sb.set_content_margin_all(12)
+		_cards[k][0].add_theme_stylebox_override("panel", sb)
+
+
+func _preview(b: Dictionary, i: int) -> void:
+	_pick_build(str(b.id))
+	var k: Dictionary = b.sk[i]
+	_pv.show_skill(_hero, str(b.id), i)
+	_pv_txt.text = "[b][color=#f2c14e]%s · %s %s[/color][/b]\n%s\n[color=#9c958a]%s재사용 %s초 · 마나 %s[/color]" % [b.n, KEYS[i], k.n, k.d, SkillText.dmg_line(k), SkillText._n(float(k.cd)), SkillText._n(float(k.mp))]

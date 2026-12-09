@@ -3,7 +3,7 @@ extends RefCounted
 ## 웹판 "열린 필드" 맵 (reference/web/map-code.js 이식, docs/map-generation.md 참고)
 ## genRooms → openShapes → openMask 순서와 수식을 그대로 옮겼어요.
 ## 좌표 단위는 웹판 월드 픽셀. 마스크는 8px 칸(FC), 1 = 걸을 수 있는 바닥.
-## ※ 아직 게임에 연결 안 됨 — 지금은 tools/map_preview.gd 스냅샷용.
+## 게임 연결: world.gd 가 FIELD_DECORS 막에서 이 맵을 쓰고, 바닥은 shaders/field.gdshader 가 그려요.
 
 const OCS := 1500
 const OHF := 750
@@ -42,6 +42,7 @@ var a := PackedByteArray()
 var br: Dictionary = {}      # 보스방 {cx, cy, R, sq}
 
 var _rs := 0                 # seeded() 상태
+var camp_smithy := true      # 야영지 대장간 건물 자리 비우기 (Godot판엔 아직 야영지 대장간이 없어서 false)
 
 
 # ------------------------------------------------------------------ 웹판 난수·노이즈 (값이 같아야 모양이 같아요)
@@ -454,7 +455,7 @@ func _open_shapes(seed_v: int) -> void:
 		by0 = minf(by0, rm.cy - OHF)
 		by1 = maxf(by1, rm.cy + OHF)
 		if rm.get("boss", false):
-			br = {"cx": rm.cx, "cy": rm.cy, "R": rm.R, "sq": rm.sq}
+			br = {"cx": rm.cx, "cy": rm.cy, "R": rm.R, "sq": rm.sq, "doors": rm.doors}
 	bounds = Rect2(bx0 - 300, by0 - 300, bx1 - bx0 + 600, by1 - by0 + 600)
 
 
@@ -471,27 +472,58 @@ func _build_mask() -> void:
 	var ice := decor == "ice"
 	var WA := 60.0 if ice else 360.0
 	var WB := 10.0 if ice else 70.0
+	# 빠르게: 휘어짐(warp)은 4칸(32px)마다 계산해 사이를 직선 보간, 방/통로 찾기는 정수 키
+	var cellv := {}
+	for k in cell:
+		var r2: Dictionary = cell[k]
+		cellv[Vector2i(r2.gx, r2.gy)] = r2
+	var opsv := {}
+	for k in ops:
+		var parts: PackedStringArray = (k as String).split("|")
+		var pa := parts[0].split(",")
+		var pb := parts[1].split(",")
+		opsv[Vector4i(int(pa[0]), int(pa[1]), int(pb[0]), int(pb[1]))] = ops[k]
+	var G := 4
+	var gw := cw / G + 2
+	var gh := ch / G + 2
+	var WXg := PackedFloat32Array()
+	var WYg := PackedFloat32Array()
+	WXg.resize(gw * gh)
+	WYg.resize(gw * gh)
+	for gj in gh:
+		var yy := y0 + gj * G * FC + FC / 2.0
+		for gi in gw:
+			var xx := x0 + gi * G * FC + FC / 2.0
+			WXg[gj * gw + gi] = (fvn(xx, yy, 340) - 0.5) * WA + (fvn(xx + 500, yy, 90) - 0.5) * WB
+			WYg[gj * gw + gi] = (fvn(xx + 977, yy + 311, 340) - 0.5) * WA + (fvn(xx, yy + 500, 90) - 0.5) * WB
 	for j in ch:
 		var y := y0 + j * FC + FC / 2.0
+		var gj := j / G
+		var ty := float(j - gj * G) / G
 		for i in cw:
 			var x := x0 + i * FC + FC / 2.0
-			var wx := x + (fvn(x, y, 340) - 0.5) * WA + (fvn(x + 500, y, 90) - 0.5) * WB
-			var wy := y + (fvn(x + 977, y + 311, 340) - 0.5) * WA + (fvn(x, y + 500, 90) - 0.5) * WB
+			var gi := i / G
+			var tx := float(i - gi * G) / G
+			var k00 := gj * gw + gi
+			var dxw := lerpf(lerpf(WXg[k00], WXg[k00 + 1], tx), lerpf(WXg[k00 + gw], WXg[k00 + gw + 1], tx), ty)
+			var dyw := lerpf(lerpf(WYg[k00], WYg[k00 + 1], tx), lerpf(WYg[k00 + gw], WYg[k00 + gw + 1], tx), ty)
+			var wx := x + dxw
+			var wy := y + dyw
 			var gx := roundi(wx / OCS)
 			var gy := roundi(wy / OCS)
-			var rm = cell.get(_k(gx, gy))
+			var rm = cellv.get(Vector2i(gx, gy))
 			if rm == null:
 				continue
 			var lx := wx - gx * OCS
 			var ly := wy - gy * OCS
 			var ok := true
-			if lx > OHF - TW and not _side(gx, gy, 1, 0, ly):
+			if lx > OHF - TW and not _sidev(cellv, opsv, gx, gy, 1, 0, ly):
 				ok = false
-			elif lx < -OHF + TW and not _side(gx, gy, -1, 0, ly):
+			elif lx < -OHF + TW and not _sidev(cellv, opsv, gx, gy, -1, 0, ly):
 				ok = false
-			if ok and ly > OHF - TW and not _side(gx, gy, 0, 1, lx):
+			if ok and ly > OHF - TW and not _sidev(cellv, opsv, gx, gy, 0, 1, lx):
 				ok = false
-			elif ok and ly < -OHF + TW and not _side(gx, gy, 0, -1, lx):
+			elif ok and ly < -OHF + TW and not _sidev(cellv, opsv, gx, gy, 0, -1, lx):
 				ok = false
 			if ok and (rm.get("boss", false) or rm.midb):
 				var d: float = maxf(absf(x - rm.cx), absf(y - rm.cy)) if rm.sq else Vector2(x - rm.cx, y - rm.cy).length()
@@ -512,7 +544,11 @@ func _build_mask() -> void:
 					if hh.get("rect", false):
 						inside = x > hh.x and x < hh.x + hh.w and y > hh.y and y < hh.y + hh.h
 					else:
-						inside = Vector2(x - hh.x, (y - hh.y) * 1.2).length() < hh.r * (0.75 + 0.5 * fvn(x, y, 35))
+						var hd := Vector2(x - hh.x, (y - hh.y) * 1.2).length()
+						if hd < hh.r * 0.75:
+							inside = true
+						elif hd < hh.r * 1.25:
+							inside = hd < hh.r * (0.75 + 0.5 * fvn(x, y, 35))
 					if inside:
 						ok = false
 						break
@@ -544,7 +580,7 @@ func _build_mask() -> void:
 				a[k] = 0
 	# 야영지 대장간 건물 자리
 	for rm in rooms:
-		if rm.get("camp", false):
+		if camp_smithy and rm.get("camp", false):
 			var fx0: float = rm.cx - 196
 			var fy0: float = rm.cy - 60 - 112
 			var fx1: float = rm.cx + 196
@@ -561,6 +597,34 @@ func _side(gx: int, gy: int, dx: int, dy: int, t: float) -> bool:
 	if o == null:
 		return false
 	return absf(t - o.c) < o.w / 2.0
+
+
+func _sidev(cellv: Dictionary, opsv: Dictionary, gx: int, gy: int, dx: int, dy: int, t: float) -> bool:
+	if not cellv.has(Vector2i(gx + dx, gy + dy)):
+		return false
+	var o = opsv.get(Vector4i(gx, gy, gx + dx, gy + dy))
+	if o == null:
+		return false
+	return absf(t - o.c) < o.w / 2.0
+
+
+## 벽 테두리를 매끈한 선분으로: [a, b, a, b, ...] (마스크 좌표 × FC = 월드 px, 스레드에서 불러도 돼요)
+## 8px 계단 모서리를 그대로 쓰면 둥근 몸이 걸려요. 윤곽을 따라 eps칸까지 깎아 비스듬한 선으로 펴요.
+func wall_segments(eps: float = 1.6) -> PackedVector2Array:
+	var d := PackedByteArray()
+	d.resize(cw * ch * 2)
+	for k in cw * ch:
+		d[k * 2 + 1] = 0 if a[k] == 1 else 255
+	var img := Image.create_from_data(cw, ch, false, Image.FORMAT_LA8, d)
+	var bm := BitMap.new()
+	bm.create_from_image_alpha(img, 0.5)
+	var out := PackedVector2Array()
+	for poly in bm.opaque_to_polygons(Rect2i(0, 0, cw, ch), eps):
+		var n: int = poly.size()
+		for k in n:
+			out.append(poly[k] * FC)
+			out.append(poly[(k + 1) % n] * FC)
+	return out
 
 
 func at(i: int, j: int) -> int:

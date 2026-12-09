@@ -689,7 +689,7 @@ func vn(x: float, y: float, s: float, seed: int) -> float:
 func _walkable(x: int, y: int, i: int) -> int:
 	var cx := (x >> 2) * 4 + 2
 	var cy := (y >> 2) * 4 + 2
-	var wa := 60.0 if th.key == "ice" else 160.0
+	var wa := 60.0 if th.key == "ice" else (90.0 if th.key == "castle" else 160.0)   # 2막은 덜 구불구불(사람이 지은 벽)
 	var wx := cx + (vn(cx, cy, 170, 340 + i) - 0.5) * wa * 0.5 + (vn(cx + 250, cy, 45, 90 + i) - 0.5) * 35 * 0.5
 	var wy := cy + (vn(cx, cy + 250, 170, 341 + i) - 0.5) * wa * 0.5 + (vn(cx, cy + 250, 45, 91 + i) - 0.5) * 35 * 0.5
 	# 큰 방(반지름 월드 600 = 300) 중심은 화면 아래쪽, 오른쪽으로 넓은 통로

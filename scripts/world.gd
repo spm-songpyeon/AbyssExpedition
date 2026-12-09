@@ -2,6 +2,11 @@ extends Node2D
 ## 한 막(던전 한 층) 또는 마을을 만들고 돌리는 장면.
 
 var dungeon: Dungeon
+var field: Field = null
+var interacts: Array = []      # G로 쓰는 것: 축복의 정수(orb)·축복의 제단(altar) {pos, kind, used}
+var gate: Dictionary = {}      # 보스방 관문 (중간 보스를 잡으면 열려요)
+var _field_segs := PackedVector2Array()   # 벽 테두리 선분 (마을에서 미리 계산)
+var _wall_shapes: Array[RID] = []
 var act_def: Dictionary = {}
 var player: Player
 var in_town := false
@@ -42,9 +47,22 @@ func _ready() -> void:
 	if in_town:
 		act_def = DB.town
 		dungeon.make_town()
+		Game.preload_act()   # 다음 막 맵은 마을에 있는 동안 뒤에서 만들어요
 	else:
 		act_def = DB.acts[Game.act]
-		dungeon.generate(Game.run_seed + Game.act * 7919, 9)
+		var seed_v: int = Game.run_seed + Game.act * 7919
+		if str(act_def.get("decor", "")) in Game.FIELD_DECORS:
+			var pre := Game.take_field(Game.act)
+			if pre.is_empty():
+				field = Field.new()
+				field.camp_smithy = false
+				field.generate(Game.act, act_def, Game.diff, Game.ep, seed_v)
+			else:
+				field = pre.field
+				_field_segs = pre.segs
+			dungeon.make_field(field, seed_v)
+		else:
+			dungeon.generate(seed_v, 9)
 	seen.resize(dungeon.w * dungeon.h)
 	if in_town:
 		seen.fill(1)
@@ -55,6 +73,11 @@ func _ready() -> void:
 	_spawn_player()
 	if in_town:
 		_build_town()
+	elif field:
+		_populate_field()
+		_build_field_decor()
+		_build_altars()
+		_build_gate()
 	else:
 		_populate()
 	_build_light()
@@ -107,6 +130,9 @@ func _build_floor() -> void:
 		g.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		floor_layer.add_child(g)
 		return
+	if field:
+		_build_field_floor()
+		return
 	var img := dungeon.build_floor_image(act_def)
 	var spr := Sprite2D.new()
 	spr.texture = ImageTexture.create_from_image(img)
@@ -121,6 +147,9 @@ func _build_walls() -> void:
 	var body := StaticBody2D.new()
 	body.collision_layer = 1
 	add_child(body)
+	if field:
+		_build_field_walls(body)
+		return
 	var T := Dungeon.TILE
 	for y in dungeon.h:
 		var x := 0
@@ -189,12 +218,15 @@ func _spawn_player() -> void:
 	if in_town:
 		# 마을 남쪽 입구 근처 (웹판 start: 900, 1470 → 걷는 범위 안쪽으로)
 		player.position = dungeon.center_of(dungeon.nearest_floor(dungeon.cell_of(dungeon.town_pos(Vector2(900, 1080)))))
+	elif field:
+		player.position = dungeon.fpos(Vector2(field.rooms[0].cx, field.rooms[0].cy))
 	else:
 		player.position = dungeon.center_of(dungeon.rooms[0].get_center())
 	ent_layer.add_child(player)
 	player.died.connect(_on_player_died)
 	player.leveled.connect(_on_level)
 	cam = Camera2D.new()
+	cam.process_callback = Camera2D.CAMERA2D_PROCESS_PHYSICS   # 물리 보간과 맞춤
 	cam.position_smoothing_enabled = true
 	cam.position_smoothing_speed = 9.0
 	cam.zoom = Vector2(1.15, 1.15)
@@ -219,6 +251,269 @@ func _populate() -> void:
 			_spawn_from_pool(pool, r)
 		if i % 3 == 1 and act_def.has("spawner"):
 			spawn_enemy(str(act_def.spawner), dungeon.random_point_in(r, 2))
+
+
+# ------------------------------------------------------------------ 웹판 열린 필드 (FIELD_DECORS 막)
+## 막별 겉모습: 웹판 FTH 색 + 4차 시안 특징. 색 값은 0~255.
+const FIELD_SKIN := {
+	"cave": {   # 1막 잿빛 거미굴: 갈색 흙 → 회색 재, 벽에 거미줄 커튼, 재 점
+		"fl0": [58, 56, 57], "fl1": [74, 71, 70], "moss": [62, 66, 54], "soil": [78, 70, 64], "has_moss": 1.0,
+		"face0": [98, 93, 90], "face1": [50, 47, 49], "top": [44, 42, 44], "rim": [112, 106, 100], "cob": 13.0,
+		"vein": [255, 120, 40], "has_vein": 1.0, "spk": [255, 150, 70], "has_spk": 1.0,
+		"has_bfl": 1.0, "bfl0": [60, 50, 70], "bfl1": [80, 66, 94], "bspk": [210, 110, 255],
+		"sig_ash": 1.0, "sig_web": 1.0},
+	"castle": {   # 2막 몰락한 왕성: 푸른 회색 판석, 벽돌 벽에 아치 창, 석재 윗면, 보스 방 찢어진 융단
+		"fl0": [62, 65, 77], "fl1": [82, 86, 100], "moss": [74, 84, 64], "soil": [78, 64, 52], "has_moss": 0.0,
+		"face0": [102, 87, 79], "face1": [53, 45, 44], "top": [40, 40, 50], "rim": [120, 112, 104], "tile": 32.0,
+		"sig_arch": 1.0, "acc0": [104, 28, 38], "acc1": [168, 136, 64]},
+}
+
+
+func _build_field_floor() -> void:
+	var d := field.a.duplicate()
+	for k in d.size():
+		if d[k] != 0:
+			d[k] = 255
+	var mask := Image.create_from_data(field.cw, field.ch, false, Image.FORMAT_R8, d)
+	var spr := Sprite2D.new()
+	spr.texture = ImageTexture.create_from_image(mask)
+	spr.centered = false
+	spr.scale = Vector2(Field.FC, Field.FC)
+	spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/field.gdshader")
+	mat.set_shader_parameter("origin", dungeon.origin)
+	mat.set_shader_parameter("mask", spr.texture)
+	var skin: Dictionary = FIELD_SKIN.get(field.decor, {})
+	for k in skin:
+		var v = skin[k]
+		mat.set_shader_parameter(k, Vector3(v[0], v[1], v[2]) if v is Array else v)
+	if not field.br.is_empty():
+		mat.set_shader_parameter("boss", Vector3(field.br.cx, field.br.cy, field.br.R))
+		mat.set_shader_parameter("boss_sq", 1.0 if field.br.sq else 0.0)
+	if field.decor == "castle" and not field.br.is_empty():
+		var cr := _carpet_rect()
+		mat.set_shader_parameter("carpet", Vector4(cr.position.x, cr.position.y, cr.end.x, cr.end.y))
+		mat.set_shader_parameter("carpet_v", 1.0 if cr.size.y > cr.size.x else 0.0)
+	spr.material = mat
+	floor_layer.add_child(spr)
+
+
+## 2막 보스 방 융단: 보스 방 입구에서 가운데(왕좌)까지, Field 좌표
+func _carpet_rect() -> Rect2:
+	var b: Dictionary = field.br
+	var dd: Dictionary = b.doors[0] if b.doors.size() > 0 else {"dx": 0, "dy": 1}
+	var R := float(b.R)
+	var W := 72.0
+	if int(dd.dx) != 0:
+		var x0 := float(b.cx) if dd.dx > 0 else float(b.cx) - R * 1.1
+		return Rect2(x0, float(b.cy) - W / 2.0, R * 1.1, W)
+	var y0 := float(b.cy) if dd.dy > 0 else float(b.cy) - R * 1.1
+	return Rect2(float(b.cx) - W / 2.0, y0, W, R * 1.1)
+
+
+## 벽 = 매끈하게 편 테두리 선분 하나의 모양 (계단 모서리에 안 걸려요)
+func _build_field_walls(body: StaticBody2D) -> void:
+	if _field_segs.is_empty():
+		_field_segs = field.wall_segments()
+	var sh := PhysicsServer2D.concave_polygon_shape_create()
+	PhysicsServer2D.shape_set_data(sh, _field_segs)
+	PhysicsServer2D.body_add_shape(body.get_rid(), sh)
+	_wall_shapes.append(sh)
+
+
+func _exit_tree() -> void:
+	for sh in _wall_shapes:
+		PhysicsServer2D.free_rid(sh)
+	_wall_shapes.clear()
+
+
+## 웹판 방별 몬스터 예산(rm.sp) 그대로 배치
+func _populate_field() -> void:
+	for rm in field.rooms:
+		if rm.get("safe", false):
+			continue
+		var c := dungeon.fpos(Vector2(rm.cx, rm.cy))
+		var sp: Dictionary = rm.get("sp", {})
+		for key in sp:
+			for q in int(sp[key]):
+				if rm.get("boss", false) and key == str(act_def.boss):
+					boss_ref = spawn_enemy(key, c)
+				elif rm.get("midb", false):
+					spawn_enemy(key, c)
+				else:
+					spawn_enemy(key, dungeon.random_floor_near(c, float(rm.R) * 0.8))
+	if boss_ref == null:
+		var b: Dictionary = field.rooms[-1]
+		boss_ref = spawn_enemy(str(act_def.boss), dungeon.fpos(Vector2(b.cx, b.cy)))
+
+
+## 막 특징 소품 (art/field/<막>/ — tools/export_field_props.gd 로 만든 그림, 1px = 월드 2px)
+## 벽 앞: 큰 거미줄·고치 / 벽 밑: 종유석·알·뼈 / 바닥: 빛나는 버섯·보라 수정·뼈 / 거미줄 가닥
+func _build_field_decor() -> void:
+	if field.decor == "castle":
+		_build_castle_decor()
+		return
+	if field.decor != "cave":
+		return
+	var wall_layer := Node2D.new()
+	wall_layer.z_index = -6
+	add_child(wall_layer)
+	var rng := dungeon.rng
+	for rm in field.rooms:
+		var c := dungeon.fpos(Vector2(rm.cx, rm.cy))
+		var R := float(rm.R)
+		var boss_room: bool = rm.get("boss", false)
+		# 벽 밑 (발이 바닥에 닿게, y 정렬)
+		for k in rng.randi_range(4, 7):
+			var p := _below_wall(c, R)
+			if p != Vector2.INF:
+				var n: String = ["stalag_a", "stalag_b", "stalag_a", "eggs", "bones"][rng.randi() % 5]
+				_field_prop(ent_layer, n, p + Vector2(0, 6))
+				if n == "eggs":
+					_small_light(p + Vector2(0, -6), Color(0.6, 0.9, 0.4), 0.45)
+		# 벽 앞면 (벽에 붙은 그림이라 바닥보다 위, 캐릭터보다 아래)
+		for k in rng.randi_range(2, 4):
+			var p := _below_wall(c, R)
+			if p != Vector2.INF:
+				if rng.randf() < 0.5:
+					var s := _field_prop(wall_layer, "bigweb", p)
+					s.offset = Vector2(-s.texture.get_width() / 2.0, -s.texture.get_height() - 12)
+				else:
+					_field_prop(wall_layer, "cocoon", p + Vector2(rng.randf_range(-20, 20), -10))
+		# 바닥 (방 가운데는 싸움 자리라 비워요)
+		if not boss_room:
+			for k in rng.randi_range(2, 4):
+				var p := dungeon.random_floor_near(c, R * 0.85, R * 0.35)
+				var n: String = ["gshroom", "gshroom", "pcrys", "bones"][rng.randi() % 4]
+				_field_prop(ent_layer, n, p)
+				if n == "gshroom":
+					_small_light(p + Vector2(0, -10), Color(0.4, 0.85, 0.95), 0.5)
+				elif n == "pcrys":
+					_small_light(p + Vector2(0, -20), Color(0.7, 0.45, 1.0), 0.45)
+		# 바닥을 가로지르는 거미줄 가닥
+		if rng.randf() < 0.6:
+			_silk(c, R)
+
+
+## 2막 소품: 벽 밑 기둥·석상, 촛불(따뜻한 빛), 바닥 돌무더기·뼈, 창으로 드는 달빛, 보스 방 왕좌
+func _build_castle_decor() -> void:
+	var rng := dungeon.rng
+	for rm in field.rooms:
+		var c := dungeon.fpos(Vector2(rm.cx, rm.cy))
+		var R := float(rm.R)
+		var boss_room: bool = rm.get("boss", false)
+		for k in rng.randi_range(3, 5):
+			var p := _below_wall(c, R)
+			if p != Vector2.INF:
+				var n: String = ["pillar", "pillar", "pillar_broken", "statue", "candle"][rng.randi() % 5]
+				_field_prop(ent_layer, n, p + Vector2(0, 8))
+				if n == "candle":
+					_small_light(p + Vector2(0, -14), Color(1.0, 0.75, 0.4), 0.6)
+		if not boss_room:
+			for k in rng.randi_range(2, 4):
+				var p := dungeon.random_floor_near(c, R * 0.85, R * 0.35)
+				var n: String = ["rubble", "rubble", "bones", "candle"][rng.randi() % 4]
+				_field_prop(ent_layer, n, p)
+				if n == "candle":
+					_small_light(p + Vector2(0, -14), Color(1.0, 0.75, 0.4), 0.6)
+	# 보스 방: 융단 끝(방 가운데 너머)에 왕좌, 양옆 촛불
+	if not field.br.is_empty():
+		var b: Dictionary = field.br
+		var dd: Dictionary = b.doors[0] if b.doors.size() > 0 else {"dx": 0, "dy": 1}
+		var c := dungeon.fpos(Vector2(b.cx, b.cy))
+		var tp := c - Vector2(dd.dx, dd.dy) * float(b.R) * 0.55
+		if dungeon.walkable(tp):
+			_field_prop(ent_layer, "throne", tp)
+			for sx in [-70, 70]:
+				var cp: Vector2 = tp + Vector2(sx, 6)
+				if dungeon.walkable(cp):
+					_field_prop(ent_layer, "candle", cp)
+					_small_light(cp + Vector2(0, -14), Color(1.0, 0.75, 0.4), 0.7)
+	_moonshafts()
+
+
+## 아치 창(셰이더: x % 168 = 80, 벽 앞면이 다 보이는 곳) 아래 바닥으로 비스듬히 드는 달빛
+func _moonshafts() -> void:
+	var img := Image.create(64, 256, false, Image.FORMAT_RGBA8)
+	for y in 256:
+		var t := y / 256.0
+		var cx := 6.0 + t * 46.0
+		var hw := 5.0 + t * 7.0
+		for x in 64:
+			var e := clampf(1.0 - absf(x - cx) / hw, 0.0, 1.0)
+			var a := e * (1.0 - t) * minf(1.0, y / 10.0)
+			img.set_pixel(x, y, Color(a, a, a, 1.0))
+	var tex := ImageTexture.create_from_image(img)
+	var F := Field.FC
+	var seen := {}
+	for j in range(8, field.ch):
+		for i in field.cw:
+			if field.at(i, j) != 1 or field.at(i, j - 1) == 1:
+				continue
+			var fx := field.x0 + i * F
+			var xc := floori((fx + 4) / 168.0) * 168 + 80
+			if xc < fx or xc >= fx + F:
+				continue
+			var full := true
+			for q in range(1, 9):
+				for o in [-2, -1, 0, 1, 2]:
+					if field.at(i + o, j - q) == 1:
+						full = false
+			if not full or seen.has(xc * 100000 + j):
+				continue
+			seen[xc * 100000 + j] = true
+			var l := PointLight2D.new()
+			l.texture = tex
+			l.color = Color(0.55, 0.7, 1.0)
+			l.energy = 0.7
+			l.offset = Vector2(26, 128)
+			l.position = dungeon.fpos(Vector2(xc, field.y0 + j * F))
+			add_child(l)
+
+
+func _field_prop(layer: Node2D, n: String, foot: Vector2) -> Sprite2D:
+	var s := Sprite2D.new()
+	s.texture = DB.tex("res://art/field/%s/%s.png" % [field.decor, n])
+	s.centered = false
+	s.offset = Vector2(-s.texture.get_width() / 2.0, -s.texture.get_height())
+	s.scale = Vector2(2, 2)
+	s.position = foot
+	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	layer.add_child(s)
+	return s
+
+
+## 방 안에서 바로 위(24px 안)가 벽인 바닥 점 = 벽 밑동
+func _below_wall(c: Vector2, R: float) -> Vector2:
+	for k in 50:
+		var a := dungeon.rng.randf() * TAU
+		var p := c + Vector2(cos(a), sin(a) * 0.9) * R * dungeon.rng.randf_range(0.4, 1.15)
+		p = p.snapped(Vector2(8, 8))
+		if dungeon.walkable(p) and not dungeon.walkable(p + Vector2(0, -24)) and dungeon.walkable(p + Vector2(0, 16)):
+			return p
+	return Vector2.INF
+
+
+func _silk(c: Vector2, R: float) -> void:
+	var a := dungeon.rng.randf() * TAU
+	var ends: Array = []
+	for b in [a, a + PI * dungeon.rng.randf_range(0.55, 0.9)]:
+		var dir := Vector2(cos(b), sin(b))
+		var p := c
+		while dungeon.walkable(p + dir * 16) and p.distance_to(c) < R * 1.3:
+			p += dir * 16
+		ends.append(p)
+	if (ends[0] as Vector2).distance_to(ends[1]) < 200:
+		return
+	var ln := Line2D.new()
+	ln.width = 2
+	ln.default_color = Color(0.86, 0.84, 0.78, 0.3)
+	for k in 13:
+		var f := k / 12.0
+		ln.add_point((ends[0] as Vector2).lerp(ends[1], f) + Vector2(0, sin(f * PI) * 14))
+	ln.z_index = -7
+	add_child(ln)
 
 
 ## 마을 「여명의 쉼터」: 대장간, 모닥불, 북문 포털, 훈련장 짚인형 3개 (웹판 buildTown 배치)
@@ -331,11 +626,17 @@ func on_enemy_dead(e: Enemy) -> void:
 		player.target = null
 	# 웹판 rewardKill: 보스가 아니면 rewNorm 보정, 경험치는 XPM(0.605) 곱
 	var rn := 1.0 if e.boss != "" else _rew_norm()
-	var g := int(round(e.gold * rn))
+	var g := int(round(e.gold * rn * (1.0 + float(player.stats.gm))))
+	if player.stats.khB > 0:
+		player.hp = minf(player.stats.hp, player.hp + player.stats.khB * (10.0 + player.stats.hp * 0.1))
+	if player.stats.km > 0:
+		player.mp = minf(player.stats.mp, player.mp + player.stats.km * (10.0 + player.stats.mp * 0.1))
 	player.gold += g
 	player.gain_xp(e.xp * DB.XPM * rn)
 	if g >= 1:
 		FX.text_at(fx_layer, e.position + Vector2(0, -20), "+%dG" % g, Color(1, 0.84, 0.35), 13)
+	if e.boss == "mid":
+		_mid_down(e)
 	if e == boss_ref:
 		_act_clear()
 		log_msg("%s 처치!" % e.display_name, Color(1, 0.84, 0.42))
@@ -351,6 +652,149 @@ func _act_clear() -> void:
 	Game.badge += 10
 	hud.banner(_act_short() + " 돌파!", "")
 	get_tree().create_timer(1.6).timeout.connect(_settle.bind(last))
+
+
+# ------------------------------------------------------------------ 축복의 정수 · 축복의 제단 · 보스방 관문
+const GATEMSG := ["{b}의 둥지로 이어진 거미줄이 걷혔습니다", "{b}의 옥좌로 향하는 성문이 열렸습니다",
+	"{b}이(가) 기다리는 첨탑 정상으로 가는 길이 열렸습니다", "{b}의 왕릉으로 가는 봉인이 풀렸습니다", "{b}의 얼음 성채로 가는 길이 열렸습니다"]
+
+## 중간 보스 처치 (웹판 rewardKill의 boss==='mid'): 관문 열림, 휘장 +4, 축복의 정수, 마법의 돌, 10% 물약
+func _mid_down(e: Enemy) -> void:
+	Game.badge += 4
+	interacts.append({"pos": e.position, "kind": "orb", "used": false, "t0": time})
+	log_msg("%s이(가) 축복의 정수를 떨어뜨렸습니다. 다가가서 G를 누르세요." % e.display_name, Color(0.8, 0.7, 1))
+	player.stones += 1
+	FX.text_at(fx_layer, e.position + Vector2(0, -40), "마법의 돌 +1", Color(0.56, 0.89, 1), 14)
+	if randf() < 0.1:
+		var k := 0 if randf() < 0.6 else 1
+		player.pots[k] += 1
+		log_msg("%s을 주웠습니다." % ["체력 물약", "마나 물약"][k], Color(1, 0.6, 0.6))
+	_open_gate()
+
+
+## 보스방 앞 관문 (field 막에서 중간 보스가 있을 때만). 문 = 보스방 가장자리의 문 방향 260px 폭
+func _build_gate() -> void:
+	if field == null or field.br.is_empty() or not act_def.has("mid"):
+		return
+	var b: Dictionary = field.br
+	if b.doors.is_empty():
+		return
+	var dd: Dictionary = b.doors[0]
+	var dir := Vector2(dd.dx, dd.dy)
+	var c := dungeon.fpos(Vector2(b.cx, b.cy)) + dir * (float(b.R) + 30.0)
+	var size := Vector2(28, 300) if dd.dx != 0 else Vector2(300, 28)
+	var body := StaticBody2D.new()
+	body.collision_layer = 1
+	var cs := CollisionShape2D.new()
+	var rs := RectangleShape2D.new()
+	rs.size = size
+	cs.shape = rs
+	body.add_child(cs)
+	body.position = c
+	add_child(body)
+	gate = {"pos": c, "size": size, "body": body, "open": false, "cells": []}
+	# 길찾기에서도 막기
+	var r := Rect2(c - size / 2, size).grow(30)
+	var c0 := dungeon.cell_of(r.position)
+	var c1 := dungeon.cell_of(r.end)
+	for y in range(c0.y, c1.y + 1):
+		for x in range(c0.x, c1.x + 1):
+			var q := Vector2i(x, y)
+			if dungeon.is_floor(q):
+				dungeon.astar.set_point_solid(q, true)
+				gate.cells.append(q)
+
+
+func _open_gate() -> void:
+	if gate.is_empty() or gate.open:
+		return
+	gate.open = true
+	(gate.body as Node).queue_free()
+	for q in gate.cells:
+		dungeon.astar.set_point_solid(q, false)
+	var bn := str(DB.enemies[str(act_def.boss)].n)
+	var m: String = GATEMSG[act_i % GATEMSG.size()].replace("{b}", bn)
+	log_msg(m, Color(1, 0.85, 0.42))
+	shake(8)
+	# 카메라가 보스방을 3.4초 비춰요 (그동안 게임은 멈춰요)
+	var to := dungeon.fpos(Vector2(field.br.cx, field.br.cy)) - player.position
+	get_tree().paused = true
+	cam.process_mode = Node.PROCESS_MODE_ALWAYS   # 멈춘 동안에도 카메라는 움직여요
+	var tw := create_tween()
+	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	tw.tween_property(cam, "offset", to, 0.7).set_trans(Tween.TRANS_SINE)
+	tw.tween_callback(func(): hud.banner("길이 열렸습니다", m))
+	tw.tween_interval(2.0)
+	tw.tween_property(cam, "offset", Vector2.ZERO, 0.7).set_trans(Tween.TRANS_SINE)
+	tw.tween_callback(func():
+		cam.process_mode = Node.PROCESS_MODE_INHERIT
+		get_tree().paused = false)
+
+
+## 축복의 제단: 막다른 방(field.rooms의 altar)에 놓아요
+func _build_altars() -> void:
+	if field == null:
+		return
+	for rm in field.rooms:
+		if rm.get("altar", false):
+			var p := dungeon.fpos(Vector2(rm.cx, rm.cy))
+			interacts.append({"pos": p, "kind": "altar", "used": false, "t0": -99.0})
+			_altar_sprite(p, false)
+
+
+## 제단 그림: 돌 받침 + 위에 떠서 천천히 오르내리는 수정 (축복 = 금빛, 스킬 강화 = 파란색)
+func _altar_sprite(p: Vector2, blue: bool) -> void:
+	var base := Sprite2D.new()
+	base.texture = DB.tex("res://art/town/altar_base.png")
+	base.scale = Vector2(0.85, 0.85)
+	base.offset = Vector2(0, -81)
+	base.position = p + Vector2(0, 60)
+	ent_layer.add_child(base)
+	var cry := Sprite2D.new()
+	cry.texture = DB.tex("res://art/town/altar_cry.png")
+	cry.scale = Vector2(0.85, 0.85)
+	cry.position = p + Vector2(0, -95)
+	cry.z_index = 1
+	if blue:
+		cry.modulate = Color(0.55, 0.8, 1.3)
+	ent_layer.add_child(cry)
+	var tw := cry.create_tween().set_loops()
+	tw.tween_property(cry, "position:y", p.y - 105, 1.3).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(cry, "position:y", p.y - 95, 1.3).set_trans(Tween.TRANS_SINE)
+	interacts[-1]["cry"] = cry
+	interacts[-1]["label"] = "스킬 강화 제단" if blue else "축복의 제단"
+	var col := Color(0.5, 0.75, 1) if blue else Color(1, 0.82, 0.55)
+	_small_light(p + Vector2(0, -90), col, 0.45)
+	_small_light(p + Vector2(0, 10), col, 0.25)
+
+
+## G로 할 수 있는 가장 가까운 것 (90px 안)
+func near_interact() -> Dictionary:
+	var best: Dictionary = {}
+	var bd := 110.0
+	for a in interacts:
+		if a.used:
+			continue
+		var d: float = player.position.distance_to(a.pos)
+		if d < bd:
+			bd = d
+			best = a
+	return best
+
+
+func g_hint() -> String:
+	var a := near_interact()
+	if a.is_empty():
+		return ""
+	return "축복의 정수 흡수" if a.kind == "orb" else "축복의 제단 활성화"
+
+
+func _use_interact(a: Dictionary) -> void:
+	a.used = true
+	FX.ring(fx_layer, a.pos, 70, Color(0.8, 0.7, 1), 0.5)
+	if a.has("cry"):
+		(a.cry as Sprite2D).modulate = Color(0.35, 0.35, 0.4)
+	hud.show_boons("중간 보스의 축복" if a.kind == "orb" else "축복의 제단", Callable())
 
 
 func _act_short() -> String:
@@ -382,7 +826,11 @@ func _after_settle(last: bool) -> void:
 		Game.badge += 20
 		hud.show_end("원정 성공!", "%s 정복 · Lv %d · 휘장 %d개" % [DB.episodes[Game.ep].n, player.lv, int(floor(Game.badge * Game.badge_mul()))])
 		return
-	portal_pos = dungeon.center_of(dungeon.rooms[-1].get_center())
+	hud.show_boons("막을 돌파한 보상", _open_town_portal)
+
+
+func _open_town_portal() -> void:
+	portal_pos = dungeon.fpos(Vector2(field.rooms[-1].cx, field.rooms[-1].cy)) if field else dungeon.center_of(dungeon.rooms[-1].get_center())
 	portal_to = "town"
 	log_msg("포털이 열렸습니다. 마을로 돌아가 정비하세요.", Color(1, 0.89, 0.64))
 
@@ -438,7 +886,7 @@ func _process(dt: float) -> void:
 	if _want_smith and town_npc != Vector2.INF and player.position.distance_to(town_npc) < 90:
 		_want_smith = false
 		player.path = PackedVector2Array()
-		log_msg("대장장이: \"상점은 곧 문을 열 거요. 조금만 기다려 주시오.\"", Color(1, 0.75, 0.45))
+		hud.shop.open_shop()
 	queue_redraw()
 	_labels.queue_redraw()
 	if in_town:
@@ -463,6 +911,35 @@ func _portal_color() -> Color:
 
 
 func _draw() -> void:
+	# 축복의 정수: 떠오르며 빛나는 보라 구슬 (웹판 drawOrb)
+	for it in interacts:
+		if it.kind != "orb" or it.used:
+			continue
+		var up := minf(1.0, (time - float(it.t0)) / 0.6)
+		var c: Vector2 = it.pos + Vector2(0, -26 - sin(time * 2.4) * 5 - (1.0 - up) * 30)
+		draw_circle(it.pos + Vector2(0, 4), 12, Color(0, 0, 0, 0.3))
+		for k in 6:
+			draw_circle(c, 38.0 - k * 6, Color(0.75, 0.6, 1.0, 0.08 + k * 0.05))
+		draw_circle(c, 9, Color(1, 0.96, 0.88))
+		for k in 3:
+			var q := time * 2 + k * 2.09
+			draw_circle(c + Vector2(cos(q) * 22, sin(q) * 8), 2.5, Color(0.94, 0.88, 1))
+	# 보스방 관문: 창살 (1막은 거미줄)
+	if not gate.is_empty() and not gate.open:
+		var r := Rect2(gate.pos - gate.size / 2, gate.size)
+		var web: bool = field.decor == "cave"
+		var col := Color(0.86, 0.84, 0.78, 0.75) if web else Color(0.35, 0.33, 0.36)
+		draw_rect(r, Color(0, 0, 0, 0.35))
+		var vert: bool = gate.size.y > gate.size.x
+		var n := 16
+		for k in n + 1:
+			var f := float(k) / n
+			if vert:
+				var y := r.position.y + r.size.y * f
+				draw_line(Vector2(r.position.x - 6, y), Vector2(r.end.x + 6, y + (8 if web else 0)), col, 2 if web else 5)
+			else:
+				var x := r.position.x + r.size.x * f
+				draw_line(Vector2(x, r.position.y - 40), Vector2(x + (8 if web else 0), r.end.y), col, 2 if web else 5)
 	if portal_pos != Vector2.INF:
 		var t := time
 		draw_set_transform(portal_pos, 0, Vector2(1, 0.5))
@@ -492,8 +969,21 @@ func _unhandled_input(ev: InputEvent) -> void:
 		player.drink(0)
 	if ev.is_action_pressed("potion_mp"):
 		player.drink(1)
-	if ev.is_action_pressed("interact") and portal_pos != Vector2.INF and player.position.distance_to(portal_pos) < 160:
-		_use_portal()
+	if ev.is_action_pressed("interact"):
+		var a := near_interact()
+		if not a.is_empty():
+			_use_interact(a)
+		elif portal_pos != Vector2.INF and player.position.distance_to(portal_pos) < 160:
+			_use_portal()
+	if ev.is_action_pressed("shop"):
+		if in_town or (town_npc != Vector2.INF and player.position.distance_to(town_npc) < 160):
+			hud.shop.open_shop()
+		else:
+			log_msg("대장간에 가까이 가야 합니다", Color(0.66, 0.6, 0.53))
+	if ev.is_action_pressed("char"):
+		hud.info.toggle("char")
+	if ev.is_action_pressed("skills"):
+		hud.info.toggle("skill")
 	if ev.is_action_pressed("pause"):
 		hud.toggle_pause()
 
@@ -550,6 +1040,9 @@ func _draw_labels() -> void:
 		for e in _enemy_list:
 			if e.dummy and e.dps() > 0:
 				_label(e.position + Vector2(0, -62), "DPS %d" % int(e.dps()), Color(1, 0.84, 0.4), 13)
+	for a in interacts:
+		if a.has("label") and not a.used:
+			_label(a.pos + Vector2(0, -32), a.label, Color(0.98, 0.94, 0.85), 14)
 	if portal_pos != Vector2.INF:
 		var t := "마을로"
 		if portal_to == "act":

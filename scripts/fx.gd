@@ -2,7 +2,7 @@ class_name FX
 extends Node2D
 ## 짧은 효과: 떠오르는 숫자, 퍼지는 원, 파편
 
-enum Kind { TEXT, RING, BURST, SLASH }
+enum Kind { TEXT, RING, BURST, SLASH, LINE, BEAM }
 
 var kind := Kind.TEXT
 var life := 0.8
@@ -13,6 +13,8 @@ var size := 15
 var radius := 60.0
 var parts: Array = []
 var angle := 0.0
+var to := Vector2.ZERO
+var width := 4.0
 
 static var font: Font
 
@@ -65,6 +67,36 @@ static func slash(parent: Node, p: Vector2, a: float, r: float, c: Color) -> voi
 	parent.add_child(f)
 
 
+## 번개·광선처럼 두 점을 잇는 선 (지그재그면 번개)
+static func line(parent: Node, a: Vector2, b: Vector2, c: Color, w: float = 4.0, life_s: float = 0.25, zig: bool = false) -> void:
+	var f := FX.new()
+	f.kind = Kind.LINE
+	f.position = a
+	f.to = b - a
+	f.col = c
+	f.width = w
+	f.life = life_s
+	f.z_index = 30
+	if zig:
+		var n := maxi(2, int(f.to.length() / 26))
+		var nrm := f.to.orthogonal().normalized()
+		for i in range(1, n):
+			f.parts.append(f.to * (float(i) / n) + nrm * randf_range(-12, 12))
+	parent.add_child(f)
+
+
+## 하늘에서 내려오는 빛기둥
+static func beam(parent: Node, p: Vector2, c: Color, w: float = 26.0) -> void:
+	var f := FX.new()
+	f.kind = Kind.BEAM
+	f.position = p
+	f.col = c
+	f.width = w
+	f.life = 0.45
+	f.z_index = 30
+	parent.add_child(f)
+
+
 func _process(dt: float) -> void:
 	t += dt
 	if kind == Kind.TEXT:
@@ -106,3 +138,20 @@ func _draw() -> void:
 			c4.a = 1.0 - k
 			draw_set_transform(Vector2.ZERO, 0, Vector2(1, 0.7))
 			draw_arc(Vector2.ZERO, radius, angle - 1.0, angle + 1.0, 16, c4, 6.0 * (1.0 - k) + 2.0)
+		Kind.LINE:
+			var c5 := col
+			c5.a = 1.0 - k
+			var pts := PackedVector2Array([Vector2.ZERO])
+			for q in parts:
+				pts.append(q)
+			pts.append(to)
+			draw_polyline(pts, Color(c5, c5.a * 0.35), width * 2.5)
+			draw_polyline(pts, c5, width)
+		Kind.BEAM:
+			var c6 := col
+			c6.a = (1.0 - k) * 0.85
+			var w2 := width * (1.0 - k * 0.6)
+			draw_rect(Rect2(-w2 / 2, -420, w2, 420), Color(c6, c6.a * 0.5))
+			draw_rect(Rect2(-w2 / 5, -420, w2 * 0.4, 420), c6)
+			draw_set_transform(Vector2.ZERO, 0, Vector2(1, 0.6))
+			draw_circle(Vector2.ZERO, w2 * 1.3, Color(c6, c6.a * 0.5))

@@ -13,7 +13,13 @@ var radius := 8.0
 var spr := ""              # data FX 프레임 이름 (없으면 원으로)
 var col := Color(1, 0.85, 0.5)
 var crit_ok := true
+var basic := false         # 평타면 생명력 흡수
 var on_hit: Callable
+var hit_fn: Callable       # 있으면 피해를 이 함수가 줘요 (스킬: 치명타·표식 등을 스킬 코드가 처리)
+var on_end: Callable       # 사거리 끝·벽에서 사라질 때 (위치를 넘겨요)
+var home: Node2D = null    # 유도 대상
+var turn := 6.0
+var scale_k := 0.7
 
 var _dist := 0.0
 var _hit: Array = []
@@ -26,10 +32,16 @@ func _ready() -> void:
 
 
 func _physics_process(dt: float) -> void:
+	if home != null and is_instance_valid(home) and not home.get("dead"):
+		var want := (home.position - position).angle()
+		var cur := vel.angle()
+		vel = Vector2.from_angle(rotate_toward(cur, want, turn * dt)) * vel.length()
 	var step := vel * dt
 	position += step
 	_dist += step.length()
 	if _dist > max_dist or not world.dungeon.walkable(position):
+		if on_end.is_valid():
+			on_end.call(position)
 		queue_free()
 		return
 	if from_player:
@@ -38,7 +50,9 @@ func _physics_process(dt: float) -> void:
 				continue
 			if position.distance_to(e.position) < e.radius + radius:
 				_hit.append(e)
-				e.take_hit(dmg, magic, world.player, crit_ok)
+				var got: float = hit_fn.call(e) if hit_fn.is_valid() else e.take_hit(dmg, magic, world.player, crit_ok)
+				if basic and world.player:
+					world.player.lifesteal(got)
 				if on_hit.is_valid():
 					on_hit.call(e)
 				if pierce <= 0:
@@ -56,7 +70,7 @@ func _draw() -> void:
 	draw_set_transform(Vector2(0, -16), vel.angle(), Vector2.ONE)   # 땅 위치는 그대로, 그림만 띄워요
 	if _fx and DB.fx_frames.has(spr):
 		var f: Array = DB.fx_frames[spr]
-		var k := 0.7
+		var k := scale_k
 		draw_texture_rect_region(_fx, Rect2(-f[2] * k / 2, -f[3] * k / 2, f[2] * k, f[3] * k), Rect2(f[0], f[1], f[2], f[3]))
 	else:
 		draw_circle(Vector2.ZERO, radius, Color(col, 0.35))

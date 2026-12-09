@@ -12,6 +12,9 @@ var grid := PackedByteArray()
 var rooms: Array[Rect2i] = []
 var astar := AStarGrid2D.new()
 var rng := RandomNumberGenerator.new()
+## 웹판 열린 필드(Field)를 쓸 때: 길찾기는 48px 칸, 걷기·벽은 8px 마스크로 정확하게
+var field: Field = null
+var origin := Vector2.ZERO      # Field 좌표 → 월드 좌표: p - origin
 
 
 func generate(seed_v: int, n_rooms: int = 9) -> void:
@@ -106,6 +109,49 @@ func make_town() -> void:
 	_build_astar()
 
 
+## 웹판 열린 필드로 만들기 (Field.generate 다음에 불러요)
+func make_field(f: Field, seed_v: int) -> void:
+	field = f
+	rng.seed = seed_v
+	origin = Vector2(f.x0, f.y0)
+	var sub := TILE / Field.FC                 # 48px 칸 하나 = 마스크 6×6
+	w = ceili(f.cw / float(sub))
+	h = ceili(f.ch / float(sub))
+	grid.resize(w * h)
+	grid.fill(0)
+	for y in h:
+		for x in w:
+			var n := 0
+			for j in sub:
+				for i in sub:
+					n += f.at(x * sub + i, y * sub + j)
+			if n >= sub * sub - 4:             # 거의 다 바닥인 칸만 길찾기에 써요 (벽에 안 붙게)
+				grid[y * w + x] = 1
+	rooms.clear()
+	for rm in f.rooms:
+		var c := cell_of(fpos(Vector2(rm.cx, rm.cy)))
+		rooms.append(Rect2i(c - Vector2i(6, 6), Vector2i(13, 13)))
+	_build_astar()
+
+
+## Field 좌표 → 월드 좌표
+func fpos(p: Vector2) -> Vector2:
+	return p - origin
+
+
+## 방 안(중심에서 r 이내) 아무 바닥 점. 벽에서 조금 떨어진 곳만 골라요.
+func random_floor_near(c: Vector2, r: float, keep_out: float = 0.0) -> Vector2:
+	for k in 60:
+		var a := rng.randf() * TAU
+		var d := sqrt(rng.randf()) * r
+		var p := c + Vector2(cos(a), sin(a) * 0.9) * d
+		if d < keep_out:
+			continue
+		if walkable(p) and walkable(p + Vector2(28, 0)) and walkable(p - Vector2(28, 0)) and walkable(p + Vector2(0, 28)) and walkable(p - Vector2(0, 28)):
+			return p
+	return center_of(nearest_floor(cell_of(c)))
+
+
 ## 웹판 마을 좌표 → 이 격자의 위치
 func town_pos(p: Vector2) -> Vector2:
 	return p + town_c - Vector2(900, 900)
@@ -163,6 +209,8 @@ func center_of(c: Vector2i) -> Vector2:
 
 
 func walkable(p: Vector2) -> bool:
+	if field:
+		return field.at(floori(p.x / Field.FC), floori(p.y / Field.FC)) == 1
 	return is_floor(cell_of(p))
 
 
