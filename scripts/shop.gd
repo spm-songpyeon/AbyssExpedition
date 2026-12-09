@@ -1,13 +1,13 @@
 class_name Shop
 extends Control
 ## 대장간 상점 창 (웹판 #shop · docs/town-smith-meta.md D-2)
-## 탭: 공격 · 주문력 · 방어 · 유틸 · 스킬  (칭호·용병 탭은 그 기능을 만들 때 추가)
+## 탭: 공격 · 주문력 · 방어 · 유틸 · 스킬 · 용병  (칭호 탭은 그 기능을 만들 때 추가)
 ## 아래: 내 아이템 칸 — 누르면 판매 확인, 한 번 더 누르면 판매(계열에 쓴 골드의 60%)
 
 const GOLD := Color(0.95, 0.76, 0.31)
 const STONE := Color(0.56, 0.89, 1)
 const EDGE := Color(0.55, 0.45, 0.3, 0.9)
-const TABS := [["atk", "공격"], ["ap", "주문력"], ["def", "방어"], ["util", "유틸"], ["skill", "스킬"]]
+const TABS := [["atk", "공격"], ["ap", "주문력"], ["def", "방어"], ["util", "유틸"], ["skill", "스킬"], ["merc", "용병"]]
 const TIER_N := ["", "기본", "강화", "전설", "신화"]
 const TIER_C := [Color.WHITE, Color(0.78, 0.68, 0.55), Color(0.8, 0.85, 0.92), Color(1, 0.82, 0.35), Color(1, 0.55, 0.25)]
 const STAT_N := {
@@ -28,6 +28,7 @@ var _money: Label
 var _info: RichTextLabel
 var _inv_row: HBoxContainer
 var _sell_pending := ""
+var _fire_pending := -1
 
 
 func setup(w: Node, f: Font, fr: Font) -> void:
@@ -152,6 +153,7 @@ func refresh() -> void:
 	match tab:
 		"util": _util_tab(p)
 		"skill": _skill_tab(p)
+		"merc": _merc_tab(p)
 		_: _item_tab(p)
 	_inv(p)
 
@@ -408,3 +410,74 @@ func _inv(p: Player) -> void:
 				world.log_msg("%s 판매 +%dG" % [DB.items[id].n, v], GOLD)
 				refresh())
 		_inv_row.add_child(b)
+
+
+## 용병 탭: 최대 3명, 한 명에 60G. 마을에서만 고용 (웹판 mercHire). 영웅마다 용병 빌드 2가지.
+func _merc_tab(p: Player) -> void:
+	var n: int = Game.mercs.size()
+	_body.add_child(_lbl("내 용병 (%d/%d)   쓰러지면 다음 맵에서 체력 50%%로 되살아나요" % [n, Game.MERC_MAX], 15, GOLD, font))
+	var r1 := HBoxContainer.new()
+	r1.add_theme_constant_override("separation", 6)
+	if n == 0:
+		r1.add_child(_lbl("아직 용병이 없어요. 아래에서 고용하세요.", 14, Color(0.7, 0.66, 0.6), font_r))
+	for i in n:
+		var d: Dictionary = Game.mercs[i]
+		var bd: Dictionary = DB.mb[d.h][int(d.b)]
+		var m: Merc = world.mercs[i] if i < world.mercs.size() else null
+		var st := "쓰러짐" if m and m.dead else ("체력 %d/%d" % [int(m.hp), int(m.stats.hp)] if m else "")
+		var conf := _fire_pending == i
+		var b := _cell(_hero_icon(str(d.h)), "%s · %s" % [DB.heroes[d.h].name, bd.n], "한 번 더 누르면 해고" if conf else st + "   (누르면 해고)", Color(0.56, 0.89, 1), Color(1, 0.5, 0.45) if conf else Color.WHITE, 300)
+		b.mouse_entered.connect(func(): _info.text = "[b]%s 용병 · %s[/b]   %s" % [DB.heroes[d.h].name, bd.n, bd.d])
+		b.pressed.connect(func():
+			if _fire_pending != i:
+				_fire_pending = i
+			else:
+				_fire_pending = -1
+				_fire(i)
+			refresh())
+		r1.add_child(b)
+	_body.add_child(r1)
+	var can: bool = world.in_town and n < Game.MERC_MAX and p.gold >= Game.MERC_COST
+	_body.add_child(_lbl("고용하기  %dG%s" % [Game.MERC_COST, "" if world.in_town else "   (마을에서만 고용할 수 있어요)"], 15, GOLD, font))
+	var g := GridContainer.new()
+	g.columns = 4
+	g.add_theme_constant_override("h_separation", 6)
+	g.add_theme_constant_override("v_separation", 6)
+	for h in DB.heroes.keys():
+		for bi in DB.mb.get(h, []).size():
+			var bd: Dictionary = DB.mb[h][bi]
+			var b := _cell(_hero_icon(h), "%s · %s" % [DB.heroes[h].name, bd.n], "%dG" % Game.MERC_COST, Color.WHITE, Color.WHITE if can else Color(1, 0.5, 0.45), 228)
+			if not can:
+				b.modulate = Color(0.7, 0.7, 0.7)
+			b.mouse_entered.connect(func(): _info.text = "[b]%s 용병 · %s[/b]   %s" % [DB.heroes[h].name, bd.n, bd.d])
+			b.pressed.connect(func():
+				if world.in_town and Game.mercs.size() < Game.MERC_MAX and p.gold >= Game.MERC_COST:
+					p.gold -= Game.MERC_COST
+					Game.mercs.append({"h": h, "b": bi, "hpf": 1.0, "dead": false})
+					var m: Merc = world.add_merc_node(Game.mercs.size() - 1)
+					FX.burst(world.fx_layer, m.position, Color(0.56, 0.89, 1), 20, 180)
+					world.log_msg("%s 용병을 고용했습니다." % DB.heroes[h].name, Color(0.56, 0.89, 1))
+					refresh())
+			g.add_child(b)
+	_body.add_child(g)
+
+
+func _fire(i: int) -> void:
+	if i >= Game.mercs.size():
+		return
+	world.log_msg("%s 용병을 해고했습니다." % DB.heroes[Game.mercs[i].h].name, Color(0.8, 0.7, 0.6))
+	Game.mercs.remove_at(i)
+	if i < world.mercs.size():
+		var m: Merc = world.mercs[i]
+		for pt in m.pets:
+			if is_instance_valid(pt):
+				pt.queue_free()
+		m.queue_free()
+		world.mercs.remove_at(i)
+	for k in world.mercs.size():
+		world.mercs[k].slot = k
+
+
+func _hero_icon(h: String) -> Texture2D:
+	var a := "res://art/icons/skill/%s_q.png" % h
+	return DB.tex(a) if ResourceLoader.exists(a) else null

@@ -252,6 +252,8 @@ func _physics_process(dt: float) -> void:
 	if dead:
 		return
 	for i in cd.size():
+		if i < 4 and skills and skills.cd_frozen(i):
+			continue
 		cd[i] = maxf(0.0, cd[i] - dt)
 	for b in buff.keys():
 		buff[b] -= dt
@@ -477,6 +479,8 @@ func cast(i: int, aim: Vector2) -> void:
 		return
 	if not skill_unlocked(i):
 		world.log_msg("%s: Lv %d에 해금됩니다." % [skill_def(i).n, DB.unl[i]], Color(0.66, 0.6, 0.53))
+		return
+	if skills.redirect(i, aim):
 		return
 	if cd[i] > 0:
 		return

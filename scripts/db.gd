@@ -20,6 +20,7 @@ var supg: Array = []
 var boons: Array = []
 var runes: Array = []
 var spells: Array = []
+var mb: Dictionary = {}         # 용병 빌드 (영웅 → 2개)
 var builds: Dictionary = {}     # 영웅 → 빌드 2개 (패시브·스킬 4칸). tools/gen_builds.js 로 만들어요
 var h2meta: Dictionary = {}
 var enemy_sprites: Dictionary = {}
@@ -50,6 +51,7 @@ func _ready() -> void:
 	aug = _j("aug")
 	branch = _j("branch")
 	builds = _j("builds")
+	mb = _j("mb")
 	items = _j("it")
 	boots = _j("boots")
 	supg = _j("supg")

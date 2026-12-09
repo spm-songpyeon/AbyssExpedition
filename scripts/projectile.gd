@@ -60,10 +60,15 @@ func _physics_process(dt: float) -> void:
 					return
 				pierce -= 1
 	else:
-		var p: Node2D = world.player
-		if p and not p.dead and position.distance_to(p.position) < 14 + radius:
-			p.take_hit(dmg, magic, null)
-			queue_free()
+		var ts: Array = [world.player]
+		var ms = world.get("mercs")
+		if ms != null:
+			ts.append_array(ms)
+		for p in ts:
+			if p and is_instance_valid(p) and not p.dead and position.distance_to(p.position) < 14 + radius:
+				p.take_hit(dmg, magic, null)
+				queue_free()
+				return
 
 
 func _draw() -> void:

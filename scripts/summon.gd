@@ -1,6 +1,7 @@
 class_name Summon
 extends Node2D
 ## 소환수·설치물: 해골 궁수, 밴시, 지옥불 정령, 포탑.
+## 강령술사 소환수는 언데드라 성기사·성직자의 신성 효과(회복·보호막·무적)를 받지 않아요.
 ## 적은 소환수를 노리지 않아요(플레이어만 노림). 그래서 소환수는 시간이 다 되거나 맵을 떠날 때 사라져요.
 
 var world: Node
@@ -22,6 +23,13 @@ var hp := 1.0
 var mhp := 1.0
 var body := 12.0
 var label := ""
+var lead: Node2D = null       # 따라다니는 주인 (없으면 플레이어). 용병 소환수는 그 용병
+var free_ai := false          # 지옥불 정령: 주인을 따라다니지 않고 혼자 적을 찾아 움직여요
+var undead := true
+var _cmd_t := 0.0             # R 강제 이동 남은 시간
+var _cmd_pos := Vector2.ZERO
+var _path := PackedVector2Array()
+var _repath := 0.0
 
 var _cd := 0.5
 var _t := 0.0
@@ -37,11 +45,16 @@ func _physics_process(dt: float) -> void:
 		FX.burst(world.fx_layer, position, col, 12, 120)
 		queue_free()
 		return
-	var p: Node2D = world.player
+	var p: Node2D = lead if lead and is_instance_valid(lead) else world.player
 	if p == null:
 		return
+	if lead and not is_instance_valid(lead):
+		queue_free()
+		return
 	var tgt := _pick_target()
-	if orbit > 0:
+	if free_ai:
+		_free_move(dt, tgt)
+	elif orbit > 0:
 		_ang += dt * 1.6
 		position = position.lerp(p.position + Vector2(cos(_ang), sin(_ang) * 0.7) * orbit, minf(1.0, dt * 6.0))
 	elif not still:
@@ -64,8 +77,47 @@ func _physics_process(dt: float) -> void:
 			_aura_cd = 0.5
 			for e in world.enemies():
 				if not e.dead and e.position.distance_to(position) < aura_r + e.radius:
-					e.take_hit(aura_fn.call(), true, world.player, false)
+					e.take_hit(aura_fn.call(), true, _src(), false)
 	queue_redraw()
+
+
+func _src() -> Node:
+	return lead if lead and is_instance_valid(lead) else world.player
+
+
+## R 을 다시 누르면: 그 곳으로 강제 이동 (도착하거나 4초 지나면 다시 혼자 싸워요)
+func command(to: Vector2) -> void:
+	_cmd_pos = to
+	_cmd_t = 4.0
+	_path = PackedVector2Array()
+	FX.ring(world.fx_layer, to, 30, col, 0.4)
+
+
+## 지옥불 정령 혼자 움직이기: 강제 이동 중이면 그 곳으로, 아니면 보이는 적(600 안)에게 다가가요. 적이 없으면 그 자리에서 기다려요.
+func _free_move(dt: float, tgt: Node2D) -> void:
+	var goal := position
+	if _cmd_t > 0:
+		_cmd_t -= dt
+		goal = _cmd_pos
+		if position.distance_to(_cmd_pos) < 14:
+			_cmd_t = 0.0
+	elif tgt and position.distance_to(tgt.position) > rng * 0.6:
+		goal = tgt.position
+	if position.distance_to(goal) < 8:
+		return
+	var dir := (goal - position).normalized()
+	if not world.dungeon.line_clear(position, goal):
+		_repath -= dt
+		if _repath <= 0 or _path.is_empty():
+			_path = world.dungeon.path(position, goal)
+			_repath = 0.5
+		while _path.size() > 0 and position.distance_to(_path[0]) < 16:
+			_path.remove_at(0)
+		if _path.size() > 0:
+			dir = (_path[0] - position).normalized()
+	var nxt := position + dir * speed * dt
+	if world.dungeon.walkable(nxt):
+		position = nxt
 
 
 func _pick_target() -> Node2D:
@@ -75,7 +127,8 @@ func _pick_target() -> Node2D:
 		if e.dead:
 			continue
 		var d: float = e.position.distance_to(position) - (400.0 if e.marked > 0 else 0.0)
-		if d < bd and e.position.distance_to(position) < rng + 260:
+		var far := 600.0 if free_ai else rng + 260
+		if d < bd and e.position.distance_to(position) < far and (not free_ai or world.dungeon.line_clear(position, e.position) or e.position.distance_to(position) < 300):
 			bd = d
 			best = e
 	return best
@@ -92,6 +145,9 @@ func _attack(e: Node2D) -> void:
 	pr.spr = spr
 	pr.col = col
 	pr.crit_ok = false
+	var sv := _src()
+	var dm: float = pr.dmg
+	pr.hit_fn = func(x): return x.take_hit(dm, magic, sv, false)
 	pr.max_dist = rng + 80
 	pr.home = e
 	if on_shot.is_valid():

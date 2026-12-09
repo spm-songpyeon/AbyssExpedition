@@ -17,6 +17,10 @@ func _initialize() -> void:
 	var g = root.get_node("Game")
 	g.new_run(hero, 0, 0)
 	if a.size() > 3: g.build = a[3]   # 빌드 (없으면 첫 번째)
+	# 용병: AP_MERCS="glad:0,pri:0,nec:1"
+	for x in OS.get_environment("AP_MERCS").split(",", false):
+		var q: PackedStringArray = x.split(":")
+		g.mercs.append({"h": q[0], "b": int(q[1]) if q.size() > 1 else 0, "hpf": 1.0, "dead": false})
 	change_scene_to_file("res://scenes/world.tscn")
 
 ## 마을 대장간: 가진 계열 강화 먼저, 그다음 공격·방어 1단계 (자동 검사용 단순 규칙)
@@ -95,6 +99,8 @@ func _process(dt: float) -> bool:
 		for i in 4: p.cast(i, tp)
 	if int(t * 4) % 40 == 0 and int((t - dt) * 4) % 40 != 0:
 		print("[%.1fs] Lv %d  HP %d/%d  골드 %d  남은 적 %d  막 %d  피해 %d" % [t, p.lv, p.hp, p.stats.hp, p.gold, world.enemies().size(), g.act + 1, p.dealt])
+		for m in world.mercs:
+			print("    %s  HP %d/%d  %s  거리 %.0f" % [m.nm, m.hp, m.stats.hp, "쓰러짐" if m.dead else "", m.position.distance_to(p.position)])
 	if shot != "" and (int(t * 2) != int((t - dt) * 2)) and int(t * 2) % 10 == 0:
 		var img := root.get_viewport().get_texture().get_image()
 		img.save_png("%s_%03d.png" % [shot, int(t)])

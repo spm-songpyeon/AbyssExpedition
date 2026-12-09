@@ -31,6 +31,10 @@ var marked := 0.0        # 저격수 표적 (지뢰·포탑이 먼저 노림)
 var dis := 0             # 바드 불협 스택
 var dis_t := 0.0
 var _knock := Vector2.ZERO
+var taunt_src: Node2D = null   # 도발한 쪽 (플레이어·용병)
+var taunt_t := 0.0
+var _tgt: Node2D = null        # 지금 노리는 쪽 (플레이어 또는 용병)
+var _tgt_t := 0.0
 
 var aggro := false
 var face := PI / 2
@@ -153,10 +157,12 @@ func _die(src: Node) -> void:
 func _physics_process(dt: float) -> void:
 	if dead or dummy:
 		return
-	var p: Node2D = world.player
-	if p == null or p.dead:
+	var pl: Node2D = world.player
+	if pl == null or pl.dead:
 		velocity = Vector2.ZERO
 		return
+	taunt_t = maxf(0.0, taunt_t - dt)
+	var p := _target(dt)
 	stun = maxf(0.0, stun - dt)
 	slow = maxf(0.0, slow - dt)
 	vuln_t = maxf(0.0, vuln_t - dt)
@@ -170,7 +176,7 @@ func _physics_process(dt: float) -> void:
 		move_and_slide()
 		_knock *= 0.82
 		return
-	if p.buff.has("cloak"):
+	if pl.buff.has("cloak") and p == pl:
 		velocity = Vector2.ZERO
 		sprite.moving = false
 		return
@@ -220,6 +226,42 @@ func _physics_process(dt: float) -> void:
 	velocity = dir * s
 	move_and_slide()
 	sprite.moving = true
+
+
+## 도발: t초 동안 who 만 노려요
+func taunt_by(who: Node2D, t: float) -> void:
+	taunt_src = who
+	taunt_t = maxf(taunt_t, t)
+	aggro = true
+
+
+## 누구를 노릴지: 도발 > 가까운 탱커 용병(260 안) > 플레이어와 용병 중 가까운 쪽 (용병은 40 손해)
+func _target(dt: float) -> Node2D:
+	var pl: Node2D = world.player
+	if taunt_t > 0 and is_instance_valid(taunt_src) and not taunt_src.dead:
+		return taunt_src
+	var ms = world.get("mercs")
+	if ms == null or ms.is_empty():
+		return pl
+	_tgt_t -= dt
+	if _tgt_t > 0 and is_instance_valid(_tgt) and not _tgt.dead:
+		return _tgt
+	_tgt_t = 0.5
+	var best: Node2D = pl
+	var bd := position.distance_to(pl.position)
+	for m in ms:
+		if m.dead:
+			continue
+		var d: float = position.distance_to(m.position)
+		if m.taunt and d < 260:
+			d -= 1000.0
+		else:
+			d += 40.0
+		if d < bd:
+			bd = d
+			best = m
+	_tgt = best
+	return best
 
 
 func _strike(p: Node2D) -> void:

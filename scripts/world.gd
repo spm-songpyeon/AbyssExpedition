@@ -38,6 +38,7 @@ var _hold := 0.0
 var _shake := 0.0
 var _seen_t := 0.0
 var _enemy_list: Array = []
+var mercs: Array = []          # 용병 (Merc)
 
 
 func _ready() -> void:
@@ -71,6 +72,7 @@ func _ready() -> void:
 	_build_floor()
 	_build_walls()
 	_spawn_player()
+	spawn_mercs()
 	if in_town:
 		_build_town()
 	elif field:
@@ -1016,6 +1018,7 @@ func _use_portal() -> void:
 	if _leaving or portal_to == "":
 		return
 	_leaving = true
+	save_mercs()
 	Game.carry = {"lv": player.lv, "xp": player.xp, "gold": player.gold, "pots": player.pots, "stones": player.stones}
 	Game.in_town = portal_to == "town"
 	get_tree().reload_current_scene()
@@ -1054,3 +1057,43 @@ func _label(p: Vector2, s: String, c: Color, sz: int = 15) -> void:
 	var w := _font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
 	_labels.draw_string_outline(_font, Vector2(p.x - w / 2, p.y), s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, 4, Color(0, 0, 0, 0.7))
 	_labels.draw_string(_font, Vector2(p.x - w / 2, p.y), s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, c)
+
+
+# ------------------------------------------------------------------ 용병
+## 장면에 들어올 때: Game.mercs 대로 용병을 세워요. 쓰러진 용병은 체력 50%로 (마을에서는 가득) 되살아나요.
+func spawn_mercs() -> void:
+	for m in mercs:
+		m.queue_free()
+	mercs.clear()
+	for i in Game.mercs.size():
+		add_merc_node(i)
+
+
+func add_merc_node(i: int) -> Merc:
+	var d: Dictionary = Game.mercs[i]
+	var m := Merc.new()
+	m.setup(self, str(d.h), int(d.b), i)
+	if in_town:
+		m.hp = m.stats.hp
+	elif bool(d.get("dead", false)):
+		m.dead = true
+		m.revive(0.5)
+		log_msg("쓰러졌던 %s이(가) 체력 50%%로 되살아났습니다." % m.nm, Color(0.62, 0.9, 0.66))
+	else:
+		m.hp = maxf(1.0, m.stats.hp * float(d.get("hpf", 1.0)))
+	ent_layer.add_child(m)
+	m.place_near_player()
+	mercs.append(m)
+	return m
+
+
+## 장면을 떠날 때: 용병 체력을 Game 에 적어 둬요
+func save_mercs() -> void:
+	for i in mini(mercs.size(), Game.mercs.size()):
+		var m: Merc = mercs[i]
+		Game.mercs[i].hpf = m.hp / float(m.stats.hp) if not m.dead else 0.0
+		Game.mercs[i].dead = m.dead
+
+
+func living_mercs() -> Array:
+	return mercs.filter(func(m): return is_instance_valid(m) and not m.dead)

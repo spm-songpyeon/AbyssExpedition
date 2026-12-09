@@ -52,7 +52,19 @@ func _ready() -> void:
 	info.setup(world, font)
 
 
+var show_fps := false          # F3: 초당 프레임 표시 (렉 확인용)
+var _ft: Array = []
+
+
+func _input(ev: InputEvent) -> void:
+	if ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode == KEY_F3:
+		show_fps = not show_fps
+
+
 func _process(dt: float) -> void:
+	_ft.append(dt)
+	if _ft.size() > 120:
+		_ft.pop_front()
 	for l in _logs:
 		l[2] -= dt
 	_logs = _logs.filter(func(l): return l[2] > 0)
@@ -122,6 +134,14 @@ func _on_draw() -> void:
 	if p == null:
 		return
 	var s := canvas.size
+	if show_fps:
+		var worst := 0.0
+		var sum := 0.0
+		for x in _ft:
+			worst = maxf(worst, x)
+			sum += x
+		var avg := sum / maxf(1, _ft.size())
+		_txt(Vector2(s.x / 2 - 150, 24), "초당 %d프레임 · 평균 %.1fms · 최악 %.1fms" % [Engine.get_frames_per_second(), avg * 1000.0, worst * 1000.0], 16, Color(0.6, 1, 0.6))
 	# 왼쪽 위: 막 정보
 	_panel(Rect2(14, 12, 240, 70))
 	_txt(Vector2(26, 32), "%s · %s" % [DB.episodes[Game.ep].n, DB.diff[Game.diff].n], 12, Color(0.8, 0.75, 0.65), font_r)
@@ -242,6 +262,9 @@ func _bottom_bar(p: Player) -> void:
 			cdv = p.cd[i]
 			cdmax = float(k.get("cd", 1))
 			locked = not p.skill_unlocked(i)
+			if p.skills and p.skills.cd_frozen(i):   # 지옥불 정령이 살아 있음: R = 이동 명령
+				cdv = 0.0
+				extra = "이동"
 			if locked:
 				extra = "Lv%d" % int(DB.unl[i])
 			elif p.mp < float(k.get("mp", 0)):

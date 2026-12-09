@@ -19,6 +19,9 @@ var boots := ""
 var sup := {"ad": 0, "ap": 0, "hp": 0}
 var sk_up := [0, 0, 0, 0]    # 스킬 연마 단계 Q W E R (0~3)
 var myth := ""               # 이번 원정에서 만든 신화 아이템 (1개)
+var mercs: Array = []         # 용병 [{h, b(빌드 0/1), hpf(체력 비율), dead}] — 마을 대장간에서 고용, 최대 3명
+const MERC_COST := 60
+const MERC_MAX := 3
 var boons: Array = []        # 받은 축복 id (같은 것 여러 번 = 겹침) — docs/run-progression.md 3
 var rerolls := 0             # 축복 새로고침 남은 수 (영구 강화 '운명 바꾸기', 막마다 채움 — 휘장 단계에서 연결)
 const PHYS := ["glad", "trk", "sni", "barb", "gun", "pal"]   # 물리 영웅 ('영창 가속' 안 나옴)
@@ -56,6 +59,7 @@ func new_run(h: String, d: int, e: int, b: String = "") -> void:
 	sk_up = [0, 0, 0, 0]
 	myth = ""
 	boons = []
+	mercs = []
 	rerolls = 0
 	run_seed = randi()
 

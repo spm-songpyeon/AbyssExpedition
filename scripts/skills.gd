@@ -183,6 +183,48 @@ func add_shield(v: float) -> void:
 	FX.text_at(w.fx_layer, p.position + Vector2(0, -62), "보호막 %d" % int(v), Color(0.7, 0.85, 1), 13)
 
 
+## 아군 = 플레이어 + 살아 있는 용병. 강령술사 소환수는 언데드라 아군 목록에 넣지 않아요 (신성 효과 못 받음).
+func mercs() -> Array:
+	var ms = w.get("mercs")
+	if ms == null:
+		return []
+	return ms.filter(func(m): return is_instance_valid(m) and not m.dead)
+
+
+## self_too=false 면 나를 빼고 (수호 서약: 성기사 자신은 회복·보호막을 받지 않아요)
+func allies(r: float, self_too := true) -> Array:
+	var out: Array = [p] if self_too else []
+	for m in mercs():
+		if m.position.distance_to(p.position) <= r:
+			out.append(m)
+	return out
+
+
+func lowest_ally(self_too := true) -> Node2D:
+	var best: Node2D = null
+	var bf := 2.0
+	for a in allies(99999, self_too):
+		var fr: float = a.hp / float(a.stats.hp)
+		if fr < bf:
+			bf = fr
+			best = a
+	return best
+
+
+func heal_ally(a: Node2D, v: float) -> void:
+	if a == p:
+		heal(v)
+	else:
+		a.heal_by(v * p.res_mul())
+
+
+func shield_ally(a: Node2D, v: float) -> void:
+	if a == p:
+		add_shield(v)
+	else:
+		a.add_shield(v * p.res_mul())
+
+
 func say(s: String, c := Color(1, 0.95, 0.8)) -> void:
 	FX.text_at(w.fx_layer, p.position + Vector2(0, -66), s, c, 14)
 
@@ -345,13 +387,17 @@ func cast(i: int, aim: Vector2) -> void:
 					w.shake(2))
 		# ------------------------------------------------ 성직자
 		"pri_heal":
-			heal(p.stats.hp * 0.25 + _ap() * 0.8)
+			var lo := lowest_ally()
+			heal_ally(lo, lo.stats.hp * 0.25 + _ap() * 0.8)
+			FX.ring(w.fx_layer, lo.position, 40, Color(1, 0.95, 0.6), 0.5)
 			p.mp = minf(p.stats.mp, p.mp + p.stats.mp * 0.15)
 		"pri_shield":
-			add_shield(p.stats.hp * 0.15 + _ap())
+			for al in allies(320):
+				shield_ally(al, al.stats.hp * 0.15 + _ap())
 		"pri_save":
-			p.buff["inv"] = 1.0
-			heal(p.stats.hp)
+			for al in allies(99999):
+				al.buff["inv"] = 1.0
+				heal_ally(al, al.stats.hp)
 			FX.ring(w.fx_layer, p.position, 90, Color(1, 0.95, 0.6), 0.6)
 		"pri_pray":
 			p.buff["inv"] = 3.0
@@ -456,6 +502,9 @@ func cast(i: int, aim: Vector2) -> void:
 			hell.col = Color(1, 0.5, 0.15)
 			hell.spr = "fireball"
 			hell.aura_r = 110
+			hell.free_ai = true
+			hell.speed = 170
+			say("지옥불 정령 — R 로 이동", Color(1, 0.6, 0.3))
 			hell.dmg_fn = func(): return 2.0 + 0.6 * _ap()
 			hell.aura_fn = func(): return 0.3 + 0.1 * _ap()
 		# ------------------------------------------------ 바바리안
@@ -538,41 +587,50 @@ func cast(i: int, aim: Vector2) -> void:
 			pr.col = Color(0.95, 0.9, 0.6)
 			pr.on_hit = func(e): e.stun = maxf(e.stun, 0.5)
 		"pal_taunt_h":
-			aoe(p.position, 280, d, true, Color(1, 0.85, 0.5))
+			for e in aoe(p.position, 280, d, true, Color(1, 0.85, 0.5)):
+				e.taunt_by(p, 3.0)
 			add_shield(p.stats.hp * 0.15)
 		"pal_bash", "pal_bash_h":
 			var hb := id == "pal_bash_h"
 			dash(dir, 220, 900, d, {"stun": 0.8, "magic": true, "end": func():
 				if hb:
-					add_shield(p.stats.hp * 0.07)})
+					add_shield(p.stats.hp * 0.07)
+				else:   # 수호 서약: 나를 뺀 아군(용병)에게 성기사 최대 체력 15% 보호막
+					for al in allies(99999, false):
+						shield_ally(al, p.stats.hp * 0.15)})
 		"pal_judge_h":
 			aoe(p.position, 220, d, true, Color(1, 0.95, 0.6))
 			var tick := d * 0.1
 			_zone(p.position, 220, 4.0, 0.5, Color(1, 0.95, 0.6), func(hs):
 				for e in hs:
 					e.take_hit(tick, true, p, false))
-			heal(p.stats.hp * 0.15)
+			for al in allies(220):
+				heal_ally(al, al.stats.hp * 0.15)
 		"pal_flail":
 			var c := p.position + dir * 60
 			for e in aoe(c, 130, d, true, Color(1, 0.9, 0.6)):
 				e.stun = maxf(e.stun, 1.0)
 		"pal_taunt_g":
 			for e in _in(p.position, 154):
-				e.aggro = true
+				e.taunt_by(p, 2.0)
 			p.buff["guard"] = 2.0
 			FX.ring(w.fx_layer, p.position, 154, Color(1, 0.6, 0.3), 0.5)
 			say("도발", Color(1, 0.7, 0.4))
 		"pal_judge_g":
 			for e in aoe(p.position, 220, d, true, Color(1, 0.95, 0.6)):
 				e.stun = maxf(e.stun, 1.5)
-			heal(p.stats.hp * 0.15)
+			for al in allies(220, false):   # 수호 서약: 성기사 자신은 회복하지 않아요
+				heal_ally(al, al.stats.hp * 0.15)
 		# ------------------------------------------------ 바드
 		"bard_vigor":
 			p.buff["vigor"] = 6.0
+			for m in allies(400, false):
+				m.buff["haste"] = 6.0
 			FX.ring(w.fx_layer, p.position, 90, Color(1, 0.85, 0.4), 0.5)
 			say("활력의 선율", Color(1, 0.9, 0.5))
 		"bard_chord":
-			add_shield(p.stats.hp * 0.12 + _ap() * 0.8)
+			for al in allies(400):
+				shield_ally(al, al.stats.hp * 0.12 + _ap() * 0.8)
 		"bard_slow":
 			p.buff["slowsong"] = 6.0
 			say("느림의 선율", Color(0.6, 0.8, 1))
@@ -580,7 +638,10 @@ func cast(i: int, aim: Vector2) -> void:
 			for n in 3:
 				later(2.0 * n, func():
 					p.buff["vigor"] = 3.0
-					add_shield((p.stats.hp * 0.12 + _ap() * 0.8) * 0.5)
+					for al in allies(400):
+						if al != p:
+							al.buff["haste"] = 3.0
+						shield_ally(al, (al.stats.hp * 0.12 + _ap() * 0.8) * 0.5)
 					var e := nearest(p.position, 500)
 					if e:
 						_sonic((e.position - p.position).angle(), (4 + 0.7 * _ap()) * 0.5)
@@ -685,6 +746,19 @@ func cast(i: int, aim: Vector2) -> void:
 	_after_cast(k, faith_boom)
 
 
+## 지옥불 정령이 살아 있으면 R 재사용 대기가 멈춰요
+func cd_frozen(i: int) -> bool:
+	return str(p.skill_def(i).get("id", "")) == "nec_hell" and hell != null and is_instance_valid(hell)
+
+
+## 살아 있는 지옥불 정령에게 R: 소환 대신 그 곳으로 강제 이동 (마나·재사용 없음)
+func redirect(i: int, aim: Vector2) -> bool:
+	if not cd_frozen(i):
+		return false
+	hell.command(aim)
+	return true
+
+
 func _after_cast(k: Dictionary, faith_boom: bool) -> void:
 	match p.pas:
 		"gale":
@@ -703,15 +777,24 @@ func _after_cast(k: Dictionary, faith_boom: bool) -> void:
 			if faith_boom:
 				p.faith = 0
 				for n in 3:
-					later(0.15 * n, _meteor)
+					later(0.15 * n, _meteor.bind(false))
 
 		"resonance":
 			p.res_n = mini(5, p.res_n + 1)
 			p.buff["res"] = 10.0
 
 
-## 신비로운 유성: 가까운 적에게 (용병이 있으면 용병에게 보호막 — 용병은 아직 없어요)
-func _meteor() -> void:
+## 신비로운 유성: 용병이 있으면 체력 비율이 가장 낮은 용병에게 떨어져 보호막 (3 + 주문력 60%), 없으면 가까운 적에게
+func _meteor(to_ally := true) -> void:
+	var ms := mercs() if to_ally else []
+	if not ms.is_empty():
+		ms.sort_custom(func(a, b): return a.hp / a.stats.hp < b.hp / b.stats.hp)
+		var m: Node2D = ms[0]
+		FX.beam(w.fx_layer, m.position, Color(0.75, 0.7, 1), 20)
+		later(0.15, func():
+			if is_instance_valid(m):
+				shield_ally(m, 3 + 0.6 * _ap()))
+		return
 	var e := nearest(p.position, 500)
 	if e == null:
 		return
