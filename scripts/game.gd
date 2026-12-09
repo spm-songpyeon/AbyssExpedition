@@ -22,6 +22,8 @@ var myth := ""               # 이번 원정에서 만든 신화 아이템 (1개
 var mercs: Array = []         # 용병 [{h, b(빌드 0/1), hpf(체력 비율), dead}] — 마을 대장간에서 고용, 최대 3명
 const MERC_COST := 60
 const MERC_MAX := 3
+const MERC_GOLD0 := 700        # 용병 시작 골드 (용병 아이템은 용병 골드로 사요, 마법의 돌 없이)
+const MERC_SHARE := 0.5        # 플레이어가 버는 골드의 50% 를 용병마다 따로 받아요 (골드 획득 증가는 빼고)
 var augs: Dictionary = {}     # 스킬 증강 id → 레벨 (1~3) — docs/augments.md
 var aug_pick := 0            # 아직 안 고른 증강 수 (원정 시작 1 + Lv 3·5·7·9·11·13·15)
 const AUG_LV := [3, 5, 7, 9, 11, 13, 15]
@@ -177,6 +179,27 @@ func disc(c: int) -> int:
 
 func pot_cost() -> int:
 	return disc(POT_COST)
+
+
+## 용병 골드: 플레이어가 번 골드(골드 획득 증가 전)의 50% 를 고용한 용병마다 받아요
+func merc_earn(base: float) -> void:
+	for d in mercs:
+		d.gold = float(d.get("gold", 0.0)) + base * MERC_SHARE
+
+
+## 용병 i 의 아이템 칸으로 잠깐 바꿔서 f 를 불러요 (can_buy·buy·sell·owned_in_line 을 그대로 써요)
+func as_merc(i: int, f: Callable) -> Variant:
+	var d: Dictionary = mercs[i]
+	var si: Array = inv
+	var sm := myth
+	inv = d.get("inv", [])
+	myth = str(d.get("myth", ""))
+	var r = f.call()
+	d.inv = inv
+	d.myth = myth
+	inv = si
+	myth = sm
+	return r
 
 
 ## 살 수 있으면 "", 아니면 안 되는 이유

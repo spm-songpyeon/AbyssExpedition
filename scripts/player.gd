@@ -38,6 +38,7 @@ var axes: Array = []               # 떨어진 도끼 위치
 
 var target: Enemy = null
 var path := PackedVector2Array()
+var atk_to: Enemy = null           # 지금 휘두르는/쏘는 기본 공격의 대상 (무빙샷이면 target 과 달라요)
 var _atk_cd := 0.0
 var _swing := 0.0          # 평타 휘두르는 중 (근접: 맞는 순간까지)
 var _dash: Dictionary = {}
@@ -317,6 +318,40 @@ func order_move(p: Vector2) -> void:
 	path = world.dungeon.path(position, p)
 
 
+## 무빙샷 대상: 지금 사거리 안, 보이는 가장 가까운 적
+func _in_reach() -> Enemy:
+	var best: Enemy = null
+	var bd := INF
+	for e in world.enemies():
+		if e.dead or e.dummy:
+			continue
+		var d := position.distance_to(e.position)
+		if d > float(stats.rng) + e.radius + 4.0 or d >= bd:
+			continue
+		if not world.dungeon.line_clear(position, e.position):
+			continue
+		best = e
+		bd = d
+	return best
+
+
+## 자동 공격 대상: 사거리(+여유 60) 안, 보이는 가장 가까운 적 (마을 짚인형은 빼요)
+func auto_target() -> Enemy:
+	var best: Enemy = null
+	var bd := INF
+	for e in world.enemies():
+		if e.dead or e.dummy:
+			continue
+		var d := position.distance_to(e.position)
+		if d > float(stats.rng) + e.radius + 60.0 or d >= bd:
+			continue
+		if not world.dungeon.line_clear(position, e.position):
+			continue
+		best = e
+		bd = d
+	return best
+
+
 func order_attack(e: Enemy) -> void:
 	if dead:
 		return
@@ -386,10 +421,18 @@ func _physics_process(dt: float) -> void:
 			velocity = Vector2.ZERO
 			face = (target.position - position).angle()
 			if _atk_cd <= 0 and _swing <= 0 and not buff.has("whirl"):
-				_start_attack()
+				_start_attack(target)
 	else:
 		target = null
+		if path.is_empty():   # 자동 공격: 멈춰 있으면 사거리 안의 가까운 적을 알아서 쳐요
+			target = auto_target()
 		moving = _follow_path()
+	# 무빙샷 (웹판 pShot): 움직이는 중에도 사거리 안의 보이는 적을 멈추지 않고 쳐요
+	if moving and _atk_cd <= 0 and _swing <= 0 and not buff.has("whirl"):
+		var me := _in_reach()
+		if me:
+			_start_attack(me)
+			face = (me.position - position).angle()
 	if _swing > 0:
 		_swing -= dt
 		if _swing <= 0:
@@ -434,7 +477,8 @@ func _attack_interval() -> float:
 	return 1.0 / maxf(0.2, asp)
 
 
-func _start_attack() -> void:
+func _start_attack(e: Enemy) -> void:
+	atk_to = e
 	_atk_cd = _attack_interval()
 	var dur := minf(0.35, _atk_cd * 0.7)
 	sprite.play_attack(dur)
@@ -478,9 +522,9 @@ func basic_bonus() -> float:
 
 
 func _land_attack() -> void:
-	if target == null or not is_instance_valid(target) or target.dead:
+	if atk_to == null or not is_instance_valid(atk_to) or atk_to.dead:
 		return
-	var a := (target.position - position).angle()
+	var a := (atk_to.position - position).angle()
 	atk_n += 1
 	var dmg: float = stats.ad
 	if (buff.has("volley") or buff.has("focus")) and Game.al("tr_rp") > 0:
@@ -508,7 +552,7 @@ func _land_attack() -> void:
 		if magic:
 			dmg = (float(stats.ap) * 0.6 + float(stats.ad)) * (1.0 + basic_bonus())
 		FX.slash(world.fx_layer, position + Vector2(cos(a), sin(a)) * 26 + Vector2(0, -14), a, 26, Color(1, 0.9, 0.7))
-		var tg: Enemy = target
+		var tg: Enemy = atk_to
 		lifesteal(tg.take_hit(dmg, magic, self, crit_ok, shown))
 		if buff.has("slowsong"):
 			tg.slow = maxf(tg.slow, 1.5 if Game.al("bh_eslow") > 0 else 1.0)
@@ -526,7 +570,7 @@ func _land_attack() -> void:
 		var spr: String = {"trk": "arrow", "sni": "bullet", "ele": "eorb", "nec": "spore", "gun": "bullet"}.get(hero, "")
 		if magic:
 			dmg = float(stats.ap) * 0.6 + dmg
-		dmg *= range_mul(target)
+		dmg *= range_mul(atk_to)
 		var shots := 1
 		var extra_k := 0.6
 		if buff.has("extra_shot"):
@@ -545,8 +589,8 @@ func _land_attack() -> void:
 		if hero == "gun" and atk_n % 5 == 0:   # 핵심 룬 총잡이의 리듬: 5번째마다 추가 탄환 (60%)
 			for n in int(Meta.core_v("c_gun")):
 				get_tree().create_timer(0.05 * (n + 1)).timeout.connect(func():
-					if not dead and is_instance_valid(target) and not target.dead:
-						_basic_shot((target.position - position).angle(), dmg * 0.6, magic, spr, crit_ok, shown))
+					if not dead and is_instance_valid(atk_to) and not atk_to.dead:
+						_basic_shot((atk_to.position - position).angle(), dmg * 0.6, magic, spr, crit_ok, shown))
 		# 다발 사격: 집중 사격 중 화살 추가
 		if buff.has("volley") and Game.al("tr_rm") > 0:
 			for n in int(Game.av("tr_rm", 0)):
@@ -559,7 +603,7 @@ func _basic_shot(a: float, dmg: float, magic: bool, spr: String, crit_ok: bool, 
 	pr.basic = true
 	pr.crit_ok = crit_ok
 	if Game.al("tr_home") > 0:
-		pr.home = target
+		pr.home = atk_to
 		pr.rehome = true
 		pr.turn = 3.0
 	var pierce_k := Game.av("tr_pierce") / 100.0

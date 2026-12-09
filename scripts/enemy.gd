@@ -103,6 +103,8 @@ func setup(w: Node, k: String, ep: int, diff: int, act_i: int) -> void:
 	sprite = EnemySprite.new()
 	sprite.setup(k, def)
 	add_child(sprite)
+	if boss == "" and not dummy:   # 일반 몬스터만 머리 위 체력바 (보스는 화면 위)
+		add_child(EnemyHpBar.new(self))
 	_acd = randf_range(0.3, 1.2)
 
 

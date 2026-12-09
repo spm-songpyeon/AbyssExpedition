@@ -29,6 +29,7 @@ var _info: RichTextLabel
 var _inv_row: HBoxContainer
 var _sell_pending := ""
 var _fire_pending := -1
+var who := -1                 # 아이템을 누구 것으로 사나: -1 = 나, 0~ = 용병 번호 (용병은 자기 골드로, 마법의 돌 없이)
 
 
 func setup(w: Node, f: Font, fr: Font) -> void:
@@ -136,7 +137,11 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 # ------------------------------------------------------------------ 그리기
 func refresh() -> void:
 	var p: Player = world.player
+	if who >= Game.mercs.size():
+		who = -1
 	_money.text = "%d G    돌 %d    " % [p.gold, p.stones]
+	if who >= 0:
+		_money.text = "%s 용병 %d G  ·  나 %d G    " % [DB.heroes[Game.mercs[who].h].name, _mgold(who), p.gold]
 	for c in _tabs.get_children():
 		c.queue_free()
 	for t in TABS:
@@ -158,8 +163,45 @@ func refresh() -> void:
 	_inv(p)
 
 
+func _mgold(i: int) -> int:
+	return int(float(Game.mercs[i].get("gold", 0.0)))
+
+
+## 아이템 탭 위: 누구 아이템을 살지 고르기 (용병이 있을 때만)
+func _who_row() -> void:
+	if Game.mercs.is_empty() or Net.online:
+		who = -1
+		return
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	row.add_child(_lbl("누구 것을 살까요?  ", 15, GOLD, font))
+	for i in range(-1, Game.mercs.size()):
+		var b := Button.new()
+		b.toggle_mode = true
+		b.button_pressed = who == i
+		b.text = "  나 (%dG)  " % world.player.gold if i < 0 else "  용병 %s (%dG)  " % [DB.heroes[Game.mercs[i].h].name, _mgold(i)]
+		b.add_theme_font_override("font", font)
+		b.add_theme_font_size_override("font_size", 15)
+		b.pressed.connect(func():
+			who = i
+			_sell_pending = ""
+			refresh())
+		row.add_child(b)
+	if who >= 0:
+		row.add_child(_lbl("  용병은 자기 골드로 사고, 마법의 돌은 안 들어요", 13, Color(0.56, 0.89, 1), font_r))
+	_body.add_child(row)
+
+
 ## 공격·주문력·방어 탭: 1단계 아이템마다 한 줄 (기본 → 강화 → 전설 → 신화)
 func _item_tab(p: Player) -> void:
+	_who_row()
+	if who >= 0:
+		Game.as_merc(who, func(): _item_rows(_mgold(who), 99999))
+	else:
+		_item_rows(p.gold, p.stones)
+
+
+func _item_rows(gold: int, stones: int) -> void:
 	for id in DB.items:
 		var it: Dictionary = DB.items[id]
 		if int(it.t) != 1 or str(it.get("cat", "")) != tab:
@@ -172,7 +214,7 @@ func _item_tab(p: Player) -> void:
 		for x in line:
 			var xt := int(DB.items[x].t)
 			var state := ""
-			var why: String = Game.can_buy(x, p.gold, p.stones)
+			var why: String = Game.can_buy(x, gold, stones)
 			if x == have:
 				state = "own"
 			elif xt < have_t:
@@ -191,7 +233,7 @@ func _item_cell(id: String, state: String, why: String) -> Button:
 	var it: Dictionary = DB.items[id]
 	var t := int(it.t)
 	var sub := "%dG" % Game.price(id)
-	if Game.STONE_COST[t] > 0:
+	if Game.STONE_COST[t] > 0 and who < 0:
 		sub += " · 돌 %d" % Game.STONE_COST[t]
 	var tag: String = {"own": "보유", "done": "✓ 완료", "buy": sub, "next": sub, "lock": sub}[state]
 	var tag_c: Color = {"own": GOLD, "done": Color(0.55, 0.75, 0.55), "buy": Color.WHITE, "next": Color(1, 0.5, 0.45), "lock": Color(0.5, 0.5, 0.5)}[state]
@@ -274,6 +316,19 @@ func _item_info(id: String, state: String, why: String) -> String:
 
 func _try_buy(id: String) -> void:
 	var p: Player = world.player
+	if who >= 0:   # 용병 아이템: 용병 골드로, 마법의 돌 없이
+		var i := who
+		var why2: String = Game.as_merc(i, func(): return Game.can_buy(id, _mgold(i), 99999))
+		if why2 != "":
+			world.log_msg(why2, Color(1, 0.5, 0.45))
+			return
+		var c2: Array = Game.as_merc(i, func(): return Game.buy(id))
+		Game.mercs[i].gold = float(Game.mercs[i].get("gold", 0.0)) - int(c2[0])
+		if i < world.mercs.size():
+			world.mercs[i].calc()
+		world.log_msg("용병 %s: %s 구매!" % [DB.heroes[Game.mercs[i].h].name, DB.items[id].n], Color(0.56, 0.89, 1))
+		refresh()
+		return
 	var why: String = Game.can_buy(id, p.gold, p.stones)
 	if why != "":
 		world.log_msg(why, Color(1, 0.5, 0.45))
@@ -385,13 +440,15 @@ func _skill_tab(p: Player) -> void:
 func _inv(p: Player) -> void:
 	for c in _inv_row.get_children():
 		c.queue_free()
-	_inv_row.add_child(_lbl("내 아이템 %d/%d" % [Game.inv.size(), Game.inv_cap()], 14, GOLD, font))
+	var mi := who
+	var inv: Array = Game.inv if mi < 0 else Game.mercs[mi].get("inv", [])
+	_inv_row.add_child(_lbl(("내 아이템 %d/%d" if mi < 0 else "용병 아이템 %d/%d") % [inv.size(), Game.inv_cap()], 14, GOLD if mi < 0 else Color(0.56, 0.89, 1), font))
 	for k in Game.inv_cap():
 		var b := Button.new()
 		b.custom_minimum_size = Vector2(58, 58)
 		b.focus_mode = Control.FOCUS_NONE
-		if k < Game.inv.size():
-			var id: String = Game.inv[k]
+		if k < inv.size():
+			var id: String = inv[k]
 			b.icon = load("res://art/icons/item/%s.png" % id)
 			b.expand_icon = true
 			if _sell_pending == id:
@@ -404,6 +461,14 @@ func _inv(p: Player) -> void:
 					_inv(p)
 					return
 				_sell_pending = ""
+				if mi >= 0:   # 용병 아이템 판매: 골드는 용병에게
+					var mv: int = Game.as_merc(mi, func(): return Game.sell(id))
+					Game.mercs[mi].gold = float(Game.mercs[mi].get("gold", 0.0)) + mv
+					if mi < world.mercs.size():
+						world.mercs[mi].calc()
+					world.log_msg("용병 %s 판매 +%dG" % [DB.items[id].n, mv], Color(0.56, 0.89, 1))
+					refresh()
+					return
 				var v: int = Game.sell(id)
 				p.gold += v
 				p.calc()
@@ -428,6 +493,7 @@ func _merc_tab(p: Player) -> void:
 		var bd: Dictionary = DB.mb[d.h][int(d.b)]
 		var m: Merc = world.mercs[i] if i < world.mercs.size() else null
 		var st := "쓰러짐" if m and m.dead else ("체력 %d/%d" % [int(m.hp), int(m.stats.hp)] if m else "")
+		st += "  ·  %dG · 아이템 %d" % [_mgold(i), d.get("inv", []).size()]
 		var conf := _fire_pending == i
 		var b := _cell(_hero_icon(str(d.h)), "%s · %s" % [DB.heroes[d.h].name, bd.n], "한 번 더 누르면 해고" if conf else st + "   (누르면 해고)", Color(0.56, 0.89, 1), Color(1, 0.5, 0.45) if conf else Color.WHITE, 300)
 		b.mouse_entered.connect(func(): _info.text = "[b]%s 용병 · %s[/b]   %s" % [DB.heroes[d.h].name, bd.n, bd.d])
@@ -441,7 +507,7 @@ func _merc_tab(p: Player) -> void:
 		r1.add_child(b)
 	_body.add_child(r1)
 	var can: bool = world.in_town and n < Game.MERC_MAX and p.gold >= Game.MERC_COST
-	_body.add_child(_lbl("고용하기  %dG%s" % [Game.MERC_COST, "" if world.in_town else "   (마을에서만 고용할 수 있어요)"], 15, GOLD, font))
+	_body.add_child(_lbl("고용하기  %dG  (용병은 %dG를 들고 와서, 공격·주문력·방어 탭에서 자기 아이템을 사요)%s" % [Game.MERC_COST, Game.MERC_GOLD0, "" if world.in_town else "   (마을에서만 고용할 수 있어요)"], 15, GOLD, font))
 	var g := GridContainer.new()
 	g.columns = 4
 	g.add_theme_constant_override("h_separation", 6)
@@ -456,7 +522,7 @@ func _merc_tab(p: Player) -> void:
 			b.pressed.connect(func():
 				if world.in_town and Game.mercs.size() < Game.MERC_MAX and p.gold >= Game.MERC_COST:
 					p.gold -= Game.MERC_COST
-					Game.mercs.append({"h": h, "b": bi, "hpf": 1.0, "dead": false})
+					Game.mercs.append({"h": h, "b": bi, "hpf": 1.0, "dead": false, "gold": float(Game.MERC_GOLD0), "inv": [], "myth": ""})
 					var m: Merc = world.add_merc_node(Game.mercs.size() - 1)
 					FX.burst(world.fx_layer, m.position, Color(0.56, 0.89, 1), 20, 180)
 					world.log_msg("%s 용병을 고용했습니다." % DB.heroes[h].name, Color(0.56, 0.89, 1))
@@ -468,6 +534,7 @@ func _merc_tab(p: Player) -> void:
 func _fire(i: int) -> void:
 	if i >= Game.mercs.size():
 		return
+	who = -1
 	world.log_msg("%s 용병을 해고했습니다." % DB.heroes[Game.mercs[i].h].name, Color(0.8, 0.7, 0.6))
 	Game.mercs.remove_at(i)
 	if i < world.mercs.size():

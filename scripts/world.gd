@@ -831,6 +831,7 @@ func on_enemy_dead(e: Enemy) -> void:
 	if player.stats.km > 0:
 		player.mp = minf(player.stats.mp, player.mp + player.stats.km * (10.0 + player.stats.mp * 0.1))
 	player.gold += g
+	Game.merc_earn(e.gold * rn)   # 용병: 골드 획득 증가 전 골드의 50%
 	player.gain_xp(e.xp * DB.XPM * rn)
 	if g >= 1:
 		FX.text_at(fx_layer, e.position + Vector2(0, -20), "+%dG" % g, Color(1, 0.84, 0.35), 13)
@@ -1012,6 +1013,7 @@ func _settle(last: bool) -> void:
 	for r in rows:
 		tot += int(r[1])
 	player.gold += tot
+	Game.merc_earn(tot)
 	player.stones += 1
 	var parts := str(act_def.n).split(" · ")
 	var sub: String = parts[1] if parts.size() > 1 else ""

@@ -96,6 +96,15 @@ func calc() -> void:
 		"aoe": float(b.get("aoe", 1.0)),
 		"bd": 0.0,
 	}
+	# 대장간 아이템 (용병 골드로 산 것): 용병이 쓰는 능력치만 더해요
+	if slot < Game.mercs.size():
+		for id in Game.mercs[slot].get("inv", []):
+			var st: Dictionary = DB.items[id].get("s", {})
+			for k in st:
+				if k == "as":
+					s["as"] = float(s["as"]) + float(H["as"]) * float(st[k])
+				elif s.has(k):
+					s[k] = float(s[k]) + float(st[k])
 	s.hp = round(s.hp)
 	stats = s
 	taunt = b.has("taunt")
