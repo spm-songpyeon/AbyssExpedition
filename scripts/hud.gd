@@ -57,6 +57,7 @@ func _ready() -> void:
 	info = InfoWin.new()
 	add_child(info)
 	info.setup(world, font)
+	_build_tip()
 
 
 var show_fps := false          # F3: 초당 프레임 표시 (렉 확인용)
@@ -76,6 +77,7 @@ func _process(dt: float) -> void:
 		l[2] -= dt
 	_logs = _logs.filter(func(l): return l[2] > 0)
 	_banner[2] = maxf(0.0, _banner[2] - dt)
+	_tip_tick()
 	canvas.queue_redraw()
 
 
@@ -101,7 +103,7 @@ func blocking() -> bool:
 
 func _bar_rect() -> Rect2:
 	var s := canvas.size
-	return Rect2(s.x / 2 - 430, s.y - 96, 860, 88)
+	return Rect2(s.x / 2 - 505, s.y - 96, 1010, 88)   # 오른쪽 끝: 장비 칸
 
 
 func _mini_rect() -> Rect2:
@@ -351,7 +353,7 @@ func _bottom_bar(p: Player) -> void:
 		_load_icons(p)
 	var sx := bx + 206
 	for i in 8:
-		var cr := Rect2(sx + i * 62, r.position.y + 12, 56, 64)
+		var cr := _slot_rect(i)
 		canvas.draw_rect(cr, Color(0.13, 0.11, 0.1))
 		var nm := ""
 		var cdv := 0.0
@@ -393,6 +395,124 @@ func _bottom_bar(p: Player) -> void:
 			canvas.draw_rect(Rect2(cr.position, Vector2(cr.size.x, cr.size.y * cdv / cdmax)), Color(0, 0, 0, 0.6))
 			_txt_c(cr.get_center() + Vector2(0, 2), str(int(ceil(cdv))), 16, Color.WHITE)
 		canvas.draw_rect(cr, EDGE if not locked else Color(0.3, 0.3, 0.3), false, 1)
+	_inv_slots()
+
+
+## 장비 칸 (웹판 하단 #inv): 스킬 칸 오른쪽, 2줄 × 6칸. 아이템 칸 수만큼 + 마지막은 장화
+const INV_COLS := 6
+func _inv_rect(k: int) -> Rect2:
+	var r := _bar_rect()
+	var x0 := r.position.x + 92 + 206 + 8 * 62 + 4
+	return Rect2(x0 + (k % INV_COLS) * 33, r.position.y + 12 + (k / INV_COLS) * 33, 30, 30)
+
+
+func _inv_slots() -> void:
+	var cap := Game.inv_cap()
+	for k in cap + 1:
+		var cr := _inv_rect(k)
+		canvas.draw_rect(cr, Color(0.13, 0.11, 0.1))
+		var tex: Texture2D = null
+		var gold := false
+		if k < cap and k < Game.inv.size():
+			var id: String = Game.inv[k]
+			tex = DB.tex("res://art/icons/item/%s.png" % id)
+			gold = id == Game.myth
+		elif k == cap and Game.boots != "":
+			tex = DB.tex("res://art/icons/boots/%s.png" % Game.boots)
+		if tex:
+			canvas.draw_texture_rect(tex, cr.grow(-1), false)
+		elif k == cap:
+			_txt_c(cr.get_center() + Vector2(0, 5), "장화", 9, Color(0.45, 0.42, 0.38), font_r)
+		canvas.draw_rect(cr, GOLD if gold else (Color(0.42, 0.36, 0.3) if k == cap else EDGE), false, 1)
+
+
+## 아래 스킬 칸 자리 (Q W E R D F 1 2)
+func _slot_rect(i: int) -> Rect2:
+	var r := _bar_rect()
+	return Rect2(r.position.x + 92 + 206 + i * 62, r.position.y + 12, 56, 64)
+
+
+# ------------------------------------------------------------------ 스킬 칸 마우스 설명 (K 창 기본 정보, 미리보기 없이)
+var _tip: PanelContainer
+var _tip_txt: RichTextLabel
+var _tip_i := -1
+
+func _build_tip() -> void:
+	_tip = PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.08, 0.06, 0.06, 0.95)
+	sb.border_color = EDGE
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(10)
+	_tip.add_theme_stylebox_override("panel", sb)
+	_tip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tip.visible = false
+	_tip_txt = RichTextLabel.new()
+	_tip_txt.bbcode_enabled = true
+	_tip_txt.fit_content = true
+	_tip_txt.scroll_active = false
+	_tip_txt.custom_minimum_size = Vector2(380, 0)
+	_tip_txt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_tip_txt.add_theme_font_override("normal_font", font_r)
+	_tip_txt.add_theme_font_override("bold_font", font)
+	_tip_txt.add_theme_font_size_override("normal_font_size", 13)
+	_tip_txt.add_theme_font_size_override("bold_font_size", 14)
+	_tip.add_child(_tip_txt)
+	add_child(_tip)
+
+
+func _tip_tick() -> void:
+	var p: Player = world.player
+	var m := canvas.get_local_mouse_position()
+	var hit := -1
+	if p != null and free_screen():
+		for i in 8:
+			if _slot_rect(i).has_point(m):
+				hit = i
+				break
+		for k in Game.inv_cap() + 1:
+			if _inv_rect(k).has_point(m) and (k < Game.inv.size() or (k == Game.inv_cap() and Game.boots != "")):
+				hit = 100 + k
+				break
+	if hit < 0:
+		_tip.visible = false
+		_tip_i = -1
+		return
+	if hit != _tip_i or Engine.get_process_frames() % 15 == 0:
+		_tip_i = hit
+		_tip_txt.text = _tip_text(p, hit)
+		_tip.reset_size()
+	var sr := _slot_rect(hit) if hit < 100 else _inv_rect(hit - 100)
+	var ts := _tip.get_combined_minimum_size()
+	var x := clampf(sr.get_center().x - ts.x / 2.0, 8.0, canvas.size.x - ts.x - 8.0)
+	_tip.position = Vector2(x, sr.position.y - ts.y - 14)
+	_tip.visible = true
+
+
+func _tip_text(p: Player, i: int) -> String:
+	if i >= 100:   # 장비 칸
+		var k := i - 100
+		if k == Game.inv_cap():
+			for bt in DB.boots:
+				if str(bt.id) == Game.boots:
+					return "[b]%s[/b]  [color=#9c958a]장화[/color]\n[color=#cfc6b4]%s[/color]" % [bt.n, bt.d]
+			return ""
+		var id: String = Game.inv[k]
+		var it: Dictionary = DB.items[id]
+		var t := "[b]%s[/b]%s\n[color=#cfc6b4]%s[/color]" % [it.n, "  [color=#f2c14e]신화[/color]" if id == Game.myth else "", shop._stats_text(it.get("s", {}))]
+		if it.has("my"):
+			t += "\n[color=#f2c14e]%s[/color]" % it.my
+		return t + "\n[color=#9c958a]대장간에서 %dG에 팔 수 있어요[/color]" % Game.sell_value(id)
+	if i < 4:
+		return info.skill_text(p, i)
+	if i < 6:
+		var sp: Dictionary = p.SPELLS[i - 4]
+		var d := ("체력을 15 + 최대 체력 10%%(%d) 회복합니다." % int(15 + float(p.stats.hp) * 0.1)) if sp.id == "heal" else "마우스 방향으로 최대 230만큼 순간 이동합니다."
+		return "[b]%s %s[/b]\n[color=#cfc6b4]%s[/color]\n[color=#9c958a]재사용 %d초[/color]" % [["D", "F"][i - 4], sp.n, d, int(sp.cd)]
+	var nm := "체력 물약" if i == 6 else "마나 물약"
+	var e := "최대 체력 40% 회복" if i == 6 else "최대 마나 50% 회복"
+	return "[b]%d %s[/b]  [color=#f2c14e]×%d[/color]\n[color=#cfc6b4]%s[/color]\n[color=#9c958a]대장간에서 %dG에 사고, %dG에 팔 수 있어요[/color]" % [i - 5, nm, p.pots[i - 6], e, Game.POT_COST, Game.POT_SELL]
 
 
 ## 하단 칸 아이콘 (docs/icons.md 규칙: 빌드 전용 아이콘이 있으면 그것, 없으면 영웅 기본)

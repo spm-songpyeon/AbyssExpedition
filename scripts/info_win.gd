@@ -182,13 +182,7 @@ func _fill_skill(p: Player) -> void:
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		h.add_child(ic)
-		var lock := "" if p.skill_unlocked(i) else "  [color=#d27a7a](Lv %d에 해금)[/color]" % int(DB.unl[i])
-		var up := int(Game.sk_up[i])
-		var txt := "[b]%s %s[/b]%s%s\n[color=#cfc6b4]%s[/color]\n%s[color=#9c958a]재사용 %.1f초 · 마나 %s[/color]" % [KEYS[i], k.n, ("  [color=#9fd27a]연마 %d[/color]" % up) if up > 0 else "", lock, k.d, SkillText.dmg_line(k, p.stats), p.skill_cd(i), SkillText._n(float(k.mp))]
-		if Game.aug_dmg(i) != 0.0:
-			txt += "  [color=#8cd9ff](증강 피해 %+d%%)[/color]" % int(round(Game.aug_dmg(i) * 100))
-		txt += _aug_lines(i)
-		var r := _rt(txt, 13)
+		var r := _rt(skill_text(p, i), 13)
 		r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(r)
 		var pb := Button.new()
@@ -211,6 +205,17 @@ func _fill_skill(p: Player) -> void:
 	_pv_txt.custom_minimum_size = Vector2(400, 0)
 	side.add_child(_pv_txt)
 	_preview(0)
+
+
+## 스킬 한 칸 설명 (K 창과 아래 스킬 칸 마우스 설명이 같이 써요)
+func skill_text(p: Player, i: int) -> String:
+	var k := p.skill_def(i)
+	var lock := "" if p.skill_unlocked(i) else "  [color=#d27a7a](Lv %d에 해금)[/color]" % int(DB.unl[i])
+	var up := int(Game.sk_up[i])
+	var txt := "[b]%s %s[/b]%s%s\n[color=#cfc6b4]%s[/color]\n%s[color=#9c958a]재사용 %.1f초 · 마나 %s[/color]" % [KEYS[i], k.n, ("  [color=#9fd27a]연마 %d[/color]" % up) if up > 0 else "", lock, k.d, SkillText.dmg_line(k, p.stats), p.skill_cd(i), SkillText._n(float(k.mp))]
+	if Game.aug_dmg(i) != 0.0:
+		txt += "  [color=#8cd9ff](증강 피해 %+d%%)[/color]" % int(round(Game.aug_dmg(i) * 100))
+	return txt + _aug_lines(i)
 
 
 func _preview(i: int) -> void:

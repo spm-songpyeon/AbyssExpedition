@@ -437,7 +437,7 @@ func cast(i: int, aim: Vector2) -> void:
 					say("한 번 더!", Color(1, 0.9, 0.5))})
 			FX.slash(w.fx_layer, p.position + dir * 40, a, 40, Color(0.9, 0.95, 1))
 		"dual_evade":
-			dash(-dir, 170, 1200, 0.0, {"inv": true})
+			dash(dir, 170, 1200, 0.0, {"inv": true})   # 구르기류: 마우스(방향키면 나아가던) 방향으로
 			p.buff["inv"] = 0.5
 			p.buff["crit_next"] = 99.0
 			p.crit_n = int(V("du_wcrit")) if A("du_wcrit") > 0 else 2

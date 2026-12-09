@@ -112,6 +112,7 @@ func _ready() -> void:
 		_build_altars()
 		_build_salt_altar()
 		_build_chests()
+		_build_haz()
 		_build_gate()
 		_build_camp_smithy()
 	else:
@@ -1558,6 +1559,7 @@ func _process(dt: float) -> void:
 	_net_tick(dt)
 	_camp_tick()
 	_meter_tick()
+	_haz_tick(dt)
 	_seal_tick()
 	if _shake > 0:
 		_shake = maxf(0.0, _shake - dt * 30)
@@ -1653,7 +1655,11 @@ func _unhandled_input(ev: InputEvent) -> void:
 	var aim := get_global_mouse_position() if Game.ctrl == "mouse" else auto_aim()
 	for i in 4:
 		if ev.is_action_pressed(["skill_q", "skill_w", "skill_e", "skill_r"][i]):
-			player.cast(i, aim)
+			var ai := aim
+			# 피해 없는 구르기류는 자동 조준 없이: 방향키면 나아가던 방향, 마우스면 마우스 방향
+			if Game.ctrl != "mouse" and str(player.skill_def(i).get("id", "")) in NOAIM:
+				ai = player.position + Vector2.from_angle(player.move_a) * 300.0
+			player.cast(i, ai)
 	if ev.is_action_pressed("spell_d"):
 		player.cast(4, aim)
 	if ev.is_action_pressed("spell_f"):
@@ -1686,6 +1692,9 @@ func _unhandled_input(ev: InputEvent) -> void:
 		hud.info.toggle("skill")
 	if ev.is_action_pressed("pause"):
 		hud.toggle_pause()
+
+
+const NOAIM := ["trk_roll", "gun_roll", "dual_evade"]   # 피해 없는 구르기류
 
 
 ## 방향키 조작의 자동 조준 (웹판 autoAim): 공격 중인 적 → 720 안 가장 가까운 적 → 바라보는 방향 220
@@ -2058,3 +2067,160 @@ func _use_salt(a: Dictionary) -> void:
 		player.stones -= 1
 		a["roll"] = salt_roll()
 		_use_salt(a))
+
+
+# ------------------------------------------------------------------ 함정 (웹판 buildHaz · hazTick)
+## 막마다 기본 함정 1종: 1막 거미줄(둔화) · 2막 창살 함정(1.2초 기절 + 최대 체력 40%, 8초 뒤 다시 장전)
+## 3막 용암(0.5초마다 최대 체력 10%) · 4막 모래폭풍 · 5막 눈보라 (돌아다니며 0.5초마다 2.5% + 둔화)
+## 5번째 에피소드는 기본 함정 2번 + 다른 함정 1종. 방마다 35%는 함정 없음.
+var haz: Array = []
+var _haz_fx: Node2D = null
+const HAZ_BASE := {"cave": "web", "castle": "trap", "hell": "lava", "desert": "storm", "ice": "bliz"}
+
+func _build_haz() -> void:
+	var base: String = HAZ_BASE.get(str(act_def.get("decor", "")), "")
+	if base == "":
+		return
+	var kinds := [base]
+	if Game.ep == 4:
+		var others := ["web", "trap", "lava", "storm"].filter(func(k): return k != base)
+		kinds = [base, base, others[(Game.act * 7) % others.size()]]
+	for kind in kinds:
+		for ri in field.rooms.size():
+			var rm: Dictionary = field.rooms[ri]
+			if ri == 0 or rm.get("safe", false) or rm.get("boss", false) or rm.get("midb", false) or rm.get("camp", false):
+				continue
+			var rng := RandomNumberGenerator.new()
+			rng.seed = absi(int(rm.cx) * 13 + int(rm.cy) * 7 + Game.act * 101) + Game.run_seed + 7 + kind.length() * 991 + haz.size() * 31
+			if rng.randf() < 0.35:
+				continue
+			var c := dungeon.fpos(Vector2(rm.cx, rm.cy))
+			var spot := func(min_d: float) -> Vector2:
+				for t in 30:
+					var p: Vector2 = c + Vector2.from_angle(rng.randf() * TAU) * (min_d + rng.randf() * (560.0 - min_d))
+					if _open_spot(p, 40) and not interacts.any(func(q): return q.pos.distance_to(p) < 120) and (camp_fire == Vector2.INF or camp_fire.distance_to(p) > 300):
+						return p
+				return Vector2.INF
+			match kind:
+				"web", "lava":
+					var n := 1 + int(rng.randf() * (1.8 if kind == "web" else 1.6))
+					for j in n:
+						var p: Vector2 = spot.call(200.0)
+						if p != Vector2.INF:
+							haz.append({"k": kind, "pos": p, "r": (75.0 + rng.randf() * 40.0) if kind == "web" else (70.0 + rng.randf() * 50.0), "a": rng.randf() * 6.0})
+				"trap":
+					var n := 1 + int(rng.randf() * 2.0)
+					for j in n:
+						var p: Vector2 = spot.call(180.0)
+						if p != Vector2.INF:
+							haz.append({"k": "bars", "pos": p, "r": 44.0, "arm": true, "ft": -99.0})
+				_:
+					if rng.randf() < 0.6:
+						var p: Vector2 = spot.call(150.0)
+						if p != Vector2.INF:
+							haz.append({"k": kind, "pos": p, "home": p, "r": 150.0 if kind == "bliz" else 160.0, "ph": rng.randf() * TAU})
+	if haz.is_empty():
+		return
+	_haz_fx = Node2D.new()
+	_haz_fx.z_index = -5
+	_haz_fx.draw.connect(_draw_haz)
+	add_child(_haz_fx)
+
+
+## 함정 안인지 (웹판 hazIn: 세로는 조금 납작)
+func _haz_in(h: Dictionary, p: Vector2) -> bool:
+	var d: Vector2 = p - h.pos
+	return Vector2(d.x, d.y * 1.2).length() < float(h.r)
+
+
+func _haz_tick(dt: float) -> void:
+	if haz.is_empty() or player == null:
+		return
+	_haz_fx.queue_redraw()
+	for h in haz:
+		if h.k == "storm" or h.k == "bliz":   # 천천히 돌아다녀요
+			h.pos = h.home + Vector2(cos(time * 0.33 + h.ph) * 200.0, sin(time * 0.26 + h.ph * 1.3) * 150.0)
+		if h.k == "bars":
+			if not h.arm and time - float(h.ft) > 8.0:
+				h.arm = true
+			if h.arm and not player.dead and player.position.distance_to(h.pos) < float(h.r):
+				h.arm = false
+				h.ft = time
+				player.buff["stun"] = 1.2
+				player.path = PackedVector2Array()
+				if not player.buff.has("inv"):
+					var v: float = float(player.stats.hp) * 0.4
+					player.hp -= v
+					FX.text_at(fx_layer, player.position + Vector2(0, -30), str(int(round(v))), Color(1, 0.54, 0.48), 14)
+					if player.hp <= 0:
+						player.take_hit(0.1, true, null)
+				FX.text_at(fx_layer, player.position + Vector2(0, -52), "창살 함정!", Color(1, 0.82, 0.48), 15)
+				shake(4.0)
+			continue
+		var ts: Array = [player]
+		ts.append_array(mercs)
+		for o in ts:
+			if not is_instance_valid(o) or o.dead or not _haz_in(h, o.position):
+				continue
+			if h.k != "lava" and o == player:
+				player.buff["hazslow"] = 0.15
+			if h.k == "lava" or h.k == "storm" or h.k == "bliz":
+				var hz: float = float(o.get_meta("hzT", 0.0)) - dt
+				if hz <= 0.0:
+					hz = 0.5
+					var pc := 0.1 if h.k == "lava" else 0.025
+					if o == player:
+						if not player.buff.has("inv"):
+							var v: float = float(player.stats.hp) * pc
+							player.hp -= v
+							FX.text_at(fx_layer, player.position + Vector2(0, -30), str(int(round(v))), Color(1, 0.48, 0.23) if h.k == "lava" else Color(0.88, 0.82, 0.63), 12)
+							if player.hp <= 0:
+								player.take_hit(0.1, true, null)
+					else:
+						o.take_hit(float(o.stats.hp) * pc, true, null)
+				o.set_meta("hzT", hz)
+
+
+## 함정 그림
+func _draw_haz() -> void:
+	var c := _haz_fx
+	for h in haz:
+		var p: Vector2 = h.pos
+		var r: float = h.r
+		match str(h.k):
+			"web":
+				c.draw_set_transform(p, 0, Vector2(1, 0.8))
+				c.draw_circle(Vector2.ZERO, r, Color(0.86, 0.86, 0.9, 0.06))
+				for i in 8:
+					var a: float = h.a + i * 0.785
+					c.draw_line(Vector2.ZERO, Vector2.from_angle(a) * r, Color(0.9, 0.9, 0.94, 0.45), 1.5)
+				for k in range(1, 5):
+					var pts := PackedVector2Array()
+					for i in 9:
+						pts.append(Vector2.from_angle(h.a + i * 0.785) * r * k / 4.3)
+					c.draw_polyline(pts, Color(0.9, 0.9, 0.94, 0.45), 1.5)
+			"lava":
+				c.draw_set_transform(p, 0, Vector2(1, 0.8))
+				var pu := 0.5 + 0.5 * sin(time * 2.0 + float(h.a))
+				c.draw_circle(Vector2.ZERO, r + 8, Color(1, 0.35, 0.1, 0.18))
+				c.draw_circle(Vector2.ZERO, r, Color(0.55, 0.1, 0.02, 0.9))
+				c.draw_circle(Vector2(r * 0.1, -r * 0.05), r * 0.75, Color(1, 0.38 + 0.1 * pu, 0.08, 0.85))
+				c.draw_circle(Vector2(-r * 0.2, r * 0.1), r * 0.35, Color(1, 0.78, 0.3, 0.55 + 0.3 * pu))
+			"bars":
+				c.draw_set_transform(p)
+				c.draw_rect(Rect2(-r, -r * 0.7, r * 2, r * 1.4), Color(0.12, 0.1, 0.1, 0.65))
+				c.draw_rect(Rect2(-r, -r * 0.7, r * 2, r * 1.4), Color(0.45, 0.4, 0.36, 0.8), false, 2.0)
+				for i in 5:
+					var x: float = -r + (i + 0.5) * r * 2 / 5.0
+					if h.arm:
+						c.draw_circle(Vector2(x, 0), 3.5, Color(0.6, 0.56, 0.5))
+					else:   # 튀어나온 창살
+						c.draw_line(Vector2(x, r * 0.4), Vector2(x, -r * 0.9), Color(0.75, 0.72, 0.68), 3.0)
+			"storm", "bliz":
+				c.draw_set_transform(p, 0, Vector2(1, 0.83))
+				var col := Color(0.88, 0.76, 0.5) if h.k == "storm" else Color(0.88, 0.95, 1)
+				c.draw_circle(Vector2.ZERO, r, Color(col.r, col.g, col.b, 0.12))
+				for i in 3:
+					var a := time * (1.6 + i * 0.4) + i * 2.1
+					c.draw_arc(Vector2.ZERO, r * (0.45 + i * 0.2), a, a + 2.4, 18, Color(col.r, col.g, col.b, 0.45), 3.0)
+		c.draw_set_transform(Vector2.ZERO)

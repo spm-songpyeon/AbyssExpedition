@@ -24,6 +24,7 @@ var shield := 0.0
 var sh_layers: Array = []   # 보호막 겹 (Game.shield_tick)
 var nbr := ""
 var bdef: Dictionary = {}          # 고른 빌드 (data/builds.json)
+var move_a := 0.0                  # 방향키로 마지막에 나아가던 방향 (구르기류 스킬)
 var pas := ""                      # 빌드 패시브 id
 var skills: Skills
 var crit_n := 0                    # 잔상 회피: 확정 치명타 남은 평타 수
@@ -405,6 +406,9 @@ func _physics_process(dt: float) -> void:
 	if not _dash.is_empty():
 		_dash_tick(dt)
 		return
+	if buff.has("stun"):   # 창살 함정 등: 기절하면 못 움직여요
+		velocity = Vector2.ZERO
+		return
 
 	var kv := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	var moving := false
@@ -413,6 +417,7 @@ func _physics_process(dt: float) -> void:
 		target = null
 		velocity = kv * move_spd()
 		face = kv.angle()
+		move_a = kv.angle()
 		moving = true
 	elif target and is_instance_valid(target) and not target.dead:
 		var d := position.distance_to(target.position)
@@ -506,7 +511,7 @@ func move_spd() -> float:
 	if buff.has("barrage"): m += Game.av("gt_rmove") / 100.0
 	if buff.has("swift"): m += Meta.core_v("c_swift")   # 핵심 룬 질주
 	if buff.has("chill"): m -= 0.3   # 냉기의 엘리트에게 맞으면 둔화
-	return float(stats.spd) * maxf(0.2, 1.0 + m)
+	return float(stats.spd) * maxf(0.2, 1.0 + m) * (0.6 if buff.has("hazslow") else 1.0)   # 함정 둔화 (거미줄·모래폭풍·눈보라)
 
 
 ## 피의 사냥꾼: 체력이 낮을수록 0 → 1 (체력 30% 이하에서 1)
@@ -693,7 +698,7 @@ func lifesteal(d: float) -> void:
 
 # ---------------------------------------------------------------- 스킬
 func cast(i: int, aim: Vector2) -> void:
-	if dead or not _dash.is_empty():
+	if dead or not _dash.is_empty() or buff.has("stun"):
 		return
 	if i >= 4:
 		_cast_spell(i)
