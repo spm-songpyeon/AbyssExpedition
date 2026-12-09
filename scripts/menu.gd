@@ -1,6 +1,6 @@
 extends Control
 ## 메인 화면: 싱글플레이 · 멀티플레이 · 게임 종료
-## 멀티플레이 화면(방 만들기 / IP로 참가 / 대기실)은 아직 시안이에요 — 연결은 안 돼요.
+## 멀티플레이: 방 만들기 / IP로 참가 / 대기실 (영웅·빌드·준비·채팅) → 방장이 출발. 연결은 scripts/net.gd
 
 const GOLD := Color(0.95, 0.76, 0.31)
 const DIM := Color(0.8, 0.75, 0.65)
@@ -34,7 +34,7 @@ func _ready() -> void:
 	_main = _build_main()
 	_multi = _build_multi()
 	_room = _build_room()
-	show_screen("main")
+	show_screen("multi" if _status.text != "" else "main")
 
 
 func show_screen(n: String) -> void:
@@ -46,6 +46,7 @@ func show_screen(n: String) -> void:
 func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventKey and ev.pressed and ev.keycode == KEY_ESCAPE:
 		if _room.visible:
+			Net.leave()
 			show_screen("multi")
 		elif _multi.visible:
 			show_screen("main")
@@ -105,13 +106,28 @@ func _big_btn(t: String, sub: String, cb: Callable, c := Color.WHITE) -> Button:
 
 
 # ------------------------------------------------------------------ 멀티: 방 만들기 / 참가
+const HEROES := ["glad", "pal", "barb", "trk", "sni", "gun", "ele", "nec", "pri", "bard"]
+var _nick: LineEdit
+var _ip: LineEdit
+var _port: LineEdit
+var _chat_lines: Array = []
+var _my_h := "glad"
+var _my_b := ""
+var _my_ready := false
+
+
+## 방 만들기 / IP로 참가
 func _build_multi() -> Control:
 	var root := _panel_root(Vector2(860, 470), "멀티플레이")
 	var body: VBoxContainer = root.get_meta("body")
+	var cf := ConfigFile.new()
+	cf.load(Game.SETTINGS)
 	var nick := HBoxContainer.new()
 	nick.add_theme_constant_override("separation", 10)
 	nick.add_child(_label("내 이름", 16, Color.WHITE, false))
-	nick.add_child(_field("원정대장", 240))
+	_nick = _field(str(cf.get_value("net", "name", "원정대장")), 240)
+	_nick.max_length = 12
+	nick.add_child(_nick)
 	body.add_child(nick)
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 16)
@@ -121,12 +137,11 @@ func _build_multi() -> Control:
 	cols.add_child(host)
 	var hv: VBoxContainer = host.get_meta("v")
 	hv.add_child(_label("방 만들기 (방장)", 20, GOLD, false))
-	hv.add_child(_label("내 컴퓨터가 게임을 돌리고, 친구가 들어와요.", 14, DIM, false, font_r))
+	hv.add_child(_label("내 컴퓨터가 몬스터를 돌리고, 친구가 들어와요.", 14, DIM, false, font_r))
 	hv.add_child(_kv("내 IP", _local_ip()))
-	hv.add_child(_kv("포트", str(PORT)))
+	hv.add_child(_kv("포트", str(Net.PORT)))
 	hv.add_child(_label("같은 와이파이가 아니면 공유기 포트 열기나\n가상 랜(ZeroTier·Tailscale)이 필요해요.", 12, Color(0.75, 0.7, 0.6), false, font_r))
-	var hb := _small_btn("방 만들기", func(): show_screen("room"))
-	hv.add_child(hb)
+	hv.add_child(_small_btn("방 만들기", _on_host))
 	# 오른쪽: 참가하기
 	var join := _card(410, 250)
 	cols.add_child(join)
@@ -135,61 +150,223 @@ func _build_multi() -> Control:
 	jv.add_child(_label("방장에게 받은 IP를 넣으세요.", 14, DIM, false, font_r))
 	var ipr := HBoxContainer.new()
 	ipr.add_theme_constant_override("separation", 6)
-	ipr.add_child(_field("192.168.0.12", 230))
+	_ip = _field(str(cf.get_value("net", "ip", "127.0.0.1")), 230)
+	ipr.add_child(_ip)
 	ipr.add_child(_label(":", 18, Color.WHITE, false))
-	ipr.add_child(_field(str(PORT), 90))
+	_port = _field(str(Net.PORT), 90)
+	ipr.add_child(_port)
 	jv.add_child(ipr)
-	jv.add_child(_label("최근 접속: 192.168.0.12 · 25.31.140.7", 12, Color(0.7, 0.66, 0.6), false, font_r))
+	jv.add_child(_label("같은 컴퓨터에서 시험할 때는 127.0.0.1", 12, Color(0.7, 0.66, 0.6), false, font_r))
 	var sp := Control.new()
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	jv.add_child(sp)
-	jv.add_child(_small_btn("접속", func(): _status.text = "연결 중… (시안이라 실제로는 연결되지 않아요)"))
-	_status = _label("", 14, Color(0.56, 0.89, 1), true, font_r)
+	jv.add_child(_small_btn("접속", _on_join))
+	_status = _label(Net.last_error, 14, Color(1, 0.6, 0.5), true, font_r)
+	Net.last_error = ""
 	body.add_child(_status)
 	body.add_child(_small_btn("← 메인 화면", func(): show_screen("main")))
+	Net.roster_changed.connect(_on_roster)
+	Net.net_error.connect(_on_net_error)
+	Net.chat_msg.connect(_on_chat)
 	return root
 
 
-# ------------------------------------------------------------------ 멀티: 대기실
+func _on_net_error(t: String) -> void:
+	_status.text = t
+	_status.add_theme_color_override("font_color", Color(1, 0.6, 0.5))
+	show_screen("multi")
+
+
+func _on_chat(t: String) -> void:
+	_chat_lines.append(t)
+	if _chat_lines.size() > 8:
+		_chat_lines.pop_front()
+	if _room.visible:
+		_refresh_room()
+
+
+func _exit_tree() -> void:
+	for sg in [[Net.roster_changed, _on_roster], [Net.net_error, _on_net_error], [Net.chat_msg, _on_chat]]:
+		if sg[0].is_connected(sg[1]):
+			sg[0].disconnect(sg[1])
+
+
+func _save_net() -> void:
+	var cf := ConfigFile.new()
+	cf.load(Game.SETTINGS)
+	cf.set_value("net", "name", _nick.text.strip_edges())
+	cf.set_value("net", "ip", _ip.text.strip_edges())
+	cf.save(Game.SETTINGS)
+
+
+func _my_name() -> String:
+	var n := _nick.text.strip_edges()
+	return n if n != "" else "원정대장"
+
+
+func _on_host() -> void:
+	_save_net()
+	var err := Net.host(_my_name())
+	if err != "":
+		_status.text = err
+		return
+	_my_ready = false
+	Net.set_pick(_my_h, _my_b, false)
+	_chat_lines = ["— 방을 만들었어요. 친구에게 IP %s 를 알려 주세요" % _local_ip()]
+	show_screen("room")
+	_refresh_room()
+
+
+func _on_join() -> void:
+	_save_net()
+	var err := Net.join(_ip.text.strip_edges(), int(_port.text), _my_name())
+	_status.add_theme_color_override("font_color", Color(0.56, 0.89, 1))
+	_status.text = err if err != "" else "연결 중… (%s:%s)" % [_ip.text.strip_edges(), _port.text]
+	_chat_lines = []
+
+
+func _on_roster() -> void:
+	if not Net.online:
+		return
+	if not _room.visible:
+		_status.text = ""
+		show_screen("room")
+		if not Net.is_host:   # 들어오자마자 내 영웅을 알려요
+			_my_ready = false
+			Net.set_pick(_my_h, _my_b, false)
+	_refresh_room()
+
+
+# ------------------------------------------------------------------ 대기실
 func _build_room() -> Control:
-	var root := _panel_root(Vector2(940, 560), "대기실 · 192.168.0.12:%d" % PORT)
-	var body: VBoxContainer = root.get_meta("body")
+	var root := Control.new()
+	root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(root)
+	return root
+
+
+## 방 정보가 바뀔 때마다 대기실을 다시 그려요
+func _refresh_room() -> void:
+	for c in _room.get_children():
+		c.queue_free()
+	var addr := ("%s:%d" % [_local_ip(), Net.PORT]) if Net.is_host else ("%s:%s" % [_ip.text.strip_edges(), _port.text])
+	var panel := _panel_root(Vector2(980, 590), "대기실 · %s" % addr)
+	remove_child(panel)
+	_room.add_child(panel)
+	var body: VBoxContainer = panel.get_meta("body")
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
 	body.add_child(row)
-	# 왼쪽: 플레이어 4칸
+	# 왼쪽: 원정대 4칸
 	var left := VBoxContainer.new()
 	left.add_theme_constant_override("separation", 8)
 	row.add_child(left)
-	left.add_child(_label("원정대 (3/4)", 18, GOLD, false))
-	var players := [["원정대장", "glad", "대검", "방장", true], ["친구A", "pri", "수호", "준비 완료", true], ["친구B", "ele", "비전 마법", "고르는 중", false], ["", "", "", "", false]]
-	for pl in players:
-		left.add_child(_player_slot(pl))
-	# 오른쪽: 원정 설정 + 채팅
+	left.add_child(_label("원정대 (%d/%d)" % [Net.roster.size(), Net.MAXP], 18, GOLD, false))
+	var ids: Array = Net.roster.keys()
+	ids.sort()
+	for id in ids:
+		var r: Dictionary = Net.roster[id]
+		var st := "방장" if id == 1 else ("준비 완료" if r.r else "고르는 중")
+		left.add_child(_player_slot([str(r.n) + ("  (나)" if id == Net.me else ""), str(r.h), _build_name(str(r.h), str(r.b)), st, id == 1 or r.r]))
+	for k in Net.MAXP - ids.size():
+		left.add_child(_player_slot(["", "", "", "", false]))
+	# 오른쪽: 원정 설정, 내 영웅, 채팅
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 8)
 	row.add_child(right)
-	right.add_child(_label("원정 설정 (방장만 바꿀 수 있어요)", 18, GOLD, false))
-	right.add_child(_kv("에피소드", "에피소드 1"))
-	right.add_child(_kv("난이도", "보통"))
+	right.add_child(_label("원정 설정" + ("" if Net.is_host else " (방장이 정해요)"), 18, GOLD, false))
+	var o: Dictionary = Net.opts
+	if Net.is_host:
+		var eps := _option(DB.episodes.map(func(e): return str(e.n)), int(o.ep), func(i): Net.set_opts(i, int(Net.opts.diff)))
+		right.add_child(_row2("에피소드", eps))
+		var dfs := _option(DB.diff.map(func(e): return str(e.n)), int(o.diff), func(i): Net.set_opts(int(Net.opts.ep), i))
+		right.add_child(_row2("난이도", dfs))
+	else:
+		right.add_child(_kv("에피소드", str(DB.episodes[int(o.ep)].n)))
+		right.add_child(_kv("난이도", str(DB.diff[int(o.diff)].n)))
 	right.add_child(_kv("용병", "멀티에서는 사용 안 함"))
-	var chat := _card(380, 190)
+	right.add_child(_label("내 영웅", 18, GOLD, false))
+	var hs := _option(HEROES.map(func(h): return str(DB.heroes[h].name)), HEROES.find(_my_h), func(i):
+		_my_h = HEROES[i]
+		_my_b = ""
+		_my_ready = false
+		Net.set_pick(_my_h, _my_b, false))
+	right.add_child(_row2("영웅", hs))
+	var bl: Array = DB.builds.get(_my_h, [])
+	if _my_b == "" and bl.size() > 0:
+		_my_b = str(bl[0].id)
+	var bi := 0
+	for i in bl.size():
+		if str(bl[i].id) == _my_b:
+			bi = i
+	var bs := _option(bl.map(func(b): return str(b.n)), bi, func(i):
+		_my_b = str(bl[i].id)
+		Net.set_pick(_my_h, _my_b, _my_ready))
+	right.add_child(_row2("빌드", bs))
+	var chat := _card(400, 190)
 	right.add_child(chat)
 	var cv: VBoxContainer = chat.get_meta("v")
 	cv.add_child(_label("채팅", 15, DIM, false))
-	for m in [["친구A", "수호 성직자 갈게요"], ["원정대장", "ㅇㅋ 나 탱 할게"], ["친구B", "비전 해볼게"]]:
-		cv.add_child(_label("%s: %s" % m, 13, Color(0.88, 0.85, 0.8), false, font_r))
-	cv.add_child(_field("메시지 입력 (Enter)", 350))
+	for t in _chat_lines:
+		cv.add_child(_label(str(t), 13, Color(0.88, 0.85, 0.8), false, font_r))
+	var sp := Control.new()
+	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	cv.add_child(sp)
+	var msg := _field("", 370)
+	msg.placeholder_text = "메시지 입력 (Enter)"
+	msg.text_submitted.connect(func(t):
+		Net.say(t)
+		msg.text = "")
+	cv.add_child(msg)
+	# 아래 버튼
 	var btns := HBoxContainer.new()
 	btns.add_theme_constant_override("separation", 10)
 	btns.alignment = BoxContainer.ALIGNMENT_CENTER
 	body.add_child(btns)
-	btns.add_child(_small_btn("← 나가기", func(): show_screen("multi")))
-	btns.add_child(_small_btn("영웅·빌드 고르기", func(): pass))
-	var go := _small_btn("원정 출발 (모두 준비되면)", func(): pass)
-	go.disabled = true
-	btns.add_child(go)
-	return root
+	btns.add_child(_small_btn("← 나가기", func():
+		Net.leave()
+		show_screen("multi")))
+	if Net.is_host:
+		var go := _small_btn("원정 출발" + ("" if Net.all_ready() else " (모두 준비되면)"), func():
+			if Net.all_ready():
+				Net.host_start())
+		go.disabled = not Net.all_ready()
+		btns.add_child(go)
+	else:
+		btns.add_child(_small_btn("준비 취소" if _my_ready else "준비 완료", func():
+			_my_ready = not _my_ready
+			Net.set_pick(_my_h, _my_b, _my_ready)))
+
+
+func _build_name(h: String, b: String) -> String:
+	for x in DB.builds.get(h, []):
+		if str(x.id) == b:
+			return str(x.n)
+	var bl: Array = DB.builds.get(h, [])
+	return str(bl[0].n) if bl.size() > 0 else "-"
+
+
+func _option(items: Array, sel: int, cb: Callable) -> OptionButton:
+	var ob := OptionButton.new()
+	for it in items:
+		ob.add_item(str(it))
+	ob.select(clampi(sel, 0, items.size() - 1))
+	ob.custom_minimum_size = Vector2(220, 34)
+	ob.add_theme_font_override("font", font_r)
+	ob.add_theme_font_size_override("font_size", 15)
+	ob.focus_mode = Control.FOCUS_NONE
+	ob.item_selected.connect(cb)
+	return ob
+
+
+func _row2(k: String, c: Control) -> HBoxContainer:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	var a := _label(k, 15, DIM, false, font_r)
+	a.custom_minimum_size = Vector2(80, 0)
+	h.add_child(a)
+	h.add_child(c)
+	return h
 
 
 func _player_slot(pl: Array) -> Control:

@@ -42,6 +42,12 @@ var taunt_t := 0.0
 var _tgt: Node2D = null        # 지금 노리는 쪽 (플레이어 또는 용병)
 var _tgt_t := 0.0
 
+var nid := -1                  # 멀티: 몬스터 번호 (모든 컴퓨터에서 같아요)
+var proxy := false             # 멀티: 방장이 아닌 컴퓨터의 그림자 몬스터 (방장이 보내 주는 대로 움직여요)
+var _net_to := Vector2.ZERO
+var _prev: Dictionary = {}     # 그림자: 지난번 상태 값 (새로 걸린 상태만 방장에게 보내요)
+const NET_ST := ["stun", "slow", "vuln_t", "mvuln_t", "marked", "ar_down_t"]
+
 var aggro := false
 var face := PI / 2
 var _acd := 0.0
@@ -114,6 +120,8 @@ func take_hit(raw: float, magic: bool, src: Node, crit_ok: bool = true, show_cri
 		crit = true
 	last_crit = crit
 	d = maxf(0.1, round(d * 10.0) / 10.0)
+	if proxy:   # 멀티 그림자: 숫자는 바로 보이고, 실제 체력은 방장이 깎아요
+		Net.edmg(nid, d)
 	hp -= d
 	sprite.hurt = 0.12
 	aggro = true
@@ -127,13 +135,27 @@ func take_hit(raw: float, magic: bool, src: Node, crit_ok: bool = true, show_cri
 		if hp < mhp * 0.2:
 			hp = mhp
 		return d
-	if hp <= 0:
+	if hp <= 0 and not proxy:
 		_die(src)
 	return d
 
 
+## 멀티 방장: 다른 사람이 준 피해 (방어력 계산은 그 사람 컴퓨터에서 끝났어요)
+func net_hit(d: float) -> void:
+	if dead:
+		return
+	hp -= d
+	aggro = true
+	sprite.hurt = 0.12
+	if hp <= 0:
+		_die(null)
+
+
 ## 밀쳐내기 (속도, 점점 줄어요)
 func knock(v: Vector2) -> void:
+	if proxy:
+		Net.estat(nid, {"kx": v.x, "ky": v.y})
+		return
 	if boss == "" and not dummy:
 		_knock = v
 
@@ -156,7 +178,11 @@ func dps() -> float:
 
 func _die(src: Node) -> void:
 	dead = true
+	Net.mute += 1   # 죽는 그림은 각자 그려요
 	FX.burst(world.fx_layer, position, sprite.col.lightened(0.2), 18, 190)
+	Net.mute -= 1
+	if Net.online and Net.is_host and nid >= 0:
+		Net.edie(world, nid)
 	world.on_enemy_dead(self)
 	queue_free()
 
@@ -175,12 +201,15 @@ func _physics_process(dt: float) -> void:
 				return
 	if dummy:
 		return
-	var pl: Node2D = world.player
-	if pl == null or pl.dead:
-		velocity = Vector2.ZERO
+	if proxy:
+		_proxy_tick(dt)
 		return
 	taunt_t = maxf(0.0, taunt_t - dt)
 	var p := _target(dt)
+	if p == null:   # 노릴 사람이 없어요 (모두 쓰러짐)
+		velocity = Vector2.ZERO
+		sprite.moving = false
+		return
 	stun = maxf(0.0, stun - dt)
 	slow = maxf(0.0, slow - dt)
 	vuln_t = maxf(0.0, vuln_t - dt)
@@ -194,7 +223,7 @@ func _physics_process(dt: float) -> void:
 		move_and_slide()
 		_knock *= 0.82
 		return
-	if pl.buff.has("cloak") and p == pl:
+	if p.has_method("cloaked") and p.cloaked():
 		velocity = Vector2.ZERO
 		sprite.moving = false
 		return
@@ -246,8 +275,53 @@ func _physics_process(dt: float) -> void:
 	sprite.moving = true
 
 
+## 멀티 그림자: 방장이 보낸 위치로 부드럽게, 새로 건 상태는 방장에게 보내요
+func _proxy_tick(dt: float) -> void:
+	var st := {}
+	for k in NET_ST:
+		var v: float = get(k)
+		if v > float(_prev.get(k, 0.0)) + 0.05:
+			st[k] = v
+	if st.has("vuln_t"): st["vuln"] = vuln
+	if st.has("mvuln_t"): st["mvuln"] = mvuln
+	if st.has("ar_down_t"): st["ar_down"] = ar_down
+	if not st.is_empty():
+		Net.estat(nid, st)
+	stun = maxf(0.0, stun - dt)
+	slow = maxf(0.0, slow - dt)
+	vuln_t = maxf(0.0, vuln_t - dt)
+	mvuln_t = maxf(0.0, mvuln_t - dt)
+	marked = maxf(0.0, marked - dt)
+	dis_t = maxf(0.0, dis_t - dt)
+	if dis_t <= 0:
+		dis = 0
+	for k in NET_ST:
+		_prev[k] = get(k)
+	if _net_to != Vector2.ZERO:
+		position = position.lerp(_net_to, minf(1.0, dt * 12.0))
+
+
+## 멀티 방장: 다른 사람이 건 상태 (큰 값만 받아요)
+func net_status(st: Dictionary, who: Node2D) -> void:
+	for k in st:
+		match k:
+			"kx", "ky":
+				pass
+			"taunt":
+				if who:
+					taunt_by(who, float(st[k]))
+			_:
+				set(k, maxf(float(get(k)), float(st[k])))
+	if st.has("kx"):
+		knock(Vector2(st.kx, st.ky))
+	aggro = true
+
+
 ## 도발: t초 동안 who 만 노려요
 func taunt_by(who: Node2D, t: float) -> void:
+	if proxy:
+		Net.estat(nid, {"taunt": t})
+		return
 	taunt_src = who
 	taunt_t = maxf(taunt_t, t)
 	aggro = true
@@ -258,15 +332,23 @@ func _target(dt: float) -> Node2D:
 	var pl: Node2D = world.player
 	if taunt_t > 0 and is_instance_valid(taunt_src) and not taunt_src.dead:
 		return taunt_src
-	var ms = world.get("mercs")
-	if ms == null or ms.is_empty():
-		return pl
+	var ms: Array = []
+	var mm = world.get("mercs")
+	if mm != null:
+		ms.append_array(mm)
+	var others: Array = world.others.values() if world.get("others") != null else []
+	if ms.is_empty() and others.is_empty():
+		return null if pl.dead else pl
 	_tgt_t -= dt
 	if _tgt_t > 0 and is_instance_valid(_tgt) and not _tgt.dead:
 		return _tgt
 	_tgt_t = 0.5
-	var best: Node2D = pl
-	var bd := position.distance_to(pl.position)
+	var best: Node2D = null if pl.dead else pl
+	var bd := 1e9 if pl.dead else position.distance_to(pl.position)
+	for o in others:   # 멀티: 다른 사람도 똑같이 노려요
+		if is_instance_valid(o) and o.visible and not o.dead and position.distance_to(o.position) < bd:
+			bd = position.distance_to(o.position)
+			best = o
 	for m in ms:
 		if m.dead:
 			continue

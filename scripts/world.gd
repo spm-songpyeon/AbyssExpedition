@@ -39,6 +39,12 @@ var _shake := 0.0
 var _seen_t := 0.0
 var _enemy_list: Array = []
 var mercs: Array = []          # 용병 (Merc)
+var others: Dictionary = {}    # 멀티: 다른 사람 그림자 (피어 id → Ghost)
+var eid: Dictionary = {}       # 멀티: 몬스터 번호 → Enemy
+var _next_eid := 0
+var _ready_done := false
+var _portal_msg_t := 0.0
+var _revive_t := 0.0
 
 
 func _ready() -> void:
@@ -96,6 +102,9 @@ func _ready() -> void:
 		var ep_n: String = DB.episodes[Game.ep].n
 		hud.banner(str(act_def.n), "%s · %s" % [ep_n, DB.diff[Game.diff].n])
 		log_msg("깊은 곳의 보스를 찾아 쓰러뜨리세요.", Color(1, 0.84, 0.63))
+	_ready_done = true
+	if Net.online:
+		log_msg("멀티플레이 · %d명 · 포털은 방장이 들어가면 모두 함께 이동해요" % Net.roster.size(), Color(0.6, 0.85, 1))
 
 
 func _build_layers() -> void:
@@ -613,6 +622,14 @@ func spawn_enemy(k: String, pos: Vector2) -> Enemy:
 	var e := Enemy.new()
 	e.setup(self, k, Game.ep, Game.diff, Game.act)
 	e.position = pos
+	# 멀티: 막 안의 몬스터는 번호를 붙이고, 방장이 아니면 그림자로 (마을 짚인형은 각자)
+	if Net.online and not in_town:
+		e.nid = _next_eid
+		_next_eid += 1
+		eid[e.nid] = e
+		e.proxy = not Net.is_host
+		if Net.is_host and _ready_done:
+			Net.espawn.call_deferred(self, e)
 	ent_layer.add_child(e)
 	_enemy_list.append(e)
 	return e
@@ -624,6 +641,7 @@ func enemies() -> Array:
 
 func on_enemy_dead(e: Enemy) -> void:
 	_enemy_list.erase(e)
+	eid.erase(e.nid)
 	if player.target == e:
 		player.target = null
 	# 웹판 rewardKill: 보스가 아니면 rewNorm 보정, 경험치는 XPM(0.605) 곱
@@ -720,7 +738,7 @@ func _open_gate() -> void:
 	shake(8)
 	# 카메라가 보스방을 3.4초 비춰요 (그동안 게임은 멈춰요)
 	var to := dungeon.fpos(Vector2(field.br.cx, field.br.cy)) - player.position
-	get_tree().paused = true
+	Net.pause(get_tree(), true)
 	cam.process_mode = Node.PROCESS_MODE_ALWAYS   # 멈춘 동안에도 카메라는 움직여요
 	var tw := create_tween()
 	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
@@ -730,7 +748,7 @@ func _open_gate() -> void:
 	tw.tween_property(cam, "offset", Vector2.ZERO, 0.7).set_trans(Tween.TRANS_SINE)
 	tw.tween_callback(func():
 		cam.process_mode = Node.PROCESS_MODE_INHERIT
-		get_tree().paused = false)
+		Net.pause(get_tree(), false))
 
 
 ## 축복의 제단: 막다른 방(field.rooms의 altar)에 놓아요
@@ -861,6 +879,146 @@ var aug_later := 0.0
 var _aug_t := 0.0
 
 
+func _net_tick(dt: float) -> void:
+	_portal_msg_t -= dt
+	if _revive_t > 0:
+		_revive_t -= dt
+		if _revive_t <= 0 and player.dead:
+			player.dead = false
+			player.hp = player.stats.hp * 0.5
+			player.sprite.modulate = Color.WHITE
+			player.buff["inv"] = 2.0
+			FX.ring(fx_layer, player.position, 70, Color(1, 0.95, 0.6), 0.6)
+			log_msg("다시 일어났습니다!", Color(0.6, 1, 0.7))
+
+
+# ------------------------------------------------------------------ 멀티플레이 (scripts/net.gd 가 부르는 것)
+## 내 상태: [x, y, 방향, 움직임, 체력, 최대 체력, 쓰러짐, 은신, 레벨, 보호막, 소환수들]
+func net_my_state() -> Array:
+	var pets: Array = []
+	for n in ent_layer.get_children():
+		if n is Summon and not n.puppet and (n.lead == null or n.lead == player) and not n.is_queued_for_deletion():
+			pets.append([n.kind, n.position.x, n.position.y, n.col, n.aura_r])
+	var p := player
+	return [p.position.x, p.position.y, p.face, p.velocity.length() > 5, p.hp, float(p.stats.hp), p.dead, p.buff.has("cloak"), p.lv, p.shield, pets]
+
+
+func net_pstate(peer: int, d: Array) -> void:
+	var g: Ghost = others.get(peer)
+	if g == null:
+		var info: Dictionary = Net.roster.get(peer, {})
+		g = Ghost.new()
+		g.setup(self, peer, str(info.get("h", "glad")), str(info.get("n", "동료")))
+		g.position = Vector2(d[0], d[1])
+		ent_layer.add_child(g)
+		others[peer] = g
+	g.apply(d)
+
+
+## 그 사람이 다른 장면(마을·다른 막)에 있어요 → 그림자를 치워요
+func net_peer_away(peer: int) -> void:
+	net_peer_left(peer)
+
+
+func net_peer_left(peer: int) -> void:
+	var g: Ghost = others.get(peer)
+	if g:
+		g.queue_free()
+		others.erase(peer)
+
+
+func net_anim(peer: int, kind: int, v: float) -> void:
+	var g: Ghost = others.get(peer)
+	if g:
+		g.play(kind, v)
+
+
+## 방장 → 몬스터 [번호, x, y, 체력, 방향, 상태] 반복
+func net_enemy_snap() -> PackedFloat32Array:
+	var a := PackedFloat32Array()
+	for e in _enemy_list:
+		if e.dead or e.nid < 0:
+			continue
+		var fl := (1 if e.sprite.moving else 0) | (2 if e.sprite.attacking else 0)
+		a.append_array([e.nid, e.position.x, e.position.y, e.hp, e.face, fl])
+	return a
+
+
+func net_esnap(d: PackedFloat32Array) -> void:
+	var i := 0
+	while i + 5 < d.size():
+		var e: Enemy = eid.get(int(d[i]))
+		if e and not e.dead:
+			e._net_to = Vector2(d[i + 1], d[i + 2])
+			e.hp = d[i + 3]
+			e.face = d[i + 4]
+			e.sprite.face = e.face
+			var fl := int(d[i + 5])
+			e.sprite.moving = fl & 1 != 0
+			e.sprite.attacking = fl & 2 != 0
+			if e.hp < e.mhp:
+				e.aggro = true
+		i += 6
+
+
+func net_edmg(nid: int, d: float, _peer: int) -> void:
+	var e: Enemy = eid.get(nid)
+	if e:
+		e.net_hit(d)
+
+
+func net_estat(nid: int, st: Dictionary, peer: int) -> void:
+	var e: Enemy = eid.get(nid)
+	if e and not e.dead:
+		e.net_status(st, others.get(peer))
+
+
+func net_edie(nid: int) -> void:
+	var e: Enemy = eid.get(nid)
+	if e == null or e.dead:
+		return
+	e.dead = true
+	FX.burst(fx_layer, e.position, e.sprite.col.lightened(0.2), 18, 190)
+	on_enemy_dead(e)
+	e.queue_free()
+
+
+func net_espawn(nid: int, k: String, pos: Vector2, xp: float, gold: float) -> void:
+	var e := spawn_enemy(k, pos)
+	if e == null:
+		return
+	eid.erase(e.nid)
+	e.nid = nid
+	eid[nid] = e
+	e.xp = xp
+	e.gold = gold
+	e.aggro = true
+
+
+func net_hurt(raw: float, magic: bool, src_nid: int) -> void:
+	if player.dead:
+		return
+	player.take_hit(raw, magic, eid.get(src_nid))
+
+
+func net_help(kind: String, v: float, peer: int) -> void:
+	if player.dead:
+		return
+	var who: String = str(Net.roster.get(peer, {}).get("n", "동료"))
+	if kind == "heal":
+		player.hp = minf(player.stats.hp, player.hp + v)
+		FX.text_at(fx_layer, player.position + Vector2(0, -62), "+%d" % int(v), Color(0.5, 1, 0.6), 14)
+	else:
+		player.shield += v
+		FX.text_at(fx_layer, player.position + Vector2(0, -62), "보호막 %d (%s)" % [int(v), who], Color(0.7, 0.85, 1), 13)
+
+
+func net_portal() -> void:
+	if portal_to == "":
+		portal_to = "act" if in_town else "town"
+	_use_portal(true)
+
+
 func _aug_check(dt: float) -> void:
 	aug_later -= dt
 	_aug_t -= dt
@@ -874,6 +1032,10 @@ func _aug_check(dt: float) -> void:
 
 
 func _on_player_died() -> void:
+	if Net.online:   # 멀티: 10초 뒤 같은 자리에서 체력 50%로 일어나요
+		_revive_t = 10.0
+		log_msg("쓰러졌습니다 — 10초 뒤에 다시 일어나요", Color(1, 0.5, 0.45))
+		return
 	hud.show_end("쓰러졌습니다", "Lv %d · %s · %d초" % [player.lv, act_def.n, int(time)])
 
 
@@ -890,6 +1052,7 @@ func _process(dt: float) -> void:
 	if not player.dead:
 		time += dt
 	_aug_check(dt)
+	_net_tick(dt)
 	if _shake > 0:
 		_shake = maxf(0.0, _shake - dt * 30)
 		cam.offset = Vector2(randf_range(-_shake, _shake), randf_range(-_shake, _shake))
@@ -1055,9 +1218,16 @@ func _click(p: Vector2, fresh: bool) -> void:
 
 
 ## 포털 타기: 마을 → 다음 막, 막 → 마을 (플레이어 상태는 Game.carry로 넘겨요)
-func _use_portal() -> void:
+func _use_portal(forced := false) -> void:
 	if _leaving or portal_to == "":
 		return
+	if Net.online and not Net.is_host and not forced:
+		if _portal_msg_t <= 0:
+			_portal_msg_t = 4.0
+			log_msg("방장이 포털에 들어가면 모두 함께 이동해요", Color(0.6, 0.85, 1))
+		return
+	if Net.online and Net.is_host:
+		Net.portal(self)
 	_leaving = true
 	save_mercs()
 	Game.carry = {"lv": player.lv, "xp": player.xp, "gold": player.gold, "pots": player.pots, "stones": player.stones}
@@ -1106,6 +1276,8 @@ func spawn_mercs() -> void:
 	for m in mercs:
 		m.queue_free()
 	mercs.clear()
+	if Net.online:   # 멀티에서는 용병을 쓰지 않아요
+		return
 	for i in Game.mercs.size():
 		add_merc_node(i)
 

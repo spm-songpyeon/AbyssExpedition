@@ -32,6 +32,8 @@ static func text_at(parent: Node, p: Vector2, s: String, c: Color, sz: int = 15)
 
 
 static func ring(parent: Node, p: Vector2, r: float, c: Color, life_s: float = 0.35) -> void:
+	if Net.send_ok():   # 멀티: 다른 사람 화면에도 같은 그림
+		Net.fx("ring", [p, r, c, life_s])
 	var f := FX.new()
 	f.kind = Kind.RING
 	f.position = p
@@ -43,6 +45,8 @@ static func ring(parent: Node, p: Vector2, r: float, c: Color, life_s: float = 0
 
 
 static func burst(parent: Node, p: Vector2, c: Color, n: int = 14, spd: float = 160.0) -> void:
+	if Net.send_ok():   # 멀티: 다른 사람 화면에도 같은 그림
+		Net.fx("burst", [p, c, n, spd])
 	var f := FX.new()
 	f.kind = Kind.BURST
 	f.position = p
@@ -56,6 +60,8 @@ static func burst(parent: Node, p: Vector2, c: Color, n: int = 14, spd: float = 
 
 
 static func slash(parent: Node, p: Vector2, a: float, r: float, c: Color) -> void:
+	if Net.send_ok():   # 멀티: 다른 사람 화면에도 같은 그림
+		Net.fx("slash", [p, a, r, c])
 	var f := FX.new()
 	f.kind = Kind.SLASH
 	f.position = p
@@ -69,6 +75,8 @@ static func slash(parent: Node, p: Vector2, a: float, r: float, c: Color) -> voi
 
 ## 번개·광선처럼 두 점을 잇는 선 (지그재그면 번개)
 static func line(parent: Node, a: Vector2, b: Vector2, c: Color, w: float = 4.0, life_s: float = 0.25, zig: bool = false) -> void:
+	if Net.send_ok():   # 멀티: 다른 사람 화면에도 같은 그림
+		Net.fx("line", [a, b, c, w, life_s, zig])
 	var f := FX.new()
 	f.kind = Kind.LINE
 	f.position = a
@@ -87,6 +95,8 @@ static func line(parent: Node, a: Vector2, b: Vector2, c: Color, w: float = 4.0,
 
 ## 하늘에서 내려오는 빛기둥
 static func beam(parent: Node, p: Vector2, c: Color, w: float = 26.0) -> void:
+	if Net.send_ok():   # 멀티: 다른 사람 화면에도 같은 그림
+		Net.fx("beam", [p, c, w])
 	var f := FX.new()
 	f.kind = Kind.BEAM
 	f.position = p

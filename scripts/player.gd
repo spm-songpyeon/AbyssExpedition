@@ -377,6 +377,7 @@ func _start_attack() -> void:
 	_atk_cd = _attack_interval()
 	var dur := minf(0.35, _atk_cd * 0.7)
 	sprite.play_attack(dur)
+	Net.anim(0, dur)
 	_swing = dur * 0.55
 
 
@@ -599,6 +600,8 @@ func cast(i: int, aim: Vector2) -> void:
 	face = (aim - position).angle()
 	sprite.face = face
 	sprite.play_skill(i)
+	if i < 4:
+		Net.anim(1, i)
 	skills.cast(i, aim)
 
 
@@ -720,6 +723,10 @@ func take_hit(raw: float, magic: bool, src: Node) -> void:
 		dead = true
 		sprite.modulate = Color(0.5, 0.5, 0.5, 0.7)
 		died.emit()
+
+
+func cloaked() -> bool:
+	return buff.has("cloak")
 
 
 func gain_xp(v: float) -> void:

@@ -11,9 +11,15 @@ var col := Color(1, 0.9, 0.5)
 var follow: Node2D = null
 var on_tick: Callable          # on_tick.call(적 배열)
 var show := true
+var visual := false        # 멀티: 다른 사람이 깐 장판 그림 (효과 없음)
 
 var _t := 0.0
 var _next := 0.0
+
+
+func _ready() -> void:
+	if not visual and show and Net.send_ok():
+		Net.zone.call_deferred(self)   # 따라갈 대상(follow)이 정해진 다음에 보내요
 
 
 func _physics_process(dt: float) -> void:
@@ -24,7 +30,7 @@ func _physics_process(dt: float) -> void:
 			return
 		position = follow.position
 	_next -= dt
-	if _next <= 0:
+	if _next <= 0 and not visual:
 		_next += every
 		if on_tick.is_valid():
 			var hit: Array = []

@@ -207,6 +207,11 @@ func allies(r: float, self_too := true) -> Array:
 	for m in mercs():
 		if m.position.distance_to(p.position) <= r:
 			out.append(m)
+	var os = w.get("others")   # 멀티: 다른 사람도 아군 (회복·보호막은 그 사람에게 보내요)
+	if os != null:
+		for g in os.values():
+			if is_instance_valid(g) and g.visible and not g.dead and g.position.distance_to(p.position) <= r:
+				out.append(g)
 	return out
 
 

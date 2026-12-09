@@ -21,6 +21,7 @@ var home: Node2D = null    # 유도 대상
 var rehome := false        # 대상이 사라지면 가까운 다른 적을 쫓아가요 (유도 화살 증강)
 var turn := 6.0
 var scale_k := 0.7
+var visual := false        # 멀티: 다른 사람이 쏜 그림 (맞히지 않아요)
 
 var _dist := 0.0
 var _hit: Array = []
@@ -28,6 +29,8 @@ var _fx: Texture2D
 
 
 func _ready() -> void:
+	if not visual and Net.send_ok():
+		Net.proj(self)
 	if spr != "":
 		_fx = DB.tex("res://art/heroes/fx.png")
 
@@ -47,6 +50,11 @@ func _physics_process(dt: float) -> void:
 	var step := vel * dt
 	position += step
 	_dist += step.length()
+	if visual:
+		if _dist > max_dist or not world.dungeon.walkable(position):
+			queue_free()
+		queue_redraw()
+		return
 	if _dist > max_dist or not world.dungeon.walkable(position):
 		if on_end.is_valid():
 			on_end.call(position)
@@ -72,6 +80,9 @@ func _physics_process(dt: float) -> void:
 		var ms = world.get("mercs")
 		if ms != null:
 			ts.append_array(ms)
+		var os = world.get("others")   # 멀티: 다른 사람 그림자 (방장 컴퓨터)
+		if os != null:
+			ts.append_array(os.values())
 		for p in ts:
 			if p and is_instance_valid(p) and not p.dead and position.distance_to(p.position) < 14 + radius:
 				p.take_hit(dmg, magic, null)

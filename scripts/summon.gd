@@ -22,6 +22,8 @@ var on_shot: Callable          # 공격할 때 추가 효과 (적을 넘겨요)
 var on_gone: Callable          # 사라질 때 (증강: 화염 군주 폭발)
 var haste_t := 0.0             # 공격 속도 2배 남은 시간 (증강: 피의 계약)
 var pierce := 0                # 투사체 관통 (증강: 해골 마법사)
+var puppet := false            # 멀티: 다른 사람 소환수 그림자 (움직임은 Ghost 가 넣어 줘요)
+var _to := Vector2.ZERO
 var hp := 1.0
 var mhp := 1.0
 var body := 12.0
@@ -43,6 +45,10 @@ var _flash := 0.0
 
 func _physics_process(dt: float) -> void:
 	_t += dt
+	if puppet:
+		position = position.lerp(_to, minf(1.0, dt * 14.0))
+		queue_redraw()
+		return
 	_flash = maxf(0.0, _flash - dt)
 	haste_t = maxf(0.0, haste_t - dt)
 	if life > 0 and _t >= life:

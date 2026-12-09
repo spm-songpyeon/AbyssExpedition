@@ -450,7 +450,7 @@ func show_settle(title: String, sub: String, rows: Array, tot: int, badges: int,
 	_settle_box.add_child(b)
 	_settle_cb = cb
 	_settle.visible = true
-	get_tree().paused = true
+	Net.pause(get_tree(), true)
 
 
 func settle_open() -> bool:
@@ -461,7 +461,7 @@ func settle_continue() -> void:
 	if not _settle.visible:
 		return
 	_settle.visible = false
-	get_tree().paused = false
+	Net.pause(get_tree(), false)
 	if _settle_cb.is_valid():
 		_settle_cb.call()
 
@@ -492,7 +492,7 @@ func show_boons(why: String, cb: Callable) -> void:
 	_boon_why = why
 	_fill_boons(Game.boon_pool(3))
 	_boon.visible = true
-	get_tree().paused = true
+	Net.pause(get_tree(), true)
 
 
 func boons_open() -> bool:
@@ -585,7 +585,7 @@ func pick_boon(id: String) -> void:
 		world.player.pots[1] += 2
 	world.player.calc()
 	_boon.visible = false
-	get_tree().paused = false
+	Net.pause(get_tree(), false)
 	for b in DB.boons:
 		if b.id == id:
 			log_msg("축복: %s — %s" % [b.n, b.d], Color(0.8, 0.7, 1))
@@ -600,7 +600,7 @@ func toggle_pause() -> void:
 		close_augs()
 		return
 	_pause.visible = not _pause.visible
-	get_tree().paused = _pause.visible
+	Net.pause(get_tree(), _pause.visible)
 
 
 func show_end(title: String, sub: String) -> void:
@@ -611,6 +611,10 @@ func show_end(title: String, sub: String) -> void:
 
 func _to_title() -> void:
 	get_tree().paused = false
+	if Net.online:   # 멀티: 방에서 나가 메인 화면으로
+		Net.leave()
+		get_tree().change_scene_to_file("res://scenes/menu.tscn")
+		return
 	get_tree().change_scene_to_file("res://scenes/title.tscn")
 
 
@@ -645,12 +649,12 @@ func show_augs() -> void:
 		return
 	_fill_augs()
 	_aug.visible = true
-	get_tree().paused = true
+	Net.pause(get_tree(), true)
 
 
 func close_augs() -> void:
 	_aug.visible = false
-	get_tree().paused = false
+	Net.pause(get_tree(), false)
 	world.aug_later = 20.0
 
 
@@ -769,4 +773,4 @@ func pick_aug(id: String) -> void:
 			return
 		Game.aug_pick = 0
 	_aug.visible = false
-	get_tree().paused = false
+	Net.pause(get_tree(), false)

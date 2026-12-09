@@ -414,6 +414,9 @@ func _inv(p: Player) -> void:
 
 ## 용병 탭: 최대 3명, 한 명에 60G. 마을에서만 고용 (웹판 mercHire). 영웅마다 용병 빌드 2가지.
 func _merc_tab(p: Player) -> void:
+	if Net.online:
+		_body.add_child(_lbl("멀티플레이에서는 용병을 쓰지 않아요. 친구와 함께 싸우세요!", 15, GOLD, font))
+		return
 	var n: int = Game.mercs.size()
 	_body.add_child(_lbl("내 용병 (%d/%d)   쓰러지면 다음 맵에서 체력 50%%로 되살아나요" % [n, Game.MERC_MAX], 15, GOLD, font))
 	var r1 := HBoxContainer.new()

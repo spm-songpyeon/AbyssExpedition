@@ -65,7 +65,7 @@ func toggle(m: String) -> void:
 		return
 	mode = m
 	visible = true
-	get_tree().paused = true
+	Net.pause(get_tree(), true)
 	_fill()
 
 
@@ -73,7 +73,7 @@ func close() -> void:
 	visible = false
 	if _pv:
 		_pv.stop()
-	get_tree().paused = false
+	Net.pause(get_tree(), false)
 
 
 func _fill() -> void:
