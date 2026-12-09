@@ -1,0 +1,144 @@
+extends Node
+## 배경음악 — 오토로드 Music
+##
+## - 막 안: 필드 곡. 근처(화면 안쪽)에서 싸우는 중간보스가 있으면 중간보스 곡, 막보스면 막보스 곡.
+## - 마을·메뉴: 아직 곡이 없어서 조용해요 (마을 곡이 생기면 town 열쇠로 넣으면 돼요).
+## - 파일: res://audio/bgm/act<막>_field|mid|boss.mp3 — 그 막 곡이 없으면 1막 곡을 써요.
+## - 곡이 바뀔 때는 2초 동안 겹쳐서 넘어가요.
+## - 반복 이음새: 받은 곡들은 끝이 작아지며 사라져서, 사라지기 전에(TAIL초 남았을 때) 처음부터 다시 틀고 3초 겹쳐요.
+
+const DIR := "res://audio/bgm/"
+const VOL := -4.0                 # 전체 크기 (곡들이 한계를 살짝 넘어서 조금 낮춰요)
+const FIELD_VOL := -3.0           # 필드는 오래 들으니 조금 더 작게 (보스전에서 커지는 느낌)
+const SWITCH_T := 2.0             # 곡 바꿀 때 겹치는 시간
+const LOOP_T := 3.0               # 반복 이음새에서 겹치는 시간
+## 곡 끝에서 작아지기 시작하는 지점 (끝에서 몇 초 전) — 재 본 값. 모르는 곡은 5초
+const TAIL := {"act1_field": 9.0, "act1_mid": 5.0, "act1_boss": 8.0}
+const BOSS_R := 900.0             # 이 거리 안에서 싸우는 보스만 보스 곡
+
+var cur := ""                     # 지금 곡 열쇠 (act1_field …), 없으면 ""
+var _voices: Array = []           # [{p 플레이어, fade 남은 초(+는 커짐 −는 작아짐), dur}]
+var _cache := {}
+var _pick_t := 0.0
+var _hold := 0.0                  # 보스 곡이 너무 자주 바뀌지 않게 잠깐 붙잡기
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS   # 일시정지 중에도 음악은 계속
+
+
+func _stream(key: String) -> AudioStream:
+	if _cache.has(key):
+		return _cache[key]
+	var path := DIR + key + ".mp3"
+	var s: AudioStream = load(path) if ResourceLoader.exists(path) else null
+	if s is AudioStreamMP3:
+		(s as AudioStreamMP3).loop = false   # 반복은 여기서 직접 (이음새 겹치기)
+	_cache[key] = s
+	return s
+
+
+## 그 막 곡이 없으면 1막 곡
+func _key_for(act: int, kind: String) -> String:
+	var k := "act%d_%s" % [act + 1, kind]
+	if _stream(k) != null:
+		return k
+	k = "act1_" + kind
+	return k if _stream(k) != null else ""
+
+
+func _want() -> String:
+	var w := get_tree().current_scene
+	if w == null or not w.has_method("net_pstate") or w.in_town or w.player == null:
+		return ""
+	var kind := "field"
+	var pp: Vector2 = w.player.position
+	for e in w.enemies():
+		if e.dead or e.boss == "" or not e.aggro:
+			continue
+		if e.position.distance_to(pp) > BOSS_R:
+			continue
+		if e.boss == "act":
+			kind = "boss"
+			break
+		kind = "mid"
+	return _key_for(int(w.act_i), kind)
+
+
+func _base_db(key: String) -> float:
+	return VOL + (FIELD_VOL if key.ends_with("_field") else 0.0)
+
+
+func _start(key: String, fade: float) -> void:
+	var s := _stream(key)
+	if s == null:
+		return
+	var p := AudioStreamPlayer.new()
+	p.stream = s
+	p.volume_db = -60.0 if fade > 0 else _base_db(key)
+	add_child(p)
+	p.play()
+	_voices.append({"p": p, "key": key, "fade": fade, "dur": fade, "looped": false})
+
+
+func _fade_out_all(t: float) -> void:
+	for v in _voices:
+		if float(v.fade) >= 0.0:
+			v.fade = -t
+			v.dur = t
+			v["from"] = (v.p as AudioStreamPlayer).volume_db
+
+
+func play(key: String) -> void:
+	if key == cur:
+		return
+	_fade_out_all(SWITCH_T)
+	cur = key
+	if key != "":
+		_start(key, SWITCH_T)
+
+
+func _process(dt: float) -> void:
+	_pick_t -= dt
+	_hold -= dt
+	if _pick_t <= 0:
+		_pick_t = 0.25
+		var k := _want()
+		if k != cur:
+			# 보스 곡 → 필드로 돌아갈 때만 3초 기다려요 (보스가 잠깐 멀어져도 끊기지 않게)
+			var down := k == "" or k.ends_with("_field")
+			if not down or _hold <= 0:
+				play(k)
+		if k != "" and not k.ends_with("_field"):
+			_hold = 3.0
+	for v in _voices.duplicate():
+		var p: AudioStreamPlayer = v.p
+		if not is_instance_valid(p):
+			_voices.erase(v)
+			continue
+		var base := _base_db(str(v.key))
+		var f: float = v.fade
+		if f > 0:   # 커지는 중
+			f = maxf(0.0, f - dt)
+			v.fade = f
+			p.volume_db = lerpf(-60.0, base, 1.0 - f / maxf(0.01, float(v.dur)) if f > 0 else 1.0)
+			if f <= 0:
+				p.volume_db = base
+		elif f < 0:   # 작아지는 중 → 다 작아지면 치워요
+			f = minf(0.0, f + dt)
+			v.fade = f if f < 0 else -0.0001
+			var k := -f / maxf(0.01, float(v.dur))
+			p.volume_db = lerpf(-60.0, float(v.get("from", base)), k)
+			if f >= 0:
+				_voices.erase(v)
+				p.queue_free()
+				continue
+		# 반복 이음새: 곡 끝이 작아지기 전에 처음부터 다시 틀어 겹쳐요
+		if str(v.key) == cur and not v.looped and float(v.fade) >= 0.0:
+			var left := p.stream.get_length() - p.get_playback_position()
+			if left <= float(TAIL.get(v.key, 5.0)) or not p.playing:
+				v.looped = true
+				v.fade = -LOOP_T
+				v.dur = LOOP_T
+				v["from"] = p.volume_db
+				_start(cur, LOOP_T)

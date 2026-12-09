@@ -27,6 +27,7 @@ DB="*res://scripts/db.gd"
 Game="*res://scripts/game.gd"
 Net="*res://scripts/net.gd"
 Meta="*res://scripts/meta.gd"
+Music="*res://scripts/music.gd"
 
 [display]
 
