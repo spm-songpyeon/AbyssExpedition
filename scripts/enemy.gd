@@ -600,6 +600,8 @@ func _jail_tick(dt: float) -> void:
 	if jail_t <= 0:
 		if is_instance_valid(v) and not v.dead:
 			v.take_hit(jail_d * 2.5, false, jail_src if is_instance_valid(jail_src) else null)
+			if v is Player:   # 얼음 감옥이 터지면 추위 +40
+				v.cold += 40.0
 		FX.ring(world.fx_layer, position, 80, Color(0.88, 0.96, 1), 0.4)
 		world.shake(8.0)
 		_die(null)

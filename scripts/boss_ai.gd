@@ -335,7 +335,8 @@ func _patterns(p: Node2D, sp: float, enr: bool, half: bool) -> void:
 				spawn("wraith", 2, 120)
 				_w().shake(10.0)
 				FX.ring(_w().fx_layer, e.position, 500, Color.html("#bfe8ff"), 0.6)
-				_log("엘퀴네스: \"인간은… 언제나 배신한다! 모두 얼어붙어라!\"", "#9fe6ff")
+				_w().hearths_out()
+				_log("엘퀴네스: \"인간은… 언제나 배신한다! 모두 얼어붙어라!\" — 모닥불이 모두 꺼졌습니다", "#9fe6ff")
 
 
 ## 경고 띠를 깔고, 터지는 순간 그 방향으로 돌진

@@ -111,6 +111,7 @@ func _ready() -> void:
 		_build_field_decor()
 		_build_altars()
 		_build_salt_altar()
+		_build_hearths()
 		_build_chests()
 		_build_haz()
 		_build_gate()
@@ -1163,6 +1164,7 @@ func g_hint() -> String:
 		"orb": return "축복의 정수 흡수"
 		"chest": return "보물상자 열기"
 		"salt": return "스킬 강화 제단 활성화"
+		"hearth": return "모닥불 피우기"
 	return "축복의 제단 활성화"
 
 
@@ -1172,6 +1174,9 @@ func _use_interact(a: Dictionary) -> void:
 		return
 	if a.kind == "salt":
 		_use_salt(a)
+		return
+	if a.kind == "hearth":
+		_light_hearth(a)
 		return
 	a.used = true
 	FX.ring(fx_layer, a.pos, 70, Color(0.8, 0.7, 1), 0.5)
@@ -1560,6 +1565,7 @@ func _process(dt: float) -> void:
 	_camp_tick()
 	_meter_tick()
 	_haz_tick(dt)
+	_cold_tick(dt)
 	_seal_tick()
 	if _shake > 0:
 		_shake = maxf(0.0, _shake - dt * 30)
@@ -2164,6 +2170,8 @@ func _haz_tick(dt: float) -> void:
 				continue
 			if h.k != "lava" and o == player:
 				player.buff["hazslow"] = 0.15
+			if h.k == "bliz" and o == player:   # 눈보라 안: 추위 +5/초
+				player.cold += 5.0 * dt
 			if h.k == "lava" or h.k == "storm" or h.k == "bliz":
 				var hz: float = float(o.get_meta("hzT", 0.0)) - dt
 				if hz <= 0.0:
@@ -2224,3 +2232,117 @@ func _draw_haz() -> void:
 					var a := time * (1.6 + i * 0.4) + i * 2.1
 					c.draw_arc(Vector2.ZERO, r * (0.45 + i * 0.2), a, a + 2.4, 18, Color(col.r, col.g, col.b, 0.45), 3.0)
 		c.draw_set_transform(Vector2.ZERO)
+
+
+# ------------------------------------------------------------------ 5막 추위 · 모닥불 (웹판 buildHearths · coldTick)
+## 추위: 1초에 1씩 차오르고, 맞으면 +10 (같은 적은 0.5초에 한 번), 눈보라 안에서 +5/초.
+## 100이 되면 0.7초 얼어붙어요 (기절). 켜진 모닥불 200 안에서는 1초에 25씩 내려가요.
+## 모닥불: 시작 방 + 무작위 방 4곳 + 보스 방 양쪽 2곳. 꺼진 불 앞에서 G로 피워요.
+## 5막에서는 이동 속도 15% 감소.
+const HEARTH_R := 200.0
+var hearths: Array = []      # interacts 안의 모닥불 (kind "hearth", used = 켜졌는지)
+var _hearth_fx: Node2D = null
+
+func cold_map() -> bool:
+	return not in_town and bool(act_def.get("cold", false))
+
+
+func _build_hearths() -> void:
+	if not cold_map():
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = Game.run_seed + Game.act * 31 + 5
+	var rs: Array = field.rooms.filter(func(r): return not r.get("boss", false) and not r.get("midb", false) and not r.get("camp", false))
+	if rs.is_empty():
+		return
+	var rest: Array = rs.slice(1)
+	for i in range(rest.size() - 1, 0, -1):   # 섞기 (원정마다 같은 자리)
+		var j := rng.randi_range(0, i)
+		var tmp = rest[i]
+		rest[i] = rest[j]
+		rest[j] = tmp
+	var pick: Array = [rs[0]] + rest.slice(0, 4)
+	var spots: Array = []
+	for rm in pick:
+		var p := dungeon.fpos(Vector2(float(rm.cx) + (140.0 if rm == rs[0] else 0.0), rm.cy))
+		if not dungeon.walkable(p):
+			p = dungeon.fpos(Vector2(rm.cx, rm.cy))
+		spots.append(p)
+	var br = field.br
+	if br != null and not br.is_empty():
+		for sx in [-1.0, 1.0]:
+			spots.append(dungeon.fpos(Vector2(float(br.cx) + sx * float(br.R) * 0.55, float(br.cy) + float(br.R) * 0.25)))
+	for p in spots:
+		var h := {"kind": "hearth", "pos": p, "used": false}
+		interacts.append(h)
+		hearths.append(h)
+	_hearth_fx = Node2D.new()
+	_hearth_fx.z_index = -1
+	_hearth_fx.draw.connect(_draw_hearths)
+	ent_layer.add_child(_hearth_fx)
+
+
+func _light_hearth(h: Dictionary) -> void:
+	h.used = true
+	FX.burst(fx_layer, h.pos + Vector2(0, -10), Color(1, 0.7, 0.28), 30, 220)
+	FX.ring(fx_layer, h.pos, HEARTH_R, Color(1, 0.81, 0.54), 0.6)
+	log_msg("모닥불을 피웠습니다. 곁에 있으면 추위가 가십니다.", Color(1, 0.81, 0.42))
+
+
+## 엘퀴네스 체력 50%: 모든 모닥불이 꺼져요 (다시 피울 수 있어요)
+func hearths_out() -> void:
+	for h in hearths:
+		if h.used:
+			h.used = false
+			FX.burst(fx_layer, h.pos + Vector2(0, -10), Color(0.75, 0.91, 1), 16, 160)
+
+
+func warm_at(p: Vector2) -> bool:
+	for h in hearths:
+		if h.used and p.distance_to(h.pos) < HEARTH_R:
+			return true
+	return camp_fire != Vector2.INF and p.distance_to(camp_fire) < HEARTH_R
+
+
+func _cold_tick(dt: float) -> void:
+	if player == null:
+		return
+	player.frz = maxf(0.0, player.frz - dt)
+	if not cold_map() or player.dead:
+		player.cold = 0.0
+		return
+	if _hearth_fx:
+		_hearth_fx.queue_redraw()
+	player.cold = maxf(0.0, player.cold + (-25.0 if warm_at(player.position) else 1.0) * dt)
+	if player.cold >= 100.0:
+		player.cold = 0.0
+		player.buff["stun"] = maxf(float(player.buff.get("stun", 0.0)), 0.7)
+		player.frz = 0.7
+		player.path = PackedVector2Array()
+		FX.text_at(fx_layer, player.position + Vector2(0, -56), "너무 추워요!", Color(0.75, 0.91, 1), 18)
+		FX.ring(fx_layer, player.position, 46, Color(0.85, 0.95, 1), 0.5)
+
+
+## 모닥불 그림: 돌 테두리 + 푸른 표시 고리 / 켜지면 불꽃과 따뜻한 빛 (200)
+func _draw_hearths() -> void:
+	var c := _hearth_fx
+	for h in hearths:
+		var p: Vector2 = h.pos
+		c.draw_set_transform(p, 0, Vector2(1, 0.5))
+		if h.used:
+			c.draw_circle(Vector2.ZERO, HEARTH_R, Color(1, 0.59, 0.24, 0.08))
+		else:
+			c.draw_arc(Vector2.ZERO, 62, 0, TAU, 40, Color(0.55, 0.86, 1, 0.25 + sin(time * 2.0) * 0.1), 3.0)
+		c.draw_circle(Vector2.ZERO, 40, Color(0, 0, 0, 0.3))
+		for k in 10:
+			var a := k * 0.628
+			c.draw_circle(Vector2(cos(a), sin(a)) * 44, 9, Color(0.48, 0.52, 0.58) if k % 2 else Color(0.37, 0.41, 0.47))
+		c.draw_set_transform(p)
+		c.draw_line(Vector2(-16, 2), Vector2(16, -4), Color(0.35, 0.23, 0.13), 6)
+		c.draw_line(Vector2(-16, -4), Vector2(16, 2), Color(0.3, 0.2, 0.12), 6)
+		if h.used:
+			for i in 6:
+				var k2 := time * 6.0 + i * 1.7 + p.x
+				var r := 12.0 + sin(k2) * 4.0
+				c.draw_circle(Vector2(sin(k2 * 0.7) * 7, -8 - i * 5), r * (1.0 - i * 0.13), Color(1, 0.45 + i * 0.08, 0.15, 0.6))
+	c.draw_set_transform(Vector2.ZERO)

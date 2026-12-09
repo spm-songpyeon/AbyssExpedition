@@ -347,6 +347,9 @@ func _bottom_bar(p: Player) -> void:
 	_hp_label(hr, p.hp, p.shield, float(p.stats.hp))
 	_bar(Rect2(bx, r.position.y + 36, 190, 18), p.mp / p.stats.mp, Color(0.29, 0.55, 1), "%d / %d" % [int(p.mp), int(p.stats.mp)])
 	_bar(Rect2(bx, r.position.y + 60, 190, 8), p.xp / p.xp_need() if p.lv < DB.lvmax else 1.0, Color(0.72, 0.55, 1), "")
+	if world.cold_map():   # 5막 추위 게이지 (아래 바 바로 위)
+		var cc: float = p.cold
+		_bar(Rect2(r.end.x - 200, r.position.y - 22, 190, 16), cc / 100.0, Color(0.55, 0.82, 1).lerp(Color(0.9, 0.97, 1), cc / 100.0), "추움 %d" % int(cc))
 	# 스킬 칸
 	var keys := ["Q", "W", "E", "R", "D", "F", "1", "2"]
 	if _icons.is_empty():

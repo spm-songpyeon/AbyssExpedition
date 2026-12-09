@@ -24,6 +24,9 @@ var shield := 0.0
 var sh_layers: Array = []   # 보호막 겹 (Game.shield_tick)
 var nbr := ""
 var bdef: Dictionary = {}          # 고른 빌드 (data/builds.json)
+var cold := 0.0                    # 5막 추위 (0~100, 100이면 얼어붙어요)
+var frz := 0.0                     # 얼어붙은 남은 시간 (그림)
+var _chit: Dictionary = {}         # 추위: 적마다 마지막으로 맞은 시각
 var pois_t := 0.0                  # 독 (독침 전갈): 남은 시간·0.5초마다 피해
 var pois_d := 0.0
 var _pois_a := 0.0
@@ -547,8 +550,9 @@ func move_spd() -> float:
 	if buff.has("barrage"): m += Game.av("gt_rmove") / 100.0
 	if buff.has("swift"): m += Meta.core_v("c_swift")   # 핵심 룬 질주
 	if buff.has("ghost"): m += 0.6   # 스펠 유체화
+	var cm: float = 0.85 if world != null and world.has_method("cold_map") and world.cold_map() else 1.0   # 5막 추위: 이동 속도 -15%
 	if buff.has("chill"): m -= 0.3   # 냉기의 엘리트에게 맞으면 둔화
-	return float(stats.spd) * maxf(0.2, 1.0 + m) * (0.6 if buff.has("hazslow") else 1.0)   # 함정 둔화 (거미줄·모래폭풍·눈보라)
+	return float(stats.spd) * maxf(0.2, 1.0 + m) * (0.6 if buff.has("hazslow") else 1.0) * cm   # 함정 둔화 (거미줄·모래폭풍·눈보라)
 
 
 ## 피의 사냥꾼: 체력이 낮을수록 0 → 1 (체력 30% 이하에서 1)
@@ -868,6 +872,12 @@ func drink(i: int) -> void:
 func take_hit(raw: float, magic: bool, src: Node) -> void:
 	if dead or buff.has("inv") or (not _dash.is_empty() and _dash.get("inv", false)):
 		return
+	if world.has_method("cold_map") and world.cold_map():   # 5막: 맞으면 추위 +10 (같은 적은 0.5초에 한 번)
+		var ck := src.get_instance_id() if src != null else 0
+		var now := Time.get_ticks_msec() / 1000.0
+		if now - float(_chit.get(ck, -9.0)) >= 0.5:
+			_chit[ck] = now
+			cold += 10.0
 	var ar: float = stats.ar
 	if pas == "grit":   # 투지: 주변 적 1명마다 방어력 +2 (최대 +10)
 		ar += 2.0 * mini(5, skills._in(position, 200).size())
