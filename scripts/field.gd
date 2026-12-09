@@ -42,7 +42,7 @@ var a := PackedByteArray()
 var br: Dictionary = {}      # 보스방 {cx, cy, R, sq}
 
 var _rs := 0                 # seeded() 상태
-var camp_smithy := true      # 야영지 대장간 건물 자리 비우기 (Godot판엔 아직 야영지 대장간이 없어서 false)
+var camp_smithy := true      # 야영지 대장간 건물 자리 비우기
 
 
 # ------------------------------------------------------------------ 웹판 난수·노이즈 (값이 같아야 모양이 같아요)

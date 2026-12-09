@@ -160,12 +160,14 @@ func _on_draw() -> void:
 		hint = "포털을 타고 마을로" if world.portal_pos != Vector2.INF else "임무 완수!"
 	_txt(Vector2(26, 74), hint, 12, Color(0.7, 0.68, 0.62), font_r)
 	# 오른쪽 위: 마법의 돌·골드·시간
-	var tt := int(world.time)
-	_pill(Vector2(s.x - 318, 14), "돌 %d" % p.stones, Color(0.56, 0.89, 1))
+	var tt := int(Game.run_time)   # 원정 전체 시간 (막을 옮겨도 이어져요)
+	_pill(Vector2(s.x - 358, 14), "마법의 돌 %d" % p.stones, Color(0.56, 0.89, 1), 136)
 	_pill(Vector2(s.x - 214, 14), "%d G" % p.gold, GOLD)
 	_pill(Vector2(s.x - 110, 14), "%d:%02d" % [tt / 60, tt % 60], Color.WHITE)
 	_minimap()
 	_boss_bar()
+	_merc_frames()
+	_meter()
 	_bottom_bar(p)
 	# G로 할 수 있는 일 (웹판 updGAct)
 	var gh: String = world.g_hint()
@@ -191,8 +193,8 @@ func _on_draw() -> void:
 		_txt_c(Vector2(s.x / 2, s.y * 0.36 + 34), _banner[1], 16, Color(0.9, 0.85, 0.75, a), font_r)
 
 
-func _pill(pos: Vector2, s: String, c: Color) -> void:
-	var r := Rect2(pos, Vector2(96, 32))
+func _pill(pos: Vector2, s: String, c: Color, w := 96.0) -> void:
+	var r := Rect2(pos, Vector2(w, 32))
 	canvas.draw_rect(r, PANEL)
 	canvas.draw_rect(r, EDGE, false, 1.0)
 	_txt_c(Vector2(r.get_center().x, pos.y + 22), s, 15, c)
@@ -216,18 +218,108 @@ func _minimap() -> void:
 			canvas.draw_circle(o + e.position / Dungeon.TILE * k, 1.6 if e.boss == "" else 3.0, Color(1, 0.35, 0.3) if e.boss == "" else Color(1, 0.6, 0.2))
 	if world.portal_pos != Vector2.INF:
 		canvas.draw_circle(o + world.portal_pos / Dungeon.TILE * k, 3, Color(0.6, 0.9, 1))
+	# 중간 보스를 잡아 길이 열리면: 보스방 자리에 깜빡이는 보스 표시 (보스를 잡을 때까지)
+	var bp: Vector2 = world.boss_mark()
+	if bp != Vector2.INF:
+		var q := o + bp / Dungeon.TILE * k
+		var a := 0.55 + 0.45 * sin(world.time * 5.0)
+		canvas.draw_circle(q, 7.0, Color(1, 0.25, 0.2, 0.25 * a))
+		canvas.draw_circle(q, 4.5, Color(0.1, 0.02, 0.02, 0.9))
+		canvas.draw_arc(q, 4.5, 0, TAU, 16, Color(1, 0.35, 0.25, a), 1.5)
+		canvas.draw_line(q + Vector2(-2.2, -2.2), q + Vector2(2.2, 2.2), Color(1, 0.85, 0.7, a), 1.4)
+		canvas.draw_line(q + Vector2(2.2, -2.2), q + Vector2(-2.2, 2.2), Color(1, 0.85, 0.7, a), 1.4)
 	canvas.draw_circle(pc, 2.8, Color(1, 0.95, 0.6))
 
 
-func _boss_bar() -> void:
-	if not is_instance_valid(world.boss_ref):
+## 피해 집계 표 (웹판 #meter): 용병 목록 아래. 출처마다 막대·이름·피해·비율, 위에 최근 5초 초당 피해
+func _meter() -> void:
+	var m: Dictionary = world.meter
+	if m.is_empty():
 		return
-	var b: Enemy = world.boss_ref
-	if b.dead or not b.aggro:
+	var rows: Array = m.values()
+	rows.sort_custom(func(a, b): return a[1] > b[1])
+	var tot := 0.0
+	for r in rows:
+		tot += r[1]
+	var nm: int = world.mercs.filter(func(x): return is_instance_valid(x)).size()
+	var y: float = 90.0 + (10 + nm * 34 + 8 if nm > 0 else 0)
+	var h := 30 + rows.size() * 20
+	_panel(Rect2(14, y, 240, h))
+	_txt(Vector2(24, y + 19), "피해 집계", 13, GOLD)
+	var ds := "%s DPS" % _fmt(world.meter_dps())
+	var dw := font.get_string_size(ds, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+	_txt(Vector2(244 - dw, y + 19), ds, 13, Color.WHITE)
+	var ry: float = y + 26
+	for r in rows:
+		var f: float = r[1] / maxf(1.0, tot)
+		var c: Color = r[2]
+		canvas.draw_rect(Rect2(20, ry, 228 * f, 17), Color(c.r, c.g, c.b, 0.22))
+		_txt(Vector2(25, ry + 13), str(r[0]), 12, c, font_r)
+		var vs := "%s · %d%%" % [_fmt(r[1]), int(round(f * 100))]
+		var vw := font_r.get_string_size(vs, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
+		_txt(Vector2(244 - vw, ry + 13), vs, 12, Color(0.75, 0.72, 0.68), font_r)
+		ry += 20
+
+
+func _fmt(v: float) -> String:
+	if v >= 10000:
+		return "%.1f만" % (v / 10000.0)
+	return str(int(round(v)))
+
+
+## 왼쪽 위 막 정보 아래: 용병 목록 (웹판 renderMercF) — 이름 · 체력바 · 숫자, 쓰러지면 부활 안내
+func _merc_frames() -> void:
+	var ms: Array = world.mercs.filter(func(m): return is_instance_valid(m))
+	if ms.is_empty():
+		return
+	var y := 90.0
+	_panel(Rect2(14, y, 240, 10 + ms.size() * 34))
+	for m in ms:
+		var top := y + 8
+		_txt(Vector2(24, top + 12), str(DB.heroes[m.h].name), 13, Color(0.56, 0.89, 1) if not m.dead else Color(0.55, 0.5, 0.5))
+		var r := Rect2(92, top + 1, 152, 14)
+		if m.dead:
+			canvas.draw_rect(r, Color(0, 0, 0, 0.6))
+			_txt(Vector2(98, top + 12), "다음 맵에서 부활", 11, Color(0.75, 0.6, 0.6), font_r)
+		else:
+			var mx: float = float(m.stats.hp)
+			_bar(r, m.hp / mx, Color(0.3, 0.72, 0.42), "")
+			_shield_over(r, m.hp, m.shield, mx)
+			_hp_label(r, m.hp, m.shield, mx)
+		y += 34
+
+
+## 체력바 위 보호막: 체력 끝에서 이어 붙이고, 넘치면 오른쪽 끝부터 덮어요 (하늘색)
+func _shield_over(r: Rect2, hp: float, sh: float, mx: float) -> void:
+	if sh <= 0.0 or mx <= 0.0:
+		return
+	var w := r.size.x
+	var sw := w * minf(1.0, sh / mx)
+	var x0 := minf(w * clampf(hp / mx, 0, 1), w - sw)
+	canvas.draw_rect(Rect2(r.position + Vector2(x0, 0), Vector2(sw, r.size.y)), Color(0.78, 0.92, 1, 0.75))
+	canvas.draw_rect(Rect2(r.position + Vector2(x0, 0), Vector2(sw, r.size.y)), Color(1, 1, 1, 0.9), false, 1)
+
+
+## 체력 숫자 + 보호막 숫자 (예: 74 / 74  +20)
+func _hp_label(r: Rect2, hp: float, sh: float, mx: float) -> void:
+	var s := "%d / %d" % [int(ceil(hp)), int(mx)]
+	if sh >= 1.0:
+		s += "  +%d" % int(sh)
+	_txt_c(Vector2(r.get_center().x, r.position.y + r.size.y - 3), s, 12, Color(0.85, 0.95, 1) if sh >= 1.0 else Color.WHITE)
+
+
+## 화면 위 큰 체력바: 싸우는 중인 중간 보스, 없으면 막 보스
+func _boss_bar() -> void:
+	var b: Enemy = null
+	for c in [world.mid_ref, world.boss_ref]:
+		if c != null and is_instance_valid(c) and not c.dead and c.aggro:
+			b = c
+			break
+	if b == null:
 		return
 	var s := canvas.size
 	var r := Rect2(s.x / 2 - 260, 20, 520, 16)
-	_txt_c(Vector2(s.x / 2, 16), b.display_name, 15, Color(1, 0.75, 0.55))
+	_txt_c(Vector2(s.x / 2, 16), ("중간 보스 · " if b.boss == "mid" else "") + b.display_name, 15, Color(1, 0.75, 0.55))
 	_bar(r, b.hp / b.mhp, Color(0.75, 0.18, 0.15), "%d / %d" % [int(ceil(b.hp)), int(b.mhp)])
 	canvas.draw_rect(r, EDGE, false, 1)
 
@@ -247,7 +339,10 @@ func _bottom_bar(p: Player) -> void:
 	_txt(pr.position + Vector2(4, 70), "Lv %d" % p.lv, 13, GOLD)
 	# 막대
 	var bx := r.position.x + 92
-	_bar(Rect2(bx, r.position.y + 12, 190, 18), p.hp / p.stats.hp, Color(0.85, 0.28, 0.23), "%d / %d" % [int(ceil(p.hp)), int(p.stats.hp)])
+	var hr := Rect2(bx, r.position.y + 12, 190, 18)
+	_bar(hr, p.hp / p.stats.hp, Color(0.85, 0.28, 0.23), "")
+	_shield_over(hr, p.hp, p.shield, float(p.stats.hp))
+	_hp_label(hr, p.hp, p.shield, float(p.stats.hp))
 	_bar(Rect2(bx, r.position.y + 36, 190, 18), p.mp / p.stats.mp, Color(0.29, 0.55, 1), "%d / %d" % [int(p.mp), int(p.stats.mp)])
 	_bar(Rect2(bx, r.position.y + 60, 190, 8), p.xp / p.xp_need() if p.lv < DB.lvmax else 1.0, Color(0.72, 0.55, 1), "")
 	# 스킬 칸
@@ -990,3 +1085,78 @@ func pick_aug(id: String) -> void:
 		Game.aug_pick = 0
 	_aug.visible = false
 	Net.pause(get_tree(), false)
+
+
+# ------------------------------------------------------------------ 스킬 강화 제단 창 (웹판 offerSkAlt)
+## 카드 하나(받기) + 마법의 돌 1개로 다시 뽑기. 축복 창 자리를 빌려 써요 (_rune_mode 와 같은 방식)
+func show_salt(title: String, desc: String, stones: int, ok: Callable, reroll: Callable) -> void:
+	_rune_mode = true
+	_rune_cb = Callable()
+	for ch in _boon_box.get_children():
+		ch.queue_free()
+	var t := Label.new()
+	t.text = "스킬 강화 제단"
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_font_override("font", font)
+	t.add_theme_font_size_override("font_size", 32)
+	t.add_theme_color_override("font_color", Color(0.56, 0.89, 1))
+	_boon_box.add_child(t)
+	var sub := Label.new()
+	sub.text = "막마다 한 번, 무작위 강화 효과 하나를 얻습니다 (나에게만 적용).\n마음에 들지 않으면 마법의 돌로 다시 뽑을 수 있어요."
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_font_override("font", font_r)
+	sub.add_theme_color_override("font_color", Color(0.85, 0.8, 0.75))
+	_boon_box.add_child(sub)
+	var btn := Button.new()
+	btn.custom_minimum_size = Vector2(300, 130)
+	btn.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	btn.focus_mode = Control.FOCUS_NONE
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.07, 0.11, 0.17, 0.97)
+	sb.border_color = Color(0.45, 0.75, 1)
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(8)
+	btn.add_theme_stylebox_override("normal", sb)
+	var sh := sb.duplicate()
+	sh.bg_color = Color(0.1, 0.16, 0.25, 0.98)
+	sh.border_color = GOLD
+	btn.add_theme_stylebox_override("hover", sh)
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_theme_constant_override("separation", 10)
+	btn.add_child(v)
+	for x in [[title, font_r, 14, Color(0.6, 0.8, 0.95)], [desc, font, 20, GOLD], ["눌러서 받기", font_r, 13, Color(0.7, 0.68, 0.62)]]:
+		var l := Label.new()
+		l.text = x[0]
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.add_theme_font_override("font", x[1])
+		l.add_theme_font_size_override("font_size", x[2])
+		l.add_theme_color_override("font_color", x[3])
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.add_child(l)
+	btn.pressed.connect(func():
+		_close_salt()
+		ok.call())
+	_boon_box.add_child(btn)
+	var rr := _btn("다시 뽑기 · 마법의 돌 1 (보유 %d)" % stones, func():
+		_close_salt()
+		reroll.call())
+	rr.custom_minimum_size = Vector2(320, 44)
+	rr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	rr.disabled = stones < 1
+	_boon_box.add_child(rr)
+	_boon.visible = true
+	Net.pause(get_tree(), true)
+
+
+func _close_salt() -> void:
+	_boon.visible = false
+	_rune_mode = false
+	Net.pause(get_tree(), false)
+
+
+func salt_open() -> bool:
+	return _boon.visible and _rune_mode and _rune_cb.is_null()

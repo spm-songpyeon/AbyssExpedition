@@ -33,12 +33,17 @@ var free_rr := 0             # 증강 무료 다시 뽑기 (영구 강화 '운�
 var undy := false            # 불사의 각인을 이번 원정에 썼는지
 var s_calls := 0             # 룬 보급로: 이번 원정에 남은 대장간 부르기 횟수 (S 키)
 var kills := 0
+# 스킬 강화 제단 (웹판 G.salt): sk = Q·W·E·R 피해, atk 평타 피해, heal 회복·보호막, mcd 이동기 재사용 대기, buff 버프 지속(초), pas 패시브 효과
+var salt: Dictionary = {}
+const MOVESK := {"glad": [2], "barb": [2], "gun": [1], "pal": [2]}
 var run_time := 0.0
 const PHYS := ["glad", "trk", "sni", "barb", "gun", "pal"]   # 물리 영웅 ('영창 가속' 안 나옴)
 const STONE_COST := [0, 0, 1, 3, 10]                  # 등급별 마법의 돌 (t2 1, t3 3, t4 10)
 const MODC_G := [[250, 450, 700], [250, 450, 700], [250, 450, 700], [400, 650, 900]]
 const MODC_S := [[1, 1, 2], [1, 1, 2], [1, 1, 2], [1, 2, 3]]
 const POT_COST := 50
+const POT_SELL := 30          # 대장간에서 물약 팔기
+const STONE_SELL := 200       # 대장간에서 마법의 돌 팔기
 
 const DMUL := [1.0, 1.2, 1.45]
 const FIELD_DECORS := ["cave", "castle", "hell", "desert", "ice"]  # 웹판 열린 필드 + 막 특징(4차 시안)을 쓰는 막. 하나씩 늘려요.
@@ -86,6 +91,7 @@ func new_run(h: String, d: int, e: int, b: String = "") -> void:
 	s_calls = int(Meta.rune_v("supply"))
 	kills = 0
 	run_time = 0.0
+	salt = salt_blank()
 	aug_pick = 1 + Meta.up_r("fore")
 	# 휘장 강화: 시작 골드·마법의 돌·체력 물약
 	carry = {"lv": 1, "xp": 0.0, "gold": 200 + 60 * (Meta.up_r("gold") + Meta.up_r("gold2")),
@@ -112,7 +118,6 @@ func preload_act() -> void:
 
 func _pre_build(a: int, ad: Dictionary, d: int, e: int, s: int) -> void:
 	var f := Field.new()
-	f.camp_smithy = false
 	f.generate(a, ad, d, e, s)
 	_pre = {"field": f, "segs": f.wall_segments()}
 
@@ -472,3 +477,58 @@ func set_ctrl(m: String) -> void:
 
 func ctrl_name() -> String:
 	return "방향키 + QWER (자동 조준)" if ctrl == "keys" else "마우스 + QWER (커서 조준)"
+
+
+func salt_blank() -> Dictionary:
+	return {"sk": [0.0, 0.0, 0.0, 0.0], "atk": 0.0, "heal": 0.0, "mcd": 0.0, "buff": 0.0, "pas": 0.0}
+
+
+func sv(k: String) -> float:
+	return float(salt.get(k, 0.0))
+
+
+## 이동기인지 (스킬 강화 제단 '이동기 재사용 대기')
+func is_move_sk(i: int) -> bool:
+	return i in MOVESK.get(hero, []) or (hero == "trk" and build == "shot" and i == 1)
+
+
+# ------------------------------------------------------------------ 보호막 (모든 보호막 공통)
+## 따로 적혀 있지 않은 보호막은 5초 동안 서서히 줄다가, 5초가 되면 남은 양이 사라져요.
+## 보호막마다 한 겹(layer = [남은 양, 초당 감소량, 남은 시간]). 맞으면 오래된 겹부터 깎여요.
+const SH_DUR := 5.0
+
+func shield_add(n: Node, v: float, dur: float = SH_DUR) -> void:
+	if v <= 0.0:
+		return
+	shield_tick(n, 0.0)
+	n.sh_layers.append([v, v / dur, dur])
+	n.shield += v
+
+
+## 매 틱: shield 값이 직접 늘었으면 5초짜리 새 겹, 줄었으면(맞음) 오래된 겹부터 깎고, 겹마다 서서히 감소
+func shield_tick(n: Node, dt: float) -> void:
+	var L: Array = n.sh_layers
+	var sum := 0.0
+	for l in L:
+		sum += l[0]
+	if n.shield > sum + 0.01:
+		var v: float = n.shield - sum
+		L.append([v, v / SH_DUR, SH_DUR])
+	elif n.shield < sum - 0.01:
+		var cut: float = sum - n.shield
+		for l in L:
+			var c := minf(l[0], cut)
+			l[0] -= c
+			cut -= c
+			if cut <= 0.0:
+				break
+	var tot := 0.0
+	for i in range(L.size() - 1, -1, -1):
+		var l: Array = L[i]
+		l[2] -= dt
+		l[0] = maxf(0.0, l[0] - l[1] * dt)
+		if l[2] <= 0.0 or l[0] <= 0.01:
+			L.remove_at(i)
+		else:
+			tot += l[0]
+	n.shield = tot

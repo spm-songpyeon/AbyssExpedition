@@ -4,6 +4,8 @@ extends Node
 
 var heroes: Dictionary = {}
 var enemies: Dictionary = {}
+var affix: Dictionary = {}     # 엘리트 접두어 6종
+var elite: Array = []          # 엘리트 등장 (난이도별 n·p·aff·extra·kid)
 var acts: Array = []
 var town: Dictionary = {}    # 마을 「여명의 쉼터」 (바닥·벽 색, 어둠)
 var epd: Array = []          # [에피소드][난이도] = [체력, 피해, 방어력] 배율
@@ -43,6 +45,8 @@ var _tex_cache: Dictionary = {}
 func _ready() -> void:
 	heroes = _j("heroes")
 	enemies = _j("enemy")
+	affix = _j("affix")
+	elite = _j("elite")
 	acts = _j("acts")
 	town = _j("town")
 	epd = _j("epd")

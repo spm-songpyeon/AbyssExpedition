@@ -294,7 +294,7 @@ func reward_hint(e: int, d: int) -> String:
 
 # ------------------------------------------------------------------ 진행 중 원정 저장 / 이어하기
 const RUN_KEYS := ["hero", "build", "diff", "ep", "act", "run_seed", "in_town", "badge", "carry", "inv", "boots",
-	"sup", "sk_up", "myth", "mercs", "augs", "aug_pick", "boons", "rerolls", "free_rr", "undy", "kills", "run_time", "s_calls"]
+	"sup", "sk_up", "myth", "mercs", "augs", "aug_pick", "boons", "rerolls", "free_rr", "undy", "kills", "run_time", "s_calls", "salt"]
 
 
 ## 마을·막에 들어갈 때마다 불러요 (멀티에서는 저장 안 함)

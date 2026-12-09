@@ -49,9 +49,12 @@ func _physics_process(dt: float) -> void:
 		_later[i][0] -= dt
 		if _later[i][0] <= 0:
 			var f: Callable = _later[i][1]
+			var tg: String = _later[i][2]
 			_later.remove_at(i)
 			if f.is_valid():
+				w.dmg_tag = tg
 				f.call()
+				w.dmg_tag = ""
 		else:
 			i += 1
 	# 지뢰 충전: 15초마다 1개 (최대 3개)
@@ -81,7 +84,7 @@ func mine_max() -> int:
 
 
 func later(t: float, f: Callable) -> void:
-	_later.append([t, f])
+	_later.append([t, f, w.dmg_tag])   # 나중에 터져도 어느 스킬 피해인지 기억해요
 
 
 # ================================================================ 공통 도구
@@ -192,9 +195,9 @@ func heal(v: float) -> void:
 	FX.text_at(w.fx_layer, p.position + Vector2(0, -62), "+%d" % int(v), Color(0.5, 1, 0.6), 14)
 
 
-func add_shield(v: float) -> void:
+func add_shield(v: float, dur: float = Game.SH_DUR) -> void:
 	v *= p.res_mul() * (1.0 + float(p.stats.get("shp", 0.0)))   # 룬 수호의 손길
-	p.shield += v
+	Game.shield_add(p, v, dur)
 	FX.ring(w.fx_layer, p.position, 46, Color(0.7, 0.85, 1), 0.5)
 	FX.text_at(w.fx_layer, p.position + Vector2(0, -62), "보호막 %d" % int(v), Color(0.7, 0.85, 1), 13)
 
@@ -681,14 +684,12 @@ func cast(i: int, aim: Vector2) -> void:
 					pr.on_hit = func(e): e.shred(V("nm_wshred"), 4.0)
 		"nec_bone":
 			var v: float = (p.stats.hp * 0.15 + _ap() * 0.8) * (1.0 + V("nm_bsh") / 100.0) * p.res_mul()
-			p.shield += v
+			Game.shield_add(p, v, 3.0)   # 본 쉴드: 3초
 			bone_left = v
 			p.buff["bone"] = 3.0
 			say("본 쉴드", Color(0.92, 0.9, 0.8))
 			later(3.0, func():
-				if bone_left > 0:
-					p.shield = maxf(0.0, p.shield - bone_left)
-					bone_left = 0.0)
+				bone_left = 0.0)
 		"nec_lances":
 			var hits := int(V("nm_storm")) if A("nm_storm") > 0 else int(k.get("hits", 7))
 			for n in hits:
@@ -1096,7 +1097,7 @@ func cast(i: int, aim: Vector2) -> void:
 				later(0.1, func():
 					_missile(aim, 3.6 + 0.4 * _ad() + 3.6 + 0.4 * _ap(), 7.2 + 0.7 * _ad() + 7.2 + 0.7 * _ap(), true))
 		"arc_shield":
-			add_shield(V("ea_wsh") if A("ea_wsh") > 0 else 20.0)
+			add_shield(V("ea_wsh") if A("ea_wsh") > 0 else 20.0, 2.0)   # 비전 보호막: 2초
 			p.buff["arcsh"] = 2.0
 			if A("ea_mirror") > 0:   # 마나 거울: 끝날 때 마력 폭발
 				later(2.0, func():
@@ -1220,9 +1221,8 @@ func _core_cast() -> void:
 		_aeg_t = now + 10.0
 		var mx: float = float(p.stats.hp)
 		var add := maxf(0.0, minf(mx * 0.3, p.shield + mx * av) - p.shield)
-		p.shield += add
+		Game.shield_add(p, add, 3.0)   # 핵심 룬 수호: 3초
 		FX.ring(w.fx_layer, p.position, 40, Color(0.75, 0.9, 1), 0.4)
-		later(3.0, func(): p.shield = maxf(0.0, p.shield - add))
 	if Meta.core_v("c_swift") > 0.0:
 		p.buff["swift"] = 2.0
 	_class_core_cast()

@@ -13,6 +13,7 @@ var lv := 1
 var stats: Dictionary = {}
 var hp := 1.0
 var shield := 0.0
+var sh_layers: Array = []   # 보호막 겹 (Game.shield_tick)
 var dead := false
 var taunt := false             # 탱커 빌드: 주변 적이 이 용병을 먼저 노려요
 var buff: Dictionary = {}
@@ -158,6 +159,7 @@ func take_hit(raw: float, magic: bool, _src: Node) -> void:
 		hp = 0
 		dead = true
 		shield = 0
+		sh_layers.clear()
 		target = null
 		sprite.modulate = Color(0.5, 0.5, 0.5, 0.6)
 		world.log_msg("%s이(가) 쓰러졌습니다. 다음 맵에서 되살아나요." % nm, Color(1, 0.6, 0.5))
@@ -181,6 +183,8 @@ func add_shield(v: float) -> void:
 func _physics_process(dt: float) -> void:
 	if world == null or world.player == null:
 		return
+	if not dead:
+		Game.shield_tick(self, dt)
 	var p: Player = world.player
 	if lv != p.lv:
 		calc()

@@ -17,7 +17,12 @@ var _t := 0.0
 var _next := 0.0
 
 
+var tag := ""   # 피해 집계 꼬리표 (만들 때의 world.dmg_tag)
+
+
 func _ready() -> void:
+	if tag == "" and world:
+		tag = world.dmg_tag
 	if not visual and show and Net.send_ok():
 		Net.zone.call_deferred(self)   # 따라갈 대상(follow)이 정해진 다음에 보내요
 
@@ -37,7 +42,10 @@ func _physics_process(dt: float) -> void:
 			for e in world.enemies():
 				if not e.dead and e.position.distance_to(position) < r + e.radius:
 					hit.append(e)
+			var t0: String = world.dmg_tag
+			world.dmg_tag = tag
 			on_tick.call(hit)
+			world.dmg_tag = t0
 	if _t >= life:
 		queue_free()
 	queue_redraw()

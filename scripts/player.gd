@@ -21,6 +21,7 @@ var cd := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]   # Q W E R D F
 var pots := [2, 1]                         # 체력 물약, 마나 물약
 var buff: Dictionary = {}                  # 이름 -> 남은 시간
 var shield := 0.0
+var sh_layers: Array = []   # 보호막 겹 (Game.shield_tick)
 var nbr := ""
 var bdef: Dictionary = {}          # 고른 빌드 (data/builds.json)
 var pas := ""                      # 빌드 패시브 id
@@ -92,7 +93,7 @@ func calc() -> void:
 		"ad": float(def.ad) + float(def.adL) * L, "ap": float(def.ap) + float(def.apL) * L,
 		"ar": float(def.ar) + float(def.arL) * L, "as": float(def["as"]),
 		"rng": float(def.rng), "spd": float(def.spd),
-		"cr": 0.1 if hero in ["trk", "sni", "gun"] else 0.0, "cdm": 0.0,
+		"cr": 0.0, "cdm": 0.0,
 		"mr": 1.4 + L * 0.2, "rg": 0.15 + L * 0.035,
 		"ls": 0.0, "th": 0.0, "ha": 0.0, "cs": 0.0, "apm": 0.0, "mag": 0.0, "bd": 0.0, "pet": 0.0, "ally": 0.0, "ms": 0.0,
 		"gm": 0.0, "khB": 0.0, "km": 0.0,
@@ -167,9 +168,9 @@ func calc() -> void:
 			asb += 0.2
 			adp -= 0.1
 		"rapid":
-			s.cr += 0.15
-			s.cdm += 0.075
-		"range": s.cdm += 0.3
+			s.cr += 0.15 * (1.0 + Game.sv("pas"))
+			s.cdm += 0.075 * (1.0 + Game.sv("pas"))
+		"range": s.cdm += 0.3 * (1.0 + Game.sv("pas"))
 		"oath":
 			hpp += 0.2
 			s.ar += 20.0
@@ -210,7 +211,7 @@ func calc() -> void:
 			"loot": s.gm += v
 			"xp": s.xpm += v
 	# 핵심 룬 · 성스러운 보호: 아군 대상 회복·버프·보호막
-	var hv := Meta.core_v("c_holy")
+	var hv := Meta.core_v("c_holy") + Game.sv("heal")   # + 스킬 강화 제단 회복·보호막
 	s.healp += hv
 	s.buffp += hv
 	s.shp += hv
@@ -274,7 +275,7 @@ func range_mul(e: Node2D) -> float:
 		return 1.0
 	var dd := position.distance_to(e.position) + (50.0 if Game.al("sn_p2") > 0 else 0.0)
 	var k := 0.25 if dd > 500 else (0.2 if dd > 450 else (0.15 if dd >= 400 else 0.0))
-	return 1.0 + (k + add if k > 0 else 0.0)
+	return 1.0 + ((k + add) * (1.0 + Game.sv("pas")) if k > 0 else 0.0)
 
 
 func skill_unlocked(i: int) -> bool:
@@ -286,6 +287,8 @@ func skill_unlocked(i: int) -> bool:
 func skill_cd(i: int) -> float:
 	var base := float(skill_def(i).get("cd", 5)) - (1.0 if i == 3 else 0.5) * int(Game.sk_up[i]) - Game.aug_cd_sec(i)
 	var pct := float(stats.get("ha", 0.0)) + Game.aug_cd_pct(i) + (0.3 if i == 0 and buff.has("bomb") else 0.0)
+	if Game.is_move_sk(i):   # 스킬 강화 제단: 이동기 재사용 대기
+		pct += Game.sv("mcd")
 	if hero == "pri" and i < 3:   # 핵심 룬 빛의 메아리: Q·W·E
 		pct += Meta.core_v("c_pri")
 	if hero == "bard" and i < 3 and Game.build == "dis":   # 핵심 룬 앙코르 (불협화음은 대합창이 없어서 Q·W·E 재사용 대기, 절반만)
@@ -303,6 +306,8 @@ func skill_dmg(i: int) -> float:
 ## 상황에 따라 붙는 스킬 피해 증강 (합연산으로 위에 더해요)
 func skills_bonus(i: int) -> float:
 	var b := 0.0
+	if Game.salt.has("sk"):   # 스킬 강화 제단: 이 스킬 피해
+		b += float(Game.salt.sk[i])
 	if i == 0 and hero == "glad":   # 핵심 룬 투기장의 함성: Q 피해
 		b += Meta.core_v("c_glad")
 	if i == 0 and buff.has("bomb") and Game.al("sn_rq") > 0:
@@ -362,6 +367,7 @@ func order_attack(e: Enemy) -> void:
 func _physics_process(dt: float) -> void:
 	if dead:
 		return
+	Game.shield_tick(self, dt)
 	for i in cd.size():
 		if i < 4 and skills and skills.cd_frozen(i):
 			continue
@@ -488,7 +494,7 @@ func _start_attack(e: Enemy) -> void:
 
 ## 야수의 본능 증강: 피의 사냥꾼 효과 배율
 func blood_mul() -> float:
-	return Game.av("br_p1") if Game.al("br_p1") > 0 else 1.0
+	return (Game.av("br_p1") if Game.al("br_p1") > 0 else 1.0) * (1.0 + Game.sv("pas"))   # + 스킬 강화 제단 패시브
 
 
 ## 이동 속도 (증강으로 잠깐 빨라지는 것 포함, 합연산)
@@ -499,7 +505,8 @@ func move_spd() -> float:
 	if buff.has("focus"): m += Game.av("ts_rms") / 100.0
 	if buff.has("barrage"): m += Game.av("gt_rmove") / 100.0
 	if buff.has("swift"): m += Meta.core_v("c_swift")   # 핵심 룬 질주
-	return float(stats.spd) * (1.0 + m)
+	if buff.has("chill"): m -= 0.3   # 냉기의 엘리트에게 맞으면 둔화
+	return float(stats.spd) * maxf(0.2, 1.0 + m)
 
 
 ## 피의 사냥꾼: 체력이 낮을수록 0 → 1 (체력 30% 이하에서 1)
@@ -509,7 +516,7 @@ func blood_k() -> float:
 
 ## 평타 피해 보너스 합 (합연산): 평타 증강 강화, 핸드 캐논, 피의 힘, 분노, 사냥 본능
 func basic_bonus() -> float:
-	var b := Game.aug_basic() + float(stats.get("bas", 0.0))   # 룬 집중 공격
+	var b := Game.aug_basic() + float(stats.get("bas", 0.0)) + Game.sv("atk")   # 룬 집중 공격
 	if pas == "cannon":
 		b += Game.av("gc_heavy") / 100.0 if Game.al("gc_heavy") > 0 else 1.3
 	if buff.has("thirst") and Game.al("br_wad") > 0:
@@ -713,7 +720,14 @@ func cast(i: int, aim: Vector2) -> void:
 	sprite.play_skill(i)
 	if i < 4:
 		Net.anim(1, i)
+	world.dmg_tag = "QWER"[i] if i < 4 else ""
+	var b0 := buff.duplicate()
 	skills.cast(i, aim)
+	world.dmg_tag = ""
+	if Game.sv("buff") > 0.0:   # 스킬 강화 제단: 이 스킬로 새로 걸리거나 늘어난 버프 지속 +초
+		for bk in buff.keys():
+			if bk != "inv" and bk != "stealth" and float(buff[bk]) > float(b0.get(bk, 0.0)) + 0.05:
+				buff[bk] = float(buff[bk]) + Game.sv("buff")
 
 
 func _enemies_in(c: Vector2, r: float) -> Array:
@@ -826,6 +840,8 @@ func take_hit(raw: float, magic: bool, src: Node) -> void:
 	hp -= d
 	if d > 0:
 		_calm = 0.0
+	if d > 0 and src is Enemy and not src.elite.is_empty() and not src.dead:   # 엘리트 접두어: 흡혈·냉기
+		src.elite_hit(self, d)
 	var th := float(stats.get("th", 0.0))
 	if th > 0 and src is Enemy and not src.dead and src.position.distance_to(position) < 220:
 		src.take_hit(d * th, false, null, false)

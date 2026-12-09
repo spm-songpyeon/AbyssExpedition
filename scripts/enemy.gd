@@ -51,6 +51,8 @@ var _prev: Dictionary = {}     # 그림자: 지난번 상태 값 (새로 걸린 
 const NET_ST := ["stun", "slow", "vuln_t", "mvuln_t", "marked", "ar_down_t"]
 
 var aggro := false
+var elite: Array = []   # 엘리트 접두어 id (berserk·vamp·split·iron·volatile·frost)
+var calm_t := 0.0   # 야영지 모닥불: 이 시간 동안은 눈으로 보고 쫓아오지 않아요
 var face := PI / 2
 var _acd := 0.0
 var _wind := 0.0
@@ -126,6 +128,7 @@ func take_hit(raw: float, magic: bool, src: Node, crit_ok: bool = true, show_cri
 		crit = true
 	last_crit = crit
 	d = maxf(0.1, round(d * 10.0) / 10.0)
+	world.meter_add(src, d if dummy else minf(d, maxf(0.0, hp)))   # 피해 집계
 	if proxy:   # 멀티 그림자: 숫자는 바로 보이고, 실제 체력은 방장이 깎아요
 		Net.edmg(nid, d)
 	hp -= d
@@ -184,6 +187,8 @@ func dps() -> float:
 
 func _die(src: Node) -> void:
 	dead = true
+	if not elite.is_empty() and not proxy:
+		_elite_death()
 	Net.mute += 1   # 죽는 그림은 각자 그려요
 	FX.burst(world.fx_layer, position, sprite.col.lightened(0.2), 18, 190)
 	Net.mute -= 1
@@ -202,7 +207,9 @@ func _physics_process(dt: float) -> void:
 		_bleed_acc += dt
 		if _bleed_acc >= 0.5:
 			_bleed_acc = 0.0
+			world.dmg_tag = "bleed"
 			take_hit(bleed_d * 0.5, true, world.player, false)
+			world.dmg_tag = ""
 			if dead:
 				return
 	if dummy:
@@ -237,7 +244,8 @@ func _physics_process(dt: float) -> void:
 	_acd -= dt
 	var to_p := p.position - position
 	var dist := to_p.length()
-	if not aggro and dist < 360 and world.dungeon.line_clear(position, p.position):
+	calm_t -= dt
+	if not aggro and calm_t <= 0.0 and dist < 360 and world.dungeon.line_clear(position, p.position):
 		aggro = true
 	if spawner:
 		_spawner_tick(dt, dist)
@@ -388,6 +396,7 @@ func _strike(p: Node2D) -> void:
 		pr.max_dist = rng + 80
 		pr.col = sprite.col2
 		pr.radius = 6
+		pr.shooter = self
 		world.proj_layer.add_child(pr)
 	elif position.distance_to(p.position) <= rng + radius + 22:
 		p.take_hit(dmg, false, self)
@@ -410,10 +419,79 @@ func _spawner_tick(dt: float, dist: float) -> void:
 			e.aggro = true
 			e.xp *= 0.35
 			e.gold *= 0.35
+			if randf() < float(world.elite_cfg(false).kid):
+				e.make_elite(1)
 			_kids.append(e)
 
 
 ## 방어력 감소 (t초)
+# ---------------------------------------------------------------- 엘리트 (웹판 makeElite)
+## 접두어 na개. 체력 ×1.7~2.8(막), 공격력 ×1.3, 방어력 +5, 크기 ×1.25, 경험치·골드 증가.
+## 강철의 접두어는 1막에서 나오지 않아요 (모든 에피소드·난이도)
+func make_elite(na: int) -> void:
+	if not elite.is_empty() or boss != "" or spawner or dummy:
+		return
+	var pool: Array = DB.affix.keys()
+	if Game.act == 0:
+		pool.erase("iron")
+	pool.shuffle()
+	elite = pool.slice(0, na)
+	mhp = round(mhp * [1.7, 2.1, 2.5, 2.8][mini(Game.act, 3)])
+	hp = mhp
+	dmg *= 1.3
+	ar += 5.0
+	radius = round(radius * 1.25)
+	sprite.scale *= 1.25
+	if Game.act == 0 and not spawner:
+		xp *= DB.A1_MOB
+	var en: float = world.elite_norm()
+	xp *= 1.0 + 2.0 * en
+	gold *= 1.0 + 3.0 * en
+	if "berserk" in elite:
+		atk_spd *= 1.6
+		spd *= 1.3
+	if "iron" in elite:
+		ar += 40.0
+		spd *= 0.85
+	var ns: Array = elite.map(func(k): return str(DB.affix[k].n))
+	display_name = " ".join(ns) + " " + display_name
+	world.on_elite_made()
+
+
+## 엘리트 색 (첫 접두어)
+func elite_col() -> Color:
+	return Color(str(DB.affix[elite[0]].col)) if not elite.is_empty() else Color.WHITE
+
+
+## 엘리트가 때렸을 때: 흡혈의 = 준 피해 40% 회복, 냉기의 = 1.6초 둔화
+func elite_hit(p: Node, d: float) -> void:
+	if "vamp" in elite:
+		var h := minf(mhp - hp, d * 0.4)
+		if h > 0:
+			hp += h
+			FX.text_at(world.fx_layer, position + Vector2(0, -sprite.top() - 8), "+%d" % int(round(h)), Color(1, 0.42, 0.6), 12)
+	if "frost" in elite and p is Player:
+		p.buff["chill"] = 1.6
+		FX.ring(world.fx_layer, p.position, 22, Color(0.56, 0.89, 1), 0.3)
+
+
+## 엘리트가 죽을 때: 분열하는 = 작은 분신 3마리, 폭발하는 = 1초 뒤 반경 120 폭발
+func _elite_death() -> void:
+	if "split" in elite:
+		for j in 3:
+			var c: Enemy = world.spawn_enemy(key, position + Vector2(randf_range(-30, 30), randf_range(-30, 30)))
+			if c:
+				c.mhp = round(c.mhp * 0.4)
+				c.hp = c.mhp
+				c.radius = maxf(10.0, round(c.radius * 0.75))
+				c.sprite.scale *= 0.75
+				c.aggro = true
+				c.xp *= 0.3
+				c.gold *= 0.3
+	if "volatile" in elite:
+		world.elite_blast(position, 120.0, dmg / 1.3 * 1.5)
+
+
 func shred(v: float, t: float) -> void:
 	ar_down = maxf(ar_down if ar_down_t > 0 else 0.0, v)
 	ar_down_t = maxf(ar_down_t, t)

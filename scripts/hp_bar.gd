@@ -18,7 +18,7 @@ func _init(owner_e: Enemy) -> void:
 
 func _process(_dt: float) -> void:
 	var r := e.hp / maxf(1.0, e.mhp)
-	visible = not e.dead and r < 0.999
+	visible = not e.dead and (r < 0.999 or not e.elite.is_empty())   # 엘리트는 늘 이름·체력바
 	if visible:
 		position = Vector2(0, -e.sprite.top() - 10.0)
 		if r != _last:
@@ -34,3 +34,8 @@ func _draw() -> void:
 	draw_rect(Rect2(x, 0, w, H), Color(0.25, 0.06, 0.06, 0.9))
 	var c := Color(0.9, 0.2, 0.18) if r > 0.3 else Color(1, 0.45, 0.2)
 	draw_rect(Rect2(x, 0, w * r, H), c)
+	if not e.elite.is_empty():   # 엘리트: 금테 + 이름 (접두어 색)
+		draw_rect(Rect2(x - 1, -1, w + 2, H + 2), Color(0.95, 0.76, 0.31), false, 1.0)
+		var f := ThemeDB.fallback_font
+		draw_string_outline(f, Vector2(-80, -4), e.display_name, HORIZONTAL_ALIGNMENT_CENTER, 160, 12, 3, Color(0, 0, 0, 0.8))
+		draw_string(f, Vector2(-80, -4), e.display_name, HORIZONTAL_ALIGNMENT_CENTER, 160, 12, e.elite_col())

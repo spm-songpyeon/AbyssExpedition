@@ -7,6 +7,7 @@ var vel := Vector2.ZERO
 var dmg := 1.0
 var magic := false
 var from_player := true
+var shooter: Node = null   # 몬스터가 쏜 것: 쏜 몬스터 (엘리트 흡혈·냉기)
 var pierce := 0
 var max_dist := 600.0
 var radius := 8.0
@@ -22,6 +23,7 @@ var rehome := false        # 대상이 사라지면 가까운 다른 적을 쫓�
 var turn := 6.0
 var scale_k := 0.7
 var visual := false        # 멀티: 다른 사람이 쏜 그림 (맞히지 않아요)
+var tag := ""              # 피해 집계 꼬리표 (만들 때의 world.dmg_tag: Q·W·E·R, 비면 기본 공격)
 
 var _dist := 0.0
 var _hit: Array = []
@@ -29,6 +31,8 @@ var _fx: Texture2D
 
 
 func _ready() -> void:
+	if tag == "" and world:
+		tag = world.dmg_tag
 	if not visual and Net.send_ok():
 		Net.proj(self)
 	if spr != "":
@@ -66,7 +70,10 @@ func _physics_process(dt: float) -> void:
 				continue
 			if position.distance_to(e.position) < e.radius + radius:
 				_hit.append(e)
+				var t0: String = world.dmg_tag
+				world.dmg_tag = tag
 				var got: float = hit_fn.call(e) if hit_fn.is_valid() else e.take_hit(dmg, magic, world.player, crit_ok)
+				world.dmg_tag = t0
 				if basic and world.player:
 					world.player.lifesteal(got)
 				if on_hit.is_valid():
@@ -85,7 +92,7 @@ func _physics_process(dt: float) -> void:
 			ts.append_array(os.values())
 		for p in ts:
 			if p and is_instance_valid(p) and not p.dead and position.distance_to(p.position) < 14 + radius:
-				p.take_hit(dmg, magic, null)
+				p.take_hit(dmg, magic, shooter if is_instance_valid(shooter) else null)
 				queue_free()
 				return
 

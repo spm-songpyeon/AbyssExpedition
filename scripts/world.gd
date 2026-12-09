@@ -13,6 +13,7 @@ var player: Player
 var in_town := false
 var act_i := 0                  # 이 장면의 막 번호 (막을 깨면 Game.act는 바로 다음 막으로 바뀌어요)
 var boss_ref: Enemy = null
+var mid_ref: Enemy = null      # 중간 보스 (화면 위 체력바)
 var cleared := false
 var portal_pos := Vector2.INF   # 열린 포털 위치 (없으면 INF)
 var portal_to := ""             # "act" = 마을 → 다음 막, "town" = 막 → 마을
@@ -22,6 +23,16 @@ var seen := PackedByteArray()
 # 마을
 var town_npc := Vector2.INF     # 대장장이 위치
 var town_fire := Vector2.INF    # 모닥불 위치
+var camp_fire := Vector2.INF    # 보스 앞 야영지 모닥불
+# 피해 집계 (웹판 G.meter): 막마다 새로, 10초 동안 아무도 안 때리면 비워요
+var dmg_tag := ""              # 지금 들어가는 피해의 출처 (Q·W·E·R·pet·bleed, 비면 기본 공격)
+var meter: Dictionary = {}      # 출처 → [이름, 피해 합, 색]
+var mlog: Array = []            # [시간, 피해] 최근 5초 → 초당 피해
+var _mfight := -99.0
+var act_elites := 0             # 이번 막에 잡은 엘리트 수 (정산 줄)
+var _seen_elite := false
+var _camp_fx: Node2D = null
+var _at_fire := false
 var _want_smith := false
 var _labels: Node2D             # 글씨(대장간·북문·훈련장·DPS) 그리는 층
 var _shadows: Node2D           # 4막 소품 그림자
@@ -77,7 +88,6 @@ func _ready() -> void:
 			var pre := Game.take_field(Game.act)
 			if pre.is_empty():
 				field = Field.new()
-				field.camp_smithy = false
 				field.generate(Game.act, act_def, Game.diff, Game.ep, seed_v)
 			else:
 				field = pre.field
@@ -100,7 +110,10 @@ func _ready() -> void:
 		_populate_field()
 		_build_field_decor()
 		_build_altars()
+		_build_salt_altar()
+		_build_chests()
 		_build_gate()
+		_build_camp_smithy()
 	else:
 		_populate()
 	_build_light()
@@ -470,6 +483,7 @@ func _populate_field() -> void:
 			continue
 		var c := dungeon.fpos(Vector2(rm.cx, rm.cy))
 		var sp: Dictionary = rm.get("sp", {})
+		var mobs: Array = []
 		for key in sp:
 			for q in int(sp[key]):
 				if rm.get("boss", false) and key == str(act_def.boss):
@@ -477,7 +491,20 @@ func _populate_field() -> void:
 				elif rm.get("midb", false):
 					spawn_enemy(key, c)
 				else:
-					spawn_enemy(key, dungeon.random_floor_near(c, float(rm.R) * 0.8))
+					var e := spawn_enemy(key, dungeon.random_floor_near(c, float(rm.R) * 0.8))
+					if e and not rm.get("boss", false) and not rm.get("midb", false):
+						mobs.append(e)
+		# 엘리트 (웹판 spawnRoom): 방마다 확률 p로 n마리 (접두어 aff개), 나머지도 extra 확률로 접두어 1개
+		var cfg := elite_cfg(true)
+		mobs = mobs.filter(func(x): return not x.spawner)
+		mobs.shuffle()
+		var n: int = int(cfg.n) if randf() < float(cfg.p) else 0
+		for e in mobs:
+			if n > 0:
+				e.make_elite(int(cfg.aff))
+				n -= 1
+			elif randf() < float(cfg.extra):
+				e.make_elite(1)
 	if boss_ref == null:
 		var b: Dictionary = field.rooms[-1]
 		boss_ref = spawn_enemy(str(act_def.boss), dungeon.fpos(Vector2(b.cx, b.cy)))
@@ -797,6 +824,8 @@ func spawn_enemy(k: String, pos: Vector2) -> Enemy:
 	var e := Enemy.new()
 	e.setup(self, k, Game.ep, Game.diff, Game.act)
 	e.position = pos
+	if e.boss == "mid":
+		mid_ref = e
 	# 멀티: 막 안의 몬스터는 번호를 붙이고, 방장이 아니면 그림자로 (마을 짚인형은 각자)
 	if Net.online and not in_town:
 		e.nid = _next_eid
@@ -835,6 +864,14 @@ func on_enemy_dead(e: Enemy) -> void:
 	player.gain_xp(e.xp * DB.XPM * rn)
 	if g >= 1:
 		FX.text_at(fx_layer, e.position + Vector2(0, -20), "+%dG" % g, Color(1, 0.84, 0.35), 13)
+	if not e.elite.is_empty():   # 엘리트: 휘장 +0.3, 정산 줄, 마법의 돌 7%
+		act_elites += 1
+		Game.badge += 0.3
+		log_msg("엘리트 %s을(를) 처치하였습니다. +%dG" % [e.display_name, g], Color(1, 0.85, 0.42))
+		FX.ring(fx_layer, e.position, e.radius + 30, Color(0.95, 0.76, 0.31), 0.5)
+		if randf() < 0.07:
+			player.stones += 1
+			FX.text_at(fx_layer, e.position + Vector2(0, -40), "마법의 돌 +1", Color(0.56, 0.89, 1), 14)
 	if e.boss == "mid":
 		_mid_down(e)
 	if e == boss_ref:
@@ -903,6 +940,141 @@ func _build_gate() -> void:
 			if dungeon.is_floor(q):
 				dungeon.astar.set_point_solid(q, true)
 				gate.cells.append(q)
+
+
+## 피해 집계에 더하기 (내 피해는 스킬별, 용병은 용병별)
+func meter_add(src: Node, d: float) -> void:
+	if d <= 0.0:
+		return
+	var k := "atk"
+	var nm := "기본 공격"
+	var col := Color(1, 0.84, 0.4)
+	if src == null:
+		k = "th"; nm = "피해 반사"; col = Color(0.75, 0.72, 0.68)
+	elif src is Merc:
+		k = "m%d" % src.get_instance_id(); nm = str(DB.heroes[src.h].name) + " (용병)"; col = Color(0.56, 0.89, 1)
+	elif src is Player and src != player:
+		return
+	elif dmg_tag in ["Q", "W", "E", "R"]:
+		var i := "QWER".find(dmg_tag)
+		k = dmg_tag; nm = dmg_tag + " " + str(player.skill_def(i).get("n", ""))
+		col = [Color(0.55, 0.8, 1), Color(0.6, 1, 0.6), Color(1, 0.7, 0.4), Color(1, 0.5, 0.8)][i]
+	elif dmg_tag == "pet":
+		k = "pet"; nm = "소환수"; col = Color(0.75, 0.6, 1)
+	elif dmg_tag == "bleed":
+		k = "bleed"; nm = "출혈"; col = Color(1, 0.4, 0.35)
+	if not meter.has(k):
+		meter[k] = [nm, 0.0, col]
+	meter[k][1] += d
+	if not k.begins_with("m"):
+		mlog.append([time, d])
+	_mfight = time
+
+
+## 피해 집계 정리: 5초 지난 기록 버리기, 10초 쉬면 비우기
+func _meter_tick() -> void:
+	if not meter.is_empty() and time - _mfight > 10.0:
+		meter.clear()
+		mlog.clear()
+	while not mlog.is_empty() and time - float(mlog[0][0]) > 5.0:
+		mlog.pop_front()
+
+
+func meter_dps() -> float:
+	var s := 0.0
+	for x in mlog:
+		s += float(x[1])
+	return s / 5.0
+
+
+## 미니맵 보스 표시 자리: 관문이 열렸고 보스가 살아 있을 때만 (없으면 INF)
+func boss_mark() -> Vector2:
+	if gate.is_empty() or not gate.open or field == null:
+		return Vector2.INF
+	if boss_ref == null or not is_instance_valid(boss_ref) or boss_ref.dead:
+		return Vector2.INF
+	return dungeon.fpos(Vector2(field.br.cx, field.br.cy))
+
+
+## 보스방 앞 야영지 대장간: 야영지(camp) 방 위쪽에 건물, 그 앞에 대장장이. 중간 보스를 잡아야 쓸 수 있어요
+func _build_camp_smithy() -> void:
+	for rm in field.rooms:
+		if not rm.get("camp", false):
+			continue
+		var sm := Sprite2D.new()
+		sm.texture = DB.tex("res://art/town/smithy_town.png")
+		sm.centered = false
+		sm.offset = Vector2(-264, -285)
+		sm.position = dungeon.fpos(Vector2(rm.cx, rm.cy - 40))
+		sm.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		ent_layer.add_child(sm)
+		town_npc = sm.position + Vector2(0, 60)
+		# 모닥불: 대장간 앞마당
+		camp_fire = dungeon.fpos(Vector2(rm.cx, rm.cy + 150))
+		_camp_fx = Node2D.new()
+		_camp_fx.position = camp_fire
+		_camp_fx.z_index = -1
+		_camp_fx.draw.connect(_draw_camp_fire)
+		ent_layer.add_child(_camp_fx)
+		_small_light(camp_fire + Vector2(0, -10), Color(1, 0.6, 0.3), 0.45)
+		_small_light(sm.position + Vector2(0, -60), Color(1, 0.75, 0.45), 0.35)
+		return
+
+
+## 대장간 열기 (야영지는 중간 보스를 잡은 뒤에만)
+func _smith_open() -> void:
+	if smith_locked():
+		log_msg("중간 보스를 쓰러뜨려야 야영지 대장간을 쓸 수 있어요", Color(1, 0.6, 0.5))
+		return
+	hud.shop.open_shop()
+
+
+## 야영지 모닥불 그림: 돌 테두리 + 흔들리는 불꽃
+func _draw_camp_fire() -> void:
+	var c := _camp_fx
+	c.draw_set_transform(Vector2.ZERO, 0, Vector2(1, 0.5))
+	c.draw_circle(Vector2.ZERO, FIRE_R, Color(1, 0.6, 0.25, 0.06 + 0.03 * sin(time * 2.0)))
+	c.draw_circle(Vector2.ZERO, 34, Color(0, 0, 0, 0.35))
+	for i in 10:
+		var a := TAU * i / 10.0
+		c.draw_circle(Vector2(cos(a), sin(a)) * 30, 7, Color(0.35, 0.32, 0.3))
+	c.draw_set_transform(Vector2.ZERO)
+	c.draw_line(Vector2(-16, 4), Vector2(16, -4), Color(0.35, 0.22, 0.12), 6)
+	c.draw_line(Vector2(-16, -4), Vector2(16, 4), Color(0.3, 0.19, 0.1), 6)
+	for i in 6:
+		var k := time * 6.0 + i * 1.7
+		var r := 13.0 + sin(k) * 4.0
+		c.draw_circle(Vector2(sin(k * 0.7) * 7, -8 - i * 5), r * (1.0 - i * 0.13), Color(1, 0.45 + i * 0.08, 0.15, 0.6))
+
+
+## 야영지 모닥불 곁: 체력·마나 가득, 무적, 주변 몬스터 어그로 풀기 (용병도 회복)
+const FIRE_R := 120.0
+func _camp_tick() -> void:
+	if camp_fire == Vector2.INF or player == null or player.dead:
+		return
+	_camp_fx.queue_redraw()
+	var near := player.position.distance_to(camp_fire) < FIRE_R
+	if near:
+		player.hp = player.stats.hp
+		player.mp = player.stats.mp
+		player.buff["inv"] = maxf(float(player.buff.get("inv", 0.0)), 0.3)
+		for m in mercs:
+			if is_instance_valid(m) and not m.dead and m.position.distance_to(camp_fire) < FIRE_R * 2.5:
+				m.hp = float(m.stats.hp)
+		for e in enemies():
+			if e.boss == "" and not e.dummy and e.position.distance_to(camp_fire) < 900:
+				e.aggro = false
+				e.calm_t = 2.0
+				e.velocity = Vector2.ZERO
+		if not _at_fire:
+			log_msg("모닥불의 온기: 체력·마나가 가득 차고, 곁에 있는 동안 무적이에요. 몬스터가 쫓아오지 않아요.", Color(1, 0.75, 0.45))
+			FX.ring(fx_layer, player.position, 60, Color(1, 0.7, 0.4), 0.5)
+	_at_fire = near
+
+
+## 야영지 대장간 잠김: 관문이 있는 막에서 중간 보스를 아직 못 잡았을 때
+func smith_locked() -> bool:
+	return not in_town and not gate.is_empty() and not gate.open
 
 
 func _open_gate() -> void:
@@ -986,10 +1158,20 @@ func g_hint() -> String:
 	var a := near_interact()
 	if a.is_empty():
 		return ""
-	return "축복의 정수 흡수" if a.kind == "orb" else "축복의 제단 활성화"
+	match str(a.kind):
+		"orb": return "축복의 정수 흡수"
+		"chest": return "보물상자 열기"
+		"salt": return "스킬 강화 제단 활성화"
+	return "축복의 제단 활성화"
 
 
 func _use_interact(a: Dictionary) -> void:
+	if a.kind == "chest":
+		_open_chest(a)
+		return
+	if a.kind == "salt":
+		_use_salt(a)
+		return
 	a.used = true
 	FX.ring(fx_layer, a.pos, 70, Color(0.8, 0.7, 1), 0.5)
 	if a.has("cry"):
@@ -1009,6 +1191,8 @@ func _settle(last: bool) -> void:
 	var rows: Array = [["완수 보상금", int(act_def.get("reward", 0))]]
 	if player.hp >= player.stats.hp * 0.5:
 		rows.append(["생존 보상금 (체력 50% 이상)", 80])
+	if act_elites > 0:
+		rows.append(["엘리트 처치 %d마리" % act_elites, int(round(act_elites * 25 * elite_norm()))])
 	var tot := 0
 	for r in rows:
 		tot += int(r[1])
@@ -1040,6 +1224,40 @@ func _open_town_portal() -> void:
 	portal_pos = dungeon.fpos(Vector2(field.rooms[-1].cx, field.rooms[-1].cy)) if field else dungeon.center_of(dungeon.rooms[-1].get_center())
 	portal_to = "town"
 	log_msg("포털이 열렸습니다. 마을로 돌아가 정비하세요.", Color(1, 0.89, 0.64))
+
+
+## 엘리트 등장 설정: 난이도 (5번째 에피소드는 한 단계 위). kid 는 둥지 새끼용 (난이도 그대로)
+func elite_cfg(room: bool) -> Dictionary:
+	var i := mini(3, Game.diff + (1 if room and Game.ep == 4 else 0))
+	return DB.elite[i]
+
+
+func elite_norm() -> float:
+	var c := elite_cfg(true)
+	return minf(1.0, 0.6 / (float(c.n) * float(c.p)))
+
+
+func on_elite_made() -> void:
+	if _seen_elite:
+		return
+	_seen_elite = true
+	if not Game.get_meta("seen_elite", false):
+		Game.set_meta("seen_elite", true)
+		log_msg.call_deferred("엘리트 몬스터 등장! 접두어마다 특수 능력이 있고, 잡으면 마법의 돌이 잘 나옵니다.", Color(1, 0.85, 0.42))
+
+
+## 폭발하는 엘리트: 1초 경고 뒤 폭발 (플레이어·용병)
+func elite_blast(p: Vector2, r: float, d: float) -> void:
+	FX.ring(fx_layer, p, r, Color(1, 0.7, 0.28), 1.0)
+	get_tree().create_timer(1.0, false).timeout.connect(func():
+		FX.burst(fx_layer, p, Color(1, 0.7, 0.28), 30, 280)
+		FX.ring(fx_layer, p, r, Color(1, 0.82, 0.48), 0.4)
+		shake(6.0)
+		var ts: Array = [player]
+		ts.append_array(mercs)
+		for t in ts:
+			if is_instance_valid(t) and not t.dead and t.position.distance_to(p) < r + 14:
+				t.take_hit(d, true, null))
 
 
 func _rew_norm() -> float:
@@ -1338,6 +1556,8 @@ func _process(dt: float) -> void:
 			Game.run_time += dt
 	_aug_check(dt)
 	_net_tick(dt)
+	_camp_tick()
+	_meter_tick()
 	_seal_tick()
 	if _shake > 0:
 		_shake = maxf(0.0, _shake - dt * 30)
@@ -1359,7 +1579,7 @@ func _process(dt: float) -> void:
 	if _want_smith and town_npc != Vector2.INF and player.position.distance_to(town_npc) < 90:
 		_want_smith = false
 		player.path = PackedVector2Array()
-		hud.shop.open_shop()
+		_smith_open()
 	queue_redraw()
 	_labels.queue_redraw()
 	if in_town:
@@ -1453,7 +1673,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 			hud.show_augs()
 	if ev.is_action_pressed("shop"):
 		if in_town or (town_npc != Vector2.INF and player.position.distance_to(town_npc) < 160):
-			hud.shop.open_shop()
+			_smith_open()
 		elif Game.s_calls > 0:   # 룬 보급로: 어디서나 대장간 부르기
 			Game.s_calls -= 1
 			log_msg("보급로: 대장간을 불렀습니다 (남은 횟수 %d)" % Game.s_calls, Color(0.8, 0.7, 1))
@@ -1499,7 +1719,7 @@ func _click(p: Vector2, fresh: bool) -> void:
 		if fresh or player.target != best:
 			player.order_attack(best)
 		return
-	if fresh and in_town and town_npc != Vector2.INF and p.distance_to(town_npc + Vector2(0, -40)) < 70:
+	if fresh and town_npc != Vector2.INF and p.distance_to(town_npc + Vector2(0, -40)) < 70:
 		_want_smith = true
 		player.order_move(town_npc)
 		return
@@ -1538,6 +1758,13 @@ func _draw_decor() -> void:
 
 
 func _draw_labels() -> void:
+	if not in_town and town_npc != Vector2.INF:
+		if smith_locked():
+			_label(town_npc + Vector2(0, -150), "대장간 (중간 보스를 쓰러뜨리면 열림)", Color(0.7, 0.65, 0.6), 13)
+		else:
+			_label(town_npc + Vector2(0, -150), "대장간", Color(0.95, 0.76, 0.31))
+	if not in_town and camp_fire != Vector2.INF:
+		_label(camp_fire + Vector2(0, -70), "모닥불", Color(1, 0.72, 0.42), 13)
 	if in_town:
 		_label(town_npc + Vector2(0, -150), "대장간", Color(0.95, 0.76, 0.31))
 		_label(dungeon.town_pos(Vector2(600, 1320)) + Vector2(0, 30), "훈련장 — 짚인형으로 DPS 측정", Color(0.91, 0.86, 0.75), 13)
@@ -1600,3 +1827,234 @@ func save_mercs() -> void:
 
 func living_mercs() -> Array:
 	return mercs.filter(func(m): return is_instance_valid(m) and not m.dead)
+
+
+# ------------------------------------------------------------------ 보물상자 · 스킬 강화 제단 (웹판 placeChests · offerSkAlt)
+## 보물상자: 쉬움 2, 보통 3~4, 어려움 5~6개. 일반 방에만 (시작·보스·야영지·중간 보스·안전 방 제외)
+## 열면 1.7초 흔들리다가: 미믹 50% · 골드 100~200G 36% · 마법의 돌 10% · 축복 3% · 스킬 증강 1%
+func _build_chests() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = Game.run_seed * 131 + Game.act * 7919 + Game.ep * 101 + Game.diff * 17 + 4242
+	var n := 2
+	if Game.diff == 1:
+		n = 3 + (1 if rng.randf() < 0.5 else 0)
+	elif Game.diff >= 2:
+		n = 5 + (1 if rng.randf() < 0.5 else 0)
+	var cand: Array = []
+	for i in field.rooms.size():
+		var rm: Dictionary = field.rooms[i]
+		if i == 0 or rm.get("boss", false) or rm.get("camp", false) or rm.get("midb", false) or rm.get("safe", false) or rm.get("filler", false):
+			continue
+		cand.append(rm)
+	var placed: Array = []
+	var tries := 0
+	while placed.size() < n and tries < 600 and not cand.is_empty():
+		tries += 1
+		var rm: Dictionary = cand[rng.randi() % cand.size()]
+		var rr := 40.0 + rng.randf() * minf(float(rm.w), float(rm.h)) * 0.32
+		var p := dungeon.fpos(Vector2(rm.cx, rm.cy) + Vector2.from_angle(rng.randf() * TAU) * rr)
+		var roll := rng.randf()
+		var g := 100 + rng.randi() % 101
+		if not _open_spot(p, 34):
+			continue
+		if placed.any(func(q): return q.distance_to(p) < 260):
+			continue
+		if interacts.any(func(q): return q.pos.distance_to(p) < 130):
+			continue
+		placed.append(p)
+		var nd := Node2D.new()
+		nd.position = p
+		nd.process_mode = Node.PROCESS_MODE_ALWAYS
+		ent_layer.add_child(nd)
+		var a := {"pos": p, "kind": "chest", "used": false, "roll": roll, "g": g, "st": 0, "t0": 0, "node": nd, "label": "보물상자"}
+		nd.draw.connect(_draw_chest.bind(a))
+		interacts.append(a)
+
+
+func _open_spot(p: Vector2, r: float) -> bool:
+	for o in [Vector2.ZERO, Vector2(r, 0), Vector2(-r, 0), Vector2(0, r), Vector2(0, -r)]:
+		if not dungeon.is_floor(dungeon.cell_of(p + o)):
+			return false
+	return true
+
+
+static func chest_res(roll: float) -> Array:
+	if roll < 0.01: return ["aug", 1, "스킬 증강"]
+	if roll < 0.04: return ["boon", 3, "축복"]
+	if roll < 0.14: return ["stone", 10, "마법의 돌"]
+	if roll < 0.5: return ["gold", 36, "골드"]
+	return ["mimic", 50, "미믹"]
+
+
+func _open_chest(a: Dictionary) -> void:
+	a.used = true
+	a.st = 1
+	a.t0 = Time.get_ticks_msec()
+	player.buff["inv"] = maxf(float(player.buff.get("inv", 0.0)), 1.0)
+	log_msg("보물상자를 엽니다…", Color(1, 0.85, 0.45))
+	var frz := not Net.online
+	if frz:
+		get_tree().paused = true
+	var tm := get_tree().create_timer(1.7, true)
+	tm.timeout.connect(func():
+		if frz:
+			get_tree().paused = false
+		_chest_resolve(a))
+
+
+func _chest_resolve(a: Dictionary) -> void:
+	var r := chest_res(float(a.roll))
+	var k: String = r[0]
+	var pos: Vector2 = a.pos
+	player.buff["inv"] = maxf(float(player.buff.get("inv", 0.0)), 1.0)
+	if k == "mimic":
+		a.st = 3
+		shake(8.0)
+		FX.text_at(fx_layer, pos + Vector2(0, -50), "므엑~!", Color(1, 0.42, 0.29), 26)
+		FX.burst(fx_layer, pos, Color(0.79, 0.64, 0.29), 30, 240)
+		hud.banner("미믹이다!", "보물상자가 미믹으로 변했습니다")
+		log_msg("보물상자가 미믹이었습니다! 므엑~!", Color(1, 0.7, 0.54))
+		var e := spawn_enemy("mimic", pos)
+		if e:
+			e.aggro = true
+	else:
+		a.st = 2
+		var nm: String = r[2] if k != "gold" else "골드 %dG" % int(a.g)
+		hud.banner("축하합니다!", "%d%% 확률로 %s에 당첨되셨습니다!" % [r[1], nm])
+		log_msg("축하합니다! %d%% 확률로 %s에 당첨되셨습니다!" % [r[1], nm], Color(1, 0.85, 0.42))
+		FX.ring(fx_layer, pos, 90, Color(1, 0.85, 0.42), 0.6)
+		FX.burst(fx_layer, pos + Vector2(0, -20), Color(1, 0.85, 0.42), 30, 260)
+		match k:
+			"gold":
+				player.gold += int(a.g)
+				Game.merc_earn(float(a.g))
+			"stone":
+				player.stones += 1
+			"aug":
+				Game.aug_pick += 1
+				hud.show_augs()
+			"boon":
+				if not player.dead:
+					hud.show_boons("보물상자", Callable())
+	(a.node as Node2D).queue_redraw()
+
+
+## 상자 그림 (웹판 drawChest): 열리는 동안 흔들리고(미믹이면 더 세게) 뚜껑이 열려요
+func _draw_chest(a: Dictionary) -> void:
+	var c: Node2D = a.node
+	if int(a.st) == 3:
+		return
+	var el := 0.0
+	if int(a.st) == 1:
+		el = minf(1.0, (Time.get_ticks_msec() - int(a.t0)) / 1700.0)
+		c.queue_redraw()
+	elif int(a.st) == 2:
+		el = 1.0
+	var mim: bool = int(a.st) == 1 and chest_res(float(a.roll))[0] == "mimic"
+	var tt := Time.get_ticks_msec() / 1000.0
+	var sh := 0.0
+	if int(a.st) == 1:
+		sh = sin(tt * (50.0 if mim else 30.0)) * ((3.0 + el * 4.0) if mim else 1.5) * (1.0 - el * 0.3)
+	c.draw_set_transform(Vector2(sh, 0))
+	c.draw_set_transform(Vector2(sh, 4), 0, Vector2(1, 0.4))
+	c.draw_circle(Vector2.ZERO, 28, Color(0, 0, 0, 0.35))
+	c.draw_set_transform(Vector2(sh, 0))
+	c.draw_rect(Rect2(-24, -26, 48, 30), Color("6a4424"))
+	c.draw_rect(Rect2(-24, 0, 48, 4), Color("4a2e18"))
+	c.draw_rect(Rect2(-24, -20, 48, 3), Color("c9a24a"))
+	c.draw_rect(Rect2(-4, -22, 8, 10), Color("f2c14e"))
+	var lid: float = 1.0 if int(a.st) == 2 else (minf(1.0, el * 1.4) * 0.6 if mim else maxf(0.0, (el - 0.25) / 0.6))
+	c.draw_set_transform(Vector2(sh, -26), -minf(1.0, lid) * 1.1)
+	c.draw_rect(Rect2(-26, -12, 52, 13), Color("8a5a2e"))
+	c.draw_rect(Rect2(-26, -3, 52, 3), Color("c9a24a"))
+	c.draw_set_transform(Vector2.ZERO)
+	if int(a.st) == 0:   # 반짝임
+		var k := 0.5 + 0.5 * sin(tt * 3.0)
+		c.draw_circle(Vector2(14, -30), 2.0 + k * 1.5, Color(1, 0.95, 0.7, 0.6 * k))
+
+
+## 스킬 강화 제단: 막마다 하나 (일반 방 하나, 축복 제단 방 제외). 무작위 강화 하나, 마법의 돌 1개로 다시 뽑기
+func _build_salt_altar() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = Game.run_seed * 31 + Game.act * 977 + Game.ep * 53 + 12345
+	var cand: Array = []
+	for i in field.rooms.size():
+		var rm: Dictionary = field.rooms[i]
+		if i == 0 or rm.get("boss", false) or rm.get("camp", false) or rm.get("midb", false) or rm.get("safe", false) or rm.get("altar", false) or rm.get("filler", false):
+			continue
+		cand.append(rm)
+	if cand.is_empty():
+		return
+	var rm: Dictionary = cand[rng.randi() % cand.size()]
+	var p := dungeon.fpos(Vector2(rm.cx, rm.cy))
+	interacts.append({"pos": p, "kind": "salt", "used": false, "t0": -99.0})
+	_altar_sprite(p, true)
+
+
+const BUFFH := ["glad", "barb", "pal", "bard", "sni", "trk", "gun", "pri"]
+const HEALH := ["pri", "pal", "bard", "nec"]
+
+func salt_roll() -> Dictionary:
+	var t := ["sk", "atk"]
+	var eq: Array = Meta.equipped()
+	var core := str(Meta.data.get("core", ""))
+	var has_r := func(id: String) -> bool: return id in eq or core == id
+	if Game.hero in BUFFH or has_r.call("buffp") or has_r.call("c_holy") or has_r.call("c_bard"):
+		t.append("buff")
+	if Game.hero in HEALH or has_r.call("healp") or has_r.call("shieldp") or has_r.call("c_holy") or has_r.call("feast") or has_r.call("vital"):
+		t.append("heal")
+	if [0, 1, 2, 3].any(func(i): return Game.is_move_sk(i)):
+		t.append("mcd")
+	if player.pas in ["blood", "range", "rapid"]:
+		t.append("pas")
+	var k: String = t[randi() % t.size()]
+	var pc := (3 + randi() % 13) / 100.0
+	if k == "buff":
+		return {"k": k, "v": (3 + randi() % 13) / 10.0}
+	if k == "sk":
+		var at := [0, 1, 2, 3].filter(func(i):
+			var d: Dictionary = player.skill_def(i)
+			return float(d.get("b", 0)) > 0 or float(d.get("sc", 0)) > 0)
+		return {"k": k, "i": at[randi() % at.size()] if not at.is_empty() else 0, "v": pc}
+	return {"k": k, "v": pc}
+
+
+func salt_txt(r: Dictionary) -> Array:
+	var p2 := func(x: float) -> String: return "%d%%" % int(round(x * 100))
+	match str(r.k):
+		"sk":
+			var i := int(r.i)
+			return ["공격 스킬 피해 증가", "%s %s 피해 +%s" % ["QWER"[i], player.skill_def(i).get("n", ""), p2.call(r.v)]]
+		"buff": return ["버프 지속시간 증가", "버프 스킬 지속시간 +%.1f초" % float(r.v)]
+		"heal": return ["힐·실드량 증가", "회복량·보호막 +" + p2.call(r.v)]
+		"mcd": return ["이동기 재사용 대기 감소", "이동 스킬 재사용 대기 -" + p2.call(r.v)]
+		"pas": return ["패시브 효율 증가", "패시브 효과 +" + p2.call(r.v)]
+	return ["평타 피해 증가", "기본 공격 피해 +" + p2.call(r.v)]
+
+
+func _use_salt(a: Dictionary) -> void:
+	if not a.has("roll"):
+		a["roll"] = salt_roll()
+	var tx := salt_txt(a.roll)
+	hud.show_salt(tx[0], tx[1], player.stones, func():
+		var r: Dictionary = a.roll
+		if Game.salt.is_empty():
+			Game.salt = Game.salt_blank()
+		if str(r.k) == "sk":
+			Game.salt.sk[int(r.i)] = float(Game.salt.sk[int(r.i)]) + float(r.v)
+		else:
+			Game.salt[r.k] = float(Game.salt.get(r.k, 0.0)) + float(r.v)
+		a.used = true
+		a.erase("roll")
+		player.calc()
+		log_msg("스킬 강화 제단: " + tx[1], Color(0.56, 0.89, 1))
+		FX.ring(fx_layer, a.pos, 70, Color(0.56, 0.89, 1), 0.5)
+		FX.burst(fx_layer, a.pos + Vector2(0, -30), Color(0.56, 0.89, 1), 26, 260)
+		if a.has("cry"):
+			(a.cry as Sprite2D).modulate = Color(0.35, 0.35, 0.4),
+	func():
+		if player.stones < 1:
+			return
+		player.stones -= 1
+		a["roll"] = salt_roll()
+		_use_salt(a))

@@ -28,6 +28,7 @@ var _money: Label
 var _info: RichTextLabel
 var _inv_row: HBoxContainer
 var _sell_pending := ""
+const STONE_ICON := "stone"   # 마법의 돌 그림 (없으면 글자만)
 var _fire_pending := -1
 var who := -1                 # 아이템을 누구 것으로 사나: -1 = 나, 0~ = 용병 번호 (용병은 자기 골드로, 마법의 돌 없이)
 
@@ -139,7 +140,7 @@ func refresh() -> void:
 	var p: Player = world.player
 	if who >= Game.mercs.size():
 		who = -1
-	_money.text = "%d G    돌 %d    " % [p.gold, p.stones]
+	_money.text = "%d G    마법의 돌 %d    " % [p.gold, p.stones]
 	if who >= 0:
 		_money.text = "%s 용병 %d G  ·  나 %d G    " % [DB.heroes[Game.mercs[who].h].name, _mgold(who), p.gold]
 	for c in _tabs.get_children():
@@ -234,7 +235,7 @@ func _item_cell(id: String, state: String, why: String) -> Button:
 	var t := int(it.t)
 	var sub := "%dG" % Game.price(id)
 	if Game.STONE_COST[t] > 0 and who < 0:
-		sub += " · 돌 %d" % Game.STONE_COST[t]
+		sub += " · 마법의 돌 %d" % Game.STONE_COST[t]
 	var tag: String = {"own": "보유", "done": "✓ 완료", "buy": sub, "next": sub, "lock": sub}[state]
 	var tag_c: Color = {"own": GOLD, "done": Color(0.55, 0.75, 0.55), "buy": Color.WHITE, "next": Color(1, 0.5, 0.45), "lock": Color(0.5, 0.5, 0.5)}[state]
 	var b := _cell(load("res://art/icons/item/%s.png" % id), str(it.n), tag, TIER_C[t], tag_c, 228)
@@ -357,6 +358,33 @@ func _util_tab(p: Player) -> void:
 		r1.add_child(b)
 	_body.add_child(_lbl("물약", 15, GOLD, font))
 	_body.add_child(r1)
+	# 판매: 물약 30G, 마법의 돌 200G
+	_body.add_child(_lbl("판매", 15, GOLD, font))
+	var rs := HBoxContainer.new()
+	rs.add_theme_constant_override("separation", 6)
+	for i in 3:
+		var nm: String = ["체력 물약", "마나 물약", "마법의 돌"][i]
+		var have: int = p.pots[i] if i < 2 else p.stones
+		var price: int = Game.POT_SELL if i < 2 else Game.STONE_SELL
+		var ic: Texture2D = load("res://art/icons/util/%s.png" % ["pot_hp", "pot_mp", STONE_ICON][i]) if i < 2 or ResourceLoader.exists("res://art/icons/util/%s.png" % STONE_ICON) else null
+		var b := _cell(ic, nm + " 팔기", "+%dG · 가진 수 %d" % [price, have], Color.WHITE, Color(0.6, 1, 0.6) if have > 0 else Color(0.6, 0.55, 0.5), 228)
+		if have <= 0:
+			b.modulate = Color(0.6, 0.6, 0.6)
+		b.mouse_entered.connect(func(): _info.text = "[b]%s 팔기[/b]   1개를 %dG에 팝니다" % [nm, price])
+		b.pressed.connect(func():
+			if i < 2:
+				if p.pots[i] <= 0:
+					return
+				p.pots[i] -= 1
+			else:
+				if p.stones <= 0:
+					return
+				p.stones -= 1
+			p.gold += price
+			world.log_msg("%s 판매 +%dG" % [nm, price], GOLD)
+			refresh())
+		rs.add_child(b)
+	_body.add_child(rs)
 	_body.add_child(_lbl("장화 (원정당 1개)", 15, GOLD, font))
 	var r2 := HBoxContainer.new()
 	r2.add_theme_constant_override("separation", 6)
@@ -415,7 +443,7 @@ func _skill_tab(p: Player) -> void:
 		var g: int = 0 if mx else Game.MODC_G[i][lvl]
 		var s: int = 0 if mx else Game.MODC_S[i][lvl]
 		var ok: bool = not mx and p.gold >= g and p.stones >= s
-		var sub := "최대 단계" if mx else "%dG · 돌 %d" % [g, s]
+		var sub := "최대 단계" if mx else "%dG · 마법의 돌 %d" % [g, s]
 		var b := _cell(world.hud._icons[i] if world.hud._icons.size() > i else null, "%s %s  %d/3" % [keys[i], k.n, lvl], sub, Color.WHITE, GOLD if mx else (Color.WHITE if ok else Color(1, 0.5, 0.45)), 228)
 		var red := "1초" if i == 3 else "0.5초"
 		b.mouse_entered.connect(func(): _info.text = "[b]%s 연마[/b]   단계마다 재사용 대기 −%s (지금 %.1f초)" % [k.n, red, p.skill_cd(i)])

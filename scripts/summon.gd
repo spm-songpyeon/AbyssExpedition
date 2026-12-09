@@ -87,9 +87,11 @@ func _physics_process(dt: float) -> void:
 		_aura_cd -= dt
 		if _aura_cd <= 0:
 			_aura_cd = 0.5
+			world.dmg_tag = "pet"
 			for e in world.enemies():
 				if not e.dead and e.position.distance_to(position) < aura_r + e.radius:
 					e.take_hit(aura_fn.call(), true, _src(), false)
+			world.dmg_tag = ""
 	queue_redraw()
 
 
@@ -170,6 +172,7 @@ func _attack(e: Node2D) -> void:
 		pr.home = e
 	if on_shot.is_valid():
 		pr.on_hit = on_shot
+	pr.tag = "pet"
 	world.proj_layer.add_child(pr)
 
 
