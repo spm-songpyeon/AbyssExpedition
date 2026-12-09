@@ -24,6 +24,10 @@ var thrust_re := 0.0            # 섬광 찌르기 한 번 더 쓸 수 있는 �
 var axe_boom_out := false
 var _faith_ms := 0
 var bone_left := 0.0            # 본 쉴드로 받은 보호막 중 남은 양
+var thrust_n := 0               # 섬광 찌르기 연속 횟수
+var cmd_target: Enemy = null    # 지휘 증강: 소환수가 먼저 노릴 적
+var turrets: Array = []         # 쌍둥이 포탑
+var roll_ch := 0                # 연속 구르기 남은 횟수
 
 
 func setup(pl: Player) -> void:
@@ -46,7 +50,7 @@ func _physics_process(dt: float) -> void:
 			i += 1
 	# 지뢰 충전: 15초마다 1개 (최대 3개)
 	if p.has_skill("sni_mine") or p.has_skill("mag_mine"):
-		if mine_ch < 3:
+		if mine_ch < mine_max():
 			_mine_t += dt
 			if _mine_t >= 15.0:
 				_mine_t = 0.0
@@ -64,6 +68,10 @@ func _physics_process(dt: float) -> void:
 			for e in _in(banshee.position, 200):
 				e.stun = maxf(e.stun, 1.0)
 	pets = pets.filter(func(x): return is_instance_valid(x))
+
+
+func mine_max() -> int:
+	return 3 + int(V("sn_ech"))
 
 
 func later(t: float, f: Callable) -> void:
@@ -106,7 +114,7 @@ func hit(e: Enemy, d: float, magic: bool, crit_ok := false, crit_d := -1.0) -> f
 		crit = true
 		d = (crit_d * _mul) if crit_d > 0 else d * (1.5 + float(p.stats.cdm))
 		if p.pas == "resonate":
-			p.mp = minf(p.stats.mp, p.mp + 3.0)
+			p.mp = minf(p.stats.mp, p.mp + (V("ea_mana") if A("ea_mana") > 0 else 3.0))
 	_cast_hit = true
 	# 신앙의 불꽃: 스킬이 적을 맞히면 1스택 (한 번 시전에 여러 번 쌓이지 않게 0.4초에 1번)
 	if p.pas == "faith" and p.faith < 5 and Time.get_ticks_msec() - _faith_ms > 400:
@@ -115,7 +123,9 @@ func hit(e: Enemy, d: float, magic: bool, crit_ok := false, crit_d := -1.0) -> f
 		if p.faith == 5:
 			say("신앙 5스택", Color(1, 0.95, 0.6))
 	if p.buff.has("slowsong"):
-		e.slow = maxf(e.slow, 1.0)
+		e.slow = maxf(e.slow, 1.5 if A("bh_eslow") > 0 else 1.0)
+		if A("bh_edmg") > 0:
+			e.take_hit(_ap() * V("bh_edmg") / 100.0, true, p, false)
 	return e.take_hit(d, magic, p, false, crit)
 
 
@@ -229,6 +239,110 @@ func say(s: String, c := Color(1, 0.95, 0.8)) -> void:
 	FX.text_at(w.fx_layer, p.position + Vector2(0, -66), s, c, 14)
 
 
+## 증강 레벨·숫자 (짧게)
+func A(id: String) -> int:
+	return Game.al(id)
+
+
+func V(id: String, i := 0) -> float:
+	return Game.av(id, i)
+
+
+## 평타가 적을 맞힐 때 (근접은 바로, 원거리는 투사체가 닿을 때) — 평타 증강
+func on_basic_hit(e: Enemy, d: float, a: float) -> void:
+	if e == null or not is_instance_valid(e):
+		return
+	var c := e.position
+	# 검투사
+	if A("gl_aoe") > 0 and randf() < V("gl_aoe") / 100.0:
+		for x in _in(c, 100):
+			if x != e:
+				x.take_hit(d * 0.6, false, p, false)
+		FX.ring(w.fx_layer, c, 100, Color(1, 0.85, 0.6), 0.3)
+	if A("gl_wave") > 0 and randf() < V("gl_wave") / 100.0:
+		var pr := shoot(a, d * 0.8, false, "", 900, 500, 99, 18)
+		pr.col = Color(0.9, 0.95, 1)
+	if A("du_twin") > 0 and randf() < V("du_twin") / 100.0 and not e.dead:
+		later(0.1, func():
+			if is_instance_valid(e) and not e.dead:
+				e.take_hit(d * 0.5, false, p, true)
+				FX.slash(w.fx_layer, e.position + Vector2(0, -14), a + 1.2, 24, Color(0.9, 0.95, 1)))
+	if A("du_bleed") > 0 and not e.dead:
+		e.bleed(_ad() * V("du_bleed") / 100.0, 3.0)
+	# 성기사
+	if A("pl_ah") > 0 and randf() < 0.3:
+		var lo := lowest_ally(false)
+		if lo:
+			heal_ally(lo, 5 + 0.3 * _ap())
+	if A("pl_as") > 0 and randf() < 0.3:
+		var lo := lowest_ally(false)
+		if lo:
+			shield_ally(lo, 3 + lo.stats.hp * 0.05)
+	if A("pm_ah") > 0 and randf() < V("pm_ah") / 100.0:
+		heal(p.stats.hp * 0.03)
+	if A("pm_asl") > 0 and not e.dead:
+		e.slow = maxf(e.slow, 1.0)
+	# 바바리안
+	if A("br_as") > 0 and randf() < V("br_as") / 100.0:
+		p.br_as_n = mini(5, p.br_as_n + 1) if p.buff.has("br_as") else 1
+		p.buff["br_as"] = 2.0
+	if A("br_wcd") > 0 and randf() < 0.25:
+		p.cd[1] = maxf(0.0, p.cd[1] - V("br_wcd"))
+	# 성직자
+	if A("ph_atk") > 0 and randf() < V("ph_atk") / 100.0:
+		heal(p.stats.hp * 0.03)
+	if A("ph_amana") > 0:
+		p.mp = minf(p.stats.mp, p.mp + V("ph_amana"))
+	if A("pj_atk") > 0 and randf() < V("pj_atk") / 100.0:
+		FX.beam(w.fx_layer, c, Color(1, 0.95, 0.6), 14)
+		for x in _in(c, 50):
+			x.take_hit(2 + 0.3 * _ap(), true, p, false)
+	if A("pj_burn") > 0 and not e.dead:
+		e.bleed(_ap() * V("pj_burn") / 100.0, 2.0)
+	# 강령술사
+	if A("nm_atk") > 0:
+		p.mp = minf(p.stats.mp, p.mp + V("nm_atk"))
+	if A("nm_curse") > 0 and not e.dead:
+		e.mvuln = maxf(e.mvuln, V("nm_curse") / 100.0)
+		e.mvuln_t = 2.0
+	if A("ns_cmd") > 0:
+		p.buff["cmd"] = 3.0
+		cmd_target = e
+	if A("ns_atk") > 0 and randf() < V("ns_atk") / 100.0:
+		var pr := shoot(a, 0.4 * _ap(), true, "arrow", 800, 500, 0, 8)
+		pr.home = e
+	# 원소술사
+	if A("ee_atk") > 0 and randf() < V("ee_atk") / 100.0:
+		for x in _in(c, 60):
+			x.take_hit(0.4 * _ap(), true, p, false)
+		FX.ring(w.fx_layer, c, 60, Color(1, 0.55, 0.2), 0.3)
+	if A("ee_acool") > 0:
+		p.cd[0] = maxf(0.0, p.cd[0] - V("ee_acool"))
+	if A("ea_atk") > 0 and not e.dead:
+		e.take_hit((_ad() + _ap()) * V("ea_atk") / 100.0, true, p, false)
+	if A("ea_acrit") > 0 and e.last_crit:
+		p.cd[0] = maxf(0.0, p.cd[0] - 1.0)
+	# 건슬링거
+	if A("gn_ric") > 0 and randf() < V("gn_ric") / 100.0:
+		var nx := nearest(c, 250, [e])
+		if nx:
+			FX.line(w.fx_layer, c + Vector2(0, -16), nx.position + Vector2(0, -16), Color(1, 0.85, 0.5), 2, 0.15)
+			nx.take_hit(d * 0.5, false, p, true)
+	# 바드
+	if A("bh_atk") > 0 and randf() < V("bh_atk") / 100.0 and p.pas == "resonance":
+		p.res_n = mini(res_cap(), p.res_n + 1)
+		p.buff["res"] = 10.0
+	if A("bh_amp") > 0:
+		p.mp = minf(p.stats.mp, p.mp + V("bh_amp"))
+	if A("bd_atk") > 0 and not e.dead:
+		add_dis(e)
+	if A("bd_aslow") > 0 and not e.dead:
+		e.slow = maxf(e.slow, 1.0)
+	# 느림의 선율 중 추가 마법 피해
+	if p.buff.has("slowsong") and A("bh_edmg") > 0 and not e.dead:
+		e.take_hit(_ap() * V("bh_edmg") / 100.0, true, p, false)
+
+
 func _ad() -> float:
 	return float(p.stats.ad)
 
@@ -250,33 +364,45 @@ func cast(i: int, aim: Vector2) -> void:
 	if p.pas == "cycle" and k.has("el"):
 		var el := str(k.el)
 		if _el != "" and el != _el:
-			_mul *= 1.30 if (_el2 == "fire" and _el == "frost" and el == "bolt") else 1.15
+			var tune := (V("ee_tune") - 15.0) / 100.0 if A("ee_tune") > 0 else 0.0
+			_mul *= (1.30 if (_el2 == "fire" and _el == "frost" and el == "bolt") else 1.15) + tune
+			if A("ee_mana") > 0:
+				p.mp = minf(p.stats.mp, p.mp + V("ee_mana"))
 		_el2 = _el
 		_el = el
-	var faith_boom := p.pas == "faith" and p.faith >= 5
+	var faith_boom := p.pas == "faith" and p.faith >= faith_cap()
 	match id:
 		# ------------------------------------------------ 검투사 · 대검
 		"glad_spin":
-			aoe(p.position, 120, d, false, Color(1, 0.84, 0.63))
+			var got := aoe(p.position, 120.0 * (1.0 + V("gl_qr") / 100.0), d, false, Color(1, 0.84, 0.63))
+			if A("gl_qls") > 0 and got.size() > 0:
+				heal(d * _mul * got.size() * V("gl_qls") / 100.0 / p.res_mul())
 		"glad_iron":
-			p.buff["iron"] = 3.0
+			p.buff["iron"] = 3.0 + V("gl_wd")
 			FX.ring(w.fx_layer, p.position, 50, Color(0.75, 0.8, 0.9), 0.5)
 			say("강철 의지", Color(0.8, 0.85, 1))
 		"glad_charge":
-			dash(dir, 230, 900, d, {"stun": 0.0, "end": func(): aoe(p.position, 130, d, false, Color(1, 0.8, 0.5))})
+			var er := 130.0 * (1.0 + V("gl_ea") / 100.0)
+			dash(dir, 230.0 * (1.3 if A("gl_er") > 0 else 1.0), 900, d, {"stun": 0.0, "end": func():
+				for e in aoe(p.position, er, d, false, Color(1, 0.8, 0.5)):
+					if A("gl_es") > 0:
+						e.stun = maxf(e.stun, 1.0)})
 		"glad_slam":
-			FX.ring(w.fx_layer, p.position, 320, Color(1, 0.6, 0.3, 0.5), 0.45)
-			later(0.45, func():
+			var wind := 0.45 * (1.0 - V("gl_rw") / 100.0)
+			FX.ring(w.fx_layer, p.position, 320, Color(1, 0.6, 0.3, 0.5), wind)
+			later(wind, func():
 				for e in aoe(p.position, 320, d, false, Color(1, 0.6, 0.3)):
 					e.stun = maxf(e.stun, 1.0)
 				FX.burst(w.fx_layer, p.position, Color(0.6, 0.45, 0.3), 30, 260)
 				w.shake(8))
 		# ------------------------------------------------ 검투사 · 쌍검
 		"dual_thrust":
-			var second := thrust_re > 0
+			var again := thrust_re > 0
 			thrust_re = 0.0
+			thrust_n = thrust_n + 1 if again else 0
+			var max_re := 2 if A("du_q2") > 0 else 1
 			dash(dir, 250, 1300, d, {"end": func():
-				if not second and p._dash_hits > 0:
+				if thrust_n < max_re and p._dash_hits > 0:
 					p.cd[0] = 0.0
 					thrust_re = 3.0
 					say("한 번 더!", Color(1, 0.9, 0.5))})
@@ -285,23 +411,32 @@ func cast(i: int, aim: Vector2) -> void:
 			dash(-dir, 170, 1200, 0.0, {"inv": true})
 			p.buff["inv"] = 0.5
 			p.buff["crit_next"] = 99.0
-			p.crit_n = 2
+			p.crit_n = int(V("du_wcrit")) if A("du_wcrit") > 0 else 2
+			if A("du_wms") > 0:
+				p.buff["wms"] = 1.5
 			say("잔상", Color(0.8, 0.9, 1))
 		"dual_dance":
-			_dance(int(k.get("hits", 3)), 0.15, 350, d)
+			_dance(int(k.get("hits", 3)) + (1 if A("du_e4") > 0 else 0), 0.15, 350, d)
 		"dual_storm":
-			p.buff["inv"] = 2.6
-			_dance(int(k.get("hits", 8)), 2.5 / 8.0, 300, d, 70.0)
+			var sh := int(k.get("hits", 8)) + (3 if A("du_rlong") > 0 else 0) - (3 if A("du_rshort") > 0 else 0)
+			p.buff["inv"] = 2.6 * sh / 8.0
+			_dance(sh, 2.5 / 8.0, 300, d, 70.0)
 		# ------------------------------------------------ 추적자
 		"trk_rain":
 			var c := clamp_to(p.position, aim, 600)
-			var z := _zone(c, 150, 1.3, 9.0, Color(1, 0.9, 0.6), Callable())
-			z.on_tick = func(_h): pass
+			var z := _zone(c, 150, 1.3, 0.25, Color(1, 0.9, 0.6), Callable())
+			z.on_tick = func(_h):
+				if A("tr_qas") > 0 and p.position.distance_to(c) < 150:
+					p.buff["rainas"] = 0.4
 			var m := _mul
 			for n in 4:
 				later(0.3 * n + 0.1, func():
 					for e in _in(c, 150):
 						e.take_hit(d * m, false, p, false)
+						if A("tr_qsl") > 0:
+							e.slow = maxf(e.slow, 1.0)
+						if A("tr_qar") > 0:
+							e.shred(V("tr_qar"), 4.0)
 					FX.burst(w.fx_layer, c + Vector2(randf_range(-80, 80), randf_range(-50, 50)), Color(1, 0.9, 0.6), 6, 90))
 		"trk_pierce":
 			var dm := d
@@ -309,26 +444,42 @@ func cast(i: int, aim: Vector2) -> void:
 				p.cd[1] = p.skill_cd(1) * 0.05
 				p.mp += float(k.mp)
 				dm *= 1.0 + float(p.stats.ha)
-			var pr := shoot(a, dm, false, "arrow", 950, 850, 99, 12)
+			var pr := shoot(a, dm, false, "arrow", 950, 850, 99, 12.0 * (1.8 if A("ts_wwide") > 0 else 1.0))
 			pr.scale_k = 1.0
 			if p.pas == "mark":
+				var mv := V("ts_mark") / 100.0 if A("ts_mark") > 0 else 0.10
+				var mt := V("ts_markd") if A("ts_markd") > 0 else 4.0
 				pr.on_hit = func(e):
-					e.vuln = maxf(e.vuln, 0.10)
-					e.vuln_t = 4.0
+					e.vuln = maxf(e.vuln, mv)
+					e.vuln_t = mt
+			if A("ts_wsplit") > 0:
+				pr.on_end = func(at: Vector2):
+					for s in [-1, 1]:
+						var p2 := _shoot_from(at, a + s * 0.35, dm * 0.5, false, 380)
+						p2.spr = "arrow"
 		"trk_snare":
 			var c := clamp_to(p.position, aim, 500)
 			for e in aoe(c, 140, d, true, Color(0.6, 1, 0.6)):
 				e.stun = maxf(e.stun, 1.0)
 			var tick := d * 0.1 * _mul
-			_zone(c, 140, 4.0, 0.5, Color(0.5, 0.9, 0.5), func(hs):
+			var zl := 4.0
+			if A("tr_ez") > 0:
+				tick = d * V("tr_ez") / 100.0 * 0.5 * _mul
+				zl = 3.0
+			if A("tr_eb") > 0:
+				zl = 2.0
+			_zone(c, 140, zl, 0.5, Color(0.5, 0.9, 0.5), func(hs):
 				for e in hs:
 					e.take_hit(tick, true, p, false))
 		"trk_focus":
-			p.buff["focus"] = 6.0
+			p.buff["focus"] = 6.0 + V("ts_rd")
 			say("집중 사격")
 		"trk_roll":
 			dash(dir, 170, 900, 0.0, {"inv": true})
 			p.buff["extra_shot"] = 3.0
+			if A("tr_wst") > 0 and p.buff.has("volley"):
+				p.buff["cloak"] = 1.0
+				say("은신", Color(0.7, 0.8, 0.9))
 		"trk_volley":
 			p.buff["volley"] = 6.0
 			say("집중 사격")
@@ -336,14 +487,21 @@ func cast(i: int, aim: Vector2) -> void:
 		"sni_aim":
 			var n := 1 + int(float(p.stats.cr) / 0.25)
 			var e0 := nearest(aim, 200)
+			var qcr := float(p.stats.cr) + V("sn_qcr") / 100.0
+			var qcd := 1.5 + float(p.stats.cdm) + V("sn_qcd") / 100.0
 			for s in n:
 				later(0.12 * s, func():
 					var aa := a if e0 == null or e0.dead else (e0.position - p.position).angle()
-					var pr := shoot(aa, d * p.range_mul(e0), false, "bullet", 1300, 900, 0, 10)
-					pr.scale_k = 1.0)
+					var dd := d * p.range_mul(e0)
+					var pr := shoot(aa, dd, false, "bullet", 1300, 900, 0, 10)
+					pr.scale_k = 1.0
+					if A("sn_qcr") > 0 or A("sn_qcd") > 0:   # 정조준 사격은 증강이 있으면 치명타가 터져요
+						pr.hit_fn = func(e):
+							var cr := randf() < qcr
+							return e.take_hit(dd * (qcd if cr else 1.0), false, p, false, cr))
 			w.shake(2)
 		"sni_cloak":
-			p.buff["cloak"] = 2.0
+			p.buff["cloak"] = 2.0 + V("sn_wd")
 			p.target = null
 			say("은폐", Color(0.7, 0.8, 0.9))
 		"sni_mine", "mag_mine":
@@ -351,8 +509,8 @@ func cast(i: int, aim: Vector2) -> void:
 			mine_ch -= 1
 			p.cd[i] = 1.0 if mine_ch > 0 else 15.0 - _mine_t
 		"sni_bomb":
-			p.buff["bomb"] = 6.0
-			for n in 12:
+			p.buff["bomb"] = 6.0 + V("sn_rd")
+			for n in 12 + int(V("sn_rd") * 2):
 				later(0.5 * n, func():
 					var e := nearest(p.position, 450)
 					if e == null:
@@ -363,14 +521,29 @@ func cast(i: int, aim: Vector2) -> void:
 		"mag_bullet":
 			var pr := shoot(a, d, true, "bullet", 1100, 800, 99, 12)
 			pr.col = Color(0.5, 0.85, 1)
-			pr.on_hit = func(e): e.marked = 4.0
+			var first := [true]
+			pr.on_hit = func(e):
+				e.marked = 4.0
+				if A("sm_mark") > 0:
+					e.vuln = maxf(e.vuln, V("sm_mark") / 100.0)
+					e.vuln_t = 4.0
+				if A("sm_split") > 0 and first[0]:
+					first[0] = false
+					var nn := int(V("sm_split"))
+					for s in nn:
+						var p2 := _shoot_from(e.position, a + deg_to_rad(-40.0 + 80.0 * s / maxf(1, nn - 1)), d * 0.4, true, 320)
+						p2.col = Color(0.5, 0.85, 1)
+						p2._hit = [e]
 		"mag_turret":
-			if turret and is_instance_valid(turret):
-				turret.queue_free()
+			turrets = turrets.filter(func(x): return is_instance_valid(x))
+			if turrets.size() >= (2 if A("sm_twin") > 0 else 1):
+				turrets[0].queue_free()
+				turrets.remove_at(0)
 			turret = _summon("turret", clamp_to(p.position, aim, 300))
+			turrets.append(turret)
 			turret.still = true
-			turret.life = 10.0
-			turret.rate = 2.0
+			turret.life = V("sm_tlife") if A("sm_tlife") > 0 else 10.0
+			turret.rate = 2.0 * (1.0 + V("sm_tas") / 100.0)
 			turret.rng = 450
 			turret.col = Color(0.5, 0.85, 1)
 			turret.label = "포탑"
@@ -378,55 +551,73 @@ func cast(i: int, aim: Vector2) -> void:
 			var sc := float(k.sc)
 			turret.dmg_fn = func(): return b + sc * _ap()
 		"mag_carpet":
-			var hits := int(k.get("hits", 8))
+			var hits := int(k.get("hits", 8)) + (3 if A("sm_long") > 0 else 0)
+			var cr := 90.0 * (1.0 + V("sm_wide") / 100.0)
 			for n in hits:
 				later(0.15 * n, func():
 					var c := p.position + dir * (90.0 * (n + 1))
 					FX.beam(w.fx_layer, c, Color(0.55, 0.85, 1), 22)
-					aoe(c, 90, d, true, Color(0.5, 0.8, 1))
+					aoe(c, cr, d, true, Color(0.5, 0.8, 1))
 					w.shake(2))
 		# ------------------------------------------------ 성직자
 		"pri_heal":
 			var lo := lowest_ally()
-			heal_ally(lo, lo.stats.hp * 0.25 + _ap() * 0.8)
+			var hv: float = (lo.stats.hp * 0.25 + _ap() * 0.8)
+			var over: float = maxf(0.0, lo.hp + hv * p.res_mul() - lo.stats.hp)
+			heal_ally(lo, hv)
+			if A("ph_over") > 0 and over > 0:   # 넘친 회복량은 보호막으로
+				shield_ally(lo, over / p.res_mul())
 			FX.ring(w.fx_layer, lo.position, 40, Color(1, 0.95, 0.6), 0.5)
-			p.mp = minf(p.stats.mp, p.mp + p.stats.mp * 0.15)
+			p.mp = minf(p.stats.mp, p.mp + p.stats.mp * (V("ph_qmp") / 100.0 if A("ph_qmp") > 0 else 0.15))
 		"pri_shield":
 			for al in allies(320):
-				shield_ally(al, al.stats.hp * 0.15 + _ap())
+				shield_ally(al, (al.stats.hp * 0.15 + _ap()) * (1.0 + V("ph_wsh") / 100.0))
 		"pri_save":
 			for al in allies(99999):
 				al.buff["inv"] = 1.0
 				heal_ally(al, al.stats.hp)
 			FX.ring(w.fx_layer, p.position, 90, Color(1, 0.95, 0.6), 0.6)
+			if A("ph_ezone") > 0:
+				aoe(p.position, 200, 3 + _ap() * V("ph_ezone") / 100.0, true, Color(1, 0.95, 0.6))
 		"pri_pray":
-			p.buff["inv"] = 3.0
+			p.buff["inv"] = 3.0 + (1.0 if A("ph_rinv") > 0 else 0.0)
 			heal(p.stats.hp)
 			FX.beam(w.fx_layer, p.position, Color(1, 0.95, 0.7), 40)
 		"jdg_spear":
 			var pr := shoot(a, d, true, "", 1000, 650, 99, 12)
 			pr.col = Color(1, 0.95, 0.6)
+			if A("pj_split") > 0:
+				pr.on_end = func(at: Vector2):
+					for s in [-1, 0, 1]:
+						var p2 := _shoot_from(at, a + s * 0.5, d * 0.4, true, 300)
+						p2.col = Color(1, 0.95, 0.6)
 		"jdg_brand":
 			var c := clamp_to(p.position, aim, 500)
 			var tick := d * 0.5 * _mul
-			_zone(c, 140, 3.0, 0.5, Color(1, 0.9, 0.5), func(hs):
+			var br := 140.0 * (1.0 + V("pj_wide") / 100.0)
+			var mv := V("pj_wv") / 100.0 if A("pj_wv") > 0 else 0.15
+			_zone(c, br, 3.0, 0.5, Color(1, 0.9, 0.5), func(hs):
 				for e in hs:
-					e.mvuln = maxf(e.mvuln, 0.15)
+					e.mvuln = maxf(e.mvuln, mv)
 					e.mvuln_t = 0.6
 					e.take_hit(tick, true, p, false))
-			_cast_hit = not _in(c, 140).is_empty()
+			_cast_hit = not _in(c, br).is_empty()
 		"jdg_purge":
 			var got := aoe(p.position, 180, d, true, Color(1, 0.95, 0.6))
 			if got.size() > 0:
-				heal(p.stats.hp * 0.03 * got.size() / p.res_mul())
+				heal(p.stats.hp * (V("pj_heal") / 100.0 if A("pj_heal") > 0 else 0.03) * got.size() / p.res_mul())
+			if A("pj_estun") > 0:
+				for e in got:
+					e.stun = maxf(e.stun, 0.6)
 		"jdg_wrath":
-			var hits := int(k.get("hits", 10))
+			var hits := int(k.get("hits", 10)) + (4 if A("pj_more") > 0 else 0)
+			var wr := 100.0 if A("pj_big") > 0 else 60.0
 			for n in hits:
 				later(0.2 * n, func():
 					var e := nearest(p.position, 400)
 					var c: Vector2 = (e.position if e else p.position + Vector2(randf_range(-200, 200), randf_range(-120, 120)))
 					FX.beam(w.fx_layer, c, Color(1, 0.95, 0.6), 24)
-					aoe(c, 60, d, true, Color(1, 0.95, 0.6)))
+					aoe(c, wr, d, true, Color(1, 0.95, 0.6)))
 		# ------------------------------------------------ 강령술사
 		"nec_breath":
 			var e0 := nearest(aim, 300)
@@ -436,15 +627,31 @@ func cast(i: int, aim: Vector2) -> void:
 			pr.home = e0
 			var tick := d * 0.1 * _mul
 			pr.on_hit = func(e):
-				var z := _zone(e.position, 40, 4.0, 0.5, Color(0.6, 0.9, 0.5), func(_hs):
-					if is_instance_valid(e) and not e.dead:
-						e.take_hit(tick, true, p, false))
+				var cur := [e]
+				var z := _zone(e.position, 40, 4.0, 0.5, Color(0.6, 0.9, 0.5), Callable())
 				z.follow = e
+				z.on_tick = func(_hs):
+					var t = cur[0]
+					if t != null and not is_instance_valid(t):
+						t = null
+						cur[0] = null
+					if (t == null or t.dead) and A("nm_spread") > 0:
+						# 전염: 붙은 적이 죽으면 가까운 적에게 옮겨 붙어요
+						t = nearest(z.position, 250)
+						cur[0] = t
+						z.follow = t
+						if t:
+							FX.line(w.fx_layer, z.position, t.position, Color(0.6, 0.9, 0.5), 2, 0.2)
+					if t != null and is_instance_valid(t) and not t.dead:
+						t.take_hit(tick, true, p, false)
 		"nec_rot":
-			var pr := shoot(a, d, true, "spore", 800, 650, 99, 12)
-			pr.col = Color(0.6, 0.9, 0.4)
+			for s in ([-0.12, 0.12] if A("nm_two") > 0 else [0.0]):
+				var pr := shoot(a + s, d, true, "spore", 800, 650, 99, 12)
+				pr.col = Color(0.6, 0.9, 0.4)
+				if A("nm_wshred") > 0:
+					pr.on_hit = func(e): e.shred(V("nm_wshred"), 4.0)
 		"nec_bone":
-			var v: float = (p.stats.hp * 0.15 + _ap() * 0.8) * p.res_mul()
+			var v: float = (p.stats.hp * 0.15 + _ap() * 0.8) * (1.0 + V("nm_bsh") / 100.0) * p.res_mul()
 			p.shield += v
 			bone_left = v
 			p.buff["bone"] = 3.0
@@ -454,13 +661,16 @@ func cast(i: int, aim: Vector2) -> void:
 					p.shield = maxf(0.0, p.shield - bone_left)
 					bone_left = 0.0)
 		"nec_lances":
-			var hits := int(k.get("hits", 7))
+			var hits := int(V("nm_storm")) if A("nm_storm") > 0 else int(k.get("hits", 7))
 			for n in hits:
 				var aa := a + deg_to_rad(-30.0 + 60.0 * n / maxf(1, hits - 1))
 				var pr := shoot(aa, d, true, "", 900, 600, 99, 10)
 				pr.col = Color(0.92, 0.9, 0.8)
+				if A("nm_rhome") > 0:
+					pr.home = nearest(p.position + Vector2.from_angle(aa) * 250, 200)
+					pr.turn = 2.0
 		"nec_skel":
-			var cap := 2 + (1 if p.stats.mp >= 600 else 0)
+			var cap := 2 + (1 if p.stats.mp >= 600 else 0) + (1 if A("ns_legion") > 0 else 0)
 			if pets.size() >= cap:
 				pets[0].queue_free()
 				pets.remove_at(0)
@@ -470,7 +680,12 @@ func cast(i: int, aim: Vector2) -> void:
 			s.col = Color(0.9, 0.85, 0.6)
 			s.spr = "arrow"
 			s.magic = true
-			s.dmg_fn = func(): return 1.0 + 0.45 * _ap()
+			s.dmg_fn = func(): return (1.0 + 0.45 * _ap()) * pet_mul()
+			s.rate = 1.0 + V("ns_quick") / 100.0
+			if A("ns_mage") > 0:
+				s.spr = ""
+				s.pierce = 99
+				s.col = Color(0.7, 0.6, 1)
 			if p.stats.mp >= 900:
 				s.col = Color(1, 0.55, 0.2)
 				s.on_shot = func(e):
@@ -479,6 +694,8 @@ func cast(i: int, aim: Vector2) -> void:
 		"nec_rite":
 			for s in pets:
 				s.hp = s.mhp
+				if A("ns_blood") > 0:
+					s.haste_t = 5.0
 				FX.ring(w.fx_layer, s.position, 30, Color(0.6, 0.3, 0.8), 0.5)
 			heal(p.stats.hp * 0.2)
 			FX.ring(w.fx_layer, p.position, 120, Color(0.6, 0.3, 0.8), 0.6)
@@ -487,11 +704,13 @@ func cast(i: int, aim: Vector2) -> void:
 				banshee.queue_free()
 			banshee = _summon("banshee", p.position)
 			banshee.orbit = 70
-			banshee.life = 40.0
+			banshee.life = V("ns_blong") if A("ns_blong") > 0 else 40.0
 			banshee.rng = 260
 			banshee.rate = 1.2
 			banshee.col = Color(0.75, 0.85, 1)
-			banshee.dmg_fn = func(): return 1.5 + 0.5 * _ap()
+			banshee.dmg_fn = func(): return (1.5 + 0.5 * _ap()) * pet_mul()
+			if A("ns_wail") > 0:
+				banshee.on_shot = func(e): e.slow = maxf(e.slow, 1.0)
 		"nec_hell":
 			if hell and is_instance_valid(hell):
 				hell.queue_free()
@@ -501,40 +720,81 @@ func cast(i: int, aim: Vector2) -> void:
 			hell.rate = 1.0
 			hell.col = Color(1, 0.5, 0.15)
 			hell.spr = "fireball"
-			hell.aura_r = 110
+			hell.aura_r = 110.0 * (1.0 + V("ns_aura") / 100.0)
 			hell.free_ai = true
 			hell.speed = 170
 			say("지옥불 정령 — R 로 이동", Color(1, 0.6, 0.3))
-			hell.dmg_fn = func(): return 2.0 + 0.6 * _ap()
-			hell.aura_fn = func(): return 0.3 + 0.1 * _ap()
+			hell.dmg_fn = func(): return (2.0 + 0.6 * _ap()) * pet_mul()
+			hell.aura_fn = func(): return (0.3 + 0.1 * _ap()) * pet_mul()
+			if A("ns_lord") > 0:
+				var hs := hell
+				hs.on_gone = func():
+					FX.burst(w.fx_layer, hs.position, Color(1, 0.5, 0.15), 30, 260)
+					for e in _in(hs.position, 180):
+						e.take_hit(8 + 1.2 * _ap(), true, p, false)
+					FX.ring(w.fx_layer, hs.position, 180, Color(1, 0.5, 0.15), 0.5)
+					w.shake(6)
 		# ------------------------------------------------ 바바리안
 		"barb_cleave":
-			_cone(a, 170, deg_to_rad(55), d, false, Color(1, 0.6, 0.4))
+			var got: Array = aoe(p.position, 170, d, false, Color(1, 0.6, 0.4)) if A("br_q360") > 0 else _cone(a, 170, deg_to_rad(55), d, false, Color(1, 0.6, 0.4))
+			if A("br_qls") > 0 and got.size() > 0:
+				heal(d * _mul * got.size() * V("br_qls") / 100.0 / p.res_mul())
+			if A("br_qst") > 0:
+				for e in got:
+					e.stun = maxf(e.stun, V("br_qst"))
 		"barb_thirst":
-			p.buff["thirst"] = 5.0
+			var td := 5.0 + V("br_wd")
+			p.buff["thirst"] = td
 			FX.ring(w.fx_layer, p.position, 60, Color(1, 0.3, 0.3), 0.5)
+			if A("br_waoe") > 0:   # 피의 폭풍: 1초마다 주변 공격력 피해, 피흡
+				var rr := V("br_waoe", 0)
+				var kk := V("br_waoe", 1) / 100.0
+				for n in int(td):
+					later(1.0 + n, func():
+						var sum := 0.0
+						for e in _in(p.position, rr):
+							sum += e.take_hit(_ad() * kk, false, p, false)
+						p.lifesteal(sum)
+						FX.ring(w.fx_layer, p.position, rr, Color(1, 0.3, 0.3), 0.3))
 			say("피의 갈증", Color(1, 0.5, 0.5))
 		"barb_leap":
 			var c := clamp_to(p.position, aim, 380)
+			var lr := 140.0 * (1.0 + V("br_ea") / 100.0)
 			p.buff["inv"] = 0.35
 			later(0.3, func():
 				teleport(c)
-				for e in aoe(c, 140, d, false, Color(1, 0.7, 0.4)):
-					e.slow = maxf(e.slow, 1.0)
-				w.shake(5))
+				for e in aoe(c, lr, d, false, Color(1, 0.7, 0.4)):
+					if A("br_est") > 0:
+						e.stun = maxf(e.stun, 0.5)
+					else:
+						e.slow = maxf(e.slow, 1.0)
+				w.shake(5)
+				if A("br_er") > 0:   # 여진
+					later(0.5, func():
+						aoe(c, lr, d * V("br_er") / 100.0, false, Color(1, 0.6, 0.35))
+						w.shake(3)))
 		"barb_whirl":
-			p.buff["whirl"] = 4.0
-			for n in 10:
-				later(0.4 * n, func():
+			var wdur := 4.0 + V("br_rd")
+			var gap := 0.3 if A("br_rt") > 0 else 0.4
+			p.buff["whirl"] = wdur
+			for n in int(wdur / gap):
+				later(gap * n, func():
 					var got := _in(p.position, 150)
 					var m := 1.5 if got.size() == 1 else 1.0
+					var sum := 0.0
 					for e in got:
-						hit(e, d * m, false)
+						sum += hit(e, d * m, false)
+					if A("br_rls") > 0 and sum > 0:
+						heal(sum * 0.1 / p.res_mul())
 					FX.slash(w.fx_layer, p.position, randf() * TAU, 120, Color(1, 0.8, 0.6)))
 		"axe_boom":
-			_boomerang(a, d)
+			if A("ba_twin") > 0:
+				_boomerang(a - 0.25, d)
+				_boomerang(a + 0.25, d)
+			else:
+				_boomerang(a, d)
 		"axe_storm":
-			var hits := int(k.get("hits", 12))
+			var hits := int(k.get("hits", 12)) + (4 if A("ba_more") > 0 else 0)
 			for n in hits:
 				later(0.25 * n, func():
 					var e := nearest(p.position, 350)
@@ -542,16 +802,24 @@ func cast(i: int, aim: Vector2) -> void:
 						return
 					var pr := shoot((e.position - p.position).angle(), d, false, "", 800, 400, 0, 12)
 					pr.home = e
-					pr.col = Color(0.85, 0.85, 0.9))
+					pr.col = Color(0.85, 0.85, 0.9)
+					if A("ba_rls") > 0:
+						var m := _mul
+						pr.hit_fn = func(x):
+							var got := _late_hit(x, d * m, false)
+							heal(got * V("ba_rls") / 100.0 / p.res_mul())
+							return got)
 		# ------------------------------------------------ 건슬링거
 		"gun_spray":
-			for n in 6:
-				shoot(a + deg_to_rad(-20.0 + 8.0 * n), d, false, "bullet", 1000, 420, 0, 8)
+			var nb := 8 if A("gn_q8") > 0 else 6
+			for n in nb:
+				shoot(a + deg_to_rad(-20.0 + 40.0 * n / (nb - 1)), d, false, "bullet", 1000, 420, 0, 8)
 		"gun_burst":
 			var e0 := nearest(aim, 250)
 			if e0 == null:
 				e0 = nearest(p.position, 500)
-			var hits := int(k.get("hits", 5))
+			var hits := int(V("gc_more")) if A("gc_more") > 0 else int(k.get("hits", 5))
+			var push := A("gc_push") > 0
 			for n in hits:
 				later(0.12 * n, func():
 					if e0 == null or e0.dead:
@@ -559,21 +827,44 @@ func cast(i: int, aim: Vector2) -> void:
 					var pr := shoot((e0.position - p.position).angle(), d, false, "bullet", 1300, 600, 0, 10)
 					pr.home = e0
 					if n == hits - 1:
-						pr.on_hit = func(e): e.knock((e.position - p.position).normalized() * 420))
+						pr.on_hit = func(e):
+							e.knock((e.position - p.position).normalized() * (840.0 if push else 420.0))
+							if push:
+								e.stun = maxf(e.stun, 0.5))
 		"gun_flash":
 			var c := clamp_to(p.position, aim, 500)
-			for e in aoe(c, 120, d, false, Color(1, 1, 0.8)):
-				e.stun = maxf(e.stun, 0.8)
+			for e in aoe(c, 120.0 * (1.0 + V("gn_ewide") / 100.0), d, false, Color(1, 1, 0.8)):
+				e.stun = maxf(e.stun, 0.8 + (0.4 if A("gn_estun") > 0 else 0.0))
 			FX.burst(w.fx_layer, c, Color(1, 1, 0.85), 20, 200)
 		"gun_cannon":
 			var pr := shoot(a, d, false, "fireball", 900, 900, 99, 26)
 			pr.scale_k = 2.2
 			w.shake(6)
+			if A("gc_frag") > 0:
+				var m := _mul
+				pr.on_end = func(at: Vector2):
+					var keep := _mul
+					_mul = m
+					aoe(at, 140, d * 0.6, false, Color(1, 0.6, 0.3))
+					_mul = keep
+					w.shake(4)
 		"gun_roll":
 			dash(dir, 170, 900, 0.0, {"inv": true})
 			p.buff["extra_shot"] = 3.0
+			if A("gt_roll2") > 0:   # 연속 구르기: 첫 구르기 뒤 1.5초 안에 한 번 더
+				if roll_ch <= 0:
+					roll_ch = 1
+					later(0.05, func(): p.cd[1] = 0.0)
+					later(1.5, func():
+						if roll_ch > 0:
+							roll_ch = 0
+							p.cd[1] = maxf(p.cd[1], p.skill_cd(1) - 1.5))
+				else:
+					roll_ch = 0
 		"gun_barrage":
-			for n in 24:
+			var bdur := 3.0 + V("gt_long")
+			p.buff["barrage"] = bdur
+			for n in int(bdur / 0.125):
 				later(0.125 * n, func():
 					var got := _in(p.position, 420)
 					if got.is_empty():
@@ -585,87 +876,126 @@ func cast(i: int, aim: Vector2) -> void:
 		"pal_throw":
 			var pr := shoot(a, d, true, "", 800, 600, 99, 16)
 			pr.col = Color(0.95, 0.9, 0.6)
-			pr.on_hit = func(e): e.stun = maxf(e.stun, 0.5)
+			var st := V("pm_qst") if A("pm_qst") > 0 else 0.5
+			pr.on_hit = func(e): e.stun = maxf(e.stun, st)
+			if A("pm_qback") > 0:   # 되돌아오는 망치
+				pr.on_end = func(at: Vector2):
+					var p2 := _shoot_from(at, (p.position - at).angle(), d, true, at.distance_to(p.position))
+					p2.col = Color(0.95, 0.9, 0.6)
+					p2.radius = 16
 		"pal_taunt_h":
-			for e in aoe(p.position, 280, d, true, Color(1, 0.85, 0.5)):
+			for e in aoe(p.position, 280.0 * (1.0 + V("pm_wr") / 100.0), d, true, Color(1, 0.85, 0.5)):
 				e.taunt_by(p, 3.0)
-			add_shield(p.stats.hp * 0.15)
+			add_shield(p.stats.hp * (V("pm_wsh") / 100.0 if A("pm_wsh") > 0 else 0.15))
 		"pal_bash", "pal_bash_h":
 			var hb := id == "pal_bash_h"
-			dash(dir, 220, 900, d, {"stun": 0.8, "magic": true, "end": func():
+			var dist := 220.0 * (1.3 if hb and A("pm_er") > 0 else 1.0)
+			var bst := 0.8 + (0.5 if not hb and A("pl_est") > 0 else 0.0)
+			dash(dir, dist, 900, d, {"stun": bst, "magic": true, "end": func():
 				if hb:
-					add_shield(p.stats.hp * 0.07)
+					add_shield(p.stats.hp * (V("pm_esh") / 100.0 if A("pm_esh") > 0 else 0.07))
 				else:   # 수호 서약: 나를 뺀 아군(용병)에게 성기사 최대 체력 15% 보호막
-					for al in allies(99999, false):
-						shield_ally(al, p.stats.hp * 0.15)})
+					for al in allies(99999, A("pl_eself") > 0):   # 자기 수호 증강이면 성기사 자신도
+						shield_ally(al, p.stats.hp * (V("pl_ec") / 100.0 if A("pl_ec") > 0 else 0.15))})
 		"pal_judge_h":
 			aoe(p.position, 220, d, true, Color(1, 0.95, 0.6))
 			var tick := d * 0.1
-			_zone(p.position, 220, 4.0, 0.5, Color(1, 0.95, 0.6), func(hs):
+			_zone(p.position, 220, V("pm_rz") if A("pm_rz") > 0 else 4.0, 0.5, Color(1, 0.95, 0.6), func(hs):
 				for e in hs:
 					e.take_hit(tick, true, p, false))
 			for al in allies(220):
-				heal_ally(al, al.stats.hp * 0.15)
+				heal_ally(al, al.stats.hp * (V("pm_rh") / 100.0 if A("pm_rh") > 0 else 0.15))
 		"pal_flail":
 			var c := p.position + dir * 60
 			for e in aoe(c, 130, d, true, Color(1, 0.9, 0.6)):
-				e.stun = maxf(e.stun, 1.0)
+				e.stun = maxf(e.stun, 1.0 + (0.5 if A("pl_qst") > 0 else 0.0))
+				if A("pl_qar") > 0:
+					e.shred(V("pl_qar"), 4.0)
+			if A("pl_qs") > 0:   # 성기사 자신은 빼고
+				for al in allies(220, false):
+					shield_ally(al, V("pl_qs"))
 		"pal_taunt_g":
+			var gt := 2.0 + (1.0 if A("pl_wd") > 0 else 0.0)
 			for e in _in(p.position, 154):
-				e.taunt_by(p, 2.0)
-			p.buff["guard"] = 2.0
+				e.taunt_by(p, gt)
+			p.buff["guard"] = gt
+			if A("pl_ws") > 0:
+				for al in allies(154, false):
+					shield_ally(al, V("pl_ws"))
 			FX.ring(w.fx_layer, p.position, 154, Color(1, 0.6, 0.3), 0.5)
 			say("도발", Color(1, 0.7, 0.4))
 		"pal_judge_g":
-			for e in aoe(p.position, 220, d, true, Color(1, 0.95, 0.6)):
+			var jr := 220.0 * (1.0 + V("pl_rr") / 100.0)
+			for e in aoe(p.position, jr, d, true, Color(1, 0.95, 0.6)):
 				e.stun = maxf(e.stun, 1.5)
-			for al in allies(220, false):   # 수호 서약: 성기사 자신은 회복하지 않아요
-				heal_ally(al, al.stats.hp * 0.15)
+			for al in allies(jr, false):   # 수호 서약: 성기사 자신은 회복하지 않아요
+				heal_ally(al, al.stats.hp * (V("pl_rh") / 100.0 if A("pl_rh") > 0 else 0.15))
+				if A("pl_rs") > 0:
+					shield_ally(al, p.stats.hp * 0.1)
 		# ------------------------------------------------ 바드
 		"bard_vigor":
-			p.buff["vigor"] = 6.0
+			var vd := 6.0 + V("bh_qd")
+			p.buff["vigor"] = vd
 			for m in allies(400, false):
-				m.buff["haste"] = 6.0
+				m.buff["haste"] = vd
 			FX.ring(w.fx_layer, p.position, 90, Color(1, 0.85, 0.4), 0.5)
 			say("활력의 선율", Color(1, 0.9, 0.5))
 		"bard_chord":
 			for al in allies(400):
-				shield_ally(al, al.stats.hp * 0.12 + _ap() * 0.8)
+				shield_ally(al, (al.stats.hp * 0.12 + _ap() * 0.8) * (1.0 + V("bh_wsh") / 100.0))
+				if A("bh_wheal") > 0:
+					heal_ally(al, al.stats.hp * V("bh_wheal") / 100.0)
 		"bard_slow":
 			p.buff["slowsong"] = 6.0
 			say("느림의 선율", Color(0.6, 0.8, 1))
 		"bard_choir":
-			for n in 3:
+			var half := V("bh_rfull") / 100.0 if A("bh_rfull") > 0 else 0.5
+			for n in (4 if A("bh_r4") > 0 else 3):
 				later(2.0 * n, func():
 					p.buff["vigor"] = 3.0
 					for al in allies(400):
 						if al != p:
 							al.buff["haste"] = 3.0
-						shield_ally(al, (al.stats.hp * 0.12 + _ap() * 0.8) * 0.5)
+						shield_ally(al, (al.stats.hp * 0.12 + _ap() * 0.8) * half)
 					var e := nearest(p.position, 500)
 					if e:
-						_sonic((e.position - p.position).angle(), (4 + 0.7 * _ap()) * 0.5)
+						_sonic((e.position - p.position).angle(), (4 + 0.7 * _ap()) * half)
 					FX.ring(w.fx_layer, p.position, 120, Color(1, 0.85, 0.4), 0.5))
 		"bard_sonic":
 			_sonic(a, d)
+			if A("bd_e2") > 0:   # 메아리
+				later(0.4, func(): _sonic(a, d * 0.5))
 		"dis_tune":
 			var tick := d * _mul
-			var z := _zone(p.position, 260, 4.0, 0.5, Color(0.8, 0.6, 1), func(hs):
+			var z := _zone(p.position, 260.0 * (1.0 + V("bd_qr") / 100.0), 4.0, 0.5, Color(0.8, 0.6, 1), func(hs):
 				for e in hs:
-					e.take_hit(tick, true, p, false))
+					e.take_hit(tick, true, p, false)
+					if A("bd_qst") > 0 and Time.get_ticks_msec() - int(e.get_meta("dis_ms", 0)) >= 1000:
+						e.set_meta("dis_ms", Time.get_ticks_msec())
+						add_dis(e))
 			z.follow = p
 		"dis_chord":
-			for n in int(k.get("hits", 3)):
-				_sonic(a + deg_to_rad(-15.0 + 15.0 * n), d)
+			var nc := int(V("bd_w4")) if A("bd_w4") > 0 else int(k.get("hits", 3))
+			for n in nc:
+				_sonic(a + deg_to_rad(-15.0 * (nc - 1) / 2.0 + 15.0 * n), d)
 		"dis_finale":
 			FX.ring(w.fx_layer, p.position, 320, Color(0.85, 0.6, 1, 0.5), 1.5)
+			var per := V("bd_rst") / 100.0 if A("bd_rst") > 0 else 0.2
 			later(1.5, func():
+				var got: Array = []
 				for e in _in(p.position, 320):
 					var st: int = e.dis
 					e.dis = 0
-					hit(e, d * (1.0 + 0.2 * st), true)
+					got.append([e, st])
+					hit(e, d * (1.0 + per * st), true)
 				FX.ring(w.fx_layer, p.position, 320, Color(0.85, 0.6, 1), 0.5)
-				w.shake(6))
+				w.shake(6)
+				if A("bd_curtain") > 0:   # 커튼콜: 1초 뒤 40%
+					later(1.0, func():
+						for g in got:
+							if is_instance_valid(g[0]) and not g[0].dead:
+								hit(g[0], d * (1.0 + per * g[1]) * 0.4, true)
+						FX.ring(w.fx_layer, p.position, 320, Color(0.85, 0.6, 1), 0.4)))
 		# ------------------------------------------------ 원소술사 · 원소
 		"ele_fire":
 			var pr := shoot(a, 0.0, true, "fireball", 750, 600, 0, 12)
@@ -673,12 +1003,21 @@ func cast(i: int, aim: Vector2) -> void:
 			pr.hit_fn = func(e):
 				var keep := _mul
 				_mul = m
-				aoe(e.position, 95, d, true, Color(1, 0.55, 0.2))
+				var c: Vector2 = e.position
+				aoe(c, 95.0 * (1.0 + V("ee_big") / 100.0), d, true, Color(1, 0.55, 0.2))
+				if A("ee_split") > 0:   # 분열 화염구: 불씨 3개
+					for s in 3:
+						var p2 := _shoot_from(c, randf() * TAU, d * 0.3 * m, true, 160)
+						p2.spr = "fireball"
+						p2.scale_k = 0.4
 				_mul = keep
 				return 0.0
 		"ele_frost":
-			for e in aoe(p.position, 170, d, true, Color(0.6, 0.85, 1)):
-				e.slow = maxf(e.slow, 2.0)
+			for e in aoe(p.position, 170.0 * (1.0 + V("ee_wr") / 100.0), d, true, Color(0.6, 0.85, 1)):
+				if A("ee_ice") > 0:
+					e.stun = maxf(e.stun, 1.0)
+				else:
+					e.slow = maxf(e.slow, 2.0)
 		"ele_chain":
 			var e0 := nearest(aim, 160)
 			if e0 == null:
@@ -689,38 +1028,48 @@ func cast(i: int, aim: Vector2) -> void:
 				var dm := d
 				hit(e0, dm, true)
 				var cur := e0
-				for n in 4:
+				var fall := 1.0 - (V("ee_edmg") / 100.0 if A("ee_edmg") > 0 else 0.15)
+				for n in (int(V("ee_chain")) if A("ee_chain") > 0 else 4):
 					var nx := nearest(cur.position, 250, done)
 					if nx == null:
 						break
-					dm *= 0.85
+					dm *= fall
 					FX.line(w.fx_layer, cur.position, nx.position, Color(0.7, 0.85, 1), 3, 0.3, true)
 					hit(nx, dm, true)
 					done.append(nx)
 					cur = nx
 		"ele_meteor":
 			var c := clamp_to(p.position, aim, 600)
-			FX.ring(w.fx_layer, c, 190, Color(1, 0.4, 0.2, 0.6), 0.85)
+			var mr := 190.0 * (1.3 if A("ee_huge") > 0 else 1.0)
+			FX.ring(w.fx_layer, c, mr, Color(1, 0.4, 0.2, 0.6), 0.85)
 			var m := _mul
-			later(0.85, func():
-				var keep := _mul
-				_mul = m
-				aoe(c, 190, d, true, Color(1, 0.5, 0.2))
-				_mul = keep
-				FX.burst(w.fx_layer, c, Color(1, 0.5, 0.2), 30, 260)
-				w.shake(9))
+			for n in (2 if A("ee_twin") > 0 else 1):
+				later(0.85 + n * 1.0, func():
+					var keep := _mul
+					_mul = m * (1.0 if n == 0 else 0.5)
+					aoe(c, mr, d, true, Color(1, 0.5, 0.2))
+					_mul = keep
+					FX.burst(w.fx_layer, c, Color(1, 0.5, 0.2), 30, 260)
+					w.shake(9))
 		# ------------------------------------------------ 원소술사 · 비전
 		"arc_missile":
-			_missile(aim, d, float(k.cb) + float(k.csc) * _ap() + float(k.cb) + float(k.csc) * _ad(), false)
+			var mcd := float(k.cb) + float(k.csc) * _ap() + float(k.cb) + float(k.csc) * _ad()
+			_missile(aim, d, mcd, false)
+			if A("ea_multi") > 0:
+				later(0.12, func(): _missile(aim, d * 0.5, mcd * 0.5, false))
 			if p.buff.has("overflow"):
 				later(0.1, func():
 					_missile(aim, 3.6 + 0.4 * _ad() + 3.6 + 0.4 * _ap(), 7.2 + 0.7 * _ad() + 7.2 + 0.7 * _ap(), true))
 		"arc_shield":
-			add_shield(20.0)
+			add_shield(V("ea_wsh") if A("ea_wsh") > 0 else 20.0)
 			p.buff["arcsh"] = 2.0
+			if A("ea_mirror") > 0:   # 마나 거울: 끝날 때 마력 폭발
+				later(2.0, func():
+					aoe(p.position, 140, 4 + 0.5 * _ap(), true, Color(0.7, 0.6, 1)))
 		"arc_crush":
-			var got := _in(p.position, 200)
-			FX.ring(w.fx_layer, p.position, 200, Color(0.7, 0.6, 1), 0.4)
+			var cr := 200.0 * (1.0 + V("ea_er") / 100.0)
+			var got := _in(p.position, cr)
+			FX.ring(w.fx_layer, p.position, cr, Color(0.7, 0.6, 1), 0.4)
 			FX.slash(w.fx_layer, p.position, a, 150, Color(0.75, 0.65, 1))
 			var d2 := 8 + 0.8 * _ad() + 8 + 0.8 * _ap()
 			for e in got:
@@ -734,14 +1083,19 @@ func cast(i: int, aim: Vector2) -> void:
 						burst.append(e2)
 			for e2 in burst:
 				hit(e2, d2, true, true)
+			if A("ea_double") > 0:   # 이중 크러시: 0.3초 뒤 50%
+				later(0.3, func():
+					for e2 in burst:
+						if is_instance_valid(e2) and not e2.dead:
+							hit(e2, d2 * 0.5, true, true))
 		"arc_overflow":
 			var lvl := mini(2, int(Game.sk_up[3]))
-			p.buff["overflow"] = 10.0 + lvl
+			p.buff["overflow"] = 10.0 + lvl + V("ea_flow")
 			p.overflow_k = 0.3 + 0.1 * lvl
 			p.calc()
 			FX.ring(w.fx_layer, p.position, 110, Color(0.7, 0.6, 1), 0.7)
 			say("오버플로우", Color(0.8, 0.7, 1))
-			later(10.0 + lvl, func(): p.calc())
+			later(10.0 + lvl + V("ea_flow"), func(): p.calc())
 	# 빌드 패시브: 스킬을 쓸 때마다
 	_after_cast(k, faith_boom)
 
@@ -763,46 +1117,51 @@ func _after_cast(k: Dictionary, faith_boom: bool) -> void:
 	match p.pas:
 		"gale":
 			if k.has("dash"):
-				p.gale_n = mini(3, p.gale_n + 1)
+				p.gale_n = mini(int(V("du_gale")) if A("du_gale") > 0 else 3, p.gale_n + 1)
 				p.buff["gale"] = 3.0
 		"overcharge":
 			p.charge_n += 1
-			if p.charge_n >= 3:
+			if p.charge_n >= (2 if A("sm_ch") > 0 else 3):
 				p.charge_n = 0
 				p.buff["charged"] = 99.0
 				say("과충전!", Color(0.5, 0.85, 1))
 		"meteor":
-			_meteor()
+			for n in (int(V("ph_two")) if A("ph_two") > 0 else 1):
+				later(0.12 * n, _meteor.bind(true, n))
 		"faith":
 			if faith_boom:
 				p.faith = 0
-				for n in 3:
-					later(0.15 * n, _meteor.bind(false))
+				for n in (int(V("pj_met")) if A("pj_met") > 0 else 3):
+					later(0.15 * n, _meteor.bind(false, n))
 
 		"resonance":
-			p.res_n = mini(5, p.res_n + 1)
+			p.res_n = mini(res_cap(), p.res_n + 1)
 			p.buff["res"] = 10.0
 
 
 ## 신비로운 유성: 용병이 있으면 체력 비율이 가장 낮은 용병에게 떨어져 보호막 (3 + 주문력 60%), 없으면 가까운 적에게
-func _meteor(to_ally := true) -> void:
+func _meteor(to_ally := true, nth := 0) -> void:
 	var ms := mercs() if to_ally else []
 	if not ms.is_empty():
 		ms.sort_custom(func(a, b): return a.hp / a.stats.hp < b.hp / b.stats.hp)
-		var m: Node2D = ms[0]
+		var m: Node2D = ms[nth % ms.size()]
 		FX.beam(w.fx_layer, m.position, Color(0.75, 0.7, 1), 20)
 		later(0.15, func():
 			if is_instance_valid(m):
 				shield_ally(m, 3 + 0.6 * _ap()))
 		return
-	var e := nearest(p.position, 500)
-	if e == null:
+	# 유성우: 여러 개면 서로 다른 적에게
+	var near: Array = _in(p.position, 500)
+	near.sort_custom(func(a, b): return a.position.distance_to(p.position) < b.position.distance_to(p.position))
+	if near.is_empty():
 		return
+	var e: Enemy = near[nth % near.size()]
 	var c := e.position
+	var md := (3 + 0.9 * _ap()) * (1.0 + V("ph_big") / 100.0)
 	FX.beam(w.fx_layer, c, Color(0.75, 0.7, 1), 20)
 	later(0.15, func():
 		for x in _in(c, 90):
-			x.take_hit(3 + 0.9 * _ap(), true, p, false)
+			x.take_hit(md, true, p, false)
 		FX.ring(w.fx_layer, c, 90, Color(0.7, 0.65, 1), 0.35))
 
 
@@ -871,7 +1230,7 @@ func _dance(n: int, gap: float, r: float, d: float, splash := 0.0) -> void:
 
 func _mine(c: Vector2, d: float) -> void:
 	mines = mines.filter(func(x): return is_instance_valid(x))
-	if mines.size() >= 3:
+	if mines.size() >= mine_max():
 		mines[0].queue_free()
 		mines.remove_at(0)
 	var z := Zone.new()
@@ -883,15 +1242,20 @@ func _mine(c: Vector2, d: float) -> void:
 	z.col = Color(1, 0.4, 0.3)
 	var m := _mul
 	z.on_tick = func(hs):
-		if z._t < 0.5 or hs.is_empty():
+		if z._t < 0.5 or (hs.is_empty() and not z.has_meta("force")):
 			return
 		var keep := _mul
 		_mul = m
-		for e in aoe(c, 110, d, true, Color(1, 0.55, 0.3)):
-			e.stun = maxf(e.stun, 1.0)
+		for e in aoe(c, 110.0 * (1.0 + V("sn_ea") / 100.0), d, true, Color(1, 0.55, 0.3)):
+			e.stun = maxf(e.stun, 1.0 + (0.5 if A("sn_est") > 0 else 0.0))
 		_mul = keep
 		FX.burst(w.fx_layer, c, Color(1, 0.6, 0.3), 20, 200)
 		z.queue_free()
+		if A("sm_chain") > 0:   # 연쇄 지뢰: 250 안의 다른 지뢰도 터뜨려요
+			for o in mines:
+				if is_instance_valid(o) and o != z and o.position.distance_to(c) < 250 and not o.is_queued_for_deletion():
+					o._t = maxf(o._t, 0.5)
+					o.set_meta("force", true)
 	w.fx_layer.add_child(z)
 	mines.append(z)
 
@@ -899,17 +1263,54 @@ func _mine(c: Vector2, d: float) -> void:
 func _sonic(a: float, d: float) -> void:
 	var pr := shoot(a, d, true, "", 760, 520, 99, 16)
 	pr.col = Color(0.8, 0.65, 1)
+	var sl := V("bd_eslow") if A("bd_eslow") > 0 else 1.5
 	pr.on_hit = func(e):
-		e.slow = maxf(e.slow, 1.5)
-		if p.pas == "discord":
-			e.dis += 1
-			e.dis_t = 6.0
-			if e.dis >= 3:
-				e.dis = 0
-				var c: Vector2 = e.position
-				for x in _in(c, 120):
-					x.take_hit(2 + 0.6 * _ap(), true, p, false)
-				FX.ring(w.fx_layer, c, 120, Color(0.85, 0.6, 1), 0.35)
+		e.slow = maxf(e.slow, sl)
+		add_dis(e)
+
+
+## 불협의 울림: 1스택 (3스택 — 빠른 울림이면 2스택 — 에 터져요)
+func add_dis(e: Enemy) -> void:
+	if p.pas != "discord" or e == null or e.dead:
+		return
+	e.dis += 1
+	e.dis_t = 6.0
+	if e.dis >= (2 if A("bd_fast") > 0 else 3):
+		e.dis = 0
+		var c: Vector2 = e.position
+		var bd := (2 + 0.6 * _ap()) * (1.0 + V("bd_big") / 100.0)
+		for x in _in(c, 120):
+			x.take_hit(bd, true, p, false)
+		FX.ring(w.fx_layer, c, 120, Color(0.85, 0.6, 1), 0.35)
+
+
+func res_cap() -> int:
+	return 7 if A("bh_max") > 0 else 5
+
+
+func faith_cap() -> int:
+	return 4 if A("pj_hot") > 0 else 5
+
+
+## 모든 소환수 피해 배율 (소환물 피해 아이템 + 망자의 힘 증강, 합연산)
+func pet_mul() -> float:
+	return 1.0 + float(p.stats.get("pet", 0.0)) + V("ns_pow") / 100.0
+
+
+## 다른 자리에서 쏘는 스킬 투사체 (갈라지는 화살·되돌아오는 망치·불씨 등)
+func _shoot_from(at: Vector2, a: float, d: float, magic: bool, dist: float) -> Projectile:
+	var pr := Projectile.new()
+	pr.world = w
+	pr.position = at
+	pr.vel = Vector2.from_angle(a) * 800
+	pr.dmg = d
+	pr.magic = magic
+	pr.max_dist = dist
+	pr.crit_ok = false
+	pr.col = Color(0.75, 0.6, 1) if magic else Color(1, 0.85, 0.5)
+	pr.hit_fn = func(e): return _late_hit(e, d, magic)
+	w.proj_layer.add_child(pr)
+	return pr
 
 
 ## 매직 미사일: 가까운 적을 쫓아가는 미사일. 치명타면 치명타 공식으로.
@@ -943,6 +1344,7 @@ func _boomerang(a: float, d: float) -> void:
 	b.dir = Vector2.from_angle(a)
 	b.d = d * _mul
 	b.position = p.position
+	b.out_t = 0.5 * (1.0 + V("ba_far") / 100.0)
 	w.proj_layer.add_child(b)
 
 
@@ -954,13 +1356,14 @@ class Boom extends Node2D:
 	var back := false
 	var hit_out: Array = []
 	var hit_back: Array = []
+	var out_t := 0.5
 
 	func _physics_process(dt: float) -> void:
 		t += dt
 		var p: Player = sk.p
 		if not back:
 			position += dir * 900 * dt
-			if t > 0.5 or not sk.w.dungeon.walkable(position):
+			if t > out_t or not sk.w.dungeon.walkable(position):
 				back = true
 		else:
 			var to := p.position - position

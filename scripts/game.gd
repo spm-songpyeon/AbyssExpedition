@@ -22,6 +22,9 @@ var myth := ""               # 이번 원정에서 만든 신화 아이템 (1개
 var mercs: Array = []         # 용병 [{h, b(빌드 0/1), hpf(체력 비율), dead}] — 마을 대장간에서 고용, 최대 3명
 const MERC_COST := 60
 const MERC_MAX := 3
+var augs: Dictionary = {}     # 스킬 증강 id → 레벨 (1~3) — docs/augments.md
+var aug_pick := 0            # 아직 안 고른 증강 수 (원정 시작 1 + Lv 3·5·7·9·11·13·15)
+const AUG_LV := [3, 5, 7, 9, 11, 13, 15]
 var boons: Array = []        # 받은 축복 id (같은 것 여러 번 = 겹침) — docs/run-progression.md 3
 var rerolls := 0             # 축복 새로고침 남은 수 (영구 강화 '운명 바꾸기', 막마다 채움 — 휘장 단계에서 연결)
 const PHYS := ["glad", "trk", "sni", "barb", "gun", "pal"]   # 물리 영웅 ('영창 가속' 안 나옴)
@@ -59,6 +62,8 @@ func new_run(h: String, d: int, e: int, b: String = "") -> void:
 	sk_up = [0, 0, 0, 0]
 	myth = ""
 	boons = []
+	augs = {}
+	aug_pick = 1
 	mercs = []
 	rerolls = 0
 	run_seed = randi()
@@ -236,3 +241,164 @@ func _setup_input() -> void:
 			var ev := InputEventKey.new()
 			ev.physical_keycode = k
 			InputMap.action_add_event(a, ev)
+
+
+# ------------------------------------------------------------------ 스킬 증강 (docs/augments.md, 웹판 offerAug)
+## 이 영웅·빌드에서 나올 수 있는 증강
+func aug_list() -> Array:
+	var out: Array = []
+	for x in DB.augs.get(hero, []):
+		if x.has("off"):
+			continue
+		var br = x.get("br", null)
+		if br == null or (br is Array and build in br) or (br is String and (br == "" or br == build)):
+			out.append(x)
+	return out
+
+
+func aug_def(id: String) -> Dictionary:
+	for x in DB.augs.get(hero, []):
+		if x.id == id:
+			return x
+	return {}
+
+
+## 증강 레벨 (없으면 0)
+func al(id: String) -> int:
+	return int(augs.get(id, 0))
+
+
+func aug_max(x: Dictionary) -> int:
+	return 3 if x.has("v") else 1
+
+
+## 증강 숫자: 지금 레벨의 값에서 i 번째 숫자 ("15%" → 15, "-1초" → 1, "×1.25" → 1.25). 없으면 0
+func av(id: String, i := 0) -> float:
+	var lv := al(id)
+	if lv <= 0:
+		return 0.0
+	var x := aug_def(id)
+	if not x.has("v"):
+		return 0.0
+	return _nums(str(x.v[lv - 1]), i)
+
+
+func _nums(s: String, i: int) -> float:
+	var re := RegEx.new()
+	re.compile("[0-9]+([.][0-9]+)?")
+	var ms := re.search_all(s)
+	return float(ms[i].get_string()) if i < ms.size() else 0.0
+
+
+## 증강이 붙는 스킬 칸 (0~3, 평타 "atk", 패시브 "pas"). 마법 탄환 빌드의 지뢰는 W 칸
+func aug_slot(x: Dictionary):
+	var s = x.s
+	if s is String:
+		return s
+	if x.get("sk", "") == "mine" and build == "mag":
+		return 1
+	return int(s)
+
+
+## 레벨을 채운 설명 (lv = 0 이면 1레벨, to > 0 이면 "a → b")
+func aug_text(x: Dictionary, lv: int, to := 0) -> String:
+	var d := str(x.d)
+	if not x.has("v"):
+		return d
+	var v: Array = x.v
+	var s: String = str(v[maxi(0, lv - 1)]) if to <= 0 else "%s → %s" % [v[maxi(0, lv - 1)], v[to - 1]]
+	return d.replace("{v}", "[color=#ffd36a]%s[/color]" % s)
+
+
+## 카드 n장: 강화할 수 있는 증강이 있으면 1장 이상 강화 카드, Lv5 이상인데 R 증강이 없으면 R 증강 먼저 (웹판 규칙)
+func aug_cards(plv: int, n := 3) -> Array:
+	var pool: Array = []
+	for x in aug_list():
+		var slot = aug_slot(x)
+		if slot is int and plv < int(DB.unl[slot]):
+			continue
+		var lv := al(x.id)
+		if lv >= aug_max(x):
+			continue
+		if lv == 0 and x.has("ex") and al(str(x.ex)) > 0:
+			continue
+		pool.append(x)
+	pool.shuffle()
+	var cards: Array = []
+	var has_r := augs.keys().any(func(id): return aug_slot(aug_def(id)) is int and aug_slot(aug_def(id)) == 3)
+	if plv >= 5 and not has_r:
+		for x in pool:
+			if aug_slot(x) is int and aug_slot(x) == 3 and al(x.id) == 0:
+				cards.append(x)
+				break
+	for x in pool:
+		if cards.size() < n and al(x.id) > 0 and not x in cards:
+			cards.append(x)
+			break
+	for x in pool:
+		if cards.size() < n and not x in cards:
+			cards.append(x)
+	cards.shuffle()
+	return cards
+
+
+func aug_take(id: String) -> void:
+	augs[id] = al(id) + 1
+	aug_pick = maxi(0, aug_pick - 1)
+
+
+## 이 칸에 붙은 증강들의 강화 단계 합 (레벨 2 = 1, 레벨 3 = 2)
+func aug_ups(slot) -> int:
+	var n := 0
+	for id in augs:
+		var s = aug_slot(aug_def(id))
+		if typeof(s) == typeof(slot) and s == slot:
+			n += int(augs[id]) - 1
+	return n
+
+
+# 스킬 피해·재사용에 더하는 증강 (합연산: 모두 더한 뒤 한 번에 곱해요)
+const AUG_DMG := {"gl_qd": 0, "du_qd": 0, "ts_wd": 1, "tr_ed": 2, "pj_qd": 0, "nm_qd": 0, "bd_wd": 1, "gn_qd": 0, "gc_ap": 3}
+const AUG_DMG_FIX := {"gl_rf": -0.4, "gl_rs": 0.5, "pj_big": 0.2, "ee_huge": 0.25}
+const AUG_CD_SEC := {"gl_wcd": 1, "sn_qcool": 0, "sn_wcd": 1, "tr_wcd": 1, "du_ecd": 2, "ns_wcd": 1, "ph_rcd": 3, "ea_qcd": 0}
+const AUG_CD_FIX := {"gl_rf": [3, 0.5], "gl_rs": [3, -0.4], "du_rshort": [3, 0.35], "ph_ecd": [2, "10"], "du_rlong": [3, "-10"]}
+
+
+## 스킬 피해 보너스 합 (강화 단계마다 +20% + 피해 증강)
+func aug_dmg(slot: int) -> float:
+	var b := 0.2 * aug_ups(slot)
+	for id in AUG_DMG:
+		if al(id) > 0 and aug_slot(aug_def(id)) is int and aug_slot(aug_def(id)) == slot:
+			b += av(id) / 100.0
+	for id in AUG_DMG_FIX:
+		if al(id) > 0 and aug_slot(aug_def(id)) is int and aug_slot(aug_def(id)) == slot:
+			b += float(AUG_DMG_FIX[id])
+	return b
+
+
+## 재사용 대기 줄이는 비율 합 (강화 단계마다 8% + 비율 증강)
+func aug_cd_pct(slot: int) -> float:
+	var b := 0.08 * aug_ups(slot)
+	for id in AUG_CD_FIX:
+		var f: Array = AUG_CD_FIX[id]
+		if al(id) > 0 and int(f[0]) == slot and not f[1] is String:
+			b += float(f[1])
+	return b
+
+
+## 재사용 대기에서 빼는 초 (음수면 늘어나요)
+func aug_cd_sec(slot: int) -> float:
+	var s := 0.0
+	for id in AUG_CD_SEC:
+		if al(id) > 0 and aug_slot(aug_def(id)) is int and aug_slot(aug_def(id)) == slot:
+			s += av(id)
+	for id in AUG_CD_FIX:
+		var f: Array = AUG_CD_FIX[id]
+		if al(id) > 0 and int(f[0]) == slot and f[1] is String:
+			s += float(f[1])
+	return s
+
+
+## 평타 피해 보너스 합 (평타 증강 강화 단계마다 +15%)
+func aug_basic() -> float:
+	return 0.15 * aug_ups("atk")

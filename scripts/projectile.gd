@@ -18,6 +18,7 @@ var on_hit: Callable
 var hit_fn: Callable       # 있으면 피해를 이 함수가 줘요 (스킬: 치명타·표식 등을 스킬 코드가 처리)
 var on_end: Callable       # 사거리 끝·벽에서 사라질 때 (위치를 넘겨요)
 var home: Node2D = null    # 유도 대상
+var rehome := false        # 대상이 사라지면 가까운 다른 적을 쫓아가요 (유도 화살 증강)
 var turn := 6.0
 var scale_k := 0.7
 
@@ -32,6 +33,13 @@ func _ready() -> void:
 
 
 func _physics_process(dt: float) -> void:
+	if rehome and (home == null or not is_instance_valid(home) or home.get("dead")):
+		home = null
+		var bd := 300.0
+		for e in world.enemies():
+			if not e.dead and not e in _hit and e.position.distance_to(position) < bd:
+				bd = e.position.distance_to(position)
+				home = e
 	if home != null and is_instance_valid(home) and not home.get("dead"):
 		var want := (home.position - position).angle()
 		var cur := vel.angle()

@@ -72,6 +72,19 @@ func _process(dt: float) -> bool:
 			_shop(g, p)
 		else:
 			print("[%.1fs] 막 %d 시작: %s" % [t, world.act_i + 1, world.act_def.n])
+	# 증강: AP_AUGS=all 이면 이 빌드의 증강을 모두 최대 레벨로 (오류 검사용). 창이 열리면 첫 카드
+	if OS.get_environment("AP_AUGS") == "all" and not acts_seen.has("augs"):
+		acts_seen["augs"] = t
+		for x in g.aug_list():
+			g.augs[x.id] = g.aug_max(x)
+		g.aug_pick = 0
+		p.lv = 15
+		p.calc()
+		print("    증강 %d개 모두 최대 레벨" % g.augs.size())
+	if world.hud.augs_open():
+		var c0: Dictionary = world.hud._aug_cards[0]
+		print("[%.1fs] 증강 선택: %s (%s)" % [t, c0.n, c0.id])
+		world.hud.pick_aug(str(c0.id))
 	if world.hud.boons_open():
 		var c: Array = Game_boons_first(world)
 		print("[%.1fs] 축복 선택: %s" % [t, c])

@@ -843,6 +843,10 @@ func _rew_norm() -> float:
 
 
 func _on_level(lv: int) -> void:
+	if lv in Game.AUG_LV:
+		Game.aug_pick += 1
+		aug_later = 0.0
+		log_msg("스킬 증강을 고를 수 있습니다 (주변에 적이 없으면 열려요 · G)", Color(0.55, 0.85, 1))
 	FX.ring(fx_layer, player.position, 80, Color(0.8, 0.7, 1), 0.6)
 	FX.text_at(fx_layer, player.position + Vector2(0, -70), "레벨 업! Lv %d" % lv, Color(0.8, 0.7, 1), 18)
 	log_msg("레벨이 올랐습니다! (Lv %d)" % lv, Color(0.8, 0.7, 1))
@@ -850,6 +854,23 @@ func _on_level(lv: int) -> void:
 		if int(DB.unl[u]) == lv:
 			log_msg("새 스킬 해금: %s · %s" % ["QWER"[u], player.skill_def(u).n], Color(1, 0.84, 0.42))
 			FX.text_at(fx_layer, player.position + Vector2(0, -92), "새 스킬: " + str(player.skill_def(u).n), Color(1, 0.84, 0.42), 16)
+
+
+## 고를 증강이 남아 있으면, 340 안에 적이 없고 다른 창이 없을 때 저절로 열어요 (나중에를 누르면 20초 쉼)
+var aug_later := 0.0
+var _aug_t := 0.0
+
+
+func _aug_check(dt: float) -> void:
+	aug_later -= dt
+	_aug_t -= dt
+	if Game.aug_pick <= 0 or aug_later > 0 or _aug_t > 0 or player.dead or not hud.free_screen():
+		return
+	_aug_t = 0.4
+	for e in _enemy_list:
+		if not e.dead and e.position.distance_to(player.position) < 340:
+			return
+	hud.show_augs()
 
 
 func _on_player_died() -> void:
@@ -868,6 +889,7 @@ func shake(v: float) -> void:
 func _process(dt: float) -> void:
 	if not player.dead:
 		time += dt
+	_aug_check(dt)
 	if _shake > 0:
 		_shake = maxf(0.0, _shake - dt * 30)
 		cam.offset = Vector2(randf_range(-_shake, _shake), randf_range(-_shake, _shake))
@@ -977,6 +999,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 			_use_interact(a)
 		elif portal_pos != Vector2.INF and player.position.distance_to(portal_pos) < 160:
 			_use_portal()
+		elif Game.aug_pick > 0:
+			hud.show_augs()
 	if ev.is_action_pressed("shop"):
 		if in_town or (town_npc != Vector2.INF and player.position.distance_to(town_npc) < 160):
 			hud.shop.open_shop()

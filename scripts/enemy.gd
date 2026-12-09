@@ -29,8 +29,14 @@ var mvuln := 0.0         # 받는 마법 피해 증가
 var mvuln_t := 0.0
 var marked := 0.0        # 저격수 표적 (지뢰·포탑이 먼저 노림)
 var dis := 0             # 바드 불협 스택
+var ar_down := 0.0       # 방어력 감소 (증강: 갑옷 뚫기·부식 등)
+var ar_down_t := 0.0
+var last_crit := false   # 방금 받은 피해가 치명타였는지 (마력 집중 증강)
+var bleed_t := 0.0       # 출혈·그을림: 남은 시간과 초당 피해
+var bleed_d := 0.0
 var dis_t := 0.0
 var _knock := Vector2.ZERO
+var _bleed_acc := 0.0
 var taunt_src: Node2D = null   # 도발한 쪽 (플레이어·용병)
 var taunt_t := 0.0
 var _tgt: Node2D = null        # 지금 노리는 쪽 (플레이어 또는 용병)
@@ -101,11 +107,12 @@ func take_hit(raw: float, magic: bool, src: Node, crit_ok: bool = true, show_cri
 		raw *= 1.0 + mvuln
 	if src and boss != "" and float(src.stats.get("bd", 0.0)) > 0:
 		raw *= 1.0 + float(src.stats.bd)          # 엘리트·보스에게 주는 피해
-	var d := raw * DB.armor_mul(ar, magic)
+	var d := raw * DB.armor_mul(maxf(0.0, ar - (ar_down if ar_down_t > 0 else 0.0)), magic)
 	var crit := show_crit
 	if src and crit_ok and randf() < src.stats.get("cr", 0.0):
 		d *= 1.5 + src.stats.get("cdm", 0.0)
 		crit = true
+	last_crit = crit
 	d = maxf(0.1, round(d * 10.0) / 10.0)
 	hp -= d
 	sprite.hurt = 0.12
@@ -155,7 +162,18 @@ func _die(src: Node) -> void:
 
 
 func _physics_process(dt: float) -> void:
-	if dead or dummy:
+	if dead:
+		return
+	ar_down_t = maxf(0.0, ar_down_t - dt)
+	if bleed_t > 0:
+		bleed_t -= dt
+		_bleed_acc += dt
+		if _bleed_acc >= 0.5:
+			_bleed_acc = 0.0
+			take_hit(bleed_d * 0.5, true, world.player, false)
+			if dead:
+				return
+	if dummy:
 		return
 	var pl: Node2D = world.player
 	if pl == null or pl.dead:
@@ -303,3 +321,17 @@ func _spawner_tick(dt: float, dist: float) -> void:
 			e.xp *= 0.35
 			e.gold *= 0.35
 			_kids.append(e)
+
+
+## 방어력 감소 (t초)
+func shred(v: float, t: float) -> void:
+	ar_down = maxf(ar_down if ar_down_t > 0 else 0.0, v)
+	ar_down_t = maxf(ar_down_t, t)
+
+
+## 출혈·그을림: total 피해를 t초에 걸쳐 (겹치면 더 센 쪽)
+func bleed(total: float, t: float) -> void:
+	var per := total / t
+	if bleed_t <= 0 or per >= bleed_d:
+		bleed_d = per
+	bleed_t = maxf(bleed_t, t)

@@ -21,6 +21,9 @@ var _boon: Control
 var _boon_box: VBoxContainer
 var _boon_cb: Callable
 var _boon_why := ""
+var _aug: Control
+var _aug_box: VBoxContainer
+var _aug_cards: Array = []
 var _icons: Array = []        # 하단 8칸 아이콘 (Q W E R D F 1 2)
 
 const PANEL := Color(0.07, 0.06, 0.055, 0.88)
@@ -44,6 +47,7 @@ func _ready() -> void:
 	_build_end()
 	_build_settle()
 	_build_boons()
+	_build_augs()
 	shop = Shop.new()
 	add_child(shop)
 	shop.setup(world, font, font_r)
@@ -86,7 +90,7 @@ func banner(title: String, sub: String) -> void:
 
 
 func blocking() -> bool:
-	if _pause.visible or _end.visible or _settle.visible or shop.visible or _boon.visible or info.visible:
+	if _pause.visible or _end.visible or _settle.visible or shop.visible or _boon.visible or _aug.visible or info.visible:
 		return true
 	var m := canvas.get_local_mouse_position()
 	return _bar_rect().has_point(m) or _mini_rect().has_point(m)
@@ -584,6 +588,9 @@ func pick_boon(id: String) -> void:
 func toggle_pause() -> void:
 	if _end.visible or _settle.visible or _boon.visible:
 		return
+	if _aug.visible:
+		close_augs()
+		return
 	_pause.visible = not _pause.visible
 	get_tree().paused = _pause.visible
 
@@ -597,3 +604,161 @@ func show_end(title: String, sub: String) -> void:
 func _to_title() -> void:
 	get_tree().paused = false
 	get_tree().change_scene_to_file("res://scenes/title.tscn")
+
+
+# ------------------------------------------------------------------ 스킬 증강 고르기 (웹판 offerAug)
+func _build_augs() -> void:
+	_aug = _overlay()
+	_aug.process_mode = Node.PROCESS_MODE_ALWAYS
+	_aug.color = Color(0.02, 0.02, 0.05, 0.78)
+	var cc := CenterContainer.new()
+	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_aug.add_child(cc)
+	_aug_box = VBoxContainer.new()
+	_aug_box.add_theme_constant_override("separation", 14)
+	cc.add_child(_aug_box)
+
+
+## 다른 창이 열려 있지 않은지 (증강 창을 저절로 열어도 되는지)
+func free_screen() -> bool:
+	return not (_pause.visible or _end.visible or _settle.visible or shop.visible or _boon.visible or _aug.visible or info.visible)
+
+
+func augs_open() -> bool:
+	return _aug.visible
+
+
+func show_augs() -> void:
+	if Game.aug_pick <= 0:
+		return
+	_aug_cards = Game.aug_cards(world.player.lv)
+	if _aug_cards.is_empty():   # 더 고를 증강이 없어요
+		Game.aug_pick = 0
+		return
+	_fill_augs()
+	_aug.visible = true
+	get_tree().paused = true
+
+
+func close_augs() -> void:
+	_aug.visible = false
+	get_tree().paused = false
+	world.aug_later = 20.0
+
+
+const SLOT_TAG := {0: "Q", 1: "W", 2: "E", 3: "R", "atk": "평타", "pas": "패시브"}
+
+
+func _fill_augs() -> void:
+	for ch in _aug_box.get_children():
+		ch.queue_free()
+	var t := Label.new()
+	t.text = "스킬 증강"
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	t.add_theme_font_override("font", font)
+	t.add_theme_font_size_override("font_size", 32)
+	t.add_theme_color_override("font_color", Color(0.55, 0.85, 1))
+	_aug_box.add_child(t)
+	var sub := Label.new()
+	sub.text = "하나를 고르세요. 가진 증강을 또 고르면 강화돼요 (스킬 피해 +20%%, 재사용 대기 -8%%).%s" % ("  ·  남은 선택 %d" % Game.aug_pick if Game.aug_pick > 1 else "")
+	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	sub.add_theme_font_override("font", font_r)
+	sub.add_theme_color_override("font_color", Color(0.8, 0.82, 0.88))
+	_aug_box.add_child(sub)
+	var row := HBoxContainer.new()
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	row.add_theme_constant_override("separation", 14)
+	_aug_box.add_child(row)
+	for x in _aug_cards:
+		var lv := Game.al(str(x.id))
+		var up := lv > 0
+		var btn := Button.new()
+		btn.custom_minimum_size = Vector2(250, 190)
+		btn.focus_mode = Control.FOCUS_NONE
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.07, 0.1, 0.16, 0.97)
+		sb.border_color = GOLD if up else Color(0.45, 0.7, 0.95)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(8)
+		btn.add_theme_stylebox_override("normal", sb)
+		var sh := sb.duplicate()
+		sh.bg_color = Color(0.12, 0.17, 0.26, 0.98)
+		sh.border_color = GOLD
+		btn.add_theme_stylebox_override("hover", sh)
+		var v := VBoxContainer.new()
+		v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		v.offset_left = 12
+		v.offset_right = -12
+		v.offset_top = 10
+		v.add_theme_constant_override("separation", 6)
+		btn.add_child(v)
+		var slot = Game.aug_slot(x)
+		var tag := Label.new()
+		var sname := ""
+		if slot is int:
+			sname = " · " + str(world.player.skill_def(slot).n)
+		tag.text = "[%s%s]" % [SLOT_TAG.get(slot, "?"), sname]
+		tag.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		tag.add_theme_font_override("font", font_r)
+		tag.add_theme_font_size_override("font_size", 13)
+		tag.add_theme_color_override("font_color", Color(0.6, 0.75, 0.9))
+		v.add_child(tag)
+		var n := Label.new()
+		n.text = str(x.n)
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		n.add_theme_font_override("font", font)
+		n.add_theme_font_size_override("font_size", 20)
+		n.add_theme_color_override("font_color", GOLD)
+		v.add_child(n)
+		var d := RichTextLabel.new()
+		d.bbcode_enabled = true
+		d.fit_content = true
+		d.scroll_active = false
+		d.add_theme_font_override("normal_font", font_r)
+		d.add_theme_font_size_override("normal_font_size", 14)
+		d.text = "[center]%s[/center]" % Game.aug_text(x, lv, lv + 1 if up else 0)
+		v.add_child(d)
+		var h := Label.new()
+		h.text = ("강화  Lv %d → %d" % [lv, lv + 1]) if up else ("새 증강" + ("  (최대 Lv 3)" if Game.aug_max(x) > 1 else ""))
+		h.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		h.add_theme_font_override("font", font_r)
+		h.add_theme_font_size_override("font_size", 13)
+		h.add_theme_color_override("font_color", GOLD if up else Color(0.6, 0.85, 0.7))
+		v.add_child(h)
+		for c in v.get_children():
+			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		btn.pressed.connect(pick_aug.bind(str(x.id)))
+		row.add_child(btn)
+	var bar := HBoxContainer.new()
+	bar.alignment = BoxContainer.ALIGNMENT_CENTER
+	bar.add_theme_constant_override("separation", 14)
+	_aug_box.add_child(bar)
+	var rr := _btn("다시 뽑기 (마법의 돌 1 · 보유 %d)" % world.player.stones, func():
+		if world.player.stones < 1:
+			return
+		world.player.stones -= 1
+		_aug_cards = Game.aug_cards(world.player.lv)
+		_fill_augs())
+	rr.custom_minimum_size = Vector2(320, 44)
+	rr.disabled = world.player.stones < 1
+	bar.add_child(rr)
+	bar.add_child(_btn("나중에 (G로 다시 열기)", close_augs))
+
+
+func pick_aug(id: String) -> void:
+	if not _aug.visible:
+		return
+	var up := Game.al(id) > 0
+	Game.aug_take(id)
+	world.player.calc()
+	var x := Game.aug_def(id)
+	log_msg("증강 %s: %s%s" % ["강화" if up else "획득", x.n, " (Lv %d)" % Game.al(id) if Game.aug_max(x) > 1 else ""], Color(0.55, 0.85, 1))
+	if Game.aug_pick > 0:
+		_aug_cards = Game.aug_cards(world.player.lv)
+		if not _aug_cards.is_empty():
+			_fill_augs()
+			return
+		Game.aug_pick = 0
+	_aug.visible = false
+	get_tree().paused = false

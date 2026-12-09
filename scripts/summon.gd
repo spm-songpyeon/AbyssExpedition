@@ -19,6 +19,9 @@ var orbit := 0.0               # 밴시: 플레이어 둘레를 돌아요 (반�
 var aura_r := 0.0              # 지옥불 정령: 주변 지속 피해
 var aura_fn: Callable
 var on_shot: Callable          # 공격할 때 추가 효과 (적을 넘겨요)
+var on_gone: Callable          # 사라질 때 (증강: 화염 군주 폭발)
+var haste_t := 0.0             # 공격 속도 2배 남은 시간 (증강: 피의 계약)
+var pierce := 0                # 투사체 관통 (증강: 해골 마법사)
 var hp := 1.0
 var mhp := 1.0
 var body := 12.0
@@ -41,8 +44,11 @@ var _flash := 0.0
 func _physics_process(dt: float) -> void:
 	_t += dt
 	_flash = maxf(0.0, _flash - dt)
+	haste_t = maxf(0.0, haste_t - dt)
 	if life > 0 and _t >= life:
 		FX.burst(world.fx_layer, position, col, 12, 120)
+		if on_gone.is_valid():
+			on_gone.call()
 		queue_free()
 		return
 	var p: Node2D = lead if lead and is_instance_valid(lead) else world.player
@@ -69,7 +75,7 @@ func _physics_process(dt: float) -> void:
 				position = nxt
 	_cd -= dt
 	if tgt and _cd <= 0 and position.distance_to(tgt.position) <= rng:
-		_cd = 1.0 / rate
+		_cd = 1.0 / (rate * (2.0 if haste_t > 0 else 1.0))
 		_attack(tgt)
 	if aura_r > 0:
 		_aura_cd -= dt
@@ -121,6 +127,10 @@ func _free_move(dt: float, tgt: Node2D) -> void:
 
 
 func _pick_target() -> Node2D:
+	# 지휘 증강: 플레이어가 평타로 친 적을 먼저
+	var sk = world.player.get("skills") if world.player else null
+	if sk and world.player.buff.has("cmd") and sk.cmd_target and is_instance_valid(sk.cmd_target) and not sk.cmd_target.dead and sk.cmd_target.position.distance_to(position) < rng + 260:
+		return sk.cmd_target
 	var best: Node2D = null
 	var bd := 1e9
 	for e in world.enemies():
@@ -149,7 +159,9 @@ func _attack(e: Node2D) -> void:
 	var dm: float = pr.dmg
 	pr.hit_fn = func(x): return x.take_hit(dm, magic, sv, false)
 	pr.max_dist = rng + 80
-	pr.home = e
+	pr.pierce = pierce
+	if pierce == 0:
+		pr.home = e
 	if on_shot.is_valid():
 		pr.on_hit = on_shot
 	world.proj_layer.add_child(pr)

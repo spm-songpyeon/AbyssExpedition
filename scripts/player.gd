@@ -33,6 +33,7 @@ var res_n := 0                     # 공명 스택
 var overflow_k := 0.0              # 오버플로우 공격력·주문력 증가 비율
 var atk_n := 0                     # 평타 횟수 (도끼 투척·신성한 무게)
 var _dash_hits := 0
+var br_as_n := 0                 # 광란의 리듬 중첩
 var axes: Array = []               # 떨어진 도끼 위치
 
 var target: Enemy = null
@@ -143,6 +144,18 @@ func calc() -> void:
 				s.mr *= 2.0
 				s.mp *= 1.2
 			"petd": s.pet += 0.2
+	# 스킬 증강 (능력치 쪽) — 모두 더해요
+	if Game.al("gl_p1") > 0:
+		adp -= 0.2
+		asb += 0.3
+	if Game.al("gl_p2") > 0:
+		asb -= 0.2
+		adp += 0.3
+	asb += Game.av("tr_as") / 100.0 + Game.av("gt_as") / 100.0
+	s.cr += Game.av("ea_crit") / 100.0
+	s.rng += Game.av("sn_rng")
+	if Game.al("nm_lore") > 0 and pas == "lore":
+		app += (Game.av("nm_lore") - 20.0) / 100.0
 	# 빌드 패시브 (능력치 쪽)
 	var base_mp: float = float(def.mp) + float(def.mpL) * L
 	match pas:
@@ -164,12 +177,17 @@ func calc() -> void:
 		app += overflow_k
 	s.ad *= 1.0 + adp
 	if pas == "lore":
-		s.ap += s.ad * 0.5
+		s.ap += s.ad * (0.75 if Game.al("nm_conv") > 0 else 0.5)
 	if pas == "resonance":
 		s.ap += s.ad * 0.5 + maxf(0.0, s.mp - base_mp) / 20.0
 	s.ap *= 1.0 + app
 	s.cs = minf(0.6, s.cs)
+	# 묵직한 한방 (속사 궁수): 추가 공격 속도의 80%를 치명타 피해로, 공격 속도는 초당 1.5회까지
+	if Game.al("tr_heavy") > 0 and asb > 0:
+		s.cdm += minf(3.5, asb * 0.8)
 	s["as"] = s["as"] * (1.0 + asb)
+	if Game.al("tr_heavy") > 0:
+		s["as"] = minf(1.5, s["as"])
 	s.spd = s.spd * (1.0 + s.ms)
 	s.ad = round(s.ad * 10.0) / 10.0
 	s.ap = round(s.ap * 10.0) / 10.0
@@ -201,19 +219,22 @@ func has_skill(id: String) -> bool:
 
 ## 공명(바드 조화): 스택당 보호막·회복 +10%
 func res_mul() -> float:
-	return 1.0 + 0.1 * res_n if pas == "resonance" and buff.has("res") else 1.0
+	return 1.0 + (0.12 if Game.al("bh_res") > 0 else 0.1) * res_n if pas == "resonance" and buff.has("res") else 1.0
 
 
 ## 거리 비례 피해 (저격수 정밀 총열): 400~450 +15%, 451~500 +20%, 501 이상 +25%. 폭격 중에는 항상 최대 × 1.5
 func range_mul(e: Node2D) -> float:
 	if pas != "range":
 		return 1.0
+	# 증강: 정밀 탄도학 구간마다 +5%p, 근거리 저격 구간 50 앞으로, 전술 지휘 폭격 배율 1.7 (모두 더하기)
+	var add := 0.05 if Game.al("sn_p1") > 0 else 0.0
 	if buff.has("bomb"):
-		return 1.0 + 0.25 * 1.5
+		return 1.0 + (0.25 + add) * (1.7 if Game.al("sn_rp") > 0 else 1.5)
 	if e == null or not is_instance_valid(e):
 		return 1.0
-	var dd := position.distance_to(e.position)
-	return 1.25 if dd > 500 else (1.2 if dd > 450 else (1.15 if dd >= 400 else 1.0))
+	var dd := position.distance_to(e.position) + (50.0 if Game.al("sn_p2") > 0 else 0.0)
+	var k := 0.25 if dd > 500 else (0.2 if dd > 450 else (0.15 if dd >= 400 else 0.0))
+	return 1.0 + (k + add if k > 0 else 0.0)
 
 
 func skill_unlocked(i: int) -> bool:
@@ -221,16 +242,26 @@ func skill_unlocked(i: int) -> bool:
 
 
 ## 재사용 대기: 스킬 연마(Q·W·E 단계마다 −0.5초, R −1초) 뒤 스킬 가속(ha) 적용
+## 증강: 초 단위는 먼저 빼고, 비율(강화 단계·증강·스킬 가속·폭격)은 모두 더해서 한 번에 (합연산)
 func skill_cd(i: int) -> float:
-	var base := float(skill_def(i).get("cd", 5)) - (1.0 if i == 3 else 0.5) * int(Game.sk_up[i])
-	var m := 0.7 if i == 0 and buff.has("bomb") else 1.0
-	return maxf(0.5, base) * m * (1.0 - float(stats.get("ha", 0.0)))
+	var base := float(skill_def(i).get("cd", 5)) - (1.0 if i == 3 else 0.5) * int(Game.sk_up[i]) - Game.aug_cd_sec(i)
+	var pct := float(stats.get("ha", 0.0)) + Game.aug_cd_pct(i) + (0.3 if i == 0 and buff.has("bomb") else 0.0)
+	return maxf(0.5, base) * maxf(0.25, 1.0 - pct)
 
 
 func skill_dmg(i: int) -> float:
 	var k := skill_def(i)
 	var st := str(k.get("st", "ad"))
-	return float(k.get("b", 0)) + float(k.get("sc", 0)) * float(stats.get(st, 0)) + float(k.get("b2", 0)) + float(k.get("sc2", 0)) * float(stats.ad)
+	var base := float(k.get("b", 0)) + float(k.get("sc", 0)) * float(stats.get(st, 0)) + float(k.get("b2", 0)) + float(k.get("sc2", 0)) * float(stats.ad)
+	return base * maxf(0.1, 1.0 + Game.aug_dmg(i) + skills_bonus(i))
+
+
+## 상황에 따라 붙는 스킬 피해 증강 (합연산으로 위에 더해요)
+func skills_bonus(i: int) -> float:
+	var b := 0.0
+	if i == 0 and buff.has("bomb") and Game.al("sn_rq") > 0:
+		b += Game.av("sn_rq") - 1.0
+	return b
 
 
 # ---------------------------------------------------------------- 입력
@@ -285,7 +316,7 @@ func _physics_process(dt: float) -> void:
 	if kv != Vector2.ZERO:
 		path = PackedVector2Array()
 		target = null
-		velocity = kv * stats.spd
+		velocity = kv * move_spd()
 		face = kv.angle()
 		moving = true
 	elif target and is_instance_valid(target) and not target.dead:
@@ -321,7 +352,7 @@ func _follow_path() -> bool:
 		velocity = Vector2.ZERO
 		return false
 	var dir := (path[0] - position).normalized()
-	velocity = dir * stats.spd
+	velocity = dir * move_spd()
 	face = dir.angle()
 	return true
 
@@ -330,11 +361,14 @@ func _follow_path() -> bool:
 func _attack_interval() -> float:
 	var k := 1.0
 	if buff.has("frenzy"): k += 0.25
-	if buff.has("thirst"): k += 0.4
-	if buff.has("vigor"): k += 0.25
+	if buff.has("thirst") and Game.al("br_wad") == 0: k += 0.4
+	if buff.has("vigor"): k += Game.av("bh_qas") / 100.0 if Game.al("bh_qas") > 0 else 0.25
 	if buff.has("axe"): k += 0.2
 	if buff.has("gale"): k += 0.1 * gale_n
-	if pas == "blood": k += 0.4 * blood_k()
+	if pas == "blood": k += 0.4 * blood_k() * blood_mul()
+	if buff.has("br_as"): k += 0.03 * br_as_n
+	if buff.has("rainas"): k += Game.av("tr_qas") / 100.0
+	if (buff.has("volley") or buff.has("focus")) and Game.al("tr_rp") > 0: k += Game.av("tr_rp") / 100.0
 	var asp: float = stats["as"] * k
 	return 1.0 / maxf(0.2, asp)
 
@@ -346,9 +380,38 @@ func _start_attack() -> void:
 	_swing = dur * 0.55
 
 
+## 야수의 본능 증강: 피의 사냥꾼 효과 배율
+func blood_mul() -> float:
+	return Game.av("br_p1") if Game.al("br_p1") > 0 else 1.0
+
+
+## 이동 속도 (증강으로 잠깐 빨라지는 것 포함, 합연산)
+func move_spd() -> float:
+	var m := 0.0
+	if gale_n > 0 and buff.has("gale"): m += Game.av("du_swift") / 100.0
+	if buff.has("wms"): m += Game.av("du_wms") / 100.0
+	if buff.has("focus"): m += Game.av("ts_rms") / 100.0
+	if buff.has("barrage"): m += Game.av("gt_rmove") / 100.0
+	return float(stats.spd) * (1.0 + m)
+
+
 ## 피의 사냥꾼: 체력이 낮을수록 0 → 1 (체력 30% 이하에서 1)
 func blood_k() -> float:
 	return clampf((1.0 - hp / float(stats.hp)) / 0.7, 0.0, 1.0)
+
+
+## 평타 피해 보너스 합 (합연산): 평타 증강 강화, 핸드 캐논, 피의 힘, 분노, 사냥 본능
+func basic_bonus() -> float:
+	var b := Game.aug_basic()
+	if pas == "cannon":
+		b += Game.av("gc_heavy") / 100.0 if Game.al("gc_heavy") > 0 else 1.3
+	if buff.has("thirst") and Game.al("br_wad") > 0:
+		b += Game.av("br_wad") / 100.0
+	if Game.al("br_pad") > 0:
+		b += Game.av("br_pad") / 100.0 * clampf(1.0 - hp / float(stats.hp), 0.0, 1.0)
+	if (buff.has("volley") or buff.has("focus")) and Game.al("tr_rp") > 0:
+		b += Game.av("tr_rp", 2) / 100.0
+	return b
 
 
 func _land_attack() -> void:
@@ -357,33 +420,43 @@ func _land_attack() -> void:
 	var a := (target.position - position).angle()
 	atk_n += 1
 	var dmg: float = stats.ad
+	if (buff.has("volley") or buff.has("focus")) and Game.al("tr_rp") > 0:
+		dmg += Game.av("tr_rp", 1)
 	var crit_ok := true
 	var shown := false
+	var sure := false
 	if crit_n > 0:   # 잔상 회피 뒤 확정 치명타
 		crit_n -= 1
 		if crit_n <= 0:
 			buff.erase("crit_next")
+		sure = true
+	if buff.has("cloak") and Game.al("sn_wcrit") > 0:   # 암살: 은폐 중 첫 공격 확정 치명타
+		buff.erase("cloak")
+		sure = true
+	if sure:
 		dmg *= 1.5 + float(stats.cdm)
 		crit_ok = false
 		shown = true
-	if pas == "cannon":
-		dmg *= 2.3
+	dmg *= 1.0 + basic_bonus()
 	if buff.has("volley"):
 		dmg += float(stats.ad) * 0.35
 	if is_melee():
 		var magic := pas == "weight"
 		if magic:
-			dmg = float(stats.ap) * 0.6 + float(stats.ad)
+			dmg = (float(stats.ap) * 0.6 + float(stats.ad)) * (1.0 + basic_bonus())
 		FX.slash(world.fx_layer, position + Vector2(cos(a), sin(a)) * 26 + Vector2(0, -14), a, 26, Color(1, 0.9, 0.7))
-		lifesteal(target.take_hit(dmg, magic, self, crit_ok, shown))
+		var tg: Enemy = target
+		lifesteal(tg.take_hit(dmg, magic, self, crit_ok, shown))
 		if buff.has("slowsong"):
-			target.slow = maxf(target.slow, 1.0)
-		if pas == "weight" and atk_n % 3 == 0:
-			var c := target.position
+			tg.slow = maxf(tg.slow, 1.5 if Game.al("bh_eslow") > 0 else 1.0)
+		skills.on_basic_hit(tg, dmg, a)
+		if pas == "weight" and atk_n % (2 if Game.al("pm_w2") > 0 else 3) == 0:
+			var c := tg.position
+			var wd := (1 + 0.4 * float(stats.ap)) * (1.0 + Game.av("pm_wd") / 100.0)
 			for e in skills._in(c, 80):
-				e.take_hit(1 + 0.4 * float(stats.ap), true, self, false)
+				e.take_hit(wd, true, self, false)
 			FX.ring(world.fx_layer, c, 80, Color(1, 0.95, 0.6), 0.35)
-		if pas == "axes" and atk_n % 4 == 0:
+		if pas == "axes" and atk_n % (3 if Game.al("ba_wrist") > 0 else 4) == 0:
 			_throw_axe(a)
 	else:
 		var magic := float(stats.ap) > float(stats.ad) and hero in ["nec", "ele", "pri", "bard"]
@@ -392,16 +465,24 @@ func _land_attack() -> void:
 			dmg = float(stats.ap) * 0.6 + dmg
 		dmg *= range_mul(target)
 		var shots := 1
+		var extra_k := 0.6
 		if buff.has("extra_shot"):
 			buff.erase("extra_shot")
-			shots = 2
+			shots = 3 if Game.al("gt_rshot") > 0 else 2
+			if Game.al("tr_wd") > 0:
+				extra_k = Game.av("tr_wd") / 100.0
 		for n in shots:
-			var d2 := dmg if n == 0 else dmg * 0.6
+			var d2 := dmg if n == 0 else dmg * extra_k
 			if pas == "twin":
+				var tk := Game.av("gt_hit") / 100.0 if Game.al("gt_hit") > 0 else 0.6
 				for t in 2:
-					_basic_shot(a + (t - 0.5) * 0.06, d2 * 0.6, magic, spr, crit_ok, shown)
+					_basic_shot(a + (t - 0.5) * 0.06, d2 * tk, magic, spr, crit_ok, shown)
 			else:
 				_basic_shot(a + n * 0.08, d2, magic, spr, crit_ok, shown)
+		# 다발 사격: 집중 사격 중 화살 추가
+		if buff.has("volley") and Game.al("tr_rm") > 0:
+			for n in int(Game.av("tr_rm", 0)):
+				_basic_shot(a + (n + 1) * 0.1 * (1 if n % 2 == 0 else -1), dmg * Game.av("tr_rm", 1) / 100.0, magic, spr, crit_ok, false)
 
 
 func _basic_shot(a: float, dmg: float, magic: bool, spr: String, crit_ok: bool, shown: bool) -> void:
@@ -409,34 +490,55 @@ func _basic_shot(a: float, dmg: float, magic: bool, spr: String, crit_ok: bool, 
 	pr.max_dist = stats.rng + 120
 	pr.basic = true
 	pr.crit_ok = crit_ok
-	if shown:
-		pr.hit_fn = func(e): return e.take_hit(dmg, magic, self, false, true)
+	if Game.al("tr_home") > 0:
+		pr.home = target
+		pr.rehome = true
+		pr.turn = 3.0
+	var pierce_k := Game.av("tr_pierce") / 100.0
+	if Game.al("tr_pierce") > 0:
+		pr.pierce = 99
+	var n_hit := [0]
+	pr.hit_fn = func(e):
+		var dd := dmg if n_hit[0] == 0 else dmg * pierce_k
+		n_hit[0] += 1
+		return e.take_hit(dd, magic, self, crit_ok and not shown, shown)
 	var ex := pas == "cannon"
+	var ex_r := 95.0 if Game.al("gc_boom") > 0 else 70.0
 	var oc := pas == "overcharge"
+	var oc_k := Game.av("sm_atk") / 100.0 if Game.al("sm_atk") > 0 else 0.5
 	var boom := oc and buff.has("charged")
+	var boom_r := Game.av("sm_big") if Game.al("sm_big") > 0 else 90.0
 	if boom:
 		buff.erase("charged")
+	var rx := buff.has("volley") and Game.al("tr_rx") > 0
 	var slows := buff.has("slowsong")
-	if ex or oc or slows:
-		pr.on_hit = func(e):
-			if slows:
-				e.slow = maxf(e.slow, 1.0)
-			if ex:
-				for x in skills._in(e.position, 70):
-					if x != e:
-						x.take_hit(dmg * 0.35, false, self, false)
-				FX.ring(world.fx_layer, e.position, 70, Color(1, 0.7, 0.3), 0.25)
-			if oc and is_instance_valid(e) and not e.dead:
-				e.take_hit(float(stats.ap) * 0.5, true, self, false)
-			if boom:
-				for x in skills._in(e.position, 90):
-					x.take_hit(4 + 0.8 * float(stats.ap), true, self, false)
-				FX.ring(world.fx_layer, e.position, 90, Color(0.5, 0.85, 1), 0.4)
+	var ang := a
+	pr.on_hit = func(e):
+		skills.on_basic_hit(e, dmg, ang)
+		if slows and is_instance_valid(e):
+			e.slow = maxf(e.slow, 1.5 if Game.al("bh_eslow") > 0 else 1.0)
+		if ex:
+			for x in skills._in(e.position, ex_r):
+				if x != e:
+					x.take_hit(dmg * 0.35, false, self, false)
+			FX.ring(world.fx_layer, e.position, ex_r, Color(1, 0.7, 0.3), 0.25)
+		if rx:   # 폭발 화살: 가까울수록 40~80%
+			for x in skills._in(e.position, 70):
+				if x != e:
+					var k := lerpf(0.8, 0.4, clampf(x.position.distance_to(e.position) / 70.0, 0, 1))
+					x.take_hit(dmg * k, false, self, false)
+			FX.ring(world.fx_layer, e.position, 60, Color(1, 0.6, 0.3), 0.25)
+		if oc and is_instance_valid(e) and not e.dead:
+			e.take_hit(float(stats.ap) * oc_k, true, self, false)
+		if boom:
+			for x in skills._in(e.position, boom_r):
+				x.take_hit(4 + 0.8 * float(stats.ap), true, self, false)
+			FX.ring(world.fx_layer, e.position, boom_r, Color(0.5, 0.85, 1), 0.4)
 
 
 ## 도끼 사냥꾼: 꿰뚫는 도끼를 던지고, 끝난 자리에 도끼가 떨어져요 (주우면 공속 +20%)
 func _throw_axe(a: float) -> void:
-	var pr := _shoot(a, 2 + float(stats.ad), false, "", 700.0)
+	var pr := _shoot(a, (2 + float(stats.ad)) * (1.0 + Game.av("ba_heavy") / 100.0), false, "", 700.0)
 	pr.max_dist = 400
 	pr.pierce = 99
 	pr.radius = 14
@@ -465,7 +567,7 @@ func on_dealt(d: float) -> void:
 
 ## 생명력 흡수: 평타로 준 피해 × ls (웹판: src 'atk'일 때만)
 func lifesteal(d: float) -> void:
-	var ls := float(stats.get("ls", 0.0)) + (0.15 if buff.has("thirst") else 0.0) + (0.1 * blood_k() if pas == "blood" else 0.0)
+	var ls := float(stats.get("ls", 0.0)) + (0.15 if buff.has("thirst") else 0.0) + (0.1 * blood_k() * blood_mul() if pas == "blood" else 0.0)
 	if ls > 0 and d > 0 and not dead:
 		hp = minf(stats.hp, hp + d * ls)
 
@@ -486,6 +588,8 @@ func cast(i: int, aim: Vector2) -> void:
 		return
 	var k := skill_def(i)
 	var cost := float(k.get("mp", 0))
+	if buff.has("overflow") and Game.al("ea_rmis") > 0 and str(k.get("id", "")) == "arc_missile":
+		cost = 0.0   # 넘치는 마나 증강
 	if mp < cost:
 		FX.text_at(world.fx_layer, position + Vector2(0, -60), "마나 부족", Color(0.56, 0.7, 1), 14)
 		return
@@ -583,9 +687,12 @@ func take_hit(raw: float, magic: bool, src: Node) -> void:
 		ar += 2.0 * mini(5, skills._in(position, 200).size())
 	var d := raw * DB.armor_mul(ar, magic)
 	if buff.has("iron"):
-		d *= 0.8
+		d *= 0.65 if Game.al("gl_wdr") > 0 else 0.8
 	if buff.has("guard"):
-		d *= 0.7
+		d *= 1.0 - (Game.av("pl_wdr") / 100.0 if Game.al("pl_wdr") > 0 else 0.3)
+	# 가시 방어막: 방어막이 남아 있으면 때린 적에게 마법 피해
+	if shield > 0 and Game.al("ph_wthorn") > 0 and src is Enemy and not src.dead:
+		src.take_hit(float(stats.ap) * Game.av("ph_wthorn") / 100.0, true, self, false)
 	if buff.has("arcsh"):
 		mp = minf(stats.mp, mp + 2.0)
 	d = maxf(0.1, round(d * 10.0) / 10.0)
@@ -599,6 +706,8 @@ func take_hit(raw: float, magic: bool, src: Node) -> void:
 				buff.erase("bone")   # 본 쉴드가 깨지면 뼛조각이 주변에 피해
 				for e in skills._in(position, 130):
 					e.take_hit(2 + 0.4 * float(stats.ap), true, self, false)
+					if Game.al("nm_bjail") > 0:
+						e.stun = maxf(e.stun, 0.8)
 				FX.burst(world.fx_layer, position, Color(0.92, 0.9, 0.8), 20, 220)
 	hp -= d
 	var th := float(stats.get("th", 0.0))

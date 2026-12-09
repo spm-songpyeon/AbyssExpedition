@@ -185,6 +185,9 @@ func _fill_skill(p: Player) -> void:
 		var lock := "" if p.skill_unlocked(i) else "  [color=#d27a7a](Lv %d에 해금)[/color]" % int(DB.unl[i])
 		var up := int(Game.sk_up[i])
 		var txt := "[b]%s %s[/b]%s%s\n[color=#cfc6b4]%s[/color]\n%s[color=#9c958a]재사용 %.1f초 · 마나 %s[/color]" % [KEYS[i], k.n, ("  [color=#9fd27a]연마 %d[/color]" % up) if up > 0 else "", lock, k.d, SkillText.dmg_line(k, p.stats), p.skill_cd(i), SkillText._n(float(k.mp))]
+		if Game.aug_dmg(i) != 0.0:
+			txt += "  [color=#8cd9ff](증강 피해 %+d%%)[/color]" % int(round(Game.aug_dmg(i) * 100))
+		txt += _aug_lines(i)
 		var r := _rt(txt, 13)
 		r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		h.add_child(r)
@@ -194,6 +197,11 @@ func _fill_skill(p: Player) -> void:
 		pb.pressed.connect(_preview.bind(i))
 		h.add_child(pb)
 		left.add_child(h)
+	var other := _aug_lines("atk") + _aug_lines("pas")
+	if other != "" or Game.aug_pick > 0:
+		left.add_child(_rt("[b]평타·패시브 증강[/b]" + (other if other != "" else "
+[color=#7d776c]없음[/color]") + ("
+[color=#8cd9ff]고를 수 있는 증강 %d개 — G[/color]" % Game.aug_pick if Game.aug_pick > 0 else ""), 13))
 	var side := VBoxContainer.new()
 	row.add_child(side)
 	_pv = SkillPreview.new()
@@ -221,3 +229,17 @@ func _rt(bb: String, sz: int) -> RichTextLabel:
 	r.add_theme_font_override("bold_font", font)
 	r.text = bb
 	return r
+
+
+## 이 칸에 붙은 증강: 이름 Lv · 지금 효과
+func _aug_lines(slot) -> String:
+	var out := ""
+	for id in Game.augs:
+		var x := Game.aug_def(id)
+		var sl = Game.aug_slot(x)
+		if typeof(sl) != typeof(slot) or sl != slot:
+			continue
+		var lv := Game.al(id)
+		out += "
+[color=#8cd9ff]◆ %s%s[/color] [color=#b8b2a6]%s[/color]" % [x.n, (" Lv %d" % lv) if Game.aug_max(x) > 1 else "", Game.aug_text(x, lv)]
+	return out

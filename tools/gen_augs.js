@@ -257,7 +257,7 @@ let md = '# 스킬 증강 목록 (검수용)\n\n> `node tools/gen_augs.js` 로 �
 let total = 0;
 for (const h of Object.keys(B)) {
   for (const b of B[h]) {
-    const list = (out[h] || []).filter(x => !x.br || x.br === b.id || (Array.isArray(x.br) && x.br.includes(b.id)));
+    const list = (out[h] || []).filter(x => !x.off).filter(x => !x.br || x.br === b.id || (Array.isArray(x.br) && x.br.includes(b.id)));
     total += list.length;
     md += `## ${require(root + '/data/heroes.json')[h].name} · ${b.n} — ${list.length}개\n\n| 칸 | 이름 | 효과 | 강화 | 배타 |\n|---|---|---|---|---|\n`;
     for (const x of list) md += `| ${SL[x.s]} | ${x.new ? '★ ' : ''}${x.n} | ${fill(x)} | ${x.v ? 'Lv3' : '-'} | ${x.ex ? (list.find(z => z.id === x.ex) || { n: x.ex }).n : ''} |\n`;
