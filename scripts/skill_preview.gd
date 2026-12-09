@@ -50,6 +50,10 @@ class PreviewStage extends Node2D:
 	var _home := Vector2.ZERO
 	var _keep_build := ""
 	var cam := Camera2D.new()
+	var dmg_tag := ""   # 실제 월드와 같은 이름 (피해 집계는 미리보기에서 안 해요)
+
+	func meter_add(_src, _d) -> void:
+		pass
 
 	func _ready() -> void:
 		_keep_build = Game.build

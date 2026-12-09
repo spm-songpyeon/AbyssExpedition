@@ -49,6 +49,9 @@ func _draw() -> void:
 	if kind == "dummy":
 		_draw_dummy(feet)
 		return
+	if kind == "iprison":
+		_draw_jail()
+		return
 	if _tex == null:
 		draw_set_transform(Vector2(0, feet), 0, Vector2(1, 0.36))
 		draw_circle(Vector2.ZERO, radius, Color(0, 0, 0, 0.4))
@@ -103,3 +106,15 @@ func _draw_dummy(feet: float) -> void:
 	draw_circle(Vector2(-3, -51), 1.5, Color(0.2, 0.15, 0.1))
 	draw_circle(Vector2(3, -51), 1.5, Color(0.2, 0.15, 0.1))
 	draw_set_transform(Vector2.ZERO)
+
+
+## 얼음 감옥: 얼음 기둥 + 남은 초
+func _draw_jail() -> void:
+	var r := radius
+	var c := Color(0.62, 0.85, 1, 0.55) if hurt <= 0.04 else Color(0.9, 0.97, 1, 0.75)
+	draw_colored_polygon(PackedVector2Array([Vector2(-r, 6), Vector2(-r, -r * 1.6), Vector2(0, -r * 2.4), Vector2(r, -r * 1.6), Vector2(r, 6)]), c)
+	draw_polyline(PackedVector2Array([Vector2(-r, 6), Vector2(-r, -r * 1.6), Vector2(0, -r * 2.4), Vector2(r, -r * 1.6), Vector2(r, 6), Vector2(-r, 6)]), Color(0.91, 0.97, 1), 2.0)
+	draw_rect(Rect2(-r * 0.6, -r * 2, 5, r * 1.8), Color(1, 1, 1, 0.5))
+	var jt: float = get_parent().get("jail_t")
+	if jt > 0:
+		draw_string(ThemeDB.fallback_font, Vector2(-8, -r * 2.9), str(ceili(jt)), HORIZONTAL_ALIGNMENT_CENTER, 16, 18, Color.WHITE)

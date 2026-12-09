@@ -23,6 +23,7 @@ var rehome := false        # 대상이 사라지면 가까운 다른 적을 쫓�
 var turn := 6.0
 var scale_k := 0.7
 var visual := false        # 멀티: 다른 사람이 쏜 그림 (맞히지 않아요)
+var slow_t := 0.0           # 몬스터 탄: 맞으면 이만큼 둔화 (보스 거미줄·모래 탄)
 var tag := ""              # 피해 집계 꼬리표 (만들 때의 world.dmg_tag: Q·W·E·R, 비면 기본 공격)
 
 var _dist := 0.0
@@ -93,6 +94,8 @@ func _physics_process(dt: float) -> void:
 		for p in ts:
 			if p and is_instance_valid(p) and not p.dead and position.distance_to(p.position) < 14 + radius:
 				p.take_hit(dmg, magic, shooter if is_instance_valid(shooter) else null)
+				if slow_t > 0 and p is Player:
+					p.buff["hazslow"] = slow_t
 				queue_free()
 				return
 

@@ -48,10 +48,33 @@ var sprite: HeroSprite
 var dealt := 0.0
 var _calm := 0.0          # 마지막으로 맞은 뒤 지난 시간 (보호막 수련)
 
-const SPELLS := [
-	{"id": "heal", "n": "회복", "cd": 120.0},
-	{"id": "flash", "n": "점멸", "cd": 150.0},
-]
+## 스펠 6가지 (웹판 SPL). 룬 창에서 D·F 칸에 2개를 골라요 (Meta.data.spl). 재사용 대기는 웹판의 약 2/3
+const SPELL_DEF := {
+	"heal": {"n": "회복", "d": "체력을 15 + 최대 체력의 10%만큼 회복", "cd": 120.0},
+	"clar": {"n": "총명", "d": "10초 동안 마나 재생 +10/초, 스킬로 적을 맞히면 준 피해의 4%만큼 마나 흡수", "cd": 100.0},
+	"barr": {"n": "방어막", "d": "6초 동안 최대 체력 40%만큼 보호막", "cd": 120.0},
+	"dance": {"n": "검무", "d": "8초 동안 주는 피해 +20% (공격력·주문력)", "cd": 120.0},
+	"ghost": {"n": "유체화", "d": "8초 동안 이동 속도 +60%", "cd": 160.0},
+	"flash": {"n": "점멸", "d": "커서 방향으로 짧게 순간이동 (최대 230)", "cd": 150.0},
+}
+var SPELLS: Array = spell_list()
+
+
+## 고른 스펠 2개 (없거나 잘못되면 회복·점멸로 채워요)
+static func spell_list() -> Array:
+	var ids: Array = []
+	for x in Meta.data.get("spl", ["heal", "flash"]):
+		if SPELL_DEF.has(str(x)) and not str(x) in ids and ids.size() < 2:
+			ids.append(str(x))
+	for x in ["heal", "flash"]:
+		if ids.size() < 2 and not x in ids:
+			ids.append(x)
+	var out: Array = []
+	for x in ids:
+		var d: Dictionary = SPELL_DEF[x].duplicate()
+		d["id"] = x
+		out.append(d)
+	return out
 
 
 func setup(w: Node, h: String) -> void:
@@ -393,7 +416,7 @@ func _physics_process(dt: float) -> void:
 	_atk_cd -= dt
 	hp = minf(stats.hp, hp + stats.rg * dt)
 	hp = minf(hp, hp_cap())
-	mp = minf(stats.mp, mp + stats.mr * dt)
+	mp = minf(stats.mp, mp + (stats.mr + (10.0 if buff.has("clar") else 0.0)) * dt)   # 스펠 총명: 마나 재생 +10/초
 	# 휘장 강화 '보호막 수련': 8초 동안 안 맞으면 최대 체력 2%씩 보호막
 	_calm += dt
 	var sr := Meta.up_r("shield")
@@ -510,6 +533,7 @@ func move_spd() -> float:
 	if buff.has("focus"): m += Game.av("ts_rms") / 100.0
 	if buff.has("barrage"): m += Game.av("gt_rmove") / 100.0
 	if buff.has("swift"): m += Meta.core_v("c_swift")   # 핵심 룬 질주
+	if buff.has("ghost"): m += 0.6   # 스펠 유체화
 	if buff.has("chill"): m -= 0.3   # 냉기의 엘리트에게 맞으면 둔화
 	return float(stats.spd) * maxf(0.2, 1.0 + m) * (0.6 if buff.has("hazslow") else 1.0)   # 함정 둔화 (거미줄·모래폭풍·눈보라)
 
@@ -786,6 +810,22 @@ func _cast_spell(i: int) -> void:
 		hp = minf(stats.hp, hp + h)
 		FX.ring(world.fx_layer, position, 60, Color(0.5, 1, 0.6), 0.5)
 		FX.text_at(world.fx_layer, position + Vector2(0, -60), "+%d" % int(h), Color(0.5, 1, 0.6), 15)
+	elif sp.id == "clar":
+		buff["clar"] = 10.0
+		FX.ring(world.fx_layer, position, 60, Color(0.5, 0.7, 1), 0.5)
+		FX.text_at(world.fx_layer, position + Vector2(0, -60), "총명", Color(0.6, 0.75, 1), 15)
+	elif sp.id == "barr":
+		Game.shield_add(self, float(stats.hp) * 0.4, 6.0)
+		FX.ring(world.fx_layer, position, 60, Color(0.75, 0.85, 1), 0.5)
+		FX.text_at(world.fx_layer, position + Vector2(0, -60), "방어막", Color(0.75, 0.85, 1), 15)
+	elif sp.id == "dance":
+		buff["dance"] = 8.0
+		FX.ring(world.fx_layer, position, 60, Color(1, 0.6, 0.4), 0.5)
+		FX.text_at(world.fx_layer, position + Vector2(0, -60), "검무", Color(1, 0.65, 0.45), 15)
+	elif sp.id == "ghost":
+		buff["ghost"] = 8.0
+		FX.ring(world.fx_layer, position, 60, Color(0.7, 1, 0.9), 0.5)
+		FX.text_at(world.fx_layer, position + Vector2(0, -60), "유체화", Color(0.7, 1, 0.9), 15)
 	elif sp.id == "flash":
 		var to: Vector2 = world.get_global_mouse_position()
 		var d := position.direction_to(to) * minf(230.0, position.distance_to(to))

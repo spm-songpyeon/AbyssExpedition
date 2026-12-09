@@ -508,7 +508,7 @@ func _tip_text(p: Player, i: int) -> String:
 		return info.skill_text(p, i)
 	if i < 6:
 		var sp: Dictionary = p.SPELLS[i - 4]
-		var d := ("체력을 15 + 최대 체력 10%%(%d) 회복합니다." % int(15 + float(p.stats.hp) * 0.1)) if sp.id == "heal" else "마우스 방향으로 최대 230만큼 순간 이동합니다."
+		var d: String = ("체력을 15 + 최대 체력 10%%(%d) 회복합니다." % int(15 + float(p.stats.hp) * 0.1)) if sp.id == "heal" else str(sp.d)
 		return "[b]%s %s[/b]\n[color=#cfc6b4]%s[/color]\n[color=#9c958a]재사용 %d초[/color]" % [["D", "F"][i - 4], sp.n, d, int(sp.cd)]
 	var nm := "체력 물약" if i == 6 else "마나 물약"
 	var e := "최대 체력 40% 회복" if i == 6 else "최대 마나 50% 회복"

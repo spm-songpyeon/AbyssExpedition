@@ -61,6 +61,11 @@ var _repath := 0.0
 var _spawn_t := 3.0
 var _kids: Array = []
 var sprite: EnemySprite
+var _bai: BossAI = null       # 보스 패턴
+var jail_who: Node2D = null    # 얼음 감옥: 가둔 사람·남은 시간·터질 때 피해 기준·만든 보스
+var jail_t := 0.0
+var jail_d := 0.0
+var jail_src: Node = null
 
 
 func setup(w: Node, k: String, ep: int, diff: int, act_i: int) -> void:
@@ -111,7 +116,7 @@ func setup(w: Node, k: String, ep: int, diff: int, act_i: int) -> void:
 
 
 func take_hit(raw: float, magic: bool, src: Node, crit_ok: bool = true, show_crit: bool = false) -> float:
-	if dead:
+	if dead or (_bai != null and _bai.hid > 0):
 		return 0.0
 	if vuln_t > 0 or cmark_t > 0:   # 표식끼리는 더해요
 		raw *= 1.0 + (vuln if vuln_t > 0 else 0.0) + (cmark if cmark_t > 0 else 0.0)
@@ -119,6 +124,8 @@ func take_hit(raw: float, magic: bool, src: Node, crit_ok: bool = true, show_cri
 		raw *= 1.0 + mvuln
 	if src is Player and src.hp < float(src.stats.hp) * 0.5:   # 핵심 룬 궁지의 분노
 		raw *= 1.0 + Meta.core_v("c_rage")
+	if src is Player and src.buff.has("dance"):   # 스펠 검무: 주는 피해 +20%
+		raw *= 1.2
 	if src and boss != "" and float(src.stats.get("bd", 0.0)) > 0:
 		raw *= 1.0 + float(src.stats.bd)          # 엘리트·보스에게 주는 피해
 	var d := raw * DB.armor_mul(maxf(0.0, ar - (ar_down if ar_down_t > 0 else 0.0)), magic)
@@ -129,6 +136,8 @@ func take_hit(raw: float, magic: bool, src: Node, crit_ok: bool = true, show_cri
 	last_crit = crit
 	d = maxf(0.1, round(d * 10.0) / 10.0)
 	world.meter_add(src, d if dummy else minf(d, maxf(0.0, hp)))   # 피해 집계
+	if src is Player and src.buff.has("clar") and str(world.get("dmg_tag")) in ["Q", "W", "E", "R"]:   # 스펠 총명: 스킬 피해 4% 마나 흡수
+		src.mp = minf(float(src.stats.mp), src.mp + d * 0.04)
 	if proxy:   # 멀티 그림자: 숫자는 바로 보이고, 실제 체력은 방장이 깎아요
 		Net.edmg(nid, d)
 	hp -= d
@@ -187,6 +196,8 @@ func dps() -> float:
 
 func _die(src: Node) -> void:
 	dead = true
+	if key == "iprison" and jail_t > 0 and is_instance_valid(jail_who):
+		FX.text_at(world.fx_layer, jail_who.position + Vector2(0, -44), "탈출!", Color(0.75, 0.91, 1), 15)
 	if not elite.is_empty() and not proxy:
 		_elite_death()
 	Net.mute += 1   # 죽는 그림은 각자 그려요
@@ -216,6 +227,9 @@ func _physics_process(dt: float) -> void:
 		return
 	if proxy:
 		_proxy_tick(dt)
+		return
+	if key == "iprison":
+		_jail_tick(dt)
 		return
 	taunt_t = maxf(0.0, taunt_t - dt)
 	var p := _target(dt)
@@ -254,6 +268,11 @@ func _physics_process(dt: float) -> void:
 		velocity = Vector2.ZERO
 		sprite.moving = false
 		return
+	if boss != "":   # 보스 패턴 (경고 장판·돌진·소환 등)
+		if _bai == null:
+			_bai = BossAI.new(self)
+		if _bai.tick(dt, p):
+			return
 	var reach := rng + radius + 14
 	if _wind > 0:
 		_wind -= dt
@@ -503,3 +522,22 @@ func bleed(total: float, t: float) -> void:
 	if bleed_t <= 0 or per >= bleed_d:
 		bleed_d = per
 	bleed_t = maxf(bleed_t, t)
+
+
+## 얼음 감옥 (엘퀴네스): 가둔 사람을 붙잡아 두고, 4초가 지나면 터져서 큰 피해
+func _jail_tick(dt: float) -> void:
+	jail_t -= dt
+	var v := jail_who
+	if is_instance_valid(v) and not v.dead:
+		v.position = position
+		v.velocity = Vector2.ZERO
+		if v is Player:
+			v.path = PackedVector2Array()
+			if v.target == null:
+				v.target = self
+	if jail_t <= 0:
+		if is_instance_valid(v) and not v.dead:
+			v.take_hit(jail_d * 2.5, false, jail_src if is_instance_valid(jail_src) else null)
+		FX.ring(world.fx_layer, position, 80, Color(0.88, 0.96, 1), 0.4)
+		world.shake(8.0)
+		_die(null)

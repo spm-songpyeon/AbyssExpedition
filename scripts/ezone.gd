@@ -1,0 +1,157 @@
+class_name EZone
+extends Node2D
+## 몬스터(보스) 경고 장판 (웹판 zone owner:'e'): 바닥에 범위가 먼저 보이고, delay 초 뒤 터져요.
+## kind: circle(원) · ring(고리, r0~r) · line(띠, 방향 a·길이 len·폭 w) · cone(부채꼴, 반각 h)
+## dur > 0 이면 터진 뒤에도 남아서 tick 초마다 dmg × tick_mul 피해.
+
+var world: Node
+var src: Node = null          # 쏜 보스 (피해 출처)
+var kind := "circle"
+var r := 100.0
+var r0 := 0.0
+var a := 0.0
+var len := 400.0
+var w := 80.0
+var h := 0.5
+var delay := 1.0
+var dmg := 0.0
+var dur := 0.0
+var tick := 0.5
+var tick_mul := 0.2
+var col := Color(1, 0.3, 0.2)
+var slow := false             # 맞으면 둔화 (모래폭풍 띠)
+var stun_t := 0.0             # 맞으면 기절 (얼음 덫)
+var on_fire: Callable         # 터질 때 (이 장판을 넘겨요)
+
+var _t := 0.0
+var _fired := false
+var _next := 0.0
+
+
+func _ready() -> void:
+	z_index = -4
+
+
+func _targets() -> Array:
+	var ts: Array = [world.player]
+	var ms = world.get("mercs")
+	if ms != null:
+		ts.append_array(ms)
+	var os = world.get("others")
+	if os != null:
+		ts.append_array(os.values())
+	return ts.filter(func(o): return o != null and is_instance_valid(o) and not o.dead and o.visible)
+
+
+## 범위 안인지 (몸 반지름 14 만큼 넉넉하게)
+func inside(p: Vector2) -> bool:
+	var d := p - position
+	match kind:
+		"circle":
+			return d.length() < r + 14.0
+		"ring":
+			var l := d.length()
+			return l > r0 - 14.0 and l < r + 14.0
+		"line":
+			var u := d.dot(Vector2.from_angle(a))
+			var v := d.dot(Vector2.from_angle(a + PI / 2))
+			return u > -14.0 and u < len + 14.0 and absf(v) < w / 2.0 + 7.0
+		"cone":
+			return d.length() < len + 14.0 and absf(angle_difference(a, d.angle())) < h
+	return false
+
+
+func _hit(mult: float) -> void:
+	for o in _targets():
+		if not inside(o.position):
+			continue
+		if dmg > 0:
+			o.take_hit(dmg * mult, false, src if is_instance_valid(src) else null)
+		if o == world.player:
+			if slow:
+				world.player.buff["hazslow"] = maxf(float(world.player.buff.get("hazslow", 0.0)), 0.8)
+			if stun_t > 0 and not world.player.buff.has("inv"):
+				world.player.buff["stun"] = stun_t
+				FX.text_at(world.fx_layer, o.position + Vector2(0, -40), "얼음 덫", Color(0.75, 0.91, 1), 13)
+
+
+func _physics_process(dt: float) -> void:
+	_t += dt
+	if not _fired and _t >= delay:
+		_fired = true
+		_hit(1.0)
+		if on_fire.is_valid():
+			on_fire.call(self)
+		_next = tick
+	elif _fired and dur > 0 and _t < delay + dur:
+		_next -= dt
+		if _next <= 0:
+			_next += tick
+			_hit(tick_mul)
+	if _t >= delay + maxf(dur, 0.0) + 0.25:
+		queue_free()
+	queue_redraw()
+
+
+func _shape(pts_r: float, rr0: float) -> PackedVector2Array:
+	var pts := PackedVector2Array()
+	match kind:
+		"line":
+			var f := Vector2.from_angle(a)
+			var s := Vector2.from_angle(a + PI / 2) * w / 2.0
+			pts = PackedVector2Array([s, f * len + s, f * len - s, -s])
+		"cone":
+			pts.append(Vector2.ZERO)
+			for i in 17:
+				pts.append(Vector2.from_angle(a - h + 2.0 * h * i / 16.0) * pts_r)
+		_:
+			for i in 40:
+				pts.append(Vector2.from_angle(TAU * i / 40.0) * pts_r)
+	return pts
+
+
+func _draw() -> void:
+	var k := clampf(_t / maxf(delay, 0.01), 0.0, 1.0)
+	if _fired:
+		var fade := 1.0
+		if dur <= 0:
+			fade = clampf(1.0 - (_t - delay) / 0.25, 0.0, 1.0)
+		else:
+			fade = clampf((delay + dur + 0.25 - _t) / 0.4, 0.0, 1.0)
+		_fill(1.0, Color(col, (0.55 if dur <= 0 else 0.3) * fade))
+		return
+	# 경고: 테두리 + 안쪽이 차오름
+	_fill(1.0, Color(col, 0.12))
+	_outline(Color(col, 0.75))
+	_fill(k, Color(col, 0.22))
+
+
+func _fill(k: float, c: Color) -> void:
+	match kind:
+		"line":
+			var f := Vector2.from_angle(a)
+			var s := Vector2.from_angle(a + PI / 2) * w / 2.0
+			if len * k > 2.0:
+				draw_colored_polygon(PackedVector2Array([s, f * len * k + s, f * len * k - s, -s]), c)
+		"cone":
+			if len * k > 2.0:
+				draw_colored_polygon(_shape(len * k, 0.0), c)
+		"ring":
+			var rr := r0 + (r - r0) * k
+			draw_arc(Vector2.ZERO, (r0 + rr) / 2.0, 0, TAU, 48, c, maxf(1.0, rr - r0))
+		_:
+			if r * k > 1.0:
+				draw_colored_polygon(_shape(r * k, 0.0), c)
+
+
+func _outline(c: Color) -> void:
+	match kind:
+		"ring":
+			draw_arc(Vector2.ZERO, r0, 0, TAU, 48, c, 2.0)
+			draw_arc(Vector2.ZERO, r, 0, TAU, 48, c, 2.0)
+		"line", "cone":
+			var p := _shape(len, 0.0)
+			p.append(p[0])
+			draw_polyline(p, c, 2.0)
+		_:
+			draw_arc(Vector2.ZERO, r, 0, TAU, 48, c, 2.0)

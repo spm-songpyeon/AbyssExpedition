@@ -221,7 +221,7 @@ func _refresh() -> void:
 		var nr := 0
 		for k in Meta.data.get("runes", {}):
 			nr += 1
-		_rune_btn.text = " 룬 · 보유 %d" % nr
+		_rune_btn.text = " 스펠·룬 · 보유 %d" % nr
 		_rune_btn.visible = Meta.slot >= 0
 
 
