@@ -361,7 +361,7 @@ func _in_reach() -> Enemy:
 	var best: Enemy = null
 	var bd := INF
 	for e in world.enemies():
-		if e.dead or e.dummy:
+		if e.dead or e.dummy or e.hide_t > 0:
 			continue
 		var d := position.distance_to(e.position)
 		if d > float(stats.rng) + e.radius + 4.0 or d >= bd:
@@ -378,7 +378,7 @@ func auto_target() -> Enemy:
 	var best: Enemy = null
 	var bd := INF
 	for e in world.enemies():
-		if e.dead or e.dummy:
+		if e.dead or e.dummy or e.hide_t > 0:
 			continue
 		var d := position.distance_to(e.position)
 		if d > float(stats.rng) + e.radius + 60.0 or d >= bd:
@@ -440,7 +440,7 @@ func _physics_process(dt: float) -> void:
 			buff["axe"] = 3.0
 			FX.text_at(world.fx_layer, position + Vector2(0, -60), "도끼 줍기", Color(0.9, 0.9, 1), 12)
 	_atk_cd -= dt
-	hp = minf(stats.hp, hp + stats.rg * dt)
+	hp = minf(stats.hp, hp + stats.rg * dt * (0.5 if buff.has("curse") else 1.0))   # 회복 감소 (저주술사): 절반
 	hp = minf(hp, hp_cap())
 	mp = minf(stats.mp, mp + (stats.mr + (10.0 if buff.has("clar") else 0.0)) * dt)   # 스펠 총명: 마나 재생 +10/초
 	# 휘장 강화 '보호막 수련': 8초 동안 안 맞으면 최대 체력 2%씩 보호막
@@ -464,6 +464,8 @@ func _physics_process(dt: float) -> void:
 		path = PackedVector2Array()
 		return
 
+	if is_instance_valid(target) and target is Enemy and target.hide_t > 0:   # 은신한 적: 놓쳐요
+		target = null
 	var kv := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	var moving := false
 	if kv != Vector2.ZERO:
@@ -567,7 +569,7 @@ func move_spd() -> float:
 	if buff.has("ghost"): m += 0.6   # 스펠 유체화
 	var cm: float = 0.85 if world != null and world.has_method("cold_map") and world.cold_map() else 1.0   # 5막 추위: 이동 속도 -15%
 	if buff.has("chill"): m -= 0.3   # 냉기의 엘리트에게 맞으면 둔화
-	return float(stats.spd) * maxf(0.2, 1.0 + m) * (0.6 if buff.has("hazslow") else 1.0) * cm   # 함정 둔화 (거미줄·모래폭풍·눈보라)
+	return float(stats.spd) * maxf(0.2, 1.0 + m) * (0.6 if buff.has("hazslow") else 1.0) * (0.7 if buff.has("chill") else 1.0) * cm   # 함정 둔화 (거미줄·모래폭풍·눈보라)
 
 
 ## 피의 사냥꾼: 체력이 낮을수록 0 → 1 (체력 30% 이하에서 1)
@@ -591,6 +593,9 @@ func basic_bonus() -> float:
 
 func _land_attack() -> void:
 	if atk_to == null or not is_instance_valid(atk_to) or atk_to.dead:
+		return
+	if buff.has("blind"):   # 실명 (눈부심 사제): 기본 공격이 빗나가요
+		FX.text_at(world.fx_layer, atk_to.position + Vector2(0, -40), "빗나감", Color(0.8, 0.8, 0.7), 12)
 		return
 	var a := (atk_to.position - position).angle()
 	atk_n += 1

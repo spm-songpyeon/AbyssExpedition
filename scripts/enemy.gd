@@ -70,6 +70,13 @@ var esh := 0.0                 # 보호막 (눈보라 무녀가 걸어 줘요)
 var _rev := false              # 붕대 미라: 한 번 다시 일어났는지
 var _sup_t := -1.0             # 사제 치유·무녀 보호막 간격
 var _hatch := 8.0              # 거미 알: 부화까지 남은 시간
+var hide_t := 0.0              # 그림자 암살자: 은신 남은 시간 (기본 공격 대상이 안 돼요)
+var leader: Enemy = null       # 거미 무리 대장의 무적 부하: 대장이 죽으면 사라져요
+var minion := false            # 대장의 부하인지 (대장이 사라지면 leader 가 비어 보여서 따로 둬요)
+var _packed := false           # 무리·부하를 이미 불렀는지
+var _fuse := -1.0              # 폭탄 거미: 터지기까지 남은 시간
+var _aura_t := 0.0             # 불꽃·서리 망령: 주변 효과 간격
+var _sp_t := 8.0               # 부활의 사제·고통의 사제: 특수 행동 간격
 var cc_imm := 0.0              # 보스 광폭화: 군중제어 면역 남은 시간
 var _cc_acc := 0.0             # 보스가 군중제어에 묶여 있던 시간 (5초면 광폭화)
 var _stun_c := false
@@ -125,6 +132,10 @@ func setup(w: Node, k: String, ep: int, diff: int, act_i: int) -> void:
 ## fixed = 고정 피해: 방어력·표식·치명타·피해 증가를 모두 무시하고 raw 그대로 (지옥불 정령 화염 오라)
 func take_hit(raw: float, magic: bool, src: Node, crit_ok: bool = true, show_crit: bool = false, fixed: bool = false) -> float:
 	if dead or (_bai != null and _bai.hid > 0):
+		return 0.0
+	if is_instance_valid(leader) and not leader.dead:   # 대장이 살아 있는 동안 무적
+		if randf() < 0.15:
+			FX.text_at(world.fx_layer, position + Vector2(0, -sprite.top() - 8), "무적", Color(0.8, 0.8, 0.8), 11)
 		return 0.0
 	if fixed:
 		return _take(maxf(0.1, round(raw * 10.0) / 10.0), magic, src, false, true)
@@ -249,6 +260,16 @@ func _die(src: Node) -> void:
 		FX.burst(world.fx_layer, position, Color(0.85, 0.78, 0.63), 14, 120)
 		return
 	dead = true
+	if not proxy and boss == "" and elite.is_empty() and not minion and not spawner and not def.has("prop") and xp > 0:
+		world.corpses.append({"k": key, "pos": position, "t": Time.get_ticks_msec() / 1000.0})   # 부활의 사제가 되살릴 수 있어요
+		if world.corpses.size() > 30:
+			world.corpses.pop_front()
+	if def.has("deathcold") and not proxy:   # 얼음 시체: 죽을 때 주변에 추위
+		FX.ring(world.fx_layer, position, 120.0, Color(0.75, 0.91, 1), 0.6)
+		FX.burst(world.fx_layer, position, Color(0.75, 0.91, 1), 22, 200)
+		for t in _foes():
+			if t.position.distance_to(position) < 120.0 + 14.0:
+				world.status_on(t, "cold", float(def.deathcold))
 	if key == "iprison" and jail_t > 0 and is_instance_valid(jail_who):
 		FX.text_at(world.fx_layer, jail_who.position + Vector2(0, -44), "탈출!", Color(0.75, 0.91, 1), 15)
 	if not elite.is_empty() and not proxy:
@@ -306,6 +327,8 @@ func _physics_process(dt: float) -> void:
 	if p == null:   # 노릴 사람이 없어요 (모두 쓰러짐)
 		velocity = Vector2.ZERO
 		sprite.moving = false
+		return
+	if _special(dt, p):
 		return
 	stun = maxf(0.0, stun - dt)
 	slow = maxf(0.0, slow - dt)
@@ -491,7 +514,7 @@ func _target(dt: float) -> Node2D:
 
 func _strike(p: Node2D) -> void:
 	sprite.attacking = false
-	if p.dead:
+	if p.dead or def.has("noatk"):   # 치유 몹: 공격하지 않아요
 		return
 	var ranged := rng > 100
 	if ranged and def.has("beam"):   # 태양 사제: 경고 띠 뒤 광선
@@ -507,13 +530,33 @@ func _strike(p: Node2D) -> void:
 		z.dmg = dmg * 1.2
 		z.col = Color.html("#ffd86b")
 		world.fx_layer.add_child(z)
+	elif ranged and def.has("lava"):   # 용암 술사: 선 자리에 경고 뒤 불 장판 (3초)
+		var z := EZone.new()
+		z.world = world
+		z.src = self
+		z.position = p.position
+		z.r = 60.0
+		z.delay = 0.7
+		z.dmg = dmg
+		z.dur = 3.0
+		z.tick = 0.5
+		z.tick_mul = 0.35
+		z.col = Color.html("#ff7a2a")
+		world.fx_layer.add_child(z)
 	elif ranged:
 		var sh: Dictionary = def.get("shot", {})
+		var ns := int(sh.get("n", 1))   # 산개 원거리: 부채꼴로 여러 발
+		for si in ns:
+			var off := float(si) - (ns - 1) / 2.0
+			if absf(off) > 0.01:
+				_shot((p.position - position).normalized().rotated(deg_to_rad(float(sh.get("fan", 15))) * off), sh)
 		var pr := Projectile.new()
 		pr.world = world
 		pr.from_player = false
 		pr.position = position
 		pr.vel = (p.position - position).normalized() * float(sh.get("spd", 330))
+		pr.debuff = str(sh.get("debuff", ""))
+		pr.debuff_v = float(sh.get("dv", 0.0)) * (dmg if str(sh.get("debuff", "")) in ["poison", "burn"] else 1.0)
 		pr.dmg = dmg
 		pr.magic = key in ["gsham", "priest", "cultist", "sunpr", "fshaman"]
 		pr.max_dist = rng + 80
@@ -525,8 +568,172 @@ func _strike(p: Node2D) -> void:
 		world.proj_layer.add_child(pr)
 	elif position.distance_to(p.position) <= rng + radius + 22:
 		p.take_hit(dmg, false, self)
+		if def.has("stealth"):   # 그림자 암살자: 친 뒤 숨어요
+			hide_t = float(def.stealth)
+			FX.burst(world.fx_layer, position, Color(0.2, 0.15, 0.25), 10, 90)
 		if def.has("poison"):   # 독침 전갈: 3초 동안 독 (다른 사람 그림자면 그 사람에게)
 			world.status_on(p, "poison", dmg * 0.12)
+
+## 이 몬스터가 해칠 수 있는 쪽: 플레이어 · 용병 · 다른 사람 그림자
+func _foes() -> Array:
+	var ts: Array = [world.player]
+	var ms = world.get("mercs")
+	if ms != null:
+		ts.append_array(ms)
+	var os = world.get("others")
+	if os != null:
+		ts.append_array(os.values())
+	return ts.filter(func(t): return t != null and is_instance_valid(t) and not t.dead)
+
+
+## 막 전용 몹의 특수 동작. true 를 돌려주면 이번 프레임은 여기서 끝나요
+func _special(dt: float, p: Node2D) -> bool:
+	if hide_t > 0:   # 은신: 거의 안 보여요
+		hide_t -= dt
+		sprite.modulate.a = 0.12 if hide_t > 0 else 1.0
+	if minion:   # 무적 부하: 대장이 죽으면 사라지고, 대장 곁을 지켜요
+		if not is_instance_valid(leader) or leader.dead:
+			FX.burst(world.fx_layer, position, Color(0.6, 0.55, 0.5), 10, 100)
+			xp = 0.0
+			gold = 0.0
+			_die(null)
+			return true
+		if position.distance_to(leader.position) > 170.0:
+			var to_l := leader.position - position
+			face = to_l.angle()
+			sprite.face = face
+			velocity = to_l.normalized() * spd
+			move_and_slide()
+			sprite.moving = true
+			return true
+	if not _packed and (def.has("pack") or def.has("minions")):   # 새끼 거미 무리 · 대장의 부하
+		_packed = true
+		var pk: Array = def.get("pack", [0, 0])
+		var n: int = int(def.minions) if def.has("minions") else randi_range(int(pk[0]), int(pk[1])) - 1
+		for i in n:
+			var c: Enemy = world.spawn_enemy(str(def.get("minion_k", key)), position + Vector2.from_angle(i * TAU / maxf(1, n)) * (radius + 26.0))
+			if c == null:
+				continue
+			c._packed = true
+			c.aggro = aggro
+			c.calm_t = calm_t
+			if def.has("minions"):
+				c.leader = self
+				c.minion = true
+				c.xp = 0.0
+				c.gold = 0.0
+	if stun > 0:
+		return false
+	if def.has("bomb"):   # 폭탄 거미: 붙으면 0.5초 깜빡인 뒤 터져요
+		if _fuse < 0 and aggro and position.distance_to(p.position) <= rng + radius + 18:
+			_fuse = float(def.bomb.t)
+		if _fuse >= 0:
+			_fuse -= dt
+			velocity = Vector2.ZERO
+			sprite.moving = false
+			sprite.hurt = 0.05 if fmod(_fuse, 0.16) < 0.08 else 0.0
+			if _fuse <= 0:
+				var br := float(def.bomb.r)
+				FX.burst(world.fx_layer, position, Color(1, 0.6, 0.25), 30, 260)
+				FX.ring(world.fx_layer, position, br, Color(1, 0.75, 0.4), 0.4)
+				world.shake(5.0)
+				for t in _foes():
+					if t.position.distance_to(position) < br + 14.0:
+						t.take_hit(dmg, true, self)
+				_die(null)   # 터져도 경험치·골드는 들어와요
+			return true
+	if not aggro:
+		return false
+	if def.has("aura"):   # 불꽃 망령: 주변 도트 피해 · 서리 망령: 주변 둔화 (0.5초마다)
+		_aura_t -= dt
+		if _aura_t <= 0:
+			_aura_t = 0.5
+			var au: Dictionary = def.aura
+			for t in _foes():
+				if t.position.distance_to(position) > float(au.r) + 14.0:
+					continue
+				if str(au.k) == "burn":
+					t.take_hit(dmg * float(au.v) * 0.5, true, self)
+				else:
+					world.status_on(t, "chill", 0.6)
+	if def.has("raise") or def.has("pain"):
+		_sp_t -= dt
+		if _sp_t <= 0:
+			_sp_t = 8.0 if (_raise() if def.has("raise") else _pain(p)) else 1.0
+	return false
+
+
+## 부활의 사제: 근처(300)에서 20초 안에 죽은 동료 하나를 체력 50%로 되살려요
+func _raise() -> bool:
+	var now := Time.get_ticks_msec() / 1000.0
+	for i in range(world.corpses.size() - 1, -1, -1):
+		var c: Dictionary = world.corpses[i]
+		if now - float(c.t) > 20.0 or c.pos.distance_to(position) > 300.0 or not DB.enemies.has(str(c.k)) or DB.enemies[str(c.k)].has("raise"):
+			continue
+		world.corpses.remove_at(i)
+		var e: Enemy = world.spawn_enemy(str(c.k), c.pos)
+		if e == null:
+			return false
+		e.hp = e.mhp * 0.5
+		e.aggro = true
+		e._rev = true
+		e._packed = true
+		e.xp = 0.0     # 되살아난 몹: 경험치·골드 없음
+		e.gold = 0.0
+		FX.burst(world.fx_layer, c.pos, Color(0.6, 1, 0.75), 18, 150)
+		FX.text_at(world.fx_layer, c.pos + Vector2(0, -50), "부활", Color(0.6, 1, 0.75), 13)
+		return true
+	return false
+
+
+## 고통의 사제: 가까운 동료 하나를 희생시켜, 노리는 쪽 자리에 경고 뒤 큰 공격 (공격력 ×3)
+func _pain(p: Node2D) -> bool:
+	var best: Enemy = null
+	var bd := 300.0
+	for o in world.enemies():
+		if o == self or o.dead or o.boss != "" or o.spawner or o.dummy or o.def.has("prop") or o.def.has("pain") or o.minion:
+			continue
+		var d: float = o.position.distance_to(position)
+		if d < bd:
+			bd = d
+			best = o
+	if best == null:
+		return false
+	FX.burst(world.fx_layer, best.position, Color(0.75, 0.2, 0.3), 20, 180)
+	FX.text_at(world.fx_layer, best.position + Vector2(0, -50), "희생", Color(0.9, 0.3, 0.35), 13)
+	best.xp = 0.0
+	best.gold = 0.0
+	best._rev = true
+	best.hp = 0.0
+	best._die(null)
+	var z := EZone.new()
+	z.world = world
+	z.src = self
+	z.position = p.position
+	z.r = 80.0
+	z.delay = 0.9
+	z.dmg = dmg * 3.0
+	z.col = Color.html("#c23a4a")
+	world.fx_layer.add_child(z)
+	return true
+
+
+## 산개 원거리의 옆 탄 (가운데 탄과 같은 설정, 방향만 달라요)
+func _shot(dir: Vector2, sh: Dictionary) -> void:
+	var pr := Projectile.new()
+	pr.world = world
+	pr.from_player = false
+	pr.position = position
+	pr.vel = dir * float(sh.get("spd", 330))
+	pr.dmg = dmg
+	pr.max_dist = rng + 80
+	pr.col = Color.html(str(sh.col)) if sh.has("col") else sprite.col2
+	pr.radius = 6
+	pr.shooter = self
+	pr.debuff = str(sh.get("debuff", ""))
+	pr.debuff_v = float(sh.get("dv", 0.0)) * (dmg if str(sh.get("debuff", "")) in ["poison", "burn"] else 1.0)
+	world.proj_layer.add_child(pr)
+
 
 func _spawner_tick(dt: float, dist: float) -> void:
 	sprite.moving = false
@@ -560,8 +767,6 @@ func make_elite(na: int, rng: RandomNumberGenerator = null) -> void:
 		return
 	var pool: Array = DB.affix.keys()
 	pool.sort()
-	if Game.act == 0:
-		pool.erase("iron")
 	for i in range(pool.size() - 1, 0, -1):
 		var j: int = rng.randi_range(0, i) if rng else randi_range(0, i)
 		var tmp = pool[i]
@@ -575,7 +780,7 @@ func apply_elite(list: Array) -> void:
 	if not elite.is_empty() or list.is_empty():
 		return
 	elite = list.duplicate()
-	mhp = round(mhp * [1.7, 2.1, 2.5, 2.8][mini(Game.act, 3)])
+	mhp = round(mhp * 2.0)   # 엘리트 체력: 모든 막에서 일반 몹의 2배
 	hp = mhp
 	dmg *= 1.3
 	ar += 5.0

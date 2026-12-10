@@ -52,6 +52,7 @@ var _hold := 0.0
 var _shake := 0.0
 var _seen_t := 0.0
 var _enemy_list: Array = []
+var corpses: Array = []   # 최근에 죽은 몬스터 [{k, pos, t}] (부활의 사제)
 var mercs: Array = []          # 용병 (Merc)
 var others: Dictionary = {}    # 멀티: 다른 사람 그림자 (피어 id → Ghost)
 var eid: Dictionary = {}       # 멀티: 몬스터 번호 → Enemy
@@ -2488,6 +2489,8 @@ func status_on(o: Node, kind: String, v: float) -> void:
 	match kind:
 		"slow":
 			player.buff["hazslow"] = maxf(float(player.buff.get("hazslow", 0.0)), v)
+		"chill":   # 서리 망령 주변: 이동 속도 -30%
+			player.buff["chill"] = maxf(float(player.buff.get("chill", 0.0)), v)
 		"stun":
 			if not player.buff.has("inv"):
 				player.buff["stun"] = maxf(float(player.buff.get("stun", 0.0)), v)
@@ -2496,6 +2499,14 @@ func status_on(o: Node, kind: String, v: float) -> void:
 		"cold":
 			if cold_map():
 				player.cold += v
+		"burn":   # 화상: 3초 동안 0.5초마다 피해 (독과 같은 방식)
+			player.poison(v)
+		"curse":   # 회복 감소: v초 동안 받는 회복 절반
+			player.buff["curse"] = maxf(float(player.buff.get("curse", 0.0)), v)
+			FX.text_at(fx_layer, player.position + Vector2(0, -70), "회복 감소", Color(0.7, 0.5, 0.9), 13)
+		"blind":   # 실명: v초 동안 기본 공격 피해 0
+			player.buff["blind"] = maxf(float(player.buff.get("blind", 0.0)), v)
+			FX.text_at(fx_layer, player.position + Vector2(0, -70), "실명", Color(0.95, 0.9, 0.6), 13)
 
 
 ## 얼음 감옥 (다른 사람 컴퓨터의 그림자 감옥): 갇힌 동안 내 캐릭터를 감옥 자리에 붙잡아 둬요

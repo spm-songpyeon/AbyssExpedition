@@ -26,6 +26,50 @@
    [
     "gsham",
     1.8
+   ],
+   [
+    "huntsp",
+    1.5
+   ],
+   [
+    "silksp",
+    1.5
+   ],
+   [
+    "quillsp",
+    1.6
+   ],
+   [
+    "fangsp",
+    2.4
+   ],
+   [
+    "boltsp",
+    0.8
+   ],
+   [
+    "venomsp",
+    1.6
+   ],
+   [
+    "shellsp",
+    2.4
+   ],
+   [
+    "cocoon",
+    2
+   ],
+   [
+    "babysp",
+    4.5
+   ],
+   [
+    "leadsp",
+    4.5
+   ],
+   [
+    "bombsp",
+    1.8
    ]
   ],
   "spawner": "nest",
@@ -59,6 +103,54 @@
    [
     "priest",
     2
+   ],
+   [
+    "wraithsol",
+    1.5
+   ],
+   [
+    "skelxbow",
+    1.5
+   ],
+   [
+    "bonethr",
+    1.6
+   ],
+   [
+    "execu",
+    2.4
+   ],
+   [
+    "ghoul",
+    0.8
+   ],
+   [
+    "cursr",
+    1.6
+   ],
+   [
+    "gravegd",
+    2.4
+   ],
+   [
+    "funpr",
+    2
+   ],
+   [
+    "rskel",
+    1.8
+   ],
+   [
+    "rskarch",
+    1.8
+   ],
+   [
+    "raisepr",
+    2.2
+   ],
+   [
+    "painpr",
+    2.2
    ]
   ],
   "spawner": "tomb",
@@ -92,6 +184,46 @@
    [
     "golem",
     2.6
+   ],
+   [
+    "flamewar",
+    1.5
+   ],
+   [
+    "embthr",
+    1.5
+   ],
+   [
+    "flamefan",
+    1.6
+   ],
+   [
+    "lavabst",
+    2.4
+   ],
+   [
+    "sparkrat",
+    0.8
+   ],
+   [
+    "arson",
+    1.6
+   ],
+   [
+    "magarm",
+    2.4
+   ],
+   [
+    "phoenixd",
+    2
+   ],
+   [
+    "flamewr",
+    1.8
+   ],
+   [
+    "lavacst",
+    1.8
    ]
   ],
   "spawner": "gate",
@@ -129,6 +261,50 @@
    [
     "javel",
     1.8
+   ],
+   [
+    "raider",
+    1.5
+   ],
+   [
+    "sandarch",
+    1.5
+   ],
+   [
+    "sstormsh",
+    1.6
+   ],
+   [
+    "dunecol",
+    2.4
+   ],
+   [
+    "dfox",
+    0.8
+   ],
+   [
+    "glarepr",
+    1.6
+   ],
+   [
+    "sgolem",
+    2.4
+   ],
+   [
+    "oasisw",
+    2
+   ],
+   [
+    "rdesert",
+    1.8
+   ],
+   [
+    "rsandarch",
+    1.8
+   ],
+   [
+    "shadowas",
+    1.8
    ]
   ],
   "spawner": "wormh",
@@ -164,6 +340,50 @@
    [
     "fgiant",
     2.8
+   ],
+   [
+    "frostwar",
+    1.5
+   ],
+   [
+    "icearch",
+    1.5
+   ],
+   [
+    "hailcast",
+    1.6
+   ],
+   [
+    "glacbrk",
+    2.4
+   ],
+   [
+    "snowwea",
+    0.8
+   ],
+   [
+    "coldsh",
+    1.6
+   ],
+   [
+    "icewall",
+    2.4
+   ],
+   [
+    "aurorah",
+    2
+   ],
+   [
+    "frostwr",
+    1.8
+   ],
+   [
+    "blizsh",
+    1.8
+   ],
+   [
+    "icecorp",
+    1.8
    ]
   ],
   "spawner": "ftower",

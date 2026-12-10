@@ -85,6 +85,8 @@ func spawn(k: String, n: int, spread: float) -> void:
 		var m: Enemy = _w().spawn_enemy(k, q)
 		if m:
 			m.aggro = true
+			m.xp = 0.0     # 보스가 부른 몹: 경험치·골드 없음 (무한 사냥 막기)
+			m.gold = 0.0
 
 
 func _rings(spec: Array, c: String) -> void:

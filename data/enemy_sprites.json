@@ -300,5 +300,335 @@
    1,
    0.8
   ]
+ },
+ "huntsp": {
+  "src": "res://art/enemies/huntsp8.png",
+  "sc": 0.34,
+  "shw": 0.34,
+  "shy": 0.06
+ },
+ "silksp": {
+  "src": "res://art/enemies/silksp8.png",
+  "sc": 0.34,
+  "shw": 0.34,
+  "shy": 0.06
+ },
+ "quillsp": {
+  "src": "res://art/enemies/quillsp8.png",
+  "sc": 0.34,
+  "shw": 0.34,
+  "shy": 0.06
+ },
+ "fangsp": {
+  "src": "res://art/enemies/fangsp8.png",
+  "sc": 0.34,
+  "shw": 0.34,
+  "shy": 0.06
+ },
+ "boltsp": {
+  "src": "res://art/enemies/boltsp8.png",
+  "sc": 0.34,
+  "shw": 0.34,
+  "shy": 0.06
+ },
+ "venomsp": {
+  "src": "res://art/enemies/venomsp8.png",
+  "sc": 0.34,
+  "shw": 0.34,
+  "shy": 0.06
+ },
+ "shellsp": {
+  "src": "res://art/enemies/shellsp8.png",
+  "sc": 0.34,
+  "shw": 0.34,
+  "shy": 0.06
+ },
+ "cocoon": {
+  "src": "res://art/enemies/cocoon8.png",
+  "sc": 0.34,
+  "shw": 0.34,
+  "shy": 0.06
+ },
+ "wraithsol": {
+  "src": "res://art/enemies/wraithsol8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "skelxbow": {
+  "src": "res://art/enemies/skelxbow8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "bonethr": {
+  "src": "res://art/enemies/bonethr8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "execu": {
+  "src": "res://art/enemies/execu8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "ghoul": {
+  "src": "res://art/enemies/ghoul8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "cursr": {
+  "src": "res://art/enemies/cursr8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "gravegd": {
+  "src": "res://art/enemies/gravegd8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "funpr": {
+  "src": "res://art/enemies/funpr8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "flamewar": {
+  "src": "res://art/enemies/flamewar8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "embthr": {
+  "src": "res://art/enemies/embthr8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "flamefan": {
+  "src": "res://art/enemies/flamefan8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "lavabst": {
+  "src": "res://art/enemies/lavabst8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "sparkrat": {
+  "src": "res://art/enemies/sparkrat8.png",
+  "sc": 0.55,
+  "shw": 0.34,
+  "shy": 0.06
+ },
+ "arson": {
+  "src": "res://art/enemies/arson8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "magarm": {
+  "src": "res://art/enemies/magarm8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "phoenixd": {
+  "src": "res://art/enemies/phoenixd8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "raider": {
+  "src": "res://art/enemies/raider8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "sandarch": {
+  "src": "res://art/enemies/sandarch8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "sstormsh": {
+  "src": "res://art/enemies/sstormsh8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "dunecol": {
+  "src": "res://art/enemies/dunecol8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "dfox": {
+  "src": "res://art/enemies/dfox8.png",
+  "sc": 0.55,
+  "shw": 0.34,
+  "shy": 0.06
+ },
+ "glarepr": {
+  "src": "res://art/enemies/glarepr8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "sgolem": {
+  "src": "res://art/enemies/sgolem8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "oasisw": {
+  "src": "res://art/enemies/oasisw8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "frostwar": {
+  "src": "res://art/enemies/frostwar8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "icearch": {
+  "src": "res://art/enemies/icearch8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "hailcast": {
+  "src": "res://art/enemies/hailcast8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "glacbrk": {
+  "src": "res://art/enemies/glacbrk8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "snowwea": {
+  "src": "res://art/enemies/snowwea8.png",
+  "sc": 0.55,
+  "shw": 0.34,
+  "shy": 0.06
+ },
+ "coldsh": {
+  "src": "res://art/enemies/coldsh8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "icewall": {
+  "src": "res://art/enemies/icewall8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "aurorah": {
+  "src": "res://art/enemies/aurorah8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "babysp": {
+  "src": "res://art/enemies/babysp8.png",
+  "sc": 0.34,
+  "shw": 0.34,
+  "shy": 0.06
+ },
+ "leadsp": {
+  "src": "res://art/enemies/leadsp8.png",
+  "sc": 0.34,
+  "shw": 0.34,
+  "shy": 0.06
+ },
+ "bombsp": {
+  "src": "res://art/enemies/bombsp8.png",
+  "sc": 0.34,
+  "shw": 0.34,
+  "shy": 0.06
+ },
+ "rskel": {
+  "src": "res://art/enemies/rskel8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "rskarch": {
+  "src": "res://art/enemies/rskarch8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "raisepr": {
+  "src": "res://art/enemies/raisepr8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "painpr": {
+  "src": "res://art/enemies/painpr8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "flamewr": {
+  "src": "res://art/enemies/flamewr8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "lavacst": {
+  "src": "res://art/enemies/lavacst8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "rdesert": {
+  "src": "res://art/enemies/rdesert8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "rsandarch": {
+  "src": "res://art/enemies/rsandarch8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "shadowas": {
+  "src": "res://art/enemies/shadowas8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "frostwr": {
+  "src": "res://art/enemies/frostwr8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "blizsh": {
+  "src": "res://art/enemies/blizsh8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
+ },
+ "icecorp": {
+  "src": "res://art/enemies/icecorp8.png",
+  "sc": 0.4,
+  "shw": 0.3,
+  "shy": 0.05
  }
 }

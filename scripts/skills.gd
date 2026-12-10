@@ -203,6 +203,8 @@ func teleport(to: Vector2) -> void:
 
 func heal(v: float) -> void:
 	v *= p.res_mul() * (1.0 + float(p.stats.get("healp", 0.0)))   # 룬 치유의 손길
+	if p.buff.has("curse"):   # 회복 감소 (저주술사)
+		v *= 0.5
 	p.hp = minf(p.stats.hp, p.hp + v)
 	FX.text_at(w.fx_layer, p.position + Vector2(0, -62), "+%d" % int(v), Color(0.5, 1, 0.6), 14)
 

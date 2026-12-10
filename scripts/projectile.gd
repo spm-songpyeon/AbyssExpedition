@@ -25,6 +25,8 @@ var scale_k := 0.7
 var visual := false        # 멀티: 다른 사람이 쏜 그림 (맞히지 않아요)
 var burn := false            # 몬스터 탄: 맞거나 떨어진 자리에 불길 장판 (불꽃 술사)
 var slow_t := 0.0           # 몬스터 탄: 맞으면 이만큼 둔화 (보스 거미줄·모래 탄)
+var debuff := ""            # 몬스터 탄: 맞으면 상태 이상 (poison 독 · curse 회복 감소 · burn 화상 · blind 실명 · cold 추위)
+var debuff_v := 0.0
 var tag := ""              # 피해 집계 꼬리표 (만들 때의 world.dmg_tag: Q·W·E·R, 비면 기본 공격)
 
 var _dist := 0.0
@@ -100,6 +102,8 @@ func _physics_process(dt: float) -> void:
 				p.take_hit(dmg, magic, shooter if is_instance_valid(shooter) else null)
 				if slow_t > 0:
 					world.status_on(p, "slow", slow_t)
+				if debuff != "":
+					world.status_on(p, debuff, debuff_v)
 				_burn()
 				queue_free()
 				return
