@@ -35,6 +35,17 @@ var _seen_elite := false
 var _camp_fx: Node2D = null
 var _at_fire := false
 var _want_smith := false
+const SHOP_MAX := 2              # 던전 상점: 말 걸기 2번까지
+const CAMP_MAX := 3              # 모닥불: G로 3번까지
+var shop_uses := 0
+var camp_uses := 0
+var found_shop := false          # 상점을 찾았는지 (가까이 가 봤는지)
+var found_camp := false          # 보스 앞 모닥불을 찾았는지
+var mid_dead := false            # 중간 보스를 잡았는지 → 찾은 곳으로 포탈 (S 상점 · B 모닥불)
+var _tp_t := -1.0                # 포탈 여는 중: 남은 시간
+var _tp_to := Vector2.INF
+var _tp_name := ""
+var _all_clear := false          # 모든 적을 잡아서 모닥불로 옮겼는지
 var _labels: Node2D             # 글씨(대장간·북문·훈련장·DPS) 그리는 층
 var _shadows: Node2D           # 4막 소품 그림자
 var _decor: Node2D              # 목책·울타리·모닥불 그리는 층
@@ -912,6 +923,8 @@ const GATEMSG := ["{b}의 둥지로 이어진 거미줄이 걷혔습니다", "{b
 ## 중간 보스 처치 (웹판 rewardKill의 boss==='mid'): 관문 열림, 휘장 +4, 축복의 정수, 마법의 돌, 10% 물약
 func _mid_down(e: Enemy) -> void:
 	Game.badge += 4
+	mid_dead = true
+	_tp_hint()
 	interacts.append({"pos": e.position, "kind": "orb", "used": false, "t0": time})
 	log_msg("%s이(가) 축복의 정수를 떨어뜨렸습니다. 다가가서 G를 누르세요." % e.display_name, Color(0.8, 0.7, 1))
 	player.stones += 1
@@ -1040,9 +1053,95 @@ func _build_camp_smithy() -> void:
 		_small_light(town_npc + Vector2(0, -120), Color(1, 0.75, 0.45), 0.35)
 
 
-## 대장간 열기 (야영지는 중간 보스를 잡은 뒤에만)
+## 대장간 열기: 던전 상점은 2번까지 (마을은 제한 없음)
 func _smith_open() -> void:
+	if not in_town:
+		if shop_uses >= SHOP_MAX:
+			log_msg("이 상점은 더 이용할 수 없어요 (%d번 모두 사용)" % SHOP_MAX, Color(0.66, 0.6, 0.53))
+			return
+		shop_uses += 1
+		log_msg("상점 이용 %d / %d번" % [shop_uses, SHOP_MAX], Color(1, 0.85, 0.45))
 	hud.shop.open_shop()
+
+
+## 모닥불 쓰기 (G): 체력·마나 가득 + 용병 회복, 3번까지
+func _use_camp() -> void:
+	if camp_uses >= CAMP_MAX:
+		log_msg("모닥불이 다 타 버렸어요 (%d번 모두 사용)" % CAMP_MAX, Color(0.66, 0.6, 0.53))
+		return
+	camp_uses += 1
+	player.hp = player.stats.hp
+	player.mp = player.stats.mp
+	for m in mercs:
+		if is_instance_valid(m) and not m.dead:
+			m.hp = float(m.stats.hp)
+	FX.ring(fx_layer, camp_fire, FIRE_R, Color(1, 0.7, 0.4), 0.6)
+	FX.burst(fx_layer, camp_fire, Color(1, 0.7, 0.4), 24, 200)
+	log_msg("모닥불: 체력·마나가 가득 찼어요 (남은 횟수 %d)" % (CAMP_MAX - camp_uses), Color(1, 0.75, 0.45))
+
+
+## 던전 규칙: 상점·모닥불 찾기, 포탈 여는 중, 모든 적을 잡으면 모닥불 앞으로
+func _dungeon_tick(dt: float) -> void:
+	if in_town or player == null or player.dead:
+		return
+	if not found_shop and town_npc != Vector2.INF and player.position.distance_to(town_npc) < 450:
+		found_shop = true
+		_tp_hint()
+	if not found_camp and camp_fire != Vector2.INF and player.position.distance_to(camp_fire) < 450:
+		found_camp = true
+		_tp_hint()
+	if _tp_t >= 0:
+		_tp_t -= dt
+		if int(_tp_t * 10) % 3 == 0:
+			FX.ring(fx_layer, player.position, 40, Color(0.6, 0.85, 1), 0.3)
+		if _tp_t < 0:
+			_teleport(_tp_to)
+			log_msg("%s(으)로 이동했어요" % _tp_name, Color(0.6, 0.85, 1))
+	if not _all_clear and camp_fire != Vector2.INF and time > 3.0:
+		var left := 0
+		for e in _enemy_list:
+			if not e.dead and not e.dummy and e != boss_ref and e.boss != "act" and not e.minion and not e.def.has("prop"):
+				left += 1
+		if left == 0:
+			_all_clear = true
+			found_camp = true
+			hud.banner("모든 적을 물리쳤습니다", "보스 앞 모닥불로 이동합니다")
+			_teleport(camp_fire + Vector2(0, 70))
+
+
+## 포탈 키 안내 (중간 보스를 잡고, 그곳을 찾았을 때)
+func _tp_hint() -> void:
+	if not mid_dead:
+		return
+	if found_shop:
+		log_msg("S: 어디서든 상점으로 가는 포탈을 열 수 있어요", Color(0.6, 0.85, 1))
+	if found_camp:
+		log_msg("B: 어디서든 보스 앞 모닥불로 가는 포탈을 열 수 있어요", Color(0.6, 0.85, 1))
+
+
+## 포탈 열기 (1초 뒤 이동)
+func _open_tp(to: Vector2, nm: String) -> void:
+	if _tp_t >= 0:
+		return
+	_tp_t = 1.0
+	_tp_to = to
+	_tp_name = nm
+	FX.burst(fx_layer, player.position, Color(0.6, 0.85, 1), 20, 140)
+	log_msg("%s(으)로 가는 포탈을 엽니다…" % _tp_name, Color(0.6, 0.85, 1))
+
+
+## 순간이동 (용병도 함께)
+func _teleport(to: Vector2) -> void:
+	player.position = to
+	player.velocity = Vector2.ZERO
+	player.path = PackedVector2Array()
+	player.target = null
+	for i in mercs.size():
+		var m = mercs[i]
+		if is_instance_valid(m) and not m.dead:
+			m.position = to + Vector2.from_angle(i * 1.7) * 60.0
+	FX.burst(fx_layer, to, Color(0.6, 0.85, 1), 26, 200)
+	FX.ring(fx_layer, to, 60, Color(0.6, 0.85, 1), 0.5)
 
 
 ## 야영지 모닥불 그림: 돌 테두리 + 흔들리는 불꽃
@@ -1073,24 +1172,25 @@ func _shop_guard() -> void:
 ## 야영지 모닥불 곁: 체력·마나 가득, 무적, 주변 몬스터 어그로 풀기 (용병도 회복)
 const FIRE_R := 120.0
 func _camp_tick() -> void:
+	if in_town and town_fire != Vector2.INF and player != null and not player.dead and player.position.distance_to(town_fire) < FIRE_R:   # 마을 모닥불: 곁에 있으면 체력·마나 가득 (제한 없음)
+		player.hp = player.stats.hp
+		player.mp = player.stats.mp
+		for m in mercs:
+			if is_instance_valid(m) and not m.dead:
+				m.hp = float(m.stats.hp)
 	if camp_fire == Vector2.INF or player == null or player.dead:
 		return
 	_camp_fx.queue_redraw()
 	var near := player.position.distance_to(camp_fire) < FIRE_R
 	if near:
-		player.hp = player.stats.hp
-		player.mp = player.stats.mp
 		player.buff["inv"] = maxf(float(player.buff.get("inv", 0.0)), 0.3)
-		for m in mercs:
-			if is_instance_valid(m) and not m.dead and m.position.distance_to(camp_fire) < FIRE_R * 2.5:
-				m.hp = float(m.stats.hp)
 		for e in enemies():
 			if e.boss == "" and not e.dummy and e.position.distance_to(camp_fire) < 900:
 				e.aggro = false
 				e.calm_t = 2.0
 				e.velocity = Vector2.ZERO
 		if not _at_fire:
-			log_msg("모닥불의 온기: 체력·마나가 가득 차고, 곁에 있는 동안 무적이에요. 몬스터가 쫓아오지 않아요.", Color(1, 0.75, 0.45))
+			log_msg("모닥불 곁에서는 무적이고 몬스터가 쫓아오지 않아요. G를 누르면 체력·마나가 가득 차요 (남은 횟수 %d)" % (CAMP_MAX - camp_uses), Color(1, 0.75, 0.45))
 			FX.ring(fx_layer, player.position, 60, Color(1, 0.7, 0.4), 0.5)
 	_at_fire = near
 
@@ -1649,6 +1749,7 @@ func _process(dt: float) -> void:
 	_net_tick(dt)
 	_camp_tick()
 	_shop_guard()
+	_dungeon_tick(dt)
 	_meter_tick()
 	_haz_tick(dt)
 	_cold_tick(dt)
@@ -1764,15 +1865,24 @@ func _unhandled_input(ev: InputEvent) -> void:
 		player.drink(1)
 	if ev.is_action_pressed("interact"):
 		var a := near_interact()
-		if not a.is_empty():
+		if camp_fire != Vector2.INF and player.position.distance_to(camp_fire) < FIRE_R and a.is_empty():
+			_use_camp()
+		elif not a.is_empty():
 			_use_interact(a)
 		elif portal_pos != Vector2.INF and player.position.distance_to(portal_pos) < 160:
 			_use_portal()
 		elif Game.aug_pick > 0:
 			hud.show_augs()
+	if ev.is_action_pressed("camp_tp") and not in_town:
+		if mid_dead and found_camp:
+			_open_tp(camp_fire + Vector2(0, 70), "보스 앞 모닥불")
+		else:
+			log_msg("중간 보스를 잡고 보스 앞 모닥불을 찾으면 B로 이동할 수 있어요", Color(0.66, 0.6, 0.53))
 	if ev.is_action_pressed("shop"):
 		if in_town or (town_npc != Vector2.INF and player.position.distance_to(town_npc) < 160):
 			_smith_open()
+		elif mid_dead and found_shop and town_npc != Vector2.INF:
+			_open_tp(town_npc + Vector2(0, 70), "상점")
 		elif Game.s_calls > 0:   # 룬 보급로: 어디서나 대장간 부르기
 			Game.s_calls -= 1
 			log_msg("보급로: 대장간을 불렀습니다 (남은 횟수 %d)" % Game.s_calls, Color(0.8, 0.7, 1))
@@ -1825,6 +1935,8 @@ func _click(p: Vector2, fresh: bool) -> void:
 		_want_smith = true
 		player.order_move(town_npc)
 		return
+	if player.buff.has("confuse"):   # 혼란시키는 엘리트: 클릭한 곳의 반대쪽으로 가요
+		p = player.position * 2.0 - p
 	if player.target == null or fresh:
 		player.order_move(p)
 
@@ -1953,7 +2065,7 @@ func _build_chests() -> void:
 		var rr := 40.0 + rng.randf() * minf(float(rm.w), float(rm.h)) * 0.32
 		var p := dungeon.fpos(Vector2(rm.cx, rm.cy) + Vector2.from_angle(rng.randf() * TAU) * rr)
 		var roll := rng.randf()
-		var g := 100 + rng.randi() % 101
+		var g := 70 + rng.randi() % 51   # 상자 골드 70~120G
 		if not _open_spot(p, 34):
 			continue
 		if placed.any(func(q): return q.distance_to(p) < 260):
@@ -1980,8 +2092,10 @@ func _open_spot(p: Vector2, r: float) -> bool:
 static func chest_res(roll: float) -> Array:
 	if roll < 0.01: return ["aug", 1, "스킬 증강"]
 	if roll < 0.04: return ["boon", 3, "축복"]
-	if roll < 0.14: return ["stone", 10, "마법의 돌"]
-	if roll < 0.5: return ["gold", 36, "골드"]
+	if roll < 0.10: return ["stone", 6, "마법의 돌"]
+	if roll < 0.30: return ["gold", 20, "골드"]
+	if roll < 0.40: return ["hpot", 10, "체력 물약 1개"]
+	if roll < 0.50: return ["mpot", 10, "마나 물약 1개"]
 	return ["mimic", 50, "미믹"]
 
 
@@ -2044,6 +2158,10 @@ func _chest_resolve(a: Dictionary) -> void:
 				Game.merc_earn(float(a.g))
 			"stone":
 				player.stones += 1
+			"hpot":
+				player.pots[0] += 1
+			"mpot":
+				player.pots[1] += 1
 			"aug":
 				Game.aug_pick += 1
 				hud.show_augs()
@@ -2489,6 +2607,10 @@ func status_on(o: Node, kind: String, v: float) -> void:
 	match kind:
 		"slow":
 			player.buff["hazslow"] = maxf(float(player.buff.get("hazslow", 0.0)), v)
+		"root":   # 속박하는 엘리트: v초 동안 못 움직여요 (공격·스킬은 돼요)
+			if not player.buff.has("inv"):
+				player.buff["root"] = maxf(float(player.buff.get("root", 0.0)), v)
+				FX.text_at(fx_layer, player.position + Vector2(0, -70), "속박", Color(0.6, 0.9, 0.6), 13)
 		"chill":   # 서리 망령 주변: 이동 속도 -30%
 			player.buff["chill"] = maxf(float(player.buff.get("chill", 0.0)), v)
 		"stun":

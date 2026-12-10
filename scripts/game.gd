@@ -32,6 +32,8 @@ var rerolls := 0             # 축복 새로고침 남은 수 (영구 강화 '�
 var free_rr := 0             # 증강 무료 다시 뽑기 (영구 강화 '운명 개척')
 var undy := false            # 불사의 각인을 이번 원정에 썼는지
 var s_calls := 0             # 룬 보급로: 이번 원정에 남은 대장간 부르기 횟수 (S 키)
+var stone_buys := 0          # 상점에서 산 마법의 돌 수 (원정당 3개까지)
+const STONE_BUY := [600, 1000, 1500]   # 마법의 돌 사기: 1번째 600G · 2번째 1000G · 3번째 1500G
 var kills := 0
 # 스킬 강화 제단 (웹판 G.salt): sk = Q·W·E·R 피해, atk 평타 피해, heal 회복·보호막, mcd 이동기 재사용 대기, buff 버프 지속(초), pas 패시브 효과
 var salt: Dictionary = {}
@@ -89,6 +91,7 @@ func new_run(h: String, d: int, e: int, b: String = "") -> void:
 	free_rr = Meta.up_r("fate")
 	undy = false
 	s_calls = int(Meta.rune_v("supply"))
+	stone_buys = 0
 	kills = 0
 	run_time = 0.0
 	salt = salt_blank()
@@ -301,7 +304,7 @@ func _setup_input() -> void:
 		"skill_q": [KEY_Q], "skill_w": [KEY_W], "skill_e": [KEY_E], "skill_r": [KEY_R],
 		"spell_d": [KEY_D], "spell_f": [KEY_F],
 		"potion_hp": [KEY_1], "potion_mp": [KEY_2],
-		"interact": [KEY_G], "pause": [KEY_ESCAPE], "shop": [KEY_S], "char": [KEY_C], "skills": [KEY_K],
+		"interact": [KEY_G], "pause": [KEY_ESCAPE], "shop": [KEY_S], "camp_tp": [KEY_B], "char": [KEY_C], "skills": [KEY_K],
 	}
 	for a in keys:
 		if not InputMap.has_action(a):

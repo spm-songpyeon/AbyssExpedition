@@ -81,7 +81,8 @@ func _process(dt: float) -> bool:
 				return false
 			if t < 1.0: return false
 			var e = get_meta("e")
-			_ok(cs.player.hp == cs.player.stats.hp and cs.player.mp == cs.player.stats.mp, "모닥불 곁: 체력·마나 가득")
+			cs._use_camp()   # 모닥불은 G로 써요 (3번)
+			_ok(cs.player.hp == cs.player.stats.hp and cs.player.mp == cs.player.stats.mp, "모닥불 G: 체력·마나 가득")
 			_ok(cs.player.buff.has("inv"), "모닥불 곁: 무적")
 			_ok(not e.aggro, "모닥불 곁: 몬스터 어그로 풀림")
 			var hp0: float = cs.player.hp

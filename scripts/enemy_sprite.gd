@@ -59,6 +59,10 @@ func _draw() -> void:
 		draw_circle(Vector2(0, -radius * 0.4), radius, col if hurt <= 0.04 else col.lightened(0.6))
 		draw_circle(Vector2(cos(face) * radius * 0.5, -radius * 0.5), radius * 0.25, col2)
 		return
+	var lk = get_parent().get("_link")
+	if lk != null and is_instance_valid(lk) and not lk.dead:   # 무적의: 지켜 주는 동료에게 선
+		var to: Vector2 = (lk.position - get_parent().position) / scale
+		draw_line(Vector2(0, -radius * 0.6), to + Vector2(0, -radius * 0.6), Color(1, 0.95, 0.6, 0.55 + 0.25 * sin(_t * 6.0)), 2.0)
 	if float(get_parent().get("esh")) > 0:   # 보호막 고리
 		draw_arc(Vector2(0, -radius * 0.4), radius + 12, 0, TAU, 32, Color(0.75, 0.86, 1, 0.85), 2.5)
 	var nf := int(_cfg.get("n", 8))

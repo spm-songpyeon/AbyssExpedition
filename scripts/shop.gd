@@ -594,7 +594,24 @@ func _util_tab(p: Player) -> void:
 				p.pots[i] += 1
 				refresh())
 		r1.add_child(b)
-	_body.add_child(_lbl("물약", 15, GOLD, font))
+	# 마법의 돌 사기: 원정당 3개 (600 → 1000 → 1500G)
+	var left := Game.STONE_BUY.size() - Game.stone_buys
+	var sp: int = Game.STONE_BUY[Game.stone_buys] if left > 0 else 0
+	var sic: Texture2D = load("res://art/icons/util/%s.png" % STONE_ICON) if ResourceLoader.exists("res://art/icons/util/%s.png" % STONE_ICON) else null
+	var sb := _cell(sic, "마법의 돌", ("%dG · 남은 %d개" % [sp, left]) if left > 0 else "이번 원정에 다 샀어요", Color.WHITE, Color.WHITE if left > 0 and p.gold >= sp else Color(1, 0.5, 0.45), 228)
+	if left <= 0:
+		sb.modulate = Color(0.6, 0.6, 0.6)
+	sb.mouse_entered.connect(func(): _info.text = "[b]마법의 돌 사기[/b]   원정마다 3개까지 (600G → 1000G → 1500G)")
+	sb.pressed.connect(func():
+		if Game.stone_buys >= Game.STONE_BUY.size() or p.gold < int(Game.STONE_BUY[Game.stone_buys]):
+			return
+		p.gold -= int(Game.STONE_BUY[Game.stone_buys])
+		Game.stone_buys += 1
+		p.stones += 1
+		world.log_msg("마법의 돌 구매 (%d / %d)" % [Game.stone_buys, Game.STONE_BUY.size()], STONE)
+		refresh())
+	r1.add_child(sb)
+	_body.add_child(_lbl("물약 · 마법의 돌", 15, GOLD, font))
 	_body.add_child(r1)
 	# 판매: 물약 30G, 마법의 돌 200G
 	_body.add_child(_lbl("판매", 15, GOLD, font))

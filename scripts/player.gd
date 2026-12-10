@@ -467,6 +467,8 @@ func _physics_process(dt: float) -> void:
 	if is_instance_valid(target) and target is Enemy and target.hide_t > 0:   # 은신한 적: 놓쳐요
 		target = null
 	var kv := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	if buff.has("confuse"):   # 혼란시키는 엘리트: 방향키가 반대
+		kv = -kv
 	var moving := false
 	if kv != Vector2.ZERO:
 		path = PackedVector2Array()
@@ -560,6 +562,8 @@ func blood_mul() -> float:
 
 ## 이동 속도 (증강으로 잠깐 빨라지는 것 포함, 합연산)
 func move_spd() -> float:
+	if buff.has("root"):   # 속박하는 엘리트: 못 움직여요
+		return 0.0
 	var m := 0.0
 	if gale_n > 0 and buff.has("gale"): m += Game.av("du_swift") / 100.0
 	if buff.has("wms"): m += Game.av("du_wms") / 100.0
@@ -569,7 +573,7 @@ func move_spd() -> float:
 	if buff.has("ghost"): m += 0.6   # 스펠 유체화
 	var cm: float = 0.85 if world != null and world.has_method("cold_map") and world.cold_map() else 1.0   # 5막 추위: 이동 속도 -15%
 	if buff.has("chill"): m -= 0.3   # 냉기의 엘리트에게 맞으면 둔화
-	return float(stats.spd) * maxf(0.2, 1.0 + m) * (0.6 if buff.has("hazslow") else 1.0) * (0.7 if buff.has("chill") else 1.0) * cm   # 함정 둔화 (거미줄·모래폭풍·눈보라)
+	return float(stats.spd) * maxf(0.2, 1.0 + m) * (0.6 if buff.has("hazslow") else 1.0) * (0.7 if buff.has("chill") else 1.0) * cm   # 서리 망령·냉기: -30% 에 한 번 더 ×0.7 (약 51%)   # 함정 둔화 (거미줄·모래폭풍·눈보라)
 
 
 ## 피의 사냥꾼: 체력이 낮을수록 0 → 1 (체력 30% 이하에서 1)
@@ -761,6 +765,9 @@ func lifesteal(d: float) -> void:
 # ---------------------------------------------------------------- 스킬
 func cast(i: int, aim: Vector2) -> void:
 	if dead or not _dash.is_empty() or buff.has("stun"):
+		return
+	if buff.has("silence"):   # 침묵시키는 엘리트: 스킬·스펠 못 써요
+		world.log_msg("침묵: 스킬을 쓸 수 없어요", Color(0.7, 0.7, 0.85))
 		return
 	if i >= 4:
 		_cast_spell(i)

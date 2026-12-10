@@ -766,7 +766,7 @@ func cast(i: int, aim: Vector2) -> void:
 			if hell and is_instance_valid(hell):
 				hell.queue_free()
 			hell = _summon("hell", p.position + Vector2(30, 20))
-			hell.life = 45.0
+			hell.life = -1.0   # 죽을 때까지 계속
 			hell.rng = 220
 			hell.rate = 1.0
 			hell.col = Color(1, 0.5, 0.15)

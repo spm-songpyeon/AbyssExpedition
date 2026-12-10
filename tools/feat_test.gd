@@ -61,7 +61,7 @@ func _process(dt: float) -> bool:
 				_ok(not aff.has("iron"), "1막에는 강철의 엘리트가 없음")
 			# 상자: 골드
 			chest = chests[0]
-			chest.roll = 0.3
+			chest.roll = 0.2
 			_go(cs, chest.pos)
 			step = 1
 			t = 0.0
@@ -74,7 +74,7 @@ func _process(dt: float) -> bool:
 			t = 0.0
 		2:
 			if t < 2.2: return false
-			_ok(cs.player.gold >= int(get_meta("g0")) + 100, "골드 상자: +%dG" % (cs.player.gold - int(get_meta("g0"))))
+			_ok(cs.player.gold >= int(get_meta("g0")) + 70, "골드 상자: +%dG" % (cs.player.gold - int(get_meta("g0"))))
 			_shot("chest_gold")
 			var chests: Array = cs.interacts.filter(func(x): return x.kind == "chest" and not x.used)
 			chest = chests[0]

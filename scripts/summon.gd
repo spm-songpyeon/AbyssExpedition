@@ -133,7 +133,7 @@ func _physics_process(dt: float) -> void:
 	_lp = p.position
 	var tgt := _pick_target()
 	if free_ai:
-		_free_move(dt, tgt)
+		_free_move(dt, tgt, p)
 	elif orbit > 0:
 		_ang += dt * 1.6
 		position = position.lerp(p.position + Vector2(cos(_ang), sin(_ang) * 0.7) * orbit, minf(1.0, dt * 6.0))
@@ -173,16 +173,21 @@ func command(to: Vector2) -> void:
 	FX.ring(world.fx_layer, to, 30, col, 0.4)
 
 
-## 지옥불 정령 혼자 움직이기: 강제 이동 중이면 그 곳으로, 아니면 보이는 적(600 안)에게 다가가요. 적이 없으면 그 자리에서 기다려요.
-func _free_move(dt: float, tgt: Node2D) -> void:
+## 지옥불 정령 혼자 움직이기: 강제 이동(R) 중이면 그 곳으로, 주인과 너무 멀어지면(520) 주인에게,
+## 아니면 보이는 적(600 안)에게 다가가요. 적이 없으면 주인 곁(110)으로 따라와요.
+func _free_move(dt: float, tgt: Node2D, owner: Node2D) -> void:
 	var goal := position
 	if _cmd_t > 0:
 		_cmd_t -= dt
 		goal = _cmd_pos
 		if position.distance_to(_cmd_pos) < 14:
 			_cmd_t = 0.0
+	elif position.distance_to(owner.position) > 520:
+		goal = owner.position
 	elif tgt and position.distance_to(tgt.position) > rng * 0.6:
 		goal = tgt.position
+	elif tgt == null and position.distance_to(owner.position) > 110:
+		goal = owner.position + Vector2(-50, 30)
 	if position.distance_to(goal) < 8:
 		return
 	_go(goal, dt)

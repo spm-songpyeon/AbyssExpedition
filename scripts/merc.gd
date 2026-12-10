@@ -143,6 +143,8 @@ func place_near_player() -> void:
 
 # ---------------------------------------------------------------- 피해·회복
 func take_hit(raw: float, magic: bool, src: Node) -> void:
+	if src is Enemy and not src.elite.is_empty() and not src.dead and not dead:
+		src.elite_hit.call_deferred(self, raw)
 	if dead or buff.has("inv"):
 		return
 	var d := raw * DB.armor_mul(float(stats.ar), magic)
