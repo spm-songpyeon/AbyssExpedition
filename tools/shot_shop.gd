@@ -5,7 +5,8 @@ var t := 0.0
 var step := -1
 var w
 var pre := "shop"
-const TABS := ["atk", "ap", "def", "util", "skill"]
+const TABS := ["t1", "t2", "t2", "t3", "util"]
+const SEL := ["sword", "dagger", "glasses", "", ""]
 
 func _initialize() -> void:
 	var a := OS.get_cmdline_user_args()
@@ -29,18 +30,47 @@ func _process(dt: float) -> bool:
 		p.stones = 6
 		var ad0: float = p.stats.ad
 		var hp0: float = p.stats.hp
-		_ok(g.can_buy("axe", p.gold, p.stones) != "", "강화(피의 도끼)는 녹슨 장검 없이 못 사요: " + g.can_buy("axe", p.gold, p.stones))
 		w.hud.shop._try_buy("sword")
-		_ok(g.inv == ["sword"] and p.gold == 4600, "녹슨 장검 구매 → 칸 1개, 골드 -400")
+		_ok(g.inv == ["sword"] and p.gold == 4750, "녹슨 장검 구매 → 칸 1개, 골드 -250")
 		_ok(p.stats.ad > ad0, "공격력 %.1f → %.1f" % [ad0, p.stats.ad])
-		w.hud.shop._try_buy("axe")
-		_ok(g.inv == ["axe"] and p.stones == 5, "피의 도끼 → 같은 칸이 바뀌고 돌 -1")
-		w.hud.shop._try_buy("mail")
-		_ok(p.stats.hp > hp0 and p.hp == p.stats.hp, "사슬 갑옷 → 최대 체력 %d → %d, 지금 체력도 같이 늘어요" % [hp0, p.stats.hp])
-		var v: int = g.sell_value("mail")
-		g.sell("mail")
+		w.hud.shop._try_buy("sword")
+		_ok(g.inv == ["sword", "sword"] and p.stones == 6, "기본 아이템은 여러 개: 녹슨 장검 2개, 돌은 그대로")
+		w.hud.shop._try_buy("lgem")
+		_ok(p.stats.hp > hp0 and p.hp == p.stats.hp, "생명의 보석 → 최대 체력 %d → %d, 지금 체력도 같이 늘어요" % [hp0, p.stats.hp])
+		var v: int = g.sell_value("lgem")
+		g.sell("lgem")
 		p.gold += v
-		_ok(v == 180 and not "mail" in g.inv, "사슬 갑옷 판매 60%% = %dG" % v)
+		_ok(v == 120 and not "lgem" in g.inv, "생명의 보석 판매 60%% = %dG" % v)
+		var G0 = root.get_node("DB")
+		var n1 := 0
+		var n2 := 0
+		for k in G0.items:
+			n1 += 1 if int(G0.items[k].t) == 1 else 0
+			n2 += 1 if int(G0.items[k].t) == 2 else 0
+		_ok(n1 == 11 and n2 == 22, "아이템: 기본 %d개, 레어 %d개" % [n1, n2])
+		# 레어 조합: 장검 2개 가진 채로 예리한 장검 → 모자란 장검 1개 값 + 조합비, 돌 1
+		var g1: int = p.gold
+		var bp: Dictionary = g.buy_plan("ksword")
+		_ok(int(bp.gold) == 500 and int(bp.stones) == 1, "예리한 장검 조합 값: 장검 2개 가진 채 → %dG · 돌 %d (장검 250 + 조합비 250)" % [int(bp.gold), int(bp.stones)])
+		w.hud.shop._try_buy("ksword")
+		_ok(g.inv == ["ksword"] and p.gold == g1 - 500 and p.stones == 5, "예리한 장검 조합 → 칸 %s, 골드 -%d, 돌 %d" % [str(g.inv), g1 - p.gold, p.stones])
+		_ok(g.sell_value("ksword") == 600, "예리한 장검 판매값 = (장검 3개 750 + 조합비 250) × 60%% = %dG" % g.sell_value("ksword"))
+		g.inv = ["scope", "lgem", "cloak"]
+		g1 = p.gold
+		w.hud.shop._try_buy("robin")
+		_ok(g.inv == ["lgem", "robin"] and p.gold == g1 - 520, "로빈훗의 모자: 화살깃 1·바람 망토 1 가진 채 → 화살깃 1개 값 180 + 조합비 340 = %dG, 칸 %s" % [g1 - p.gold, str(g.inv)])
+		g.inv = ["lgem", "lgem", "lgem", "lgem", "lgem", "lgem"]
+		_ok(g.can_buy("bshield", 9999, 9) == "아이템 칸이 가득 찼어요" and g.can_buy("lorb", 9999, 9) == "", "칸이 가득 차면 재료 없는 조합은 막고, 재료를 쓰는 조합(생명의 보주)은 돼요")
+		g.inv = []
+		g.inv = ["sword", "doom", "fort"]
+		g.carry = {"gold": 100}
+		g.myth = "fort"
+		root.get_node("Meta").run = {"inv": g.inv, "carry": g.carry, "myth": g.myth, "mercs": []}
+		root.get_node("Meta").resume()
+		_ok(g.inv == ["sword"] and g.myth == "" and int(g.carry.gold) == 100 + 960 + 1830, "옛 아이템(파멸의 대검·불멸의 요새)은 빼고 골드로 돌려줌 → %s, 골드 %d" % [str(g.inv), int(g.carry.gold)])
+		g.inv = ["sword", "sword", "cloak", "scope", "dust", "lgem"]
+		p.gold = 700
+		p.calc()
 		for k in 6:
 			g.inv.append("x%d" % k) if false else null
 		var cd0: float = p.skill_cd(0)
@@ -51,16 +81,18 @@ func _process(dt: float) -> bool:
 		t = 0.0
 		step = 0
 		w.hud.shop.tab = TABS[0]
+		w.hud.shop.sel = SEL[0]
 		w.hud.shop.refresh()
 		return false
 	if t > 0.6:
 		var img := root.get_viewport().get_texture().get_image()
-		img.save_png("%s_%s.png" % [pre, TABS[step]])
+		img.save_png("%s_%d_%s.png" % [pre, step, TABS[step]])
 		step += 1
 		if step >= TABS.size():
 			print("끝")
 			return true
 		w.hud.shop.tab = TABS[step]
+		w.hud.shop.sel = SEL[step]
 		w.hud.shop.refresh()
 		t = 0.0
 	return false

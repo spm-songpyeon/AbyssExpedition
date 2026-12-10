@@ -458,6 +458,11 @@ func _physics_process(dt: float) -> void:
 	if buff.has("stun"):   # 창살 함정 등: 기절하면 못 움직여요
 		velocity = Vector2.ZERO
 		return
+	if world.hud and world.hud.shop.visible:   # 상점 이용 중 (멀티): 제자리에서 공격·이동 안 해요 (솔플은 게임이 멈춰요)
+		velocity = Vector2.ZERO
+		target = null
+		path = PackedVector2Array()
+		return
 
 	var kv := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	var moving := false

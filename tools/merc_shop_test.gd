@@ -38,13 +38,10 @@ func _process(dt: float) -> bool:
 			var ad0: float = m.stats.ad
 			print("[2] 용병 것으로 아이템 사기")
 			var sh = cs.hud.shop
-			sh.tab = "atk"
+			sh.tab = "t1"
 			sh.who = 0
 			sh.refresh()
-			var id := ""
-			for k in G.line_of("sword"):
-				id = k
-				break
+			var id := "sword" if root.get_node("DB").items.has("sword") else ""
 			if id == "":
 				for k in root.get_node("DB").items:
 					if int(root.get_node("DB").items[k].t) == 1 and str(root.get_node("DB").items[k].get("cat", "")) == "atk":
@@ -57,12 +54,11 @@ func _process(dt: float) -> bool:
 			chk("용병 아이템 칸에 들어감, 내 칸은 그대로 (%s / %s)" % [G.mercs[0].inv, G.inv], G.mercs[0].inv.has(id) and not G.inv.has(id))
 			chk("용병 공격력 올라감 (%.1f → %.1f)" % [ad0, m.stats.ad], m.stats.ad > ad0)
 			# 2단계 (마법의 돌이 드는 단계) — 플레이어 돌 0 이어도 살 수 있어야 해요
-			var nx: Array = G.line_of(id)
-			if nx.size() > 1:
+			if root.get_node("DB").items.has("ksword"):
 				G.mercs[0].gold = 9999.0
 				var st0: int = p.stones
-				sh._try_buy(nx[1])
-				chk("돌이 드는 %d단계도 돌 없이 구매 (돌 %d → %d)" % [int(root.get_node("DB").items[nx[1]].t), st0, p.stones], G.mercs[0].inv.has(nx[1]) and p.stones == st0)
+				sh._try_buy("ksword")
+				chk("돌이 드는 레어(예리한 장검)도 돌 없이 조합, 장검은 재료로 빠짐 (돌 %d → %d, 칸 %s)" % [st0, p.stones, G.mercs[0].inv], G.mercs[0].inv == ["ksword"] and p.stones == st0)
 			step = 1
 			t = 0.0
 		1:

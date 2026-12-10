@@ -418,7 +418,7 @@ func _inv_slots() -> void:
 		var gold := false
 		if k < cap and k < Game.inv.size():
 			var id: String = Game.inv[k]
-			tex = DB.tex("res://art/icons/item/%s.png" % id)
+			tex = DB.item_icon(id)
 			gold = id == Game.myth
 		elif k == cap and Game.boots != "":
 			tex = DB.tex("res://art/icons/boots/%s.png" % Game.boots)

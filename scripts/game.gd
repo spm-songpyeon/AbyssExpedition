@@ -145,32 +145,42 @@ func inv_cap() -> int:
 
 
 # ------------------------------------------------------------------ 대장간 규칙 (웹판 buy / sell / lineOf)
-## 아이템 계열: 1단계부터 4단계까지 id 목록
-func line_of(id: String) -> Array:
-	var first := id
-	while DB.items[first].has("f"):
-		first = str(DB.items[first].f)
-	var out := [first]
-	var cur := first
-	while true:
-		var nx := ""
-		for k in DB.items:
-			if str(DB.items[k].get("f", "")) == cur:
-				nx = k
-				break
-		if nx == "":
-			break
-		out.append(nx)
-		cur = nx
-	return out
+## 조합식: {재료 id: 개수}. 기본 아이템은 빈 사전
+func recipe(id: String) -> Dictionary:
+	return DB.items[id].get("r", {})
 
 
-## 이 계열에서 지금 가진 아이템 (없으면 "")
-func owned_in_line(id: String) -> String:
-	for x in line_of(id):
-		if x in inv:
-			return x
-	return ""
+## 재료를 하나씩 풀어서 셈해요. pool 에 있는 재료는 빼서 쓰고, 없는 재료는 새로 사는 값을 더해요.
+## 돌려주는 값: [골드, 마법의 돌]
+func _plan(id: String, pool: Array, top: bool) -> Array:
+	if not top and id in pool:
+		pool.erase(id)
+		return [0, 0]
+	var g := price(id)
+	var s: int = STONE_COST[int(DB.items[id].t)]
+	var r := recipe(id)
+	for c in r:
+		for k in int(r[c]):
+			var sub := _plan(str(c), pool, false)
+			g += int(sub[0])
+			s += int(sub[1])
+	return [g, s]
+
+
+## 지금 아이템 칸으로 이 아이템을 살 때: {gold, stones, left(남는 칸 목록), used(쓰는 재료)}
+## 롤처럼 가진 재료는 쓰고, 없는 재료 값은 같이 내요
+func buy_plan(id: String) -> Dictionary:
+	var pool: Array = inv.duplicate()
+	var r := _plan(id, pool, true)
+	var used: Array = inv.duplicate()
+	for x in pool:
+		used.erase(x)
+	return {"gold": int(r[0]), "stones": int(r[1]), "left": pool, "used": used}
+
+
+## 재료부터 다 새로 살 때 드는 골드 합계 (판매값 기준)
+func full_cost(id: String) -> int:
+	return int(_plan(id, [], true)[0])
 
 
 ## 대장간 가격 (휘장 강화 '상인의 인맥': 아이템·물약 -5% 씩, 강화·버프는 그대로)
@@ -192,7 +202,7 @@ func merc_earn(base: float) -> void:
 		d.gold = float(d.get("gold", 0.0)) + base * MERC_SHARE
 
 
-## 용병 i 의 아이템 칸으로 잠깐 바꿔서 f 를 불러요 (can_buy·buy·sell·owned_in_line 을 그대로 써요)
+## 용병 i 의 아이템 칸으로 잠깐 바꿔서 f 를 불러요 (can_buy·buy·sell 을 그대로 써요)
 func as_merc(i: int, f: Callable) -> Variant:
 	var d: Dictionary = mercs[i]
 	var si: Array = inv
@@ -209,45 +219,33 @@ func as_merc(i: int, f: Callable) -> Variant:
 
 ## 살 수 있으면 "", 아니면 안 되는 이유
 func can_buy(id: String, gold: int, stones: int) -> String:
-	var it: Dictionary = DB.items[id]
-	var t := int(it.t)
-	var have := owned_in_line(id)
-	if have != "" and int(DB.items[have].t) >= t:
-		return "이미 가진 계열이에요"
-	if t >= 2 and str(it.f) != have:
-		return "이전 단계(%s)가 먼저 필요해요" % DB.items[str(it.f)].n
-	if t == 1 and inv.size() >= inv_cap():
+	var t := int(DB.items[id].t)
+	var bp := buy_plan(id)
+	if (bp.left as Array).size() + 1 > inv_cap():
 		return "아이템 칸이 가득 찼어요"
 	if t == 4 and myth != "":
 		return "신화 아이템은 원정당 1개예요"
-	if gold < price(id):
+	if gold < int(bp.gold):
 		return "골드가 부족해요"
-	if stones < STONE_COST[t]:
+	if stones < int(bp.stones):
 		return "마법의 돌이 부족해요"
 	return ""
 
 
-## 사기: 2단계 이상은 이전 단계 칸이 그대로 바뀌어요. [골드, 돌] 사용량을 돌려줘요.
+## 사기: 가진 재료는 칸에서 빠지고 새 아이템이 들어가요. [골드, 돌] 사용량을 돌려줘요.
 func buy(id: String) -> Array:
-	var it: Dictionary = DB.items[id]
-	var t := int(it.t)
-	if t >= 2:
-		inv[inv.find(str(it.f))] = id
-	else:
-		inv.append(id)
-	if t == 4:
+	var bp := buy_plan(id)
+	inv.clear()
+	inv.append_array(bp.left)
+	inv.append(id)
+	if int(DB.items[id].t) == 4:
 		myth = id
-	return [price(id), STONE_COST[t]]
+	return [int(bp.gold), int(bp.stones)]
 
 
-## 팔기: 계열에서 이 단계까지 쓴 골드 합계의 60%
+## 팔기: 재료까지 합친 값의 60%
 func sell_value(id: String) -> int:
-	var tot := 0
-	for x in line_of(id):
-		tot += price(x)
-		if x == id:
-			break
-	return int(tot * 0.6)
+	return int(full_cost(id) * 0.6)
 
 
 func sell(id: String) -> int:

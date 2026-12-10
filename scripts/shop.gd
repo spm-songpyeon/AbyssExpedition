@@ -1,14 +1,14 @@
 class_name Shop
 extends Control
 ## 대장간 상점 창 (웹판 #shop · docs/town-smith-meta.md D-2)
-## 탭: 공격 · 주문력 · 방어 · 유틸 · 스킬 · 용병  (칭호 탭은 그 기능을 만들 때 추가)
-## 아래: 내 아이템 칸 — 누르면 판매 확인, 한 번 더 누르면 판매(계열에 쓴 골드의 60%)
+## 탭: 일반 · 레어 · 전설 · 신화 (롤 상점처럼 왼쪽 아이템 칸, 오른쪽 조합식) · 유틸 · 스킬 · 용병  (칭호 탭은 그 기능을 만들 때 추가)
+## 아래: 내 아이템 칸 — 누르면 판매 확인, 한 번 더 누르면 판매(재료까지 쓴 골드의 60%)
 
 const GOLD := Color(0.95, 0.76, 0.31)
 const STONE := Color(0.56, 0.89, 1)
 const EDGE := Color(0.55, 0.45, 0.3, 0.9)
-const TABS := [["atk", "공격"], ["ap", "주문력"], ["def", "방어"], ["util", "유틸"], ["skill", "스킬"], ["merc", "용병"]]
-const TIER_N := ["", "기본", "강화", "전설", "신화"]
+const TABS := [["t1", "일반"], ["t2", "레어"], ["t3", "전설"], ["t4", "신화"], ["util", "유틸"], ["skill", "스킬"], ["merc", "용병"]]
+const TIER_N := ["", "일반", "레어", "전설", "신화"]
 const TIER_C := [Color.WHITE, Color(0.78, 0.68, 0.55), Color(0.8, 0.85, 0.92), Color(1, 0.82, 0.35), Color(1, 0.55, 0.25)]
 const STAT_N := {
 	"ad": ["공격력", 0], "ap": ["주문력", 0], "ar": ["방어력", 0], "hp": ["최대 체력", 0], "mp": ["최대 마나", 0],
@@ -21,7 +21,8 @@ const STAT_N := {
 var world: Node
 var font: Font
 var font_r: Font
-var tab := "atk"
+var tab := "t1"
+var sel := ""                 # 아이템 탭에서 고른 아이템 (오른쪽에 조합식)
 var _body: VBoxContainer
 var _tabs: HBoxContainer
 var _money: Label
@@ -84,7 +85,7 @@ func setup(w: Node, f: Font, fr: Font) -> void:
 	v.add_child(_tabs)
 	# 내용 (스크롤)
 	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(0, 330)
+	sc.custom_minimum_size = Vector2(0, 390)
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(sc)
 	_body = VBoxContainer.new()
@@ -122,10 +123,13 @@ func _lbl(t: String, sz: int, c: Color, f: Font, expand := false) -> Label:
 func open_shop() -> void:
 	_sell_pending = ""
 	visible = true
+	Net.pause(get_tree(), true)   # 솔플: 상점을 쓰는 동안 게임이 멈춰요 (멀티는 안 멈추고, 상점 쓰는 사람만 무적)
 	refresh()
 
 
 func close_shop() -> void:
+	if visible:
+		Net.pause(get_tree(), false)
 	visible = false
 
 
@@ -193,59 +197,287 @@ func _who_row() -> void:
 	_body.add_child(row)
 
 
-## 공격·주문력·방어 탭: 1단계 아이템마다 한 줄 (기본 → 강화 → 전설 → 신화)
+## 아이템 탭 (일반 · 레어 · 전설 · 신화): 롤 상점처럼 왼쪽은 아이템 칸, 오른쪽은 고른 아이템의 조합식
+## 칸을 누르면 오른쪽에 조합식이 나오고, 오른쪽 '구매' 버튼이나 칸 오른쪽 클릭으로 사요
 func _item_tab(p: Player) -> void:
 	_who_row()
+	var t := int(tab.substr(1))
+	if sel != "" and (not DB.items.has(sel)):
+		sel = ""
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	_body.add_child(row)
+	var f := func():
+		row.add_child(_item_grid(t, p.gold if who < 0 else _mgold(who), p.stones if who < 0 else 99999))
+		row.add_child(_detail(p.gold if who < 0 else _mgold(who), p.stones if who < 0 else 99999))
 	if who >= 0:
-		Game.as_merc(who, func(): _item_rows(_mgold(who), 99999))
+		Game.as_merc(who, f)
 	else:
-		_item_rows(p.gold, p.stones)
+		f.call()
 
 
-func _item_rows(gold: int, stones: int) -> void:
-	for id in DB.items:
-		var it: Dictionary = DB.items[id]
-		if int(it.t) != 1 or str(it.get("cat", "")) != tab:
+## 왼쪽: 이 등급 아이템을 공격 · 주문력 · 방어로 묶어서 한 줄에 8칸
+func _item_grid(t: int, gold: int, stones: int) -> Control:
+	var v := VBoxContainer.new()
+	v.custom_minimum_size = Vector2(540, 0)
+	v.add_theme_constant_override("separation", 4)
+	var any := false
+	for cat in [["atk", "공격"], ["ap", "주문력"], ["def", "방어"]]:
+		var ids: Array = []
+		for id in DB.items:
+			if int(DB.items[id].t) == t and str(DB.items[id].get("cat", "")) == cat[0]:
+				ids.append(id)
+		if ids.is_empty():
 			continue
-		var row := HBoxContainer.new()
-		row.add_theme_constant_override("separation", 6)
-		var line: Array = Game.line_of(id)
-		var have := Game.owned_in_line(id)
-		var have_t := int(DB.items[have].t) if have != "" else 0
-		for x in line:
-			var xt := int(DB.items[x].t)
-			var state := ""
-			var why: String = Game.can_buy(x, gold, stones)
-			if x == have:
-				state = "own"
-			elif xt < have_t:
-				state = "done"
-			elif why == "":
-				state = "buy"
-			elif xt == have_t + 1:
-				state = "next"
-			else:
-				state = "lock"
-			row.add_child(_item_cell(x, state, why))
-		_body.add_child(row)
+		any = true
+		v.add_child(_lbl(cat[1], 14, Color(0.8, 0.74, 0.62), font))
+		var grid := GridContainer.new()
+		grid.columns = 8
+		grid.add_theme_constant_override("h_separation", 4)
+		grid.add_theme_constant_override("v_separation", 4)
+		for id in ids:
+			grid.add_child(_item_cell(id, Game.buy_plan(id), Game.can_buy(id, gold, stones)))
+		v.add_child(grid)
+	if not any:
+		v.add_child(_lbl("아직 %s 아이템이 없어요." % TIER_N[t], 16, Color(0.6, 0.6, 0.6), font_r))
+	return v
 
 
-func _item_cell(id: String, state: String, why: String) -> Button:
+## 아이템 칸 (그림 + 지금 사면 드는 골드). bp = Game.buy_plan, why = 못 사는 이유
+func _item_cell(id: String, bp: Dictionary, why: String) -> Button:
 	var it: Dictionary = DB.items[id]
-	var t := int(it.t)
-	var sub := "%dG" % Game.price(id)
-	if Game.STONE_COST[t] > 0 and who < 0:
-		sub += " · 마법의 돌 %d" % Game.STONE_COST[t]
-	var tag: String = {"own": "보유", "done": "✓ 완료", "buy": sub, "next": sub, "lock": sub}[state]
-	var tag_c: Color = {"own": GOLD, "done": Color(0.55, 0.75, 0.55), "buy": Color.WHITE, "next": Color(1, 0.5, 0.45), "lock": Color(0.5, 0.5, 0.5)}[state]
-	var b := _cell(load("res://art/icons/item/%s.png" % id), str(it.n), tag, TIER_C[t], tag_c, 228)
-	if state in ["lock", "done"]:
-		b.modulate = Color(0.55, 0.55, 0.55)
-	if state == "own":
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(63, 72)
+	b.focus_mode = Control.FOCUS_NONE
+	var v := VBoxContainer.new()
+	v.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	v.offset_top = 3
+	v.add_theme_constant_override("separation", 1)
+	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(v)
+	var tr := TextureRect.new()
+	tr.texture = DB.item_icon(id)
+	tr.custom_minimum_size = Vector2(46, 46)
+	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	tr.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(tr)
+	var pl := _lbl("%d" % int(bp.gold), 13, GOLD if why == "" else Color(0.62, 0.5, 0.45), font)
+	pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(pl)
+	var n_have: int = Game.inv.count(id)
+	if n_have > 0:   # 가진 개수: 그림 오른쪽 위
+		var nl := _lbl("×%d" % n_have, 12, Color.WHITE, font)
+		nl.position = Vector2(40, 0)
+		nl.add_theme_color_override("font_outline_color", Color.BLACK)
+		nl.add_theme_constant_override("outline_size", 4)
+		b.add_child(nl)
+	if why != "":
+		tr.modulate = Color(0.6, 0.6, 0.6)
+	if id == sel:
 		_edge(b, GOLD)
-	b.mouse_entered.connect(func(): _info.text = _item_info(id, state, why))
-	b.pressed.connect(func(): _try_buy(id))
+	elif n_have > 0:
+		_edge(b, Color(0.55, 0.45, 0.3))
+	var info := _item_info(id, bp, why)
+	b.mouse_entered.connect(func(): _info.text = info)
+	b.pressed.connect(func(): _select(id))
+	b.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
+			_try_buy(id))
 	return b
+
+
+func _select(id: String) -> void:
+	sel = id
+	refresh()
+
+
+## 오른쪽: 고른 아이템 이름·효과, 조합식(나무 모양), 이걸로 만드는 아이템, 구매 버튼
+func _detail(gold: int, stones: int) -> Control:
+	var pc := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.1, 0.085, 0.07, 0.95)
+	sb.border_color = EDGE
+	sb.set_border_width_all(1)
+	sb.set_corner_radius_all(4)
+	sb.set_content_margin_all(10)
+	pc.add_theme_stylebox_override("panel", sb)
+	pc.custom_minimum_size = Vector2(390, 360)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	pc.add_child(v)
+	if sel == "":
+		var l := _lbl("아이템을 누르면\n여기에 조합식이 보여요.\n\n오른쪽 클릭하면 바로 사요.", 15, Color(0.65, 0.62, 0.55), font_r)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		v.add_child(l)
+		return pc
+	var it: Dictionary = DB.items[sel]
+	var t := int(it.t)
+	# 이름 줄
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	v.add_child(h)
+	var ic := TextureRect.new()
+	ic.texture = DB.item_icon(sel)
+	ic.custom_minimum_size = Vector2(52, 52)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	h.add_child(ic)
+	var nv := VBoxContainer.new()
+	nv.add_theme_constant_override("separation", 0)
+	h.add_child(nv)
+	nv.add_child(_lbl(str(it.n), 18, TIER_C[t], font))
+	nv.add_child(_lbl("%s 아이템" % TIER_N[t], 13, Color(0.65, 0.62, 0.55), font_r))
+	var st := _lbl(_stats_text(it.get("s", {})), 15, Color(0.6, 0.9, 0.6), font)
+	st.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(st)
+	# 조합식
+	var r: Dictionary = Game.recipe(sel)
+	if not r.is_empty():
+		v.add_child(_lbl("조합식", 14, Color(0.8, 0.74, 0.62), font))
+		var cc := CenterContainer.new()
+		cc.add_child(_tree(sel))
+		v.add_child(cc)
+		var cost := "조합비 %dG" % Game.price(sel)
+		if Game.STONE_COST[t] > 0 and who < 0:
+			cost += " · 마법의 돌 %d" % Game.STONE_COST[t]
+		cost += "   (전부 새로 사면 %dG)" % Game.full_cost(sel)
+		v.add_child(_lbl(cost, 13, Color(0.78, 0.74, 0.66), font_r))
+	# 이걸로 만들 수 있는 아이템
+	var ups: Array = []
+	for k in DB.items:
+		if Game.recipe(k).has(sel):
+			ups.append(k)
+	if not ups.is_empty():
+		v.add_child(_lbl("이걸로 만들 수 있는 아이템", 14, Color(0.8, 0.74, 0.62), font))
+		var uf := HFlowContainer.new()
+		uf.add_theme_constant_override("h_separation", 4)
+		uf.add_theme_constant_override("v_separation", 4)
+		for k in ups:
+			uf.add_child(_mini_btn(k, 34, false, false))
+		v.add_child(uf)
+	var sp := Control.new()
+	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	v.add_child(sp)
+	# 구매
+	var bp := Game.buy_plan(sel)
+	var why := Game.can_buy(sel, gold, stones)
+	var u: Array = bp.used
+	if u.size() > 0:
+		v.add_child(_lbl("가진 재료 %d개를 써요" % u.size(), 13, GOLD, font_r))
+	var buy := Button.new()
+	buy.text = "구매  %dG%s" % [int(bp.gold), "  · 돌 %d" % int(bp.stones) if int(bp.stones) > 0 and who < 0 else ""]
+	if why != "":
+		buy.text = "%s  (%dG)" % [why, int(bp.gold)]
+		buy.disabled = true
+	buy.custom_minimum_size = Vector2(0, 40)
+	buy.add_theme_font_override("font", font)
+	buy.add_theme_font_size_override("font_size", 17)
+	var id := sel
+	buy.pressed.connect(func(): _try_buy(id))
+	v.add_child(buy)
+	return pc
+
+
+## 작은 아이템 그림 버튼 (누르면 그 아이템을 골라요). own = 이미 가진 재료(금색 테두리), dim = 안 사도 되는 재료
+func _mini_btn(id: String, sz: int, own: bool, dim: bool) -> Button:
+	var b := Button.new()
+	b.custom_minimum_size = Vector2(sz + 4, sz + 4)
+	b.focus_mode = Control.FOCUS_NONE
+	b.icon = DB.item_icon(id)
+	b.expand_icon = true
+	b.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	if own:
+		_edge(b, GOLD)
+	if dim:
+		b.modulate = Color(1, 1, 1, 0.35)
+	b.mouse_entered.connect(func(): _info.text = "[b]%s[/b]   %s" % [DB.items[id].n, _stats_text(DB.items[id].get("s", {}))])
+	b.pressed.connect(func(): _select(id))
+	return b
+
+
+## 조합식 나무: 위에 완성 아이템, 아래에 재료 (재료의 재료도 한 층 더). 가진 재료는 금색, 그 아래는 흐리게
+const TREE_SZ := [46, 38, 32]
+const TREE_GAP := 18
+
+
+func _tsz(d: int) -> int:
+	return TREE_SZ[mini(d, 2)]
+
+
+func _tree_w(id: String, d: int) -> float:
+	var r := Game.recipe(id)
+	var own := float(_tsz(d) + 14)
+	if r.is_empty():
+		return own
+	var s := 0.0
+	for c in r:
+		s += _tree_w(str(c), d + 1) * int(r[c])
+	return maxf(own, s)
+
+
+func _tree_y(d: int) -> float:
+	var y := 0.0
+	for k in d:
+		y += _tsz(k) + 4 + 16 + TREE_GAP
+	return y
+
+
+func _tree(id: String) -> Control:
+	var root := Control.new()
+	var lines: Array = []
+	var pool: Array = Game.inv.duplicate()
+	var w := _tree_w(id, 0)
+	var hb := _tree_place(root, id, 0, 0.0, w, pool, true, false, lines)
+	root.custom_minimum_size = Vector2(w, hb)
+	root.draw.connect(func():
+		for l in lines:
+			root.draw_polyline(l, Color(0.75, 0.62, 0.4, 0.9), 2.0))
+	return root
+
+
+func _tree_place(root: Control, id: String, d: int, x: float, w: float, pool: Array, top: bool, dim: bool, lines: Array) -> float:
+	var own := false
+	if not top and not dim and id in pool:
+		pool.erase(id)
+		own = true
+	var sz := _tsz(d)
+	var cx := x + w / 2.0
+	var y := _tree_y(d)
+	var b := _mini_btn(id, sz, own, dim)
+	b.position = Vector2(cx - (sz + 4) / 2.0, y)
+	root.add_child(b)
+	var pt := "조합 %d" % Game.price(id) if top and not Game.recipe(id).is_empty() else ("보유" if own else "%d" % Game.full_cost(id))
+	var pl := _lbl(pt, 12, GOLD if own else Color(0.85, 0.8, 0.7), font)
+	pl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	pl.custom_minimum_size = Vector2(sz + 30, 0)
+	pl.position = Vector2(cx - (sz + 30) / 2.0, y + sz + 4)
+	root.add_child(pl)
+	var bottom := y + sz + 4 + 16
+	var r := Game.recipe(id)
+	if r.is_empty():
+		return bottom
+	var kids: Array = []
+	for c in r:
+		for k in int(r[c]):
+			kids.append(str(c))
+	var tot := 0.0
+	for c in kids:
+		tot += _tree_w(c, d + 1)
+	var x0 := cx - tot / 2.0
+	var pb := bottom
+	var ym := pb + TREE_GAP / 2.0 - 2.0
+	var yc := _tree_y(d + 1)
+	for c in kids:
+		var cw := _tree_w(c, d + 1)
+		var ccx := x0 + cw / 2.0
+		lines.append(PackedVector2Array([Vector2(cx, pb - 2), Vector2(cx, ym), Vector2(ccx, ym), Vector2(ccx, yc)]))
+		bottom = maxf(bottom, _tree_place(root, c, d + 1, x0, cw, pool, false, dim or own, lines))
+		x0 += cw
+	return bottom
 
 
 func _cell(icon: Texture2D, title: String, sub: String, title_c: Color, sub_c: Color, w: int) -> Button:
@@ -301,17 +533,21 @@ func _stats_text(st: Dictionary) -> String:
 	return ", ".join(out)
 
 
-func _item_info(id: String, state: String, why: String) -> String:
+func _item_info(id: String, bp: Dictionary, why: String) -> String:
 	var it: Dictionary = DB.items[id]
 	var t := int(it.t)
 	var s := "[b]%s[/b]  [color=#%s]%s[/color]   %s" % [it.n, TIER_C[t].to_html(false), TIER_N[t], _stats_text(it.get("s", {}))]
-	if it.has("my"):
-		s += "\n[color=#ff9a50]신화 효과: %s[/color]" % it.my
-	match state:
-		"own": s += "\n[color=#f2c14e]가지고 있어요. 아래 칸을 누르면 팔 수 있어요.[/color]"
-		"done": s += "\n[color=#8fbf8f]이미 더 높은 단계를 가지고 있어요.[/color]"
-		"buy": s += "\n[color=#ffffff]누르면 사요%s[/color]" % (" (이전 단계 칸이 이걸로 바뀌어요)" if t >= 2 else "")
-		_: s += "\n[color=#ff7a70]%s[/color]" % why
+	var r: Dictionary = Game.recipe(id)
+	if not r.is_empty():
+		var parts: Array = []
+		for c in r:
+			parts.append("%s%s" % [DB.items[c].n, " ×%d" % int(r[c]) if int(r[c]) > 1 else ""])
+		s += "\n[color=#c8c0b0]조합: %s + 조합비 %dG%s  (전부 새로 사면 %dG)[/color]" % [" + ".join(parts), Game.price(id), " · 돌 %d" % Game.STONE_COST[t] if Game.STONE_COST[t] > 0 and who < 0 else "", Game.full_cost(id)]
+	if why == "":
+		var u: Array = bp.used
+		s += "\n[color=#ffffff]누르면 사요 · %dG%s[/color]" % [int(bp.gold), "  (가진 재료 %d개를 써요)" % u.size() if u.size() > 0 else ""]
+	else:
+		s += "\n[color=#ff7a70]%s · %dG 필요[/color]" % [why, int(bp.gold)]
 	return s
 
 
@@ -477,7 +713,7 @@ func _inv(p: Player) -> void:
 		b.focus_mode = Control.FOCUS_NONE
 		if k < inv.size():
 			var id: String = inv[k]
-			b.icon = load("res://art/icons/item/%s.png" % id)
+			b.icon = DB.item_icon(id)
 			b.expand_icon = true
 			if _sell_pending == id:
 				_edge(b, Color(1, 0.45, 0.35))

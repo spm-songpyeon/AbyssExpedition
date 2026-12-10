@@ -43,7 +43,7 @@ func _process(dt: float) -> bool:
 			if t < 1.0: return false
 			cs._smith_open()
 			_ok(cs.hud.shop.visible, "중간 보스 전에도 상점이 열림")
-			cs.hud.shop.visible = false
+			cs.hud.shop.close_shop()
 			if pre != "": root.get_viewport().get_texture().get_image().save_png(pre + "_shop.png")
 			for e in cs.enemies():
 				if e.boss == "mid": e.take_hit(999999.0, false, cs.player, false)
@@ -60,7 +60,7 @@ func _process(dt: float) -> bool:
 			if pre != "": root.get_viewport().get_texture().get_image().save_png(pre + "_open.png")
 			cs._smith_open()
 			_ok(cs.hud.shop.visible, "상점이 열림")
-			cs.hud.shop.visible = false
+			cs.hud.shop.close_shop()
 			_ok(cs.camp_fire != Vector2.INF, "모닥불이 있음")
 			cs.player.hp = 10.0
 			cs.player.mp = 5.0

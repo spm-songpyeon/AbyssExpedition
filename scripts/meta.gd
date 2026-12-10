@@ -318,6 +318,31 @@ func resume() -> void:
 		if r.has(k):
 			Game.set(k, r[k])
 	settled = false
+	_refund_old_items()
+
+
+## 아이템을 새로 짜면서 없어진 옛 아이템: 칸에서 빼고 옛 판매값(쓴 골드의 60%)을 골드로 돌려줘요
+func _refund_old_items() -> void:
+	var tbl: Dictionary = DB._j("items_old_refund")
+	var g := 0
+	for id in Game.inv.duplicate():
+		if not DB.items.has(id):
+			Game.inv.erase(id)
+			g += int(tbl.get(id, 0))
+	if g > 0:
+		Game.carry["gold"] = int(Game.carry.get("gold", 0)) + g
+	if Game.myth != "" and not DB.items.has(Game.myth):
+		Game.myth = ""
+	for d in Game.mercs:
+		var mg := 0
+		var mi: Array = d.get("inv", [])
+		for id in mi.duplicate():
+			if not DB.items.has(id):
+				mi.erase(id)
+				mg += int(tbl.get(id, 0))
+		d["gold"] = float(d.get("gold", 0.0)) + mg
+		if str(d.get("myth", "")) != "" and not DB.items.has(str(d.myth)):
+			d["myth"] = ""
 
 
 func clear_run() -> void:

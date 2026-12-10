@@ -81,6 +81,11 @@ func _j(name: String) -> Variant:
 	return JSON.parse_string(f.get_as_text())
 
 
+## 아이템 아이콘: ic 가 있으면 그 그림 (새 아이템이 옛 아이콘을 빌려 써요)
+func item_icon(id: String) -> Texture2D:
+	return tex("res://art/icons/item/%s.png" % str(items[id].get("ic", id)))
+
+
 func tex(path: String) -> Texture2D:
 	if not _tex_cache.has(path):
 		_tex_cache[path] = load(path) if ResourceLoader.exists(path) else null

@@ -1062,6 +1062,13 @@ func _draw_camp_fire() -> void:
 		c.draw_circle(Vector2(sin(k * 0.7) * 7, -8 - i * 5), r * (1.0 - i * 0.13), Color(1, 0.45 + i * 0.08, 0.15, 0.6))
 
 
+## 상점 이용 중 (멀티): 상점을 쓰는 사람만 무적. 몬스터 어그로는 그대로 두고, 다른 사람은 자유롭게 움직여요
+## (솔플은 상점을 여는 동안 게임 전체가 멈춰서 여기까지 오지 않아요)
+func _shop_guard() -> void:
+	if player and not player.dead and hud.shop.visible:
+		player.buff["inv"] = maxf(float(player.buff.get("inv", 0.0)), 0.3)
+
+
 ## 야영지 모닥불 곁: 체력·마나 가득, 무적, 주변 몬스터 어그로 풀기 (용병도 회복)
 const FIRE_R := 120.0
 func _camp_tick() -> void:
@@ -1640,6 +1647,7 @@ func _process(dt: float) -> void:
 	_aug_check(dt)
 	_net_tick(dt)
 	_camp_tick()
+	_shop_guard()
 	_meter_tick()
 	_haz_tick(dt)
 	_cold_tick(dt)

@@ -36,17 +36,16 @@ func _initialize() -> void:
 		else: M.data.req.append(q[0])
 	change_scene_to_file("res://scenes/world.tscn")
 
-## 마을 대장간: 가진 계열 강화 먼저, 그다음 공격·방어 1단계 (자동 검사용 단순 규칙)
+## 마을 대장간: 가진 재료로 레어 조합 먼저, 그다음 공격·방어 기본 아이템 (자동 검사용 단순 규칙)
 func _shop(g, p) -> void:
 	var bought: Array = []
 	for round_i in 8:
 		var pick := ""
-		for id in g.inv:
-			for x in g.line_of(id):
-				if pick == "" and g.can_buy(x, p.gold, p.stones) == "":
-					pick = x
+		for x in root.get_node("DB").items:   # 가진 재료를 쓰는 레어 조합 먼저
+			if pick == "" and int(root.get_node("DB").items[x].t) >= 2 and not (g.buy_plan(x).used as Array).is_empty() and g.can_buy(x, p.gold, p.stones) == "":
+				pick = x
 		if pick == "":
-			for x in ["sword", "mail", "dag", "cloak", "buck", "scope"]:
+			for x in ["sword", "lgem", "cloak", "buck", "scope", "wand"]:
 				if pick == "" and g.can_buy(x, p.gold, p.stones) == "":
 					pick = x
 		if pick == "":
