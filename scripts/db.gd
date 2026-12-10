@@ -8,7 +8,7 @@ var affix: Dictionary = {}     # 엘리트 접두어 6종
 var elite: Array = []          # 엘리트 등장 (난이도별 n·p·aff·extra·kid)
 var acts: Array = []
 var town: Dictionary = {}    # 마을 「여명의 쉼터」 (바닥·벽 색, 어둠)
-var epd: Array = []          # [에피소드][난이도] = [체력, 피해, 방어력] 배율
+var epd: Array = []          # [에피소드][난이도] = [체력, 피해, 방어력, 이동속도] 배율
 var diff: Array = []
 var episodes: Array = []
 var xpn: Array = []
@@ -90,7 +90,7 @@ func tex(path: String) -> Texture2D:
 ## 에피소드·난이도 몬스터 배율 {hp, dmg, ar}
 func mob_mul(ep: int, d: int) -> Dictionary:
 	var m: Array = epd[clampi(ep, 0, epd.size() - 1)][clampi(d, 0, 2)]
-	return {"hp": float(m[0]), "dmg": float(m[1]), "ar": float(m[2])}
+	return {"hp": float(m[0]), "dmg": float(m[1]), "ar": float(m[2]), "spd": float(m[3]) if m.size() > 3 else 1.0}
 
 
 func armor_mul(ar: float, magic: bool) -> float:

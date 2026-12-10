@@ -86,7 +86,7 @@ func setup(w: Node, k: String, ep: int, diff: int, act_i: int) -> void:
 	ar = float(def.get("ar", 0)) * m["ar"]
 	dmg = float(def.get("dmg", 1)) * m["dmg"]
 	boss = str(def.get("boss", "")) if def.has("boss") else ""
-	spd = float(def.get("spd", 100)) * (DB.MOB_X if boss != "" else DB.MOB_SPD)
+	spd = float(def.get("spd", 100)) * (DB.MOB_X if boss != "" else DB.MOB_SPD) * m["spd"]   # 에피소드·난이도 이동속도 배율 (보스 포함)
 	rng = float(def.get("rng", 30))
 	atk_spd = float(def.get("as", 1))
 	radius = float(def.get("r", 16))
