@@ -2,7 +2,9 @@ class_name Summon
 extends Node2D
 ## 소환수·설치물: 해골 궁수, 밴시, 지옥불 정령, 포탑.
 ## 강령술사 소환수는 언데드라 성기사·성직자의 신성 효과(회복·보호막·무적)를 받지 않아요.
-## 적은 소환수를 노리지 않아요(플레이어만 노림). 그래서 소환수는 시간이 다 되거나 맵을 떠날 때 사라져요.
+## 해골 궁수·지옥불 정령은 체력이 있어서 적이 노리고 때려요 (주인 최대 체력 × hp_k, 방어력은 주인의 60%).
+## 밴시·포탑은 무적이라 적이 노리지 않아요. 체력이 다 되거나, 시간이 다 되거나, 맵을 떠나면 사라져요.
+## 벽: 벽 너머 적은 노리지 않고, 막히면 길을 찾아 돌아가요. 벽에 끼면 주인 곁으로 불러와요.
 
 var world: Node
 var kind := "skel"
@@ -31,6 +33,23 @@ var label := ""
 var lead: Node2D = null       # 따라다니는 주인 (없으면 플레이어). 용병 소환수는 그 용병
 var free_ai := false          # 지옥불 정령: 주인을 따라다니지 않고 혼자 적을 찾아 움직여요
 var undead := true
+var inv := true                # 무적 (밴시·포탑). set_hp_k 를 부르면 체력이 생겨요
+var hp_k := 0.0                # 주인 최대 체력 × hp_k
+var dead := false
+var taunt := false             # (적이 고를 때 쓰는 값 — 소환수는 도발하지 않아요)
+var _hurt := 0.0
+var _hp_t := 0.0
+var _stuck := 0.0
+var _lp := Vector2.INF          # 주인의 지난 위치 (점멸·텔레포트 알아채기)
+## 그림 (웹판 drawPetH2): art/heroes/<atlas>.png + data/h2meta.json. 없으면 예전처럼 도형으로 그려요
+const ATLAS := {"skel": "skel", "banshee": "bans", "hell": "hell"}
+const BODY_R := {"skel": 12.0, "banshee": 13.0, "hell": 22.0}
+var face := 0.0
+var _mv := false
+var _lx := Vector2.INF
+var _fT := -99.0               # 공격한 때 (공격 모션 0.42초)
+var _meta: Dictionary = {}
+var _tex: Texture2D
 var _cmd_t := 0.0             # R 강제 이동 남은 시간
 var _cmd_pos := Vector2.ZERO
 var _path := PackedVector2Array()
@@ -43,13 +62,51 @@ var _ang := 0.0
 var _flash := 0.0
 
 
+var _tk := ""
+
+
+## 종류에 맞는 그림 불러오기 (멀티 그림자는 종류가 나중에 정해져서 그릴 때마다 확인)
+func _ensure_tex() -> void:
+	if _tk == kind:
+		return
+	_tk = kind
+	_tex = null
+	_meta = {}
+	var ak: String = ATLAS.get(kind, "")
+	if ak != "" and DB.h2meta.has(ak):
+		_meta = DB.h2meta[ak]
+		_tex = DB.tex("res://art/heroes/%s.png" % ak)
+		material = HeroSprite.outline_mat()
+		body = BODY_R.get(kind, body)
+
+
 func _physics_process(dt: float) -> void:
 	_t += dt
+	_mv = _lx != Vector2.INF and position.distance_to(_lx) > 0.25
+	if _mv and position.distance_to(_lx) < 60:
+		face = (position - _lx).angle()
+	_lx = position
 	if puppet:
 		position = position.lerp(_to, minf(1.0, dt * 14.0))
 		queue_redraw()
 		return
 	_flash = maxf(0.0, _flash - dt)
+	_hurt = maxf(0.0, _hurt - dt)
+	if not inv:
+		_hp_t -= dt
+		if _hp_t <= 0:
+			_hp_t = 1.0
+			_sync_hp()
+	# 벽에 끼었으면 (0.4초) 주인 곁으로
+	if not world.dungeon.walkable(position) and orbit <= 0:
+		_stuck += dt
+		var lp: Node2D = lead if lead and is_instance_valid(lead) else world.player
+		if _stuck > 0.4 and lp:
+			position = lp.position + Vector2(randf_range(-20, 20), 24)
+			_path = PackedVector2Array()
+			_stuck = 0.0
+	else:
+		_stuck = 0.0
 	haste_t = maxf(0.0, haste_t - dt)
 	if life > 0 and _t >= life:
 		FX.burst(world.fx_layer, position, col, 12, 120)
@@ -63,6 +120,10 @@ func _physics_process(dt: float) -> void:
 	if lead and not is_instance_valid(lead):
 		queue_free()
 		return
+	# 주인이 한 번에 크게 움직였으면 (점멸·텔레포트·강제 이동) 곁으로 따라가요. 포탑은 제자리
+	if not still and _lp != Vector2.INF and p.position.distance_to(_lp) > 160:
+		_follow_jump(p)
+	_lp = p.position
 	var tgt := _pick_target()
 	if free_ai:
 		_free_move(dt, tgt)
@@ -76,11 +137,9 @@ func _physics_process(dt: float) -> void:
 		if position.distance_to(p.position) > 520:
 			position = p.position + Vector2(randf_range(-30, 30), 30)   # 너무 멀어지면 옆으로 불러와요
 		elif position.distance_to(goal) > 20:
-			var nxt := position + (goal - position).normalized() * speed * dt
-			if world.dungeon.walkable(nxt):
-				position = nxt
+			_go(goal, dt)
 	_cd -= dt
-	if tgt and _cd <= 0 and position.distance_to(tgt.position) <= rng:
+	if tgt and _cd <= 0 and position.distance_to(tgt.position) <= rng and _sees(tgt):
 		_cd = 1.0 / (rate * (2.0 if haste_t > 0 else 1.0))
 		_attack(tgt)
 	if aura_r > 0:
@@ -119,6 +178,11 @@ func _free_move(dt: float, tgt: Node2D) -> void:
 		goal = tgt.position
 	if position.distance_to(goal) < 8:
 		return
+	_go(goal, dt)
+
+
+## 목표로 한 걸음: 곧게 갈 수 없으면 길을 찾아 돌아가요. 벽에 막히면 벽을 따라 미끄러져요
+func _go(goal: Vector2, dt: float) -> void:
 	var dir := (goal - position).normalized()
 	if not world.dungeon.line_clear(position, goal):
 		_repath -= dt
@@ -129,15 +193,40 @@ func _free_move(dt: float, tgt: Node2D) -> void:
 			_path.remove_at(0)
 		if _path.size() > 0:
 			dir = (_path[0] - position).normalized()
-	var nxt := position + dir * speed * dt
-	if world.dungeon.walkable(nxt):
-		position = nxt
+	else:
+		_path = PackedVector2Array()
+	var stp := dir * speed * dt
+	if world.dungeon.walkable(position + stp):
+		position += stp
+	elif world.dungeon.walkable(position + Vector2(stp.x, 0)):
+		position.x += stp.x
+	elif world.dungeon.walkable(position + Vector2(0, stp.y)):
+		position.y += stp.y
+
+
+## 주인 곁 빈 바닥으로 옮겨요
+func _follow_jump(p: Node2D) -> void:
+	var to: Vector2 = p.position + Vector2(-40, 30).rotated(float(get_index()) * 1.3)
+	if not world.dungeon.walkable(to) or not world.dungeon.line_clear(p.position, to):
+		to = p.position + Vector2(randf_range(-16, 16), 20)
+		if not world.dungeon.walkable(to):
+			to = p.position
+	FX.burst(world.fx_layer, position, col, 8, 90)
+	position = to
+	_path = PackedVector2Array()
+	_cmd_t = 0.0
+	FX.burst(world.fx_layer, position, col, 8, 90)
+
+
+## 벽 너머가 아닌지 (아주 가까우면 그냥 보여요)
+func _sees(e: Node2D) -> bool:
+	return position.distance_to(e.position) < 40 or world.dungeon.line_clear(position, e.position)
 
 
 func _pick_target() -> Node2D:
 	# 지휘 증강: 플레이어가 평타로 친 적을 먼저
 	var sk = world.player.get("skills") if world.player else null
-	if sk and world.player.buff.has("cmd") and sk.cmd_target and is_instance_valid(sk.cmd_target) and not sk.cmd_target.dead and sk.cmd_target.position.distance_to(position) < rng + 260:
+	if sk and world.player.buff.has("cmd") and sk.cmd_target and is_instance_valid(sk.cmd_target) and not sk.cmd_target.dead and sk.cmd_target.position.distance_to(position) < rng + 260 and _sees(sk.cmd_target):
 		return sk.cmd_target
 	var best: Node2D = null
 	var bd := 1e9
@@ -146,14 +235,70 @@ func _pick_target() -> Node2D:
 			continue
 		var d: float = e.position.distance_to(position) - (400.0 if e.marked > 0 else 0.0)
 		var far := 600.0 if free_ai else rng + 260
-		if d < bd and e.position.distance_to(position) < far and (not free_ai or world.dungeon.line_clear(position, e.position) or e.position.distance_to(position) < 300):
+		if d < bd and e.position.distance_to(position) < far and _sees(e):
 			bd = d
 			best = e
 	return best
 
 
+# ------------------------------------------------------------------ 체력 (해골 궁수·지옥불 정령)
+## 체력 켜기: 주인 최대 체력 × k. 적이 노릴 수 있게 돼요
+func set_hp_k(k: float) -> void:
+	inv = false
+	hp_k = k
+	mhp = 0.0
+	_sync_hp()
+	hp = mhp
+	add_to_group("pets")
+
+
+## 주인 최대 체력이 바뀌면 (레벨·아이템) 같은 비율로 따라가요
+func _sync_hp() -> void:
+	var o := _src()
+	if o == null or o.get("stats") == null:
+		return
+	var m: float = maxf(1.0, round(float(o.stats.hp) * hp_k))
+	if mhp > 0 and m != mhp:
+		hp = hp / mhp * m
+	mhp = m
+
+
+func armor() -> float:
+	var o := _src()
+	return float(o.stats.ar) * 0.6 if o and o.get("stats") != null else 0.0
+
+
+func take_hit(raw: float, magic: bool, _from: Node = null) -> float:
+	if inv or dead or puppet:
+		return 0.0
+	var d := maxf(0.1, round(raw * DB.armor_mul(armor(), magic) * 10.0) / 10.0)
+	hp -= d
+	_hurt = 0.15
+	FX.text_at(world.fx_layer, position + Vector2(0, -40), ("%.1f" % d) if d < 10 else str(int(d)), Color(1, 0.6, 0.5), 12)
+	if hp <= 0:
+		_die()
+	return d
+
+
+func heal_by(v: float) -> void:
+	if not inv and not dead:
+		hp = minf(mhp, hp + v)
+
+
+func _die() -> void:
+	hp = 0.0
+	dead = true
+	remove_from_group("pets")
+	FX.burst(world.fx_layer, position, col, 16, 150)
+	if on_gone.is_valid():
+		on_gone.call()
+	queue_free()
+
+
 func _attack(e: Node2D) -> void:
 	_flash = 0.15
+	_fT = _t
+	face = (e.position - position).angle()
 	var pr := Projectile.new()
 	pr.world = world
 	pr.position = position
@@ -182,7 +327,13 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0, Vector2(1, 0.5))
 	draw_circle(Vector2(0, 4), body * 0.9, Color(0, 0, 0, 0.3 * a))
 	draw_set_transform(Vector2.ZERO)
+	_ensure_tex()
+	if _tex and _draw_h2(a):
+		_draw_bars()
+		return
 	var c := col.lightened(0.4) if _flash > 0 else col
+	if _hurt > 0:
+		c = Color(1, 0.35, 0.3)
 	match kind:
 		"turret":
 			draw_rect(Rect2(-12, -14, 24, 14), Color(0.3, 0.3, 0.36, a))
@@ -205,3 +356,72 @@ func _draw() -> void:
 			draw_circle(Vector2(-2, -32), 1.5, Color(c, a))
 			draw_circle(Vector2(2, -32), 1.5, Color(c, a))
 			draw_line(Vector2(6, -28), Vector2(9, -12), Color(0.5, 0.35, 0.2, a), 2)
+	_draw_bars()
+
+
+## 다쳤으면 작은 체력 막대 (머리 위)
+func _draw_bars(top := -50.0) -> void:
+	if inv or mhp <= 0 or hp >= mhp:
+		return
+	draw_set_transform(Vector2.ZERO)
+	var bw := 26.0
+	var y := _top if _tex else top
+	draw_rect(Rect2(-bw / 2, y, bw, 3), Color(0, 0, 0, 0.6))
+	draw_rect(Rect2(-bw / 2, y, bw * clampf(hp / mhp, 0, 1), 3), Color(0.55, 0.9, 0.5))
+
+
+var _top := -50.0
+
+## 웹판 drawPetH2: 공격 0.42초 → 공격 모션, 옆으로 움직이면 걷기, 아래·옆 아래쪽이면 숨쉬기, 나머지는 8방향
+func _draw_h2(a: float) -> bool:
+	var A: Dictionary = _meta.get("a", {})
+	if not A.has("dir"):
+		return false
+	var fly := kind == "banshee"
+	var bob := sin(_t * 3.0) * 4.0 if fly else 0.0
+	draw_set_transform(Vector2(0, 4), 0, Vector2(1, 0.4))   # 그림자
+	draw_circle(Vector2.ZERO, body * 0.9, Color(0, 0, 0, 0.32 * a))
+	draw_set_transform(Vector2.ZERO)
+	var c := cos(face)
+	var d := (int(round(atan2(sin(face), c) / (PI / 4.0))) % 8 + 8) % 8
+	var nm := "dir"
+	var fr: Array = []
+	var flip := c < 0
+	var sy := 0.0
+	if _t - _fT < 0.42 and A.has("atk"):
+		nm = "atk"
+		var L: Array = A.atk
+		fr = L[mini(L.size() - 1, int((_t - _fT) / 0.42 * L.size()))]
+	elif _mv and A.has("walk") and absf(c) > 0.38:
+		nm = "walk"
+		fr = A.walk[int(_t * 9) % A.walk.size()]
+	elif _mv:
+		fr = A.dir[d]
+		flip = false
+		sy = 1.0 + absf(sin(_t * 10)) * 0.03
+	elif A.has("idle") and d in [0, 1, 3, 4]:
+		nm = "idle"
+		fr = A.idle[int(_t * 4) % A.idle.size()]
+		flip = d == 3 or d == 4
+	else:
+		fr = A.dir[d]
+		flip = false
+		sy = 1.0 + sin(_t * 3.0) * 0.015
+	var K: float = float(_meta.s) * float(_meta.get("m", {}).get(nm, 1.0))
+	var fl := (fr.size() > 6 and int(fr[6]) == 1) != flip
+	var oy := body * 0.7 - bob
+	draw_set_transform(Vector2(0, oy), 0, Vector2(-1.0 if fl else 1.0, sy if sy != 0.0 else 1.0))
+	var src := Rect2(fr[0], fr[1], fr[2], fr[3])
+	var dst := Rect2(-float(fr[4]) * K, -float(fr[5]) * K, float(fr[2]) * K, float(fr[3]) * K)
+	var mod := Color(1, 1, 1, a)
+	if _hurt > 0:
+		mod = Color(1.6, 0.6, 0.55, a)
+	HeroSprite.stamp(self, _tex, dst, src)
+	draw_texture_rect_region(_tex, dst, src, mod)
+	draw_set_transform(Vector2.ZERO)
+	_top = oy - float(fr[5]) * K - 6.0
+	if aura_r > 0:   # 지옥불 정령 불꽃 둘레
+		draw_set_transform(Vector2.ZERO, 0, Vector2(1, 0.62))
+		draw_arc(Vector2.ZERO, aura_r, 0, TAU, 40, Color(1, 0.4, 0.1, 0.35 * a), 2)
+		draw_set_transform(Vector2.ZERO)
+	return true

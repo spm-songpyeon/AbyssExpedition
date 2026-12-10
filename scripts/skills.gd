@@ -1,8 +1,13 @@
 class_name Skills
 extends Node
+
 ## 영웅 스킬 80칸 + 빌드 패시브의 "스킬 쪽" 동작.
 ## 숫자(재사용·마나·피해 공식)는 data/builds.json, 움직임은 여기. 스킬은 id 로 찾아요.
 ## 설계: docs/build-design.md
+
+## 강령술사 소환수 체력 = 강령술사 최대 체력 × 이 값 (밴시는 무적)
+const SKEL_HP := 0.35
+const HELL_HP := 0.6
 
 var p: Player
 var w: Node
@@ -705,6 +710,7 @@ func cast(i: int, aim: Vector2) -> void:
 				pets[0].queue_free()
 				pets.remove_at(0)
 			var s := _summon("skel", p.position + Vector2(randf_range(-30, 30), 30))
+			s.set_hp_k(SKEL_HP)
 			s.rng = 300
 			s.rate = 1.0
 			s.col = Color(0.9, 0.85, 0.6)
@@ -752,6 +758,7 @@ func cast(i: int, aim: Vector2) -> void:
 			hell.spr = "fireball"
 			hell.aura_r = 110.0 * (1.0 + V("ns_aura") / 100.0)
 			hell.free_ai = true
+			hell.set_hp_k(HELL_HP)
 			hell.speed = 170
 			say("지옥불 정령 — R 로 이동", Color(1, 0.6, 0.3))
 			hell.dmg_fn = func(): return (2.0 + 0.6 * _ap()) * pet_mul()

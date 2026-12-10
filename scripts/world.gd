@@ -2436,3 +2436,8 @@ func _jail_pin(dt: float) -> void:
 				player.path = PackedVector2Array()
 				if player.target == null:
 					player.target = e
+
+
+## 적이 노릴 수 있는 소환수 (해골 궁수·지옥불 정령 — 밴시·포탑은 무적이라 빠져요)
+func pet_targets() -> Array:
+	return get_tree().get_nodes_in_group("pets").filter(func(s): return is_instance_valid(s) and not s.dead and not s.is_queued_for_deletion())

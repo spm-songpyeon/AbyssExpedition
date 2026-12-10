@@ -93,6 +93,8 @@ func _physics_process(dt: float) -> void:
 		var os = world.get("others")   # 멀티: 다른 사람 그림자 (방장 컴퓨터)
 		if os != null:
 			ts.append_array(os.values())
+		if world.has_method("pet_targets"):   # 소환수 (해골 궁수·지옥불 정령)
+			ts.append_array(world.pet_targets())
 		for p in ts:
 			if p and is_instance_valid(p) and not p.dead and position.distance_to(p.position) < 14 + radius:
 				p.take_hit(dmg, magic, shooter if is_instance_valid(shooter) else null)

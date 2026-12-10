@@ -520,6 +520,7 @@ func _summon_tick(dt: float, e: Node2D) -> void:
 		s.spr = "arrow"
 		s.dmg_fn = func(): return 1.0 + 0.45 * float(stats.ap)
 		world.ent_layer.add_child(s)
+		s.set_hp_k(Skills.SKEL_HP)
 		pets.append(s)
 		_sum_t = 8.0 if pets.size() > 1 else 1.0
 	elif sum == "tank" and e and pets.is_empty():

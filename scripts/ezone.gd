@@ -62,6 +62,8 @@ func _targets() -> Array:
 	var os = world.get("others")
 	if os != null:
 		ts.append_array(os.values())
+	if world.has_method("pet_targets"):   # 소환수 (해골 궁수·지옥불 정령)
+		ts.append_array(world.pet_targets())
 	return ts.filter(func(o): return o != null and is_instance_valid(o) and not o.dead and o.visible)
 
 

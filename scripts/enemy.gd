@@ -417,7 +417,8 @@ func _target(dt: float) -> Node2D:
 	if mm != null:
 		ms.append_array(mm)
 	var others: Array = world.others.values() if world.get("others") != null else []
-	if ms.is_empty() and others.is_empty():
+	var pets: Array = world.pet_targets() if world.has_method("pet_targets") else []
+	if ms.is_empty() and others.is_empty() and pets.is_empty():
 		return null if pl.dead else pl
 	_tgt_t -= dt
 	if _tgt_t > 0 and is_instance_valid(_tgt) and not _tgt.dead:
@@ -440,6 +441,11 @@ func _target(dt: float) -> Node2D:
 		if d < bd:
 			bd = d
 			best = m
+	for s in pets:   # 소환수 (해골 궁수·지옥불 정령): 용병처럼 40 손해를 두고 가까우면 노려요
+		var d: float = position.distance_to(s.position) + 40.0
+		if d < bd:
+			bd = d
+			best = s
 	_tgt = best
 	return best
 
