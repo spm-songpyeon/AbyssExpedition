@@ -80,7 +80,6 @@ var _sp_t := 8.0               # 부활의 사제·고통의 사제: 특수 행�
 var _et := {}                  # 엘리트 특성 타이머
 var _undy := false             # 불사의: 버티기를 썼는지
 var _undy_t := 0.0             # 불사의: 남은 버티기 시간
-var _stolen := 0               # 도둑질하는: 뺏은 골드 (잡으면 돌려줘요)
 var _link: Enemy = null        # 무적의: 지켜 주는 가까운 동료
 var _siren := 0                # 울부짖는: 1 = 발견 때, 2 = 체력 낮을 때 불렀음
 var _rallied := false          # 고무하는 동료 곁: 강해진 상태
@@ -279,10 +278,6 @@ func _die(src: Node) -> void:
 		if _undy_t > 0:
 			hp = 1.0
 			return
-	if _stolen > 0 and not proxy:   # 도둑질하는: 뺏긴 골드를 돌려받아요
-		world.player.gold += _stolen
-		FX.text_at(world.fx_layer, position + Vector2(0, -sprite.top() - 24), "+%dG 되찾음" % _stolen, Color(1, 0.84, 0.35), 13)
-		_stolen = 0
 	if def.has("revive") and not _rev and not proxy:   # 붕대 미라: 한 번은 체력 50%로 다시 일어나요
 		_rev = true
 		hp = mhp * 0.5
@@ -879,6 +874,11 @@ func elite_hit(p: Node, d: float) -> void:
 			if t != p and t.position.distance_to(p.position) < 70.0 + 14.0:
 				t.take_hit(dmg, false, self)
 		_chain = false
+	if "thief" in elite and randf() < 0.05 and (p is Player or p in world.mercs or p is Summon):   # 도둑질하는: 용병·소환수를 때려도 플레이어 골드를 뺏어요 (잡아도 안 돌아와요)
+		var n := mini(randi_range(1, 10), int(world.player.gold))
+		if n > 0:
+			world.player.gold -= n
+			FX.text_at(world.fx_layer, (p as Node2D).position + Vector2(0, -70), "-%dG 강탈" % n, Color(1, 0.84, 0.35), 13)
 	if not (p is Player):
 		return
 	var pl: Player = p
@@ -886,12 +886,6 @@ func elite_hit(p: Node, d: float) -> void:
 	if "smash" in elite and randf() < 0.2:
 		world.status_on(pl, "stun", 1.0)
 		FX.text_at(world.fx_layer, top, "기절", Color(1, 0.8, 0.4), 13)
-	if "thief" in elite and randf() < 0.1:
-		var n := mini(randi_range(1, 10), int(pl.gold))
-		if n > 0:
-			pl.gold -= n
-			_stolen += n
-			FX.text_at(world.fx_layer, top, "-%dG 강탈" % n, Color(1, 0.84, 0.35), 13)
 	if "blind" in elite and randf() < 0.1:
 		world.status_on(pl, "blind", 2.0)
 	if "drain" in elite:

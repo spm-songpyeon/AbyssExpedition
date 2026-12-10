@@ -283,6 +283,8 @@ func armor() -> float:
 func take_hit(raw: float, magic: bool, _from: Node = null) -> float:
 	if inv or dead or puppet:
 		return 0.0
+	if _from is Enemy and not _from.elite.is_empty() and not _from.dead:   # 엘리트 특성 (도둑질하는 등)
+		_from.elite_hit.call_deferred(self, raw)
 	var d := maxf(0.1, round(raw * DB.armor_mul(armor(), magic) * 10.0) / 10.0)
 	hp -= d
 	_hurt = 0.15
