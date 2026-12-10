@@ -22,7 +22,7 @@ var aura_r := 0.0              # 지옥불 정령: 주변 지속 피해
 var aura_fn: Callable
 var on_shot: Callable          # 공격할 때 추가 효과 (적을 넘겨요)
 var on_gone: Callable          # 사라질 때 (증강: 화염 군주 폭발)
-var haste_t := 0.0             # 공격 속도 2배 남은 시간 (증강: 피의 계약)
+var haste_t := 0.0             # 공격 속도 +30% 남은 시간 (증강: 피의 의식)
 var pierce := 0                # 투사체 관통 (증강: 해골 마법사)
 var puppet := false            # 멀티: 다른 사람 소환수 그림자 (움직임은 Ghost 가 넣어 줘요)
 var _to := Vector2.ZERO
@@ -145,7 +145,7 @@ func _physics_process(dt: float) -> void:
 			_go(goal, dt)
 	_cd -= dt
 	if tgt and _cd <= 0 and position.distance_to(tgt.position) <= rng and _sees(tgt):
-		_cd = 1.0 / (rate * (2.0 if haste_t > 0 else 1.0))
+		_cd = 1.0 / (rate * (1.3 if haste_t > 0 else 1.0))
 		_attack(tgt)
 	if aura_r > 0:
 		_aura_cd -= dt
