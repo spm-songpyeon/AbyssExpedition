@@ -52,6 +52,56 @@ func _ready() -> void:
 			vol[k] = clampi(int(cf.get_value("sound", k, VOL_DEF[k])), 0, 100)
 	for k in vol:
 		_apply(k)
+	if cf.get_value("display", "screen", "") in SCREENS:
+		screen = str(cf.get_value("display", "screen"))
+	_apply_screen()
+
+
+# ------------------------------------------------------------------ 화면 모드 (설정 창)
+## window 창모드 · full 전체화면(화면을 독차지) · borderless 전체창모드(테두리 없는 꽉 찬 창, 알트탭이 빨라요)
+const SCREENS := ["window", "full", "borderless"]
+const WIN_SIZE := Vector2i(1280, 720)
+var screen := "window"
+
+
+func set_screen(m: String) -> void:
+	if not m in SCREENS:
+		return
+	screen = m
+	_apply_screen()
+	var cf := ConfigFile.new()
+	cf.load(SETTINGS)
+	cf.set_value("display", "screen", m)
+	cf.save(SETTINGS)
+
+
+func _apply_screen() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var w := get_window()
+	match screen:
+		"full":
+			w.borderless = false
+			w.mode = Window.MODE_EXCLUSIVE_FULLSCREEN
+		"borderless":
+			w.borderless = false
+			w.mode = Window.MODE_FULLSCREEN   # 고도의 '테두리 없는 꽉 찬 창' (독차지하지 않음)
+		_:
+			var was_win := w.mode == Window.MODE_WINDOWED and not w.borderless
+			w.mode = Window.MODE_WINDOWED
+			w.borderless = false
+			if not was_win:
+				var sc := w.current_screen
+				var ss := DisplayServer.screen_get_size(sc)
+				w.size = Vector2i(mini(WIN_SIZE.x, ss.x), mini(WIN_SIZE.y, ss.y))
+				w.position = DisplayServer.screen_get_position(sc) + (ss - w.size) / 2
+
+
+## Alt+Enter: 창모드 ↔ 전체화면 (전체창모드였으면 창모드로)
+func _input(ev: InputEvent) -> void:
+	if ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode == KEY_ENTER and ev.alt_pressed:
+		get_viewport().set_input_as_handled()
+		set_screen("full" if screen == "window" else "window")
 
 
 # ------------------------------------------------------------------ 볼륨 (소리 설정 창)

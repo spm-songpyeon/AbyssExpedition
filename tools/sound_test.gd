@@ -48,7 +48,7 @@ func _process(dt: float) -> bool:
 			if t < 1.0: return false
 			for b in ["BGM", "SFX", "Monster"]:
 				_ok(AudioServer.get_bus_index(b) > 0, "소리 통로 %s 있음" % b)
-			var b = _btn(cs, "소리 설정")
+			var b = _btn(cs, "설정")
 			_ok(b != null, "메인 메뉴에 '소리 설정' 버튼")
 			b.pressed.emit()
 			step = 1; t = 0.0
@@ -87,7 +87,7 @@ func _process(dt: float) -> bool:
 			step = 4; t = 0.0
 		4:
 			if t < 0.3: return false
-			var b = _btn(cs.hud, "소리 설정")
+			var b = _btn(cs.hud, "설정")
 			_ok(b != null, "일시정지 창에 '소리 설정' 버튼")
 			b.pressed.emit()
 			step = 5; t = 0.0

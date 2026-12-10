@@ -85,7 +85,7 @@ func _build_main() -> Control:
 		Game.set_ctrl("keys" if Game.ctrl == "mouse" else "mouse")
 		cb.text = "  조작: %s  " % Game.ctrl_name())
 	box.add_child(cb)
-	box.add_child(_small_btn("소리 설정", func(): SoundWin.open(self)))
+	box.add_child(_small_btn("설정", func(): SoundWin.open(self)))
 	box.add_child(_big_btn("게임 종료", "", func(): get_tree().quit(), Color(0.85, 0.55, 0.5)))
 	var ver := _label("Godot 버전 · 시험판 %s" % ProjectSettings.get_setting("application/config/version", ""), 13, Color(0.7, 0.66, 0.6), false)
 	ver.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)

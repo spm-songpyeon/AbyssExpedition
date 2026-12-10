@@ -1,6 +1,6 @@
 class_name SoundWin
 extends ColorRect
-## 소리 설정 창: 마스터·배경음악·효과음·몬스터 소리 (0~100). 메인 메뉴와 일시정지 창에서 열어요.
+## 설정 창: 화면 모드(창모드·전체화면·전체창모드) + 소리 (마스터·배경음악·효과음·몬스터 소리, 0~100). 메인 메뉴와 일시정지 창에서 열어요.
 ## 움직이면 바로 적용되고 user://settings.cfg 에 저장돼요 (Music.set_vol).
 
 const GOLD := Color(0.95, 0.76, 0.31)
@@ -9,6 +9,8 @@ const ROWS := [["master", "마스터 볼륨"], ["bgm", "배경음악"], ["sfx", 
 var font: Font
 var font_r: Font
 var sliders := {}
+var scr_btns := {}
+const SCREEN_ROWS := [["window", "창모드"], ["borderless", "전체창모드"], ["full", "전체화면"]]
 
 
 static func open(parent: Node) -> SoundWin:
@@ -41,12 +43,15 @@ func _ready() -> void:
 	v.add_theme_constant_override("separation", 14)
 	pc.add_child(v)
 	var t := Label.new()
-	t.text = "소리 설정"
+	t.text = "설정"
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	t.add_theme_font_override("font", font)
 	t.add_theme_font_size_override("font_size", 26)
 	t.add_theme_color_override("font_color", GOLD)
 	v.add_child(t)
+	v.add_child(_head("화면"))
+	v.add_child(_screen_row())
+	v.add_child(_head("소리"))
 	for r in ROWS:
 		v.add_child(_row(str(r[0]), str(r[1])))
 	var close := Button.new()
@@ -91,6 +96,47 @@ func _row(key: String, name_s: String) -> Control:
 		n.text = _pct(x))
 	sliders[key] = s
 	return h
+
+
+func _head(s: String) -> Label:
+	var l := Label.new()
+	l.text = s
+	l.add_theme_font_override("font", font)
+	l.add_theme_font_size_override("font_size", 15)
+	l.add_theme_color_override("font_color", Color(0.75, 0.62, 0.4))
+	return l
+
+
+## 화면 모드: 세 버튼 중 하나만 켜져요 (누르면 바로 바뀌고 저장)
+func _screen_row() -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	var grp := ButtonGroup.new()
+	for r in SCREEN_ROWS:
+		var key := str(r[0])
+		var b := Button.new()
+		b.text = str(r[1])
+		b.toggle_mode = true
+		b.button_group = grp
+		b.button_pressed = Music.screen == key
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 38)
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_override("font", font)
+		b.add_theme_font_size_override("font_size", 16)
+		b.add_theme_color_override("font_pressed_color", GOLD)
+		b.add_theme_color_override("font_hover_pressed_color", GOLD)
+		b.pressed.connect(func(): Music.set_screen(key))
+		scr_btns[key] = b
+		h.add_child(b)
+	return h
+
+
+## Alt+Enter 등으로 밖에서 바뀌어도 버튼이 따라가게
+func _process(_dt: float) -> void:
+	for k in scr_btns:
+		if scr_btns[k].button_pressed != (Music.screen == k):
+			scr_btns[k].set_pressed_no_signal(Music.screen == k)
 
 
 func _pct(x: float) -> String:
