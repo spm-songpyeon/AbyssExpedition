@@ -25,8 +25,13 @@ func _init(en: Enemy) -> void:
 		t[n] = randf_range(2.0, 4.0)
 
 
+var _wc: Node = null   # 게임 화면 (보스가 죽어 사라진 뒤에 터지는 장판도 쓸 수 있게 기억해 둬요)
+
+
 func _w() -> Node:
-	return e.world
+	if is_instance_valid(e):
+		_wc = e.world
+	return _wc
 
 
 func _log(s: String, c: String) -> void:

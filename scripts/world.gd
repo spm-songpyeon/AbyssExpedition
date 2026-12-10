@@ -2099,6 +2099,9 @@ static func chest_res(roll: float) -> Array:
 	return ["mimic", 50, "미믹"]
 
 
+var chest_fx: CanvasLayer = null   # 상자 열기 연출 (열려 있는 동안)
+
+
 func _open_chest(a: Dictionary, remote := false) -> void:
 	a.used = true
 	if remote:   # 다른 사람이 연 상자: 그림만 (보상·미믹은 연 사람·방장이 처리)
@@ -2122,8 +2125,12 @@ func _open_chest(a: Dictionary, remote := false) -> void:
 	var frz := not Net.online
 	if frz:
 		get_tree().paused = true
-	var tm := get_tree().create_timer(1.7, true)
-	tm.timeout.connect(func():
+	# 열기 연출 (scripts/chest_reveal.gd): 끝나거나 건너뛰면 보상을 줘요
+	var r := chest_res(float(a.roll))
+	chest_fx = load("res://scripts/chest_reveal.gd").new()
+	add_child(chest_fx)
+	chest_fx.play(str(r[0]), int(r[1]), str(r[2]), int(a.get("g", 0)), func():
+		chest_fx = null
 		if frz:
 			get_tree().paused = false
 		_chest_resolve(a))
@@ -2148,7 +2155,8 @@ func _chest_resolve(a: Dictionary) -> void:
 	else:
 		a.st = 2
 		var nm: String = r[2] if k != "gold" else "골드 %dG" % int(a.g)
-		hud.banner("축하합니다!", "%d%% 확률로 %s에 당첨되셨습니다!" % [r[1], nm])
+		if Net.online:   # 혼자일 때는 열기 연출이 같은 말을 보여 줬어요
+			hud.banner("축하합니다!", "%d%% 확률로 %s에 당첨되셨습니다!" % [r[1], nm])
 		log_msg("축하합니다! %d%% 확률로 %s에 당첨되셨습니다!" % [r[1], nm], Color(1, 0.85, 0.42))
 		FX.ring(fx_layer, pos, 90, Color(1, 0.85, 0.42), 0.6)
 		FX.burst(fx_layer, pos + Vector2(0, -20), Color(1, 0.85, 0.42), 30, 260)

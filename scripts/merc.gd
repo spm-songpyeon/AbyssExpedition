@@ -143,7 +143,8 @@ func place_near_player() -> void:
 
 # ---------------------------------------------------------------- 피해·회복
 func take_hit(raw: float, magic: bool, src: Node) -> void:
-	if src is Enemy and not src.elite.is_empty() and not src.dead and not dead:
+	# 엘리트 특성: 충격의 범위 피해·연타하는 추가 타격(_chain)으로 맞은 건 다시 특성을 부르지 않아요 (끝없이 반복되면 게임이 멈춰요)
+	if src is Enemy and not src.elite.is_empty() and not src.dead and not dead and not src._chain:
 		src.elite_hit.call_deferred(self, raw)
 	if dead or buff.has("inv"):
 		return

@@ -74,6 +74,8 @@ func _process(dt: float) -> bool:
 			t = 0.0
 		2:
 			if t < 2.2: return false
+			if cs.chest_fx: cs.chest_fx.skip()   # 상자 연출: 마지막 장면 → 닫기
+			if cs.chest_fx: cs.chest_fx.skip()
 			_ok(cs.player.gold >= int(get_meta("g0")) + 70, "골드 상자: +%dG" % (cs.player.gold - int(get_meta("g0"))))
 			_shot("chest_gold")
 			var chests: Array = cs.interacts.filter(func(x): return x.kind == "chest" and not x.used)
