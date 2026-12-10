@@ -48,7 +48,7 @@ func _physics_process(dt: float) -> void:
 		home = null
 		var bd := 300.0
 		for e in world.enemies():
-			if not e.dead and not e in _hit and e.position.distance_to(position) < bd:
+			if not e.dead and not e.guarded() and not e in _hit and e.position.distance_to(position) < bd:
 				bd = e.position.distance_to(position)
 				home = e
 	if home != null and is_instance_valid(home) and not home.get("dead"):
@@ -71,7 +71,7 @@ func _physics_process(dt: float) -> void:
 		return
 	if from_player:
 		for e in world.enemies():
-			if e in _hit or e.dead:
+			if e in _hit or e.dead or e.guarded():   # 무적 부하는 지나가요
 				continue
 			if position.distance_to(e.position) < e.radius + radius:
 				_hit.append(e)

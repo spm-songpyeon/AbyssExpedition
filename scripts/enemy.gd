@@ -602,7 +602,12 @@ func _strike(p: Node2D) -> void:
 
 ## 공격 대상으로 고를 수 없는지: 은신 중이거나, 대장이 살아 있는 무적 부하 (부하는 우리를 때리지만 우리는 안 때려요)
 func untargetable() -> bool:
-	return hide_t > 0 or (minion and is_instance_valid(leader) and not leader.dead)
+	return hide_t > 0 or guarded()
+
+
+## 대장이 살아 있는 무적 부하: 우리 투사체·스킬이 그냥 지나가요 (대장 앞을 막지 못해요)
+func guarded() -> bool:
+	return minion and is_instance_valid(leader) and not leader.dead
 
 
 ## 이 몬스터가 해칠 수 있는 쪽: 플레이어 · 용병 · 다른 사람 그림자

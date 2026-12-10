@@ -112,7 +112,7 @@ func nearest(c: Vector2, r: float, skip: Array = []) -> Enemy:
 	var best: Enemy = null
 	var bd := r
 	for e in w.enemies():
-		if e.dead or e in skip:
+		if e.dead or e in skip or e.guarded():
 			continue
 		var d: float = e.position.distance_to(c)
 		if d < bd:
