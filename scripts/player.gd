@@ -303,7 +303,7 @@ func range_mul(e: Node2D) -> float:
 	# 증강: 정밀 탄도학 구간마다 +5%p, 근거리 저격 구간 50 앞으로, 전술 지휘 폭격 배율 1.7 (모두 더하기)
 	var add := 0.05 if Game.al("sn_p1") > 0 else 0.0
 	if buff.has("bomb"):
-		return 1.0 + (0.25 + add) * (1.7 if Game.al("sn_rp") > 0 else 1.5)
+		return 1.0 + (0.25 + add) * 1.5
 	if e == null or not is_instance_valid(e):
 		return 1.0
 	var dd := position.distance_to(e.position) + (50.0 if Game.al("sn_p2") > 0 else 0.0)
@@ -706,8 +706,9 @@ func _basic_shot(a: float, dmg: float, magic: bool, spr: String, crit_ok: bool, 
 		if oc and is_instance_valid(e) and not e.dead:
 			e.take_hit(float(stats.ap) * oc_k, true, self, false)
 		if boom:
+			var bk := 1.0 + (Game.av("sn_rp") / 100.0 if buff.has("bomb") else 0.0)   # 전술 지휘: 전략 폭격 중 과충전 폭발 피해 +
 			for x in skills._in(e.position, boom_r):
-				x.take_hit(4 + 0.8 * float(stats.ap), true, self, false)
+				x.take_hit((4 + 0.8 * float(stats.ap)) * bk, true, self, false)
 			FX.ring(world.fx_layer, e.position, boom_r, Color(0.5, 0.85, 1), 0.4)
 
 

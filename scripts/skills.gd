@@ -561,7 +561,7 @@ func cast(i: int, aim: Vector2) -> void:
 						return
 					var c: Vector2 = e.position + Vector2(randf_range(-30, 30), randf_range(-20, 20))
 					FX.beam(w.fx_layer, c, Color(1, 0.7, 0.3), 18)
-					aoe(c, 80, d, true, Color(1, 0.6, 0.3)))
+					aoe(c, 80, d, bool(k.get("magic", 0)), Color(1, 0.6, 0.3)))
 		"mag_bullet":
 			var pr := shoot(a, d, true, "bullet", 1100, 800, 99, 12)
 			pr.col = Color(0.5, 0.85, 1)
@@ -597,11 +597,12 @@ func cast(i: int, aim: Vector2) -> void:
 		"mag_carpet":
 			var hits := int(k.get("hits", 8)) + (3 if A("sm_long") > 0 else 0)
 			var cr := 90.0 * (1.0 + V("sm_wide") / 100.0)
+			var cmag := bool(k.get("magic", 0))   # 정밀 총열 융단 폭격은 공격력 기반 물리 피해
 			for n in hits:
 				later(0.15 * n, func():
 					var c := p.position + dir * (90.0 * (n + 1))
-					FX.beam(w.fx_layer, c, Color(0.55, 0.85, 1), 22)
-					aoe(c, cr, d, true, Color(0.5, 0.8, 1))
+					FX.beam(w.fx_layer, c, Color(0.55, 0.85, 1) if cmag else Color(1, 0.8, 0.5), 22)
+					aoe(c, cr, d, cmag, Color(1, 0.75, 0.45) if not cmag else Color(0.5, 0.8, 1))
 					w.shake(2))
 		# ------------------------------------------------ 성직자
 		"pri_heal":
@@ -722,7 +723,7 @@ func cast(i: int, aim: Vector2) -> void:
 			s.rate = 1.0
 			s.col = Color(0.9, 0.85, 0.6)
 			s.spr = "arrow"
-			s.magic = true
+			s.magic = false   # 해골 화살은 물리 피해 (세기는 주문력)
 			s.dmg_fn = func(): return (1.0 + 0.45 * _ap()) * pet_mul()
 			s.rate = 1.0 + V("ns_quick") / 100.0
 			if A("ns_mage") > 0:
@@ -774,7 +775,9 @@ func cast(i: int, aim: Vector2) -> void:
 			hell.speed = 170
 			say("지옥불 정령 — R 로 이동", Color(1, 0.6, 0.3))
 			hell.dmg_fn = func(): return (2.0 + 0.6 * _ap()) * pet_mul()
-			hell.aura_fn = func(): return (0.3 + 0.1 * _ap()) * pet_mul()
+			hell.split = true   # 공격: 절반 물리 + 절반 마법
+			hell.aura_fixed = true
+			hell.aura_fn = func(): return 0.5   # 화염 오라: 고정 피해 0.5 (방어력·소환수 배율 무시)
 			if A("ns_lord") > 0:
 				var hs := hell
 				hs.on_gone = func():
@@ -1176,7 +1179,8 @@ func _after_cast(k: Dictionary, faith_boom: bool) -> void:
 				p.buff["gale"] = 3.0
 		"overcharge":
 			p.charge_n += 1
-			if p.charge_n >= (2 if A("sm_ch") > 0 else 3):
+			var need := (2 if A("sm_ch") > 0 else 3) - (1 if A("sn_rp") > 0 and p.buff.has("bomb") else 0)   # 전술 지휘: 폭격 중 −1
+			if p.charge_n >= maxi(1, need):
 				p.charge_n = 0
 				p.buff["charged"] = 99.0
 				say("과충전!", Color(0.5, 0.85, 1))

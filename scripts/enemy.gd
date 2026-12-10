@@ -122,9 +122,12 @@ func setup(w: Node, k: String, ep: int, diff: int, act_i: int) -> void:
 	_acd = randf_range(0.3, 1.2)
 
 
-func take_hit(raw: float, magic: bool, src: Node, crit_ok: bool = true, show_crit: bool = false) -> float:
+## fixed = 고정 피해: 방어력·표식·치명타·피해 증가를 모두 무시하고 raw 그대로 (지옥불 정령 화염 오라)
+func take_hit(raw: float, magic: bool, src: Node, crit_ok: bool = true, show_crit: bool = false, fixed: bool = false) -> float:
 	if dead or (_bai != null and _bai.hid > 0):
 		return 0.0
+	if fixed:
+		return _take(maxf(0.1, round(raw * 10.0) / 10.0), magic, src, false, true)
 	if vuln_t > 0 or cmark_t > 0:   # 표식끼리는 더해요
 		raw *= 1.0 + (vuln if vuln_t > 0 else 0.0) + (cmark if cmark_t > 0 else 0.0)
 	if magic and mvuln_t > 0:
@@ -142,6 +145,33 @@ func take_hit(raw: float, magic: bool, src: Node, crit_ok: bool = true, show_cri
 		crit = true
 	last_crit = crit
 	d = maxf(0.1, round(d * 10.0) / 10.0)
+	return _take(d, magic, src, crit, false)
+
+
+## 피해 숫자: 같은 프레임에 물리(흰색)·마법(보라색)이 함께 들어오면 물리를 위, 마법을 아래로 붙여 띄워요
+var _num_fr := -1
+var _num_p: FX = null
+var _num_m: FX = null
+func _dmg_num(txt: String, col: Color, sz: int, magic: bool) -> void:
+	var fr := Engine.get_physics_frames()
+	if fr != _num_fr:
+		_num_fr = fr
+		_num_p = null
+		_num_m = null
+	var f := FX.text_at(world.fx_layer, position + Vector2(0, -sprite.top() - 6), txt, col, sz)
+	var gap := 16.0
+	if magic:
+		if _num_p and is_instance_valid(_num_p):
+			f.position = _num_p.position + Vector2(0, gap)
+		_num_m = f
+	else:
+		if _num_m and is_instance_valid(_num_m):
+			f.position = _num_m.position - Vector2(0, gap)
+		_num_p = f
+
+
+## 실제로 체력을 깎고 숫자를 띄워요 (fixed = 고정 피해, 주황색)
+func _take(d: float, magic: bool, src: Node, crit: bool, fixed: bool) -> float:
 	if esh > 0:   # 보호막이 먼저 막아요
 		var ab := minf(esh, d)
 		esh -= ab
@@ -158,8 +188,10 @@ func take_hit(raw: float, magic: bool, src: Node, crit_ok: bool = true, show_cri
 	sprite.hurt = 0.12
 	aggro = true
 	var txt := ("%.1f" % d) if d < 10 else str(int(round(d)))
-	FX.text_at(world.fx_layer, position + Vector2(0, -sprite.top() - 6), txt + ("!" if crit else ""),
-		Color(1, 0.85, 0.3) if crit else (Color(0.75, 0.6, 1) if magic else Color.WHITE), 17 if crit else 14)
+	if fixed:
+		FX.text_at(world.fx_layer, position + Vector2(0, -sprite.top() - 6), txt, Color(1, 0.62, 0.3), 12)
+	else:
+		_dmg_num(txt + ("!" if crit else ""), Color(1, 0.85, 0.3) if crit else (Color(0.75, 0.6, 1) if magic else Color.WHITE), 17 if crit else 14, magic)
 	if src and src.has_method("on_dealt"):
 		src.on_dealt(d)
 	if dummy:

@@ -19,7 +19,7 @@ var width := 4.0
 static var font: Font
 
 
-static func text_at(parent: Node, p: Vector2, s: String, c: Color, sz: int = 15) -> void:
+static func text_at(parent: Node, p: Vector2, s: String, c: Color, sz: int = 15) -> FX:
 	var f := FX.new()
 	f.kind = Kind.TEXT
 	f.position = p + Vector2(randf_range(-6, 6), 0)
@@ -29,6 +29,7 @@ static func text_at(parent: Node, p: Vector2, s: String, c: Color, sz: int = 15)
 	f.life = 0.85
 	f.z_index = 50
 	parent.add_child(f)
+	return f
 
 
 static func ring(parent: Node, p: Vector2, r: float, c: Color, life_s: float = 0.35) -> void:

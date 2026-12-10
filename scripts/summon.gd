@@ -20,6 +20,8 @@ var still := false             # 포탑: 움직이지 않음
 var orbit := 0.0               # 밴시: 플레이어 둘레를 돌아요 (반지름)
 var aura_r := 0.0              # 지옥불 정령: 주변 지속 피해
 var aura_fn: Callable
+var aura_fixed := false        # 오라가 고정 피해 (방어력 무시) — 지옥불 정령
+var split := false             # 공격을 절반 물리 + 절반 마법으로 — 지옥불 정령
 var on_shot: Callable          # 공격할 때 추가 효과 (적을 넘겨요)
 var on_gone: Callable          # 사라질 때 (증강: 화염 군주 폭발)
 var haste_t := 0.0             # 공격 속도 +30% 남은 시간 (증강: 피의 의식)
@@ -154,7 +156,7 @@ func _physics_process(dt: float) -> void:
 			world.dmg_tag = "pet"
 			for e in world.enemies():
 				if not e.dead and e.position.distance_to(position) < aura_r + e.radius:
-					e.take_hit(aura_fn.call(), true, _src(), false)
+					e.take_hit(aura_fn.call(), true, _src(), false, false, aura_fixed)
 			world.dmg_tag = ""
 	queue_redraw()
 
@@ -315,7 +317,11 @@ func _attack(e: Node2D) -> void:
 	pr.crit_ok = false
 	var sv := _src()
 	var dm: float = pr.dmg
-	pr.hit_fn = func(x): return x.take_hit(dm, magic, sv, false)
+	var sp := split
+	pr.hit_fn = func(x):
+		if sp:   # 절반 물리 + 절반 마법 (숫자도 흰색·보라색 두 줄로)
+			return x.take_hit(dm * 0.5, false, sv, false) + x.take_hit(dm * 0.5, true, sv, false)
+		return x.take_hit(dm, magic, sv, false)
 	pr.max_dist = rng + 80
 	pr.pierce = pierce
 	if pierce == 0:
