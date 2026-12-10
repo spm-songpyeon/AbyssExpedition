@@ -75,13 +75,15 @@ func _process(dt: float) -> bool:
 			step = 5; t = 0.0
 		5:
 			if t < 3.0: return false
-			_ok(M.cur == "", "마을은 조용 (곡 '%s')" % M.cur)
+			_ok(M.cur == "town", "마을은 마을 곡 (%s)" % M.cur)
 			G.in_town = false
 			change_scene_to_file("res://scenes/world.tscn")
 			step = 6; t = 0.0
 		6:
 			if t < 3.0: return false
-			_ok(M.cur == "act1_field", "5막 곡이 아직 없으면 1막 필드 곡 (%s)" % M.cur)
+			_ok(M.cur == "act5_field", "5막은 5막 필드 곡 (%s)" % M.cur)
+			var v = M._voices[-1]
+			_ok(v.p.get_playback_position() > 1.0, "5막 필드: 처음 무음 1초 건너뜀 (%.1f초부터)" % v.p.get_playback_position())
 			print("결과: 실패 %d개" % fails)
 			return true
 	return false

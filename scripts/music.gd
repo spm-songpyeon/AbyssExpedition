@@ -2,7 +2,7 @@ extends Node
 ## 배경음악 — 오토로드 Music
 ##
 ## - 막 안: 필드 곡. 근처(화면 안쪽)에서 싸우는 중간보스가 있으면 중간보스 곡, 막보스면 막보스 곡.
-## - 마을·메뉴: 아직 곡이 없어서 조용해요 (마을 곡이 생기면 town 열쇠로 넣으면 돼요).
+## - 마을: 마을 곡 (town.mp3). 메뉴: 조용.
 ## - 파일: res://audio/bgm/act<막>_field|mid|boss.mp3 — 그 막 곡이 없으면 1막 곡을 써요.
 ## - 곡이 바뀔 때는 2초 동안 겹쳐서 넘어가요.
 ## - 반복 이음새: 받은 곡들은 끝이 작아지며 사라져서, 사라지기 전에(TAIL초 남았을 때) 처음부터 다시 틀고 3초 겹쳐요.
@@ -10,10 +10,16 @@ extends Node
 const DIR := "res://audio/bgm/"
 const VOL := -4.0                 # 전체 크기 (곡들이 한계를 살짝 넘어서 조금 낮춰요)
 const FIELD_VOL := -3.0           # 필드는 오래 들으니 조금 더 작게 (보스전에서 커지는 느낌)
+const TOWN_VOL := -5.0            # 마을은 오래 머무는 곳이라 더 작게
 const SWITCH_T := 2.0             # 곡 바꿀 때 겹치는 시간
 const LOOP_T := 3.0               # 반복 이음새에서 겹치는 시간
 ## 곡 끝에서 작아지기 시작하는 지점 (끝에서 몇 초 전) — 재 본 값. 모르는 곡은 5초
-const TAIL := {"act1_field": 9.0, "act1_mid": 5.0, "act1_boss": 8.0}
+const TAIL := {"act1_field": 9.0, "act1_mid": 5.0, "act1_boss": 8.0, "town": 8.5,
+	"act2_field": 6.0, "act2_mid": 5.0, "act2_boss": 5.0, "act3_field": 5.0, "act3_mid": 4.0, "act3_boss": 4.0,
+	"act4_field": 5.0, "act4_mid": 3.0, "act4_boss": 6.0, "act5_field": 6.0, "act5_mid": 4.0, "act5_boss": 5.0}
+## 곡 처음의 무음 (초) — 건너뛰고 틀어요. 재 본 값
+const HEAD := {"act2_field": 1.0, "act2_boss": 3.0, "act3_mid": 2.0, "act3_boss": 1.0, "act4_mid": 2.0,
+	"act4_boss": 2.0, "act5_field": 1.0, "act5_boss": 2.0}
 const BOSS_R := 900.0             # 이 거리 안에서 싸우는 보스만 보스 곡
 
 var cur := ""                     # 지금 곡 열쇠 (act1_field …), 없으면 ""
@@ -49,8 +55,10 @@ func _key_for(act: int, kind: String) -> String:
 
 func _want() -> String:
 	var w := get_tree().current_scene
-	if w == null or not w.has_method("net_pstate") or w.in_town or w.player == null:
+	if w == null or not w.has_method("net_pstate") or w.player == null:
 		return ""
+	if w.in_town:
+		return "town" if _stream("town") != null else ""
 	var kind := "field"
 	var pp: Vector2 = w.player.position
 	for e in w.enemies():
@@ -66,6 +74,8 @@ func _want() -> String:
 
 
 func _base_db(key: String) -> float:
+	if key == "town":
+		return VOL + TOWN_VOL
 	return VOL + (FIELD_VOL if key.ends_with("_field") else 0.0)
 
 
@@ -77,7 +87,7 @@ func _start(key: String, fade: float) -> void:
 	p.stream = s
 	p.volume_db = -60.0 if fade > 0 else _base_db(key)
 	add_child(p)
-	p.play()
+	p.play(float(HEAD.get(key, 0.0)))
 	_voices.append({"p": p, "key": key, "fade": fade, "dur": fade, "looped": false})
 
 
@@ -106,7 +116,7 @@ func _process(dt: float) -> void:
 		var k := _want()
 		if k != cur:
 			# 보스 곡 → 필드로 돌아갈 때만 3초 기다려요 (보스가 잠깐 멀어져도 끊기지 않게)
-			var down := k == "" or k.ends_with("_field")
+			var down := k.ends_with("_field")
 			if not down or _hold <= 0:
 				play(k)
 		if k != "" and not k.ends_with("_field"):
