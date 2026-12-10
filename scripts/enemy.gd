@@ -230,9 +230,14 @@ func _die(src: Node) -> void:
 	queue_free()
 
 
+var _safe := Vector2.INF   # 벽 속 막기: 마지막으로 바닥이었던 자리 (Dungeon.keep_out)
+
+
 func _physics_process(dt: float) -> void:
 	if dead:
 		return
+	if not proxy and world and world.dungeon and spd > 0:
+		_safe = world.dungeon.keep_out(self, _safe)
 	ar_down_t = maxf(0.0, ar_down_t - dt)
 	if bleed_t > 0:
 		bleed_t -= dt
@@ -283,6 +288,8 @@ func _physics_process(dt: float) -> void:
 		velocity = _knock
 		move_and_slide()
 		_knock *= 0.82
+		if get_slide_collision_count() > 0:   # 벽에 부딪히면 더 안 밀려요
+			_knock = Vector2.ZERO
 		return
 	if p.has_method("cloaked") and p.cloaked():
 		velocity = Vector2.ZERO

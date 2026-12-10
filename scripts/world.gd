@@ -1578,7 +1578,7 @@ func _seal_close(kind: String, mine: bool) -> void:
 		if is_instance_valid(m) and not m.dead and not in_seal(m.position):
 			m.position = _seal_spot(c, b, k)
 			m.reset_physics_interpolation()
-			m.path = PackedVector2Array()
+			m._path = PackedVector2Array()
 			k += 1
 	for s in ent_layer.get_children():
 		if s is Summon and not s.puppet and not s.still and not in_seal(s.position):

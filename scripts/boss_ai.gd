@@ -139,7 +139,13 @@ func tick(dt: float, p: Node2D) -> bool:
 		dash_t -= dt
 		busy = maxf(0.0, busy - dt)
 		e.velocity = Vector2.from_angle(dash_a) * 1400.0
+		if not e.world.dungeon.walkable(e.position + e.velocity * dt):   # 벽에 닿으면 돌진 끝
+			dash_t = 0.0
+			e.velocity = Vector2.ZERO
+			return true
 		e.move_and_slide()
+		if e.get_slide_collision_count() > 0:   # 벽 테두리에 부딪혔어요 (몸끼리는 안 부딪혀요)
+			dash_t = 0.0
 		e.sprite.moving = true
 		return true
 	if whirl > 0:

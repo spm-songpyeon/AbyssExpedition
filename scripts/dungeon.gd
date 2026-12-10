@@ -214,6 +214,20 @@ func walkable(p: Vector2) -> bool:
 	return is_floor(cell_of(p))
 
 
+## 벽 속 막기: 필드 벽은 얇은 테두리 선이라, 빠르게 부딪히거나 테두리 바깥 바닥 칸에 서면 벽 속으로 들어갈 수 있어요.
+## 움직이는 것(플레이어·몬스터·용병·소환수)이 매 프레임 처음에 불러요: 중심이 벽 칸이면 마지막 바닥 자리로 되돌리고,
+## 바닥이면 그 자리를 새 안전 자리로 돌려줘요.
+func keep_out(b: Node2D, safe: Vector2) -> Vector2:
+	if walkable(b.position):
+		return b.position
+	if safe != Vector2.INF:
+		b.position = safe
+		if b is CharacterBody2D:
+			b.velocity = Vector2.ZERO
+		b.reset_physics_interpolation()
+	return safe
+
+
 func path(from: Vector2, to: Vector2) -> PackedVector2Array:
 	var a := cell_of(from)
 	var b := cell_of(to)

@@ -80,8 +80,13 @@ func _ensure_tex() -> void:
 		body = BODY_R.get(kind, body)
 
 
+var _safe := Vector2.INF   # 벽 속 막기: 마지막으로 바닥이었던 자리 (Dungeon.keep_out)
+
+
 func _physics_process(dt: float) -> void:
 	_t += dt
+	if not puppet and world and world.dungeon:
+		_safe = world.dungeon.keep_out(self, _safe)
 	_mv = _lx != Vector2.INF and position.distance_to(_lx) > 0.25
 	if _mv and position.distance_to(_lx) < 60:
 		face = (position - _lx).angle()

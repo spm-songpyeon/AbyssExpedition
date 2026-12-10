@@ -397,7 +397,12 @@ func order_attack(e: Enemy) -> void:
 	path = PackedVector2Array()
 
 
+var _safe := Vector2.INF   # 벽 속 막기: 마지막으로 바닥이었던 자리 (Dungeon.keep_out)
+
+
 func _physics_process(dt: float) -> void:
+	if world and world.dungeon:   # 쓰러져 있어도 (멀티는 그 자리에서 일어나요)
+		_safe = world.dungeon.keep_out(self, _safe)
 	if dead:
 		return
 	Game.shield_tick(self, dt)
@@ -800,6 +805,9 @@ func _dash_tick(dt: float) -> void:
 		return
 	velocity = dir * spd
 	move_and_slide()
+	if get_slide_collision_count() > 0:   # 벽 테두리에 부딪히면 돌진 끝
+		_end_dash()
+		return
 	_dash.left -= step
 	if float(_dash.dmg) > 0:
 		for e in skills._in(position, 40):

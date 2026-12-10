@@ -180,9 +180,14 @@ func add_shield(v: float) -> void:
 
 
 # ---------------------------------------------------------------- AI
+var _safe := Vector2.INF   # 벽 속 막기: 마지막으로 바닥이었던 자리 (Dungeon.keep_out)
+
+
 func _physics_process(dt: float) -> void:
 	if world == null or world.player == null:
 		return
+	if world.dungeon:
+		_safe = world.dungeon.keep_out(self, _safe)
 	if not dead:
 		Game.shield_tick(self, dt)
 	var p: Player = world.player
