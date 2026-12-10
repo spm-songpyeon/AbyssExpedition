@@ -54,8 +54,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if ev.is_action_pressed("pause"):
 		close()
 		get_viewport().set_input_as_handled()
-	elif ev.is_action_pressed("char") or ev.is_action_pressed("skills"):
-		toggle("char" if ev.is_action_pressed("char") else "skill")
+	elif ev.is_action_pressed("char") or ev.is_action_pressed("skills") or ev.is_action_pressed("bag"):
+		toggle("char" if ev.is_action_pressed("char") else ("skill" if ev.is_action_pressed("skills") else "bag"))
 		get_viewport().set_input_as_handled()
 
 
@@ -84,10 +84,10 @@ func _fill() -> void:
 	var b: Dictionary = p.bdef
 	var head := HBoxContainer.new()
 	_box.add_child(head)
-	var t := _rt("[b][font_size=22][color=#f2c14e]%s[/color][/font_size][/b]   %s · 빌드 %s  ·  Lv %d" % ["캐릭터" if mode == "char" else "스킬", DB.heroes[p.hero].name, b.get("n", "-"), p.lv], 14)
+	var t := _rt("[b][font_size=22][color=#f2c14e]%s[/color][/font_size][/b]   %s · 빌드 %s  ·  Lv %d" % [{"char": "캐릭터", "skill": "스킬", "bag": "가방"}.get(mode, ""), DB.heroes[p.hero].name, b.get("n", "-"), p.lv], 14)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(t)
-	for m in [["char", "캐릭터 (C)"], ["skill", "스킬 (K)"]]:
+	for m in [["char", "캐릭터 (C)"], ["skill", "스킬 (K)"], ["bag", "가방 (I)"]]:
 		var tb := Button.new()
 		tb.text = m[1]
 		tb.toggle_mode = true
@@ -102,11 +102,91 @@ func _fill() -> void:
 	x.add_theme_font_override("font", font)
 	x.pressed.connect(close)
 	head.add_child(x)
+	if mode == "bag":
+		_fill_bag(p)
+		return
 	_box.add_child(_passive_box(p))
 	if mode == "char":
 		_fill_char(p)
 	else:
 		_fill_skill(p)
+
+
+## 가방 (I): 가진 아이템 · 장화 · 증강 · 축복을 한눈에
+func _fill_bag(p: Player) -> void:
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(0, 520)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_box.add_child(sc)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 8)
+	sc.add_child(v)
+	var shop = world.hud.shop
+	# 아이템
+	v.add_child(_rt("[b][color=#f2c14e]아이템[/color][/b]  [color=#9c958a]%d / %d칸[/color]" % [Game.inv.size(), Game.inv_cap()], 16))
+	var g := GridContainer.new()
+	g.columns = 2
+	g.add_theme_constant_override("h_separation", 18)
+	g.add_theme_constant_override("v_separation", 6)
+	v.add_child(g)
+	for id in Game.inv:
+		var it: Dictionary = DB.items[id]
+		var h := HBoxContainer.new()
+		h.custom_minimum_size = Vector2(410, 0)
+		h.add_theme_constant_override("separation", 8)
+		var ic := TextureRect.new()
+		ic.texture = DB.item_icon(id)
+		ic.custom_minimum_size = Vector2(40, 40)
+		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		h.add_child(ic)
+		var tx := "[b]%s[/b]%s\n[color=#cfc6b4]%s[/color]" % [it.n, "  [color=#f2c14e]신화[/color]" if id == Game.myth else "", shop._stats_text(it.get("s", {}))]
+		if it.has("my"):
+			tx += "\n[color=#f2c14e]%s[/color]" % it.my
+		var r := _rt(tx, 13)
+		r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		h.add_child(r)
+		g.add_child(h)
+	if Game.inv.is_empty():
+		v.add_child(_rt("[color=#9c958a]아직 아이템이 없어요[/color]", 13))
+	if Game.boots != "":
+		for bt in DB.boots:
+			if str(bt.id) == Game.boots:
+				v.add_child(_rt("[color=#9c958a]장화[/color]  [b]%s[/b]  [color=#cfc6b4]%s[/color]" % [bt.n, bt.d], 13))
+	v.add_child(HSeparator.new())
+	# 증강
+	v.add_child(_rt("[b][color=#8cd9ff]증강[/color][/b]  [color=#9c958a]%d개[/color]" % Game.augs.size(), 16))
+	var al := ""
+	for id in Game.augs:
+		var x := Game.aug_def(id)
+		if x.is_empty():
+			continue
+		var sl = Game.aug_slot(x)
+		var where: String = KEYS[sl] if sl is int and sl >= 0 and sl < 4 else "패시브"
+		var lv := Game.al(id)
+		al += "[color=#8cd9ff]◆ %s%s[/color] [color=#9c958a](%s)[/color]  [color=#cfc6b4]%s[/color]\n" % [x.n, (" Lv %d" % lv) if Game.aug_max(x) > 1 else "", where, Game.aug_text(x, lv)]
+	v.add_child(_rt(al.strip_edges() if al != "" else "[color=#9c958a]아직 증강이 없어요[/color]", 13))
+	v.add_child(HSeparator.new())
+	# 축복 (같은 축복은 ×n)
+	v.add_child(_rt("[b][color=#d8b4ff]축복[/color][/b]  [color=#9c958a]%d개[/color]" % Game.boons.size(), 16))
+	var seen := {}
+	var order: Array = []
+	for id in Game.boons:
+		if not seen.has(id):
+			order.append(id)
+		seen[id] = int(seen.get(id, 0)) + 1
+	var bl := ""
+	for id in order:
+		var bd: Dictionary = {}
+		for x in DB.boons:
+			if str(x.id) == str(id):
+				bd = x
+				break
+		if bd.is_empty():
+			continue
+		bl += "[color=#d8b4ff]✦ %s[/color]%s  [color=#cfc6b4]%s[/color]\n" % [bd.n, (" ×%d" % seen[id]) if int(seen[id]) > 1 else "", bd.d]
+	v.add_child(_rt(bl.strip_edges() if bl != "" else "[color=#9c958a]아직 축복이 없어요[/color]", 13))
 
 
 ## 패시브 칸: 이름 + 설명 + 지금 상태(쌓인 스택 등)

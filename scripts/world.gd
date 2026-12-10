@@ -1109,6 +1109,19 @@ func _dungeon_tick(dt: float) -> void:
 			_teleport(camp_fire + Vector2(0, 70))
 
 
+## 이 자리가 들어 있는 방 번호 (field.rooms), 방 밖(통로)이나 방이 없는 곳이면 -1
+func room_of(pos: Vector2) -> int:
+	if field == null or dungeon == null:
+		return -1
+	for i in field.rooms.size():
+		var rm: Dictionary = field.rooms[i]
+		if not rm.has("cx"):
+			continue
+		if pos.distance_to(dungeon.fpos(Vector2(rm.cx, rm.cy))) <= float(rm.get("R", 600)):
+			return i
+	return -1
+
+
 ## 포탈 키 안내 (중간 보스를 잡고, 그곳을 찾았을 때)
 func _tp_hint() -> void:
 	if not mid_dead:
@@ -1841,7 +1854,9 @@ func _draw() -> void:
 
 
 func _unhandled_input(ev: InputEvent) -> void:
-	if hud.blocking():
+	if hud.windows_open():
+		return
+	if ev is InputEventMouseButton and hud.mouse_on_ui():   # 아래 바 위 클릭은 무시 (키 입력은 그대로)
 		return
 	if ev is InputEventMouseButton and ev.pressed and (ev.button_index == MOUSE_BUTTON_LEFT or ev.button_index == MOUSE_BUTTON_RIGHT):
 		_hold = 0.2
@@ -1893,6 +1908,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 		hud.info.toggle("char")
 	if ev.is_action_pressed("skills"):
 		hud.info.toggle("skill")
+	if ev.is_action_pressed("bag"):
+		hud.info.toggle("bag")
 	if ev.is_action_pressed("pause"):
 		hud.toggle_pause()
 

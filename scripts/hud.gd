@@ -94,9 +94,18 @@ func banner(title: String, sub: String) -> void:
 	_banner = [title, sub, 3.2]
 
 
+## 창이 열려 있거나 마우스가 아래 바·미니맵 위에 있으면 true (마우스 클릭을 막을 때)
 func blocking() -> bool:
-	if _pause.visible or _end.visible or _settle.visible or shop.visible or _boon.visible or _aug.visible or info.visible:
-		return true
+	return windows_open() or mouse_on_ui()
+
+
+## 게임을 덮는 창이 열려 있는지 (키 입력도 막아요)
+func windows_open() -> bool:
+	return _pause.visible or _end.visible or _settle.visible or shop.visible or _boon.visible or _aug.visible or info.visible
+
+
+## 마우스가 아래 바·미니맵 위에 있는지 (클릭만 막고, 스킬 키는 그대로 써져요)
+func mouse_on_ui() -> bool:
 	var m := canvas.get_local_mouse_position()
 	return _bar_rect().has_point(m) or _mini_rect().has_point(m)
 

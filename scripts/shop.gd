@@ -30,6 +30,8 @@ var _money: Label
 var _info: RichTextLabel
 var _inv_row: HBoxContainer
 var _sell_pending := ""
+var _stat_lbl: RichTextLabel   # 아래 능력치 줄 (나 또는 고른 용병)
+var _from_inv := false          # 아이템 바에서 고른 아이템이면 오른쪽에 판매 버튼
 const STONE_ICON := "stone"   # 마법의 돌 그림 (없으면 글자만)
 var _fire_pending := -1
 var who := -1                 # 아이템을 누구 것으로 사나: -1 = 나, 0~ = 용병 번호 (용병은 자기 골드로, 마법의 돌 없이)
@@ -103,6 +105,17 @@ func setup(w: Node, f: Font, fr: Font) -> void:
 	_info.add_theme_font_size_override("bold_font_size", 15)
 	_info.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(_info)
+	# 능력치 줄 (사면 바로 바뀐 값이 보여요)
+	_stat_lbl = RichTextLabel.new()
+	_stat_lbl.bbcode_enabled = true
+	_stat_lbl.fit_content = true
+	_stat_lbl.scroll_active = false
+	_stat_lbl.add_theme_font_override("normal_font", font_r)
+	_stat_lbl.add_theme_font_override("bold_font", font)
+	_stat_lbl.add_theme_font_size_override("normal_font_size", 13)
+	_stat_lbl.add_theme_font_size_override("bold_font_size", 13)
+	_stat_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	v.add_child(_stat_lbl)
 	# 내 아이템 칸
 	_inv_row = HBoxContainer.new()
 	_inv_row.add_theme_constant_override("separation", 6)
@@ -167,6 +180,24 @@ func refresh() -> void:
 		"merc": _merc_tab(p)
 		_: _item_tab(p)
 	_inv(p)
+	_stat_line(p)
+
+
+## 능력치 줄: 체력 · 마나 · 공격력 · 주문력 · 방어력 · 공격 속도 · 치명타 · 스킬 가속 · 생명력 흡수 · 이동 속도
+const SHOP_STATS := [["hp", "체력", "%d"], ["mp", "마나", "%d"], ["ad", "공격력", "%.1f"], ["ap", "주문력", "%.1f"], ["ar", "방어력", "%.1f"],
+	["as", "공격 속도", "%.2f"], ["cr", "치명타", "%%"], ["ha", "스킬 가속", "%%"], ["ls", "흡혈", "%%"], ["spd", "이동 속도", "%d"]]
+func _stat_line(p: Player) -> void:
+	var st: Dictionary = p.stats
+	var who_n := "내 능력치"
+	if who >= 0 and who < world.mercs.size() and is_instance_valid(world.mercs[who]):
+		st = world.mercs[who].stats
+		who_n = "%s 용병 능력치" % DB.heroes[Game.mercs[who].h].name
+	var parts: Array = []
+	for r in SHOP_STATS:
+		var v := float(st.get(r[0], 0.0))
+		var s: String = ("%d%%" % roundi(v * 100)) if r[2] == "%%" else (r[2] % v)
+		parts.append("[color=#9c958a]%s[/color] [b]%s[/b]" % [r[1], s])
+	_stat_lbl.text = "[color=#f2c14e][b]%s[/b][/color]   %s" % [who_n, "   ".join(parts)]
 
 
 func _mgold(i: int) -> int:
@@ -283,14 +314,16 @@ func _item_cell(id: String, bp: Dictionary, why: String) -> Button:
 	var info := _item_info(id, bp, why)
 	b.mouse_entered.connect(func(): _info.text = info)
 	b.pressed.connect(func(): _select(id))
-	b.gui_input.connect(func(ev: InputEvent):
-		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_RIGHT:
+	b.gui_input.connect(func(ev: InputEvent):   # 오른쪽 클릭 · 두 번 클릭: 바로 사요
+		if ev is InputEventMouseButton and ev.pressed and (ev.button_index == MOUSE_BUTTON_RIGHT or (ev.button_index == MOUSE_BUTTON_LEFT and ev.double_click)):
 			_try_buy(id))
 	return b
 
 
 func _select(id: String) -> void:
 	sel = id
+	_from_inv = false
+	_sell_pending = ""
 	refresh()
 
 
@@ -309,7 +342,7 @@ func _detail(gold: int, stones: int) -> Control:
 	v.add_theme_constant_override("separation", 6)
 	pc.add_child(v)
 	if sel == "":
-		var l := _lbl("아이템을 누르면\n여기에 조합식이 보여요.\n\n오른쪽 클릭하면 바로 사요.", 15, Color(0.65, 0.62, 0.55), font_r)
+		var l := _lbl("아이템을 누르면\n여기에 조합식이 보여요.\n\n두 번 클릭하거나 오른쪽 클릭하면 바로 사요.\n아래 내 아이템을 누르면 하위·상위 아이템이 보여요.", 15, Color(0.65, 0.62, 0.55), font_r)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -377,6 +410,22 @@ func _detail(gold: int, stones: int) -> Control:
 	var id := sel
 	buy.pressed.connect(func(): _try_buy(id))
 	v.add_child(buy)
+	var inv: Array = Game.inv if who < 0 else Game.mercs[who].get("inv", [])
+	if _from_inv and inv.has(id):   # 아이템 바에서 고른 아이템: 판매 (두 번 눌러 확인)
+		var sell := Button.new()
+		sell.text = ("정말 팔까요? 한 번 더 누르면 판매 (+%dG)" if _sell_pending == id else "판매  +%dG") % Game.sell_value(id)
+		sell.custom_minimum_size = Vector2(0, 34)
+		sell.add_theme_font_override("font", font)
+		sell.add_theme_font_size_override("font_size", 15)
+		sell.add_theme_color_override("font_color", Color(1, 0.6, 0.5))
+		sell.pressed.connect(func():
+			if _sell_pending != id:
+				_sell_pending = id
+				refresh()
+				return
+			_sell_inv(id)
+			_from_inv = Game.inv.has(id) if who < 0 else Game.mercs[who].get("inv", []).has(id))
+		v.add_child(sell)
 	return pc
 
 
@@ -394,6 +443,9 @@ func _mini_btn(id: String, sz: int, own: bool, dim: bool) -> Button:
 		b.modulate = Color(1, 1, 1, 0.35)
 	b.mouse_entered.connect(func(): _info.text = "[b]%s[/b]   %s" % [DB.items[id].n, _stats_text(DB.items[id].get("s", {}))])
 	b.pressed.connect(func(): _select(id))
+	b.gui_input.connect(func(ev: InputEvent):   # 두 번 클릭: 바로 사요
+		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and ev.double_click:
+			_try_buy(id))
 	return b
 
 
@@ -734,30 +786,43 @@ func _inv(p: Player) -> void:
 			var id: String = inv[k]
 			b.icon = DB.item_icon(id)
 			b.expand_icon = true
-			if _sell_pending == id:
-				_edge(b, Color(1, 0.45, 0.35))
-			b.mouse_entered.connect(func(): _info.text = "[b]%s[/b]   %s\n[color=#ffb070]누르면 판매 (+%dG)[/color]" % [DB.items[id].n, _stats_text(DB.items[id].get("s", {})), Game.sell_value(id)])
-			b.pressed.connect(func():
-				if _sell_pending != id:
-					_sell_pending = id
-					_info.text = "[color=#ff8a70][b]%s[/b]을(를) %dG에 팔까요? 한 번 더 누르면 팔아요.[/color]" % [DB.items[id].n, Game.sell_value(id)]
-					_inv(p)
-					return
-				_sell_pending = ""
-				if mi >= 0:   # 용병 아이템 판매: 골드는 용병에게
-					var mv: int = Game.as_merc(mi, func(): return Game.sell(id))
-					Game.mercs[mi].gold = float(Game.mercs[mi].get("gold", 0.0)) + mv
-					if mi < world.mercs.size():
-						world.mercs[mi].calc()
-					world.log_msg("용병 %s 판매 +%dG" % [DB.items[id].n, mv], Color(0.56, 0.89, 1))
-					refresh()
-					return
-				var v: int = Game.sell(id)
-				p.gold += v
-				p.calc()
-				world.log_msg("%s 판매 +%dG" % [DB.items[id].n, v], GOLD)
-				refresh())
+			if sel == id and _from_inv:
+				_edge(b, GOLD)
+			b.mouse_entered.connect(func(): _info.text = "[b]%s[/b]   %s\n[color=#c8b896]누르면 하위·상위 아이템을 보여 줘요 (판매는 오른쪽 판매 버튼)[/color]" % [DB.items[id].n, _stats_text(DB.items[id].get("s", {}))])
+			b.pressed.connect(func(): _pick_inv(id))
 		_inv_row.add_child(b)
+
+
+## 아이템 바에서 고르기 (롤처럼): 그 아이템 등급 탭으로 가서 오른쪽에 조합식(하위)과 이걸로 만드는 아이템(상위)을 보여 줘요
+func _pick_inv(id: String) -> void:
+	var t := int(DB.items[id].t)
+	if t >= 1 and t <= 3:
+		tab = "t%d" % t
+	elif not tab.begins_with("t"):
+		tab = "t1"
+	sel = id
+	_from_inv = true
+	_sell_pending = ""
+	refresh()
+
+
+## 가진 아이템 1개 판매 (나 또는 지금 고른 용병)
+func _sell_inv(id: String) -> void:
+	var p: Player = world.player
+	var mi := who
+	_sell_pending = ""
+	if mi >= 0:   # 용병 아이템 판매: 골드는 용병에게
+		var mv: int = Game.as_merc(mi, func(): return Game.sell(id))
+		Game.mercs[mi].gold = float(Game.mercs[mi].get("gold", 0.0)) + mv
+		if mi < world.mercs.size():
+			world.mercs[mi].calc()
+		world.log_msg("용병 %s 판매 +%dG" % [DB.items[id].n, mv], Color(0.56, 0.89, 1))
+	else:
+		var v: int = Game.sell(id)
+		p.gold += v
+		p.calc()
+		world.log_msg("%s 판매 +%dG" % [DB.items[id].n, v], GOLD)
+	refresh()
 
 
 ## 용병 탭: 최대 3명, 한 명에 60G. 마을에서만 고용 (웹판 mercHire). 영웅마다 용병 빌드 2가지.

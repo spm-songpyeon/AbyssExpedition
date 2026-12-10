@@ -57,8 +57,7 @@ func _process(dt: float) -> bool:
 			_ok(chests.size() >= want[0] and chests.size() <= want[1], "상자 수가 난이도에 맞음 (%d~%d)" % want)
 			_ok(salts.size() == 1, "스킬 강화 제단 1개")
 			_ok(els.size() > 0, "엘리트가 있음")
-			if act == 0:
-				_ok(not aff.has("iron"), "1막에는 강철의 엘리트가 없음")
+			# (엘리트 특성은 이제 1막부터 모두 나와요 — 예전 "1막에 강철 없음" 확인은 뺐어요)
 			# 상자: 골드
 			chest = chests[0]
 			chest.roll = 0.2

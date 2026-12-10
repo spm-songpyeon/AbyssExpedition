@@ -80,7 +80,7 @@ var _sp_t := 8.0               # 부활의 사제·고통의 사제: 특수 행�
 var _et := {}                  # 엘리트 특성 타이머
 var _undy := false             # 불사의: 버티기를 썼는지
 var _undy_t := 0.0             # 불사의: 남은 버티기 시간
-var _link: Enemy = null        # 무적의: 지켜 주는 가까운 동료
+var _link: Enemy = null        # 무적의: 지켜 주는 동료 (같은 방에서 가장 먼 몬스터)
 var _siren := 0                # 울부짖는: 1 = 발견 때, 2 = 체력 낮을 때 불렀음
 var _rallied := false          # 고무하는 동료 곁: 강해진 상태
 var _rally_t := 0.0
@@ -961,14 +961,22 @@ func _elite_tick(dt: float, p: Node2D) -> bool:
 		bleed_t = 0.0
 	if "regen" in elite and hp < mhp:
 		hp = minf(mhp, hp + mhp * 0.03 * dt)
-	if "invuln" in elite and _every("link", 0.3, dt, 0.0):   # 무적의: 가까운(150) 동료. 무적의 동료끼리는 서로 못 지켜요
+	# 무적의: 같은 방 안에서 가장 멀리 있는 동료와 줄로 이어져요 (그 동료를 잡아야 무적이 풀려요).
+	# 한 번 고른 동료는 죽을 때까지 그대로. 무적의 동료끼리는 서로 못 지켜요. 방이 없는 곳에서는 600 안에서 가장 먼 동료
+	if "invuln" in elite and _every("link", 0.3, dt, 0.0) and not (is_instance_valid(_link) and not _link.dead):
 		_link = null
-		var bd := 150.0
+		var my_room: int = world.room_of(position)
+		var bd := -1.0
 		for o in world.enemies():
-			if o == self or o.dead or o.dummy or o.spawner or o.def.has("prop") or "invuln" in o.elite:
+			if o == self or o.dead or o.dummy or o.spawner or o.minion or o.def.has("prop") or "invuln" in o.elite or o.boss != "":
 				continue
 			var d2: float = o.position.distance_to(position)
-			if d2 < bd:
+			if my_room >= 0:
+				if world.room_of(o.position) != my_room:
+					continue
+			elif d2 > 600.0:
+				continue
+			if d2 > bd:
 				bd = d2
 				_link = o
 	var dist := position.distance_to(p.position)

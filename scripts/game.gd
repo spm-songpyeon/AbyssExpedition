@@ -304,7 +304,7 @@ func _setup_input() -> void:
 		"skill_q": [KEY_Q], "skill_w": [KEY_W], "skill_e": [KEY_E], "skill_r": [KEY_R],
 		"spell_d": [KEY_D], "spell_f": [KEY_F],
 		"potion_hp": [KEY_1], "potion_mp": [KEY_2],
-		"interact": [KEY_G], "pause": [KEY_ESCAPE], "shop": [KEY_S], "camp_tp": [KEY_B], "char": [KEY_C], "skills": [KEY_K],
+		"interact": [KEY_G], "pause": [KEY_ESCAPE], "shop": [KEY_S], "camp_tp": [KEY_B], "char": [KEY_C], "skills": [KEY_K], "bag": [KEY_I],
 	}
 	for a in keys:
 		if not InputMap.has_action(a):
