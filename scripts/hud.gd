@@ -578,6 +578,7 @@ func _build_pause() -> void:
 		Game.set_ctrl("keys" if Game.ctrl == "mouse" else "mouse")
 		cb.text = "조작: " + Game.ctrl_name())
 	v.add_child(cb)
+	v.add_child(_btn("소리 설정", func(): SoundWin.open(self)))
 	if Net.online:
 		v.add_child(_btn("방 나가기", _to_title))
 	else:

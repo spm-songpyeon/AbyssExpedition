@@ -22,6 +22,15 @@ const HEAD := {"act2_field": 1.0, "act2_mid": 3.5, "act2_boss": 3.0, "act3_mid":
 	"act4_boss": 2.0, "act5_field": 1.0, "act5_boss": 2.0}
 const BOSS_R := 900.0             # 이 거리 안에서 싸우는 보스만 보스 곡
 
+## 소리 통로 (오디오 버스): 모두 Master 로 모여요. 소리를 새로 넣을 때 bus 를 이 이름으로 정하면 설정이 먹어요
+const BUS_BGM := "BGM"
+const BUS_SFX := "SFX"            # 스킬·타격·아이템·UI 효과음
+const BUS_MON := "Monster"        # 몬스터 울음·공격·죽는 소리
+const SETTINGS := "user://settings.cfg"
+const VOL_DEF := {"master": 100, "bgm": 80, "sfx": 100, "mon": 100}
+const VOL_BUS := {"master": "Master", "bgm": BUS_BGM, "sfx": BUS_SFX, "mon": BUS_MON}
+var vol := VOL_DEF.duplicate()    # 0~100
+
 var cur := ""                     # 지금 곡 열쇠 (act1_field …), 없으면 ""
 var _voices: Array = []           # [{p 플레이어, fade 남은 초(+는 커짐 −는 작아짐), dur}]
 var _cache := {}
@@ -31,6 +40,41 @@ var _hold := 0.0                  # 보스 곡이 너무 자주 바뀌지 않게
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS   # 일시정지 중에도 음악은 계속
+	for b in [BUS_BGM, BUS_SFX, BUS_MON]:
+		if AudioServer.get_bus_index(b) < 0:
+			AudioServer.add_bus()
+			var i := AudioServer.bus_count - 1
+			AudioServer.set_bus_name(i, b)
+			AudioServer.set_bus_send(i, "Master")
+	var cf := ConfigFile.new()
+	if cf.load(SETTINGS) == OK:
+		for k in VOL_DEF:
+			vol[k] = clampi(int(cf.get_value("sound", k, VOL_DEF[k])), 0, 100)
+	for k in vol:
+		_apply(k)
+
+
+# ------------------------------------------------------------------ 볼륨 (소리 설정 창)
+func get_vol(k: String) -> int:
+	return int(vol.get(k, 100))
+
+
+func set_vol(k: String, v: int) -> void:
+	vol[k] = clampi(v, 0, 100)
+	_apply(k)
+	var cf := ConfigFile.new()
+	cf.load(SETTINGS)
+	cf.set_value("sound", k, vol[k])
+	cf.save(SETTINGS)
+
+
+func _apply(k: String) -> void:
+	var i := AudioServer.get_bus_index(str(VOL_BUS[k]))
+	if i < 0:
+		return
+	var v: float = vol[k] / 100.0
+	AudioServer.set_bus_mute(i, v <= 0.0)
+	AudioServer.set_bus_volume_db(i, linear_to_db(maxf(v, 0.0001)))
 
 
 func _stream(key: String) -> AudioStream:
@@ -85,6 +129,7 @@ func _start(key: String, fade: float) -> void:
 		return
 	var p := AudioStreamPlayer.new()
 	p.stream = s
+	p.bus = BUS_BGM
 	p.volume_db = -60.0 if fade > 0 else _base_db(key)
 	add_child(p)
 	p.play(float(HEAD.get(key, 0.0)))
