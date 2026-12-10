@@ -43,6 +43,8 @@ func _process(dt: float) -> bool:
 			var n := 0
 			for v in M._voices: if is_instance_valid(v.p) and v.p.playing: n += 1
 			_ok(n == 1, "앞 곡은 다 작아져서 치워짐 (재생 중 %d개)" % n)
+			var mb = _boss(cs, "mid")   # 중간보스는 쓰러뜨려요 (살아 있으면 쫓아와서 중간보스 곡이 맞아요)
+			mb.take_hit(999999.0, false, cs.player)
 			var b = _boss(cs, "act")
 			cs.player.position = b.position + Vector2(200, 0)
 			cs.player.reset_physics_interpolation()
@@ -80,7 +82,9 @@ func _process(dt: float) -> bool:
 			change_scene_to_file("res://scenes/world.tscn")
 			step = 6; t = 0.0
 		6:
-			if t < 3.0: return false
+			if cs == null or cs.get("player") == null or cs.in_town: return false   # 5막 맵이 다 만들어질 때까지
+			if not has_meta("t6"): set_meta("t6", t)
+			if t - float(get_meta("t6")) < 3.0: return false
 			_ok(M.cur == "act5_field", "5막은 5막 필드 곡 (%s)" % M.cur)
 			var v = M._voices[-1]
 			_ok(v.p.get_playback_position() > 1.0, "5막 필드: 처음 무음 1초 건너뜀 (%.1f초부터)" % v.p.get_playback_position())

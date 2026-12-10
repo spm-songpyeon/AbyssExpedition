@@ -18,7 +18,7 @@ const TAIL := {"act1_field": 9.0, "act1_mid": 5.0, "act1_boss": 8.0, "town": 8.5
 	"act2_field": 6.0, "act2_mid": 5.0, "act2_boss": 5.0, "act3_field": 5.0, "act3_mid": 4.0, "act3_boss": 4.0,
 	"act4_field": 5.0, "act4_mid": 3.0, "act4_boss": 6.0, "act5_field": 6.0, "act5_mid": 4.0, "act5_boss": 5.0}
 ## 곡 처음의 무음 (초) — 건너뛰고 틀어요. 재 본 값
-const HEAD := {"act2_field": 1.0, "act2_boss": 3.0, "act3_mid": 2.0, "act3_boss": 1.0, "act4_mid": 2.0,
+const HEAD := {"act2_field": 1.0, "act2_mid": 3.5, "act2_boss": 3.0, "act3_mid": 2.0, "act3_boss": 1.0, "act4_mid": 2.0,
 	"act4_boss": 2.0, "act5_field": 1.0, "act5_boss": 2.0}
 const BOSS_R := 900.0             # 이 거리 안에서 싸우는 보스만 보스 곡
 
