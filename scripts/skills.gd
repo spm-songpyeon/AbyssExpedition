@@ -22,7 +22,7 @@ var mine_ch := 3
 var _mine_t := 0.0
 var turret: Summon = null
 var pets: Array = []            # 해골 궁수
-var banshee: Summon = null
+var banshees: Array = []        # 밴시 (해골과 같은 최대 소환 수까지, 따로 세요)
 var hell: Summon = null
 var _scream := 10.0
 var thrust_re := 0.0            # 섬광 찌르기 한 번 더 쓸 수 있는 남은 시간
@@ -74,14 +74,21 @@ func _physics_process(dt: float) -> void:
 		if thrust_re <= 0:
 			p.cd[0] = p.skill_cd(0)
 	# 소환 빌드: 최대 마나 1200 이상이면 밴시가 10초마다 비명
-	if banshee and is_instance_valid(banshee) and p.stats.mp >= 1200:
+	banshees = banshees.filter(func(x): return is_instance_valid(x))
+	if not banshees.is_empty() and p.stats.mp >= 1200:
 		_scream -= dt
 		if _scream <= 0:
 			_scream = 10.0
-			FX.ring(w.fx_layer, banshee.position, 200, Color(0.75, 0.85, 1), 0.5)
-			for e in _in(banshee.position, 200):
-				e.stun = maxf(e.stun, 1.0)
+			for bs in banshees:   # 밴시마다 제자리에서 비명
+				FX.ring(w.fx_layer, bs.position, 200, Color(0.75, 0.85, 1), 0.5)
+				for e in _in(bs.position, 200):
+					e.stun = maxf(e.stun, 1.0)
 	pets = pets.filter(func(x): return is_instance_valid(x))
+
+
+## 소환 빌드 최대 소환 수: 기본 2, 최대 마나 600 이상 +1, 증강 군단 +1 (해골·밴시가 각각 따로 이만큼)
+func pet_cap() -> int:
+	return 2 + (1 if p.stats.mp >= 600 else 0) + (1 if A("ns_legion") > 0 else 0)
 
 
 func mine_max() -> int:
@@ -705,7 +712,7 @@ func cast(i: int, aim: Vector2) -> void:
 					pr.home = nearest(p.position + Vector2.from_angle(aa) * 250, 200)
 					pr.turn = 2.0
 		"nec_skel":
-			var cap := 2 + (1 if p.stats.mp >= 600 else 0) + (1 if A("ns_legion") > 0 else 0)
+			var cap := pet_cap()
 			if pets.size() >= cap:
 				pets[0].queue_free()
 				pets.remove_at(0)
@@ -736,10 +743,15 @@ func cast(i: int, aim: Vector2) -> void:
 			heal(p.stats.hp * 0.2)
 			FX.ring(w.fx_layer, p.position, 120, Color(0.6, 0.3, 0.8), 0.6)
 		"nec_banshee":
-			if banshee and is_instance_valid(banshee):
-				banshee.queue_free()
-			banshee = _summon("banshee", p.position)
+			banshees = banshees.filter(func(x): return is_instance_valid(x))
+			while banshees.size() >= pet_cap():   # 가득 차 있으면 가장 오래된 밴시가 사라져요
+				banshees[0].queue_free()
+				banshees.remove_at(0)
+			var banshee := _summon("banshee", p.position)
 			banshee.orbit = 70
+			banshees.append(banshee)
+			for j in banshees.size():   # 둘레에 같은 간격으로 벌려 세워요
+				banshees[j]._ang = banshees[0]._ang + TAU * j / banshees.size()
 			banshee.life = V("ns_blong") if A("ns_blong") > 0 else 40.0
 			banshee.rng = 260
 			banshee.rate = 1.2
