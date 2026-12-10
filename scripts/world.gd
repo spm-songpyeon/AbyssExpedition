@@ -1009,10 +1009,11 @@ func boss_mark() -> Vector2:
 	return dungeon.fpos(Vector2(field.br.cx, field.br.cy))
 
 
-## 보스방 앞 야영지 대장간: 야영지(camp) 방 위쪽에 건물, 그 앞에 대장장이. 중간 보스를 잡아야 쓸 수 있어요
+## 상점(대장간): 랜덤으로 고른 상점(shop) 방 위쪽에 건물, 그 앞에 대장장이 — 처음부터 쓸 수 있어요
+## 보스방 앞 야영지(camp)에는 모닥불만 남아요
 func _build_camp_smithy() -> void:
 	for rm in field.rooms:
-		if not rm.get("camp", false):
+		if not rm.get("shop", false):
 			continue
 		var sm := Sprite2D.new()
 		sm.texture = DB.tex("res://art/town/smithy_town.png")
@@ -1022,7 +1023,10 @@ func _build_camp_smithy() -> void:
 		sm.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		ent_layer.add_child(sm)
 		town_npc = sm.position + Vector2(0, 60)
-		# 모닥불: 대장간 앞마당
+	for rm in field.rooms:
+		if not rm.get("camp", false):
+			continue
+		# 모닥불: 야영지
 		camp_fire = dungeon.fpos(Vector2(rm.cx, rm.cy + 150))
 		_camp_fx = Node2D.new()
 		_camp_fx.position = camp_fire
@@ -1030,15 +1034,13 @@ func _build_camp_smithy() -> void:
 		_camp_fx.draw.connect(_draw_camp_fire)
 		ent_layer.add_child(_camp_fx)
 		_small_light(camp_fire + Vector2(0, -10), Color(1, 0.6, 0.3), 0.45)
-		_small_light(sm.position + Vector2(0, -60), Color(1, 0.75, 0.45), 0.35)
 		return
+	if town_npc != Vector2.INF:
+		_small_light(town_npc + Vector2(0, -120), Color(1, 0.75, 0.45), 0.35)
 
 
 ## 대장간 열기 (야영지는 중간 보스를 잡은 뒤에만)
 func _smith_open() -> void:
-	if smith_locked():
-		log_msg("중간 보스를 쓰러뜨려야 야영지 대장간을 쓸 수 있어요", Color(1, 0.6, 0.5))
-		return
 	hud.shop.open_shop()
 
 
@@ -1083,11 +1085,6 @@ func _camp_tick() -> void:
 			log_msg("모닥불의 온기: 체력·마나가 가득 차고, 곁에 있는 동안 무적이에요. 몬스터가 쫓아오지 않아요.", Color(1, 0.75, 0.45))
 			FX.ring(fx_layer, player.position, 60, Color(1, 0.7, 0.4), 0.5)
 	_at_fire = near
-
-
-## 야영지 대장간 잠김: 관문이 있는 막에서 중간 보스를 아직 못 잡았을 때
-func smith_locked() -> bool:
-	return not in_town and not gate.is_empty() and not gate.open
 
 
 func _open_gate() -> void:
@@ -1855,10 +1852,7 @@ func _draw_decor() -> void:
 
 func _draw_labels() -> void:
 	if not in_town and town_npc != Vector2.INF:
-		if smith_locked():
-			_label(town_npc + Vector2(0, -150), "대장간 (중간 보스를 쓰러뜨리면 열림)", Color(0.7, 0.65, 0.6), 13)
-		else:
-			_label(town_npc + Vector2(0, -150), "대장간", Color(0.95, 0.76, 0.31))
+		_label(town_npc + Vector2(0, -150), "대장간", Color(0.95, 0.76, 0.31))
 	if not in_town and camp_fire != Vector2.INF:
 		_label(camp_fire + Vector2(0, -70), "모닥불", Color(1, 0.72, 0.42), 13)
 	if in_town:
@@ -1939,7 +1933,7 @@ func _build_chests() -> void:
 	var cand: Array = []
 	for i in field.rooms.size():
 		var rm: Dictionary = field.rooms[i]
-		if i == 0 or rm.get("boss", false) or rm.get("camp", false) or rm.get("midb", false) or rm.get("safe", false) or rm.get("filler", false):
+		if i == 0 or rm.get("boss", false) or rm.get("camp", false) or rm.get("midb", false) or rm.get("safe", false) or rm.get("filler", false) or rm.get("shop", false):
 			continue
 		cand.append(rm)
 	var placed: Array = []
@@ -2091,7 +2085,7 @@ func _build_salt_altar() -> void:
 	var cand: Array = []
 	for i in field.rooms.size():
 		var rm: Dictionary = field.rooms[i]
-		if i == 0 or rm.get("boss", false) or rm.get("camp", false) or rm.get("midb", false) or rm.get("safe", false) or rm.get("altar", false) or rm.get("filler", false):
+		if i == 0 or rm.get("boss", false) or rm.get("camp", false) or rm.get("midb", false) or rm.get("safe", false) or rm.get("altar", false) or rm.get("filler", false) or rm.get("shop", false):
 			continue
 		cand.append(rm)
 	if cand.is_empty():
@@ -2190,7 +2184,7 @@ func _build_haz() -> void:
 	for kind in kinds:
 		for ri in field.rooms.size():
 			var rm: Dictionary = field.rooms[ri]
-			if ri == 0 or rm.get("safe", false) or rm.get("boss", false) or rm.get("midb", false) or rm.get("camp", false):
+			if ri == 0 or rm.get("safe", false) or rm.get("boss", false) or rm.get("midb", false) or rm.get("camp", false) or rm.get("shop", false):
 				continue
 			var rng := RandomNumberGenerator.new()
 			rng.seed = absi(int(rm.cx) * 13 + int(rm.cy) * 7 + Game.act * 101) + Game.run_seed + 7 + kind.length() * 991 + haz.size() * 31
@@ -2348,7 +2342,7 @@ func _build_hearths() -> void:
 		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = Game.run_seed + Game.act * 31 + 5
-	var rs: Array = field.rooms.filter(func(r): return not r.get("boss", false) and not r.get("midb", false) and not r.get("camp", false))
+	var rs: Array = field.rooms.filter(func(r): return not r.get("boss", false) and not r.get("midb", false) and not r.get("camp", false) and not r.get("shop", false))
 	if rs.is_empty():
 		return
 	var rest: Array = rs.slice(1)

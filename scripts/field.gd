@@ -42,7 +42,7 @@ var a := PackedByteArray()
 var br: Dictionary = {}      # 보스방 {cx, cy, R, sq}
 
 var _rs := 0                 # seeded() 상태
-var camp_smithy := true      # 야영지 대장간 건물 자리 비우기
+var camp_smithy := true      # 상점(대장간) 방 건물 자리 비우기
 
 
 # ------------------------------------------------------------------ 웹판 난수·노이즈 (값이 같아야 모양이 같아요)
@@ -299,6 +299,14 @@ func _gen_rooms(ai: int, act: Dictionary, diff: int, ep: int) -> void:
 	alt = _shuffle(alt).slice(0, _ri(3))
 	for i in alt:
 		rooms[i]["altar"] = true
+	# 상점(대장간) 방: 시작·야영지·중간 보스·보스·제단 방을 뺀 방 중 하나를 무작위로 (원정마다 같은 자리)
+	var shp: Array = []
+	for i in range(1, rooms.size()):
+		var r: Dictionary = rooms[i]
+		if not r.get("midb", false) and not r.get("safe", false) and not r.get("boss", false) and not r.get("altar", false):
+			shp.append(i)
+	if camp_smithy and not shp.is_empty():
+		rooms[shp[absi(_i32(Game.run_seed * 31 + ai * 7919 + ep * 53 + diff * 17 + 4242)) % shp.size()]]["shop"] = true   # 다른 무작위 순서는 건드리지 않게 따로 뽑아요
 	# 채움 방: 격자 사각형 안 빈 칸을 전부 채우고 넓은 통로로 이어요 → 열린 필드
 	var occ := {}
 	for k in gpos.size():
@@ -401,7 +409,7 @@ func _open_shapes(seed_v: int) -> void:
 				var al := (_rnd() - 0.5) * 500
 				holes.append({"rect": true, "x": rm.cx + al - L / 2 if hor else rm.cx + off - Tk / 2,
 					"y": rm.cy + off - Tk / 2 if hor else rm.cy + al - L / 2, "w": L if hor else Tk, "h": Tk if hor else L})
-		elif not rm.safe and not is_b and not is_m:
+		elif not rm.safe and not is_b and not is_m and not rm.get("shop", false):
 			var hl := decor == "hell"
 			var n := (1 if hl else 2) + int(_rnd() * 3)
 			for k in n:
@@ -578,9 +586,9 @@ func _build_mask() -> void:
 		for k in cw * ch:
 			if a[k] == 1 and seen[k] == 0:
 				a[k] = 0
-	# 야영지 대장간 건물 자리
+	# 상점(대장간) 건물 자리
 	for rm in rooms:
-		if camp_smithy and rm.get("camp", false):
+		if camp_smithy and rm.get("shop", false):
 			var fx0: float = rm.cx - 196
 			var fy0: float = rm.cy - 60 - 112
 			var fx1: float = rm.cx + 196
