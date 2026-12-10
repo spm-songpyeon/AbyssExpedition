@@ -85,7 +85,7 @@ func _process(dt: float) -> bool:
 			if e.position.distance_to(p.position) < 900 and e.boss == "" and not e.proxy:
 				e.aggro = false
 				e.calm_t = 999.0
-	if st > 2.0 and st < 30.0:
+	if st > 2.0 and st < 17.0:
 		p.target = null
 		p.path = PackedVector2Array()
 		p.cold = minf(p.cold, 50.0)
@@ -123,7 +123,15 @@ func _process(dt: float) -> bool:
 			j.jail_src = null
 		if st > 15.0 and once("hout"):
 			w.hearths_out()
-		if st > 19.0 and once("end"):
+		if st > 17.0 and once("mid"):   # 방장이 중간보스 방에 들어감 → 참가자도 방 안으로
+			var b: Dictionary = w.mid_room
+			if not b.is_empty() and w.mid_ref:
+				w.mid_ref.stun = 999.0
+				p.position = w.dungeon.fpos(Vector2(b.cx, b.cy)) + Vector2(0, 90)
+				p.reset_physics_interpolation()
+		if st > 18.5 and once("chk_mid_h"):
+			_ok(w.seal.get("kind") == "mid", "방장: 중간보스 방 닫힘")
+		if st > 21.0 and once("end"):
 			print("[host] 결과: 실패 %d개" % fails)
 			return true
 	else:
@@ -152,6 +160,9 @@ func _process(dt: float) -> bool:
 			root.get_viewport().get_texture().get_image().save_png("res://tools/_shots/ns_jail.png")
 		if st > 16.5 and once("chk_hout"):
 			_ok(not w.hearths[0].used and not w.hearths[1].used, "엘퀴네스 50%: 모닥불 꺼짐이 참가자 화면에도")
+		if st > 19.5 and once("chk_mid"):
+			_ok(w.seal.get("kind") == "mid" and w.in_seal(p.position), "방장이 중간보스 방에 들어가면 참가자도 방 안으로 옮겨지고 닫힘")
+			root.get_viewport().get_texture().get_image().save_png("res://tools/_shots/ns_seal.png")
 			print("[join] 결과: 실패 %d개" % fails)
 			return true
 	return false

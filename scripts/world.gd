@@ -13,6 +13,7 @@ var player: Player
 var in_town := false
 var act_i := 0                  # 이 장면의 막 번호 (막을 깨면 Game.act는 바로 다음 막으로 바뀌어요)
 var boss_ref: Enemy = null
+var mid_room: Dictionary = {}  # 중간보스 방 {cx, cy, R, sq, doors}
 var mid_ref: Enemy = null      # 중간 보스 (화면 위 체력바)
 var cleared := false
 var portal_pos := Vector2.INF   # 열린 포털 위치 (없으면 INF)
@@ -491,7 +492,10 @@ func _populate_field() -> void:
 				if rm.get("boss", false) and key == str(act_def.boss):
 					boss_ref = spawn_enemy(key, c)
 				elif rm.get("midb", false):
-					spawn_enemy(key, c)
+					var mb := spawn_enemy(key, c)
+					if mb and mb.boss == "mid":
+						mid_ref = mb
+						mid_room = rm
 				else:
 					var e := spawn_enemy(key, dungeon.random_floor_near(c, float(rm.R) * 0.8))
 					if e and not rm.get("boss", false) and not rm.get("midb", false):
@@ -1492,8 +1496,9 @@ func run_end(win: bool, gave_up := false) -> void:
 	hud.show_result(win, sub, int(r.got), int(r.total))
 
 
-## 보스방 봉인 ------------------------------------------------
-## 보스방(field.br) 안쪽 85%까지 들어오면 닫히고, 보스가 죽으면 열려요.
+## 보스방·중간보스 방 봉인 ------------------------------------------------
+## 방 안쪽 85%까지 들어오면 닫히고, 그 보스가 죽으면 열려요.
+## 닫힐 때 모두 방 안으로 옮겨요: 내 용병·소환수, 멀티면 다른 사람도 (Net.wev "seal").
 ## 닫힌 동안 플레이어가 방 밖(반지름 R)으로 나가면 방 안으로 되돌려요. 점멸·순간이동은 in_seal 로 도착점을 미리 막아요.
 func in_seal(p: Vector2) -> bool:
 	if seal.is_empty():
@@ -1503,11 +1508,22 @@ func in_seal(p: Vector2) -> bool:
 	return maxf(absf(v.x), absf(v.y)) <= lim if seal.sq else v.length() <= lim
 
 
+## 봉인할 방들: [종류, 방, 보스]
+func _seal_rooms() -> Array:
+	var r: Array = []
+	if not field.br.is_empty():
+		r.append(["boss", field.br, boss_ref])
+	if not mid_room.is_empty():
+		r.append(["mid", mid_room, mid_ref])
+	return r
+
+
 func _seal_tick() -> void:
-	if field == null or field.br.is_empty() or player == null:
+	if field == null or player == null:
 		return
-	var alive := boss_ref != null and is_instance_valid(boss_ref) and not boss_ref.dead
 	if not seal.is_empty():
+		var sb = seal.get("who")
+		var alive: bool = sb != null and is_instance_valid(sb) and not sb.dead
 		if not alive or player.dead:
 			_unseal()
 			return
@@ -1522,14 +1538,53 @@ func _seal_tick() -> void:
 			player._dash = {}
 			player.path = PackedVector2Array()
 		return
-	if not alive or player.dead:
+	if player.dead:
 		return
-	var b: Dictionary = field.br
-	var c := dungeon.fpos(Vector2(b.cx, b.cy))
-	seal = {"c": c, "R": float(b.R), "sq": bool(b.sq)}
-	if not in_seal(player.position) or player.position.distance_to(c) > float(b.R) * 0.85:
+	for q in _seal_rooms():
+		var who = q[2]
+		if who == null or not is_instance_valid(who) or who.dead:
+			continue
+		var b: Dictionary = q[1]
+		var c := dungeon.fpos(Vector2(b.cx, b.cy))
+		seal = {"c": c, "R": float(b.R), "sq": bool(b.sq)}
+		if in_seal(player.position) and player.position.distance_to(c) <= float(b.R) * 0.85:
+			_seal_close(str(q[0]), true)
+			return
 		seal = {}
+
+
+## 봉인 닫기. mine = 내가 들어가서 닫힘 (다른 사람에게 알려요). 아니면 다른 사람이 들어가서 나를 데려가요
+func _seal_close(kind: String, mine: bool) -> void:
+	var q: Array = []
+	for x in _seal_rooms():
+		if x[0] == kind:
+			q = x
+	if q.is_empty() or q[2] == null or not is_instance_valid(q[2]) or q[2].dead:
 		return
+	var b: Dictionary = q[1]
+	var c := dungeon.fpos(Vector2(b.cx, b.cy))
+	_unseal()
+	seal = {"c": c, "R": float(b.R), "sq": bool(b.sq), "who": q[2], "kind": kind}
+	if mine:
+		Net.wev("seal", [kind])
+	elif not player.dead:   # 다른 사람이 들어감 → 나도 방 안으로
+		player.position = _seal_spot(c, b, 0)
+		player.reset_physics_interpolation()
+		player._dash = {}
+		player.path = PackedVector2Array()
+	# 전체 이동: 내 용병·소환수도 방 안으로
+	var k := 1
+	for m in mercs:
+		if is_instance_valid(m) and not m.dead and not in_seal(m.position):
+			m.position = _seal_spot(c, b, k)
+			m.reset_physics_interpolation()
+			m.path = PackedVector2Array()
+			k += 1
+	for s in ent_layer.get_children():
+		if s is Summon and not s.puppet and not s.still and not in_seal(s.position):
+			s.position = _seal_spot(c, b, k)
+			s._path = PackedVector2Array()
+			k += 1
 	# 문 자리에 붉은 결계
 	var fx := Node2D.new()
 	ent_layer.add_child(fx)
@@ -1547,7 +1602,22 @@ func _seal_tick() -> void:
 		tw.tween_property(bar, "modulate:a", 1.0, 0.6)
 	seal.fx = fx
 	FX.ring(fx_layer, player.position, 90, Color(1, 0.3, 0.25), 0.6)
-	log_msg("보스방이 닫혔어요! 보스를 쓰러뜨려야 나갈 수 있어요.", Color(1, 0.55, 0.45))
+	if kind == "mid":
+		log_msg("중간보스 방이 닫혔어요! 중간보스를 쓰러뜨려야 나갈 수 있어요.", Color(1, 0.55, 0.45))
+	else:
+		log_msg("보스방이 닫혔어요! 보스를 쓰러뜨려야 나갈 수 있어요.", Color(1, 0.55, 0.45))
+
+
+## 방 안쪽 자리 (입구 쪽에서 조금 안으로, 번호마다 옆으로 벌려요)
+func _seal_spot(c: Vector2, b: Dictionary, i: int) -> Vector2:
+	var din := Vector2.DOWN
+	if b.doors.size() > 0:
+		din = Vector2(b.doors[0].dx, b.doors[0].dy)
+	var side := din.orthogonal() * float((i + 1) / 2 * (1 if i % 2 == 1 else -1)) * 46.0
+	var p := c + din * float(b.R) * 0.55 + side
+	while not dungeon.walkable(p) and p.distance_to(c) > 20:
+		p = p.move_toward(c, 16)
+	return p
 
 
 func _unseal() -> void:
@@ -2395,6 +2465,9 @@ func net_wev(kind: String, a: Array, _peer: int) -> void:
 			EZone.from_net(self, a)
 		"st":
 			status_on(player, str(a[0]), float(a[1]))
+		"seal":   # 다른 사람이 보스·중간보스 방에 들어가 닫힘 → 나도 데려가요
+			if seal.is_empty():
+				_seal_close(str(a[0]), false)
 		"jail":
 			var e: Enemy = eid.get(int(a[0]))
 			if e and not e.dead:
