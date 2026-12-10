@@ -128,7 +128,7 @@ func calc() -> void:
 		"rng": float(def.rng), "spd": float(def.spd),
 		"cr": 0.0, "cdm": 0.0,
 		"mr": 1.4 + L * 0.2, "rg": 0.15 + L * 0.035,
-		"ls": 0.0, "th": 0.0, "ha": 0.0, "cs": 0.0, "apm": 0.0, "mag": 0.0, "bd": 0.0, "pet": 0.0, "ally": 0.0, "ms": 0.0,
+		"ls": 0.0, "th": 0.0, "thf": 0.0, "ha": 0.0, "cs": 0.0, "apm": 0.0, "mag": 0.0, "bd": 0.0, "pet": 0.0, "ally": 0.0, "ms": 0.0,
 		"gm": 0.0, "khB": 0.0, "km": 0.0,
 		"bas": 0.0, "skd": 0.0, "kh": 0.0, "healp": 0.0, "buffp": 0.0, "shp": 0.0, "xpm": 0.0,
 	}
@@ -932,6 +932,9 @@ func take_hit(raw: float, magic: bool, src: Node) -> void:
 	var th := float(stats.get("th", 0.0))
 	if th > 0 and src is Enemy and not src.dead and src.position.distance_to(position) < 220:
 		src.take_hit(d * th, false, null, false)
+	var thf := float(stats.get("thf", 0.0))   # 고정 피해 반사 (징 박힌 방패): 맞을 때마다 방어력 무시 고정 피해
+	if thf > 0 and src is Enemy and not src.dead and src.position.distance_to(position) < 220:
+		src.take_hit(thf, false, null, false, false, true)
 	sprite.hurt = 0.15
 	FX.text_at(world.fx_layer, position + Vector2(0, -50), ("%.1f" % d) if d < 10 else str(int(d)), Color(1, 0.42, 0.36), 15)
 	if hp <= 0 and Meta.up_r("undying") > 0 and not Game.undy:   # 휘장 강화 '불사의 각인': 원정당 1번

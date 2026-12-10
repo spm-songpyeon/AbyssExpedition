@@ -5,8 +5,8 @@ var t := 0.0
 var step := -1
 var w
 var pre := "shop"
-const TABS := ["t1", "t2", "t2", "t3", "util"]
-const SEL := ["sword", "dagger", "glasses", "", ""]
+const TABS := ["t1", "t2", "t3", "t3", "util"]
+const SEL := ["sword", "dagger", "pilj", "slime", ""]
 
 func _initialize() -> void:
 	var a := OS.get_cmdline_user_args()
@@ -44,10 +44,16 @@ func _process(dt: float) -> bool:
 		var G0 = root.get_node("DB")
 		var n1 := 0
 		var n2 := 0
+		var n3 := 0
 		for k in G0.items:
 			n1 += 1 if int(G0.items[k].t) == 1 else 0
 			n2 += 1 if int(G0.items[k].t) == 2 else 0
-		_ok(n1 == 11 and n2 == 22, "아이템: 기본 %d개, 레어 %d개" % [n1, n2])
+			n3 += 1 if int(G0.items[k].t) == 3 else 0
+		_ok(n1 == 11 and n2 == 22 and n3 == 27, "아이템: 일반 %d개, 레어 %d개, 전설 %d개" % [n1, n2, n3])
+		var tabs: Array = []
+		for tb in w.hud.shop.TABS:
+			tabs.append(tb[1])
+		_ok(not "신화" in tabs, "신화 탭은 숨김 → %s" % str(tabs))
 		# 레어 조합: 장검 2개 가진 채로 예리한 장검 → 모자란 장검 1개 값 + 조합비, 돌 1
 		var g1: int = p.gold
 		var bp: Dictionary = g.buy_plan("ksword")
@@ -59,6 +65,22 @@ func _process(dt: float) -> bool:
 		g1 = p.gold
 		w.hud.shop._try_buy("robin")
 		_ok(g.inv == ["lgem", "robin"] and p.gold == g1 - 520, "로빈훗의 모자: 화살깃 1·바람 망토 1 가진 채 → 화살깃 1개 값 180 + 조합비 340 = %dG, 칸 %s" % [g1 - p.gold, str(g.inv)])
+		# 전설 조합: 예리한 장검 2개 가진 채 라구르 대검 → 녹슨 장검 250 + 조합비 450, 돌 3
+		g.inv = ["ksword", "ksword"]
+		p.stones = 9
+		g1 = p.gold
+		var bp3: Dictionary = g.buy_plan("ragur")
+		w.hud.shop._try_buy("ragur")
+		_ok(int(bp3.gold) == 700 and g.inv == ["ragur"] and p.gold == g1 - 700 and p.stones == 6, "라구르 대검 조합: 예리한 장검 2개 + 녹슨 장검 값 → %dG · 돌 %d, 칸 %s" % [int(bp3.gold), int(bp3.stones), str(g.inv)])
+		_ok(g.sell_value("ragur") == 1620, "라구르 대검 판매값 = 2700 × 60%% = %dG" % g.sell_value("ragur"))
+		g.inv = []
+		var bp4: Dictionary = g.buy_plan("doomb")
+		_ok(int(bp4.gold) == 2500 and int(bp4.stones) == 5, "파멸의 대검을 맨손에서: %dG · 돌 %d (2500G · 돌 5)" % [int(bp4.gold), int(bp4.stones)])
+		var tot_ok := true
+		for k in G0.items:
+			if int(G0.items[k].t) == 3 and int(g.buy_plan(k).stones) != 5:
+				tot_ok = false
+		_ok(tot_ok, "전설 27개 모두 맨손에서 사면 마법의 돌 5개")
 		g.inv = ["lgem", "lgem", "lgem", "lgem", "lgem", "lgem"]
 		_ok(g.can_buy("bshield", 9999, 9) == "아이템 칸이 가득 찼어요" and g.can_buy("lorb", 9999, 9) == "", "칸이 가득 차면 재료 없는 조합은 막고, 재료를 쓰는 조합(생명의 보주)은 돼요")
 		g.inv = []
@@ -68,8 +90,8 @@ func _process(dt: float) -> bool:
 		root.get_node("Meta").run = {"inv": g.inv, "carry": g.carry, "myth": g.myth, "mercs": []}
 		root.get_node("Meta").resume()
 		_ok(g.inv == ["sword"] and g.myth == "" and int(g.carry.gold) == 100 + 960 + 1830, "옛 아이템(파멸의 대검·불멸의 요새)은 빼고 골드로 돌려줌 → %s, 골드 %d" % [str(g.inv), int(g.carry.gold)])
-		g.inv = ["sword", "sword", "cloak", "scope", "dust", "lgem"]
-		p.gold = 700
+		g.inv = ["robin", "scope", "lgem", "lgem", "dust", "sword"]
+		p.gold = 1500
 		p.calc()
 		for k in 6:
 			g.inv.append("x%d" % k) if false else null

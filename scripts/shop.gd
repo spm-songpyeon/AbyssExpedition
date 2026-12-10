@@ -7,7 +7,7 @@ extends Control
 const GOLD := Color(0.95, 0.76, 0.31)
 const STONE := Color(0.56, 0.89, 1)
 const EDGE := Color(0.55, 0.45, 0.3, 0.9)
-const TABS := [["t1", "일반"], ["t2", "레어"], ["t3", "전설"], ["t4", "신화"], ["util", "유틸"], ["skill", "스킬"], ["merc", "용병"]]
+const TABS := [["t1", "일반"], ["t2", "레어"], ["t3", "전설"], ["util", "유틸"], ["skill", "스킬"], ["merc", "용병"]]   # 신화(t4)는 아직 없어서 숨겨요
 const TIER_N := ["", "일반", "레어", "전설", "신화"]
 const TIER_C := [Color.WHITE, Color(0.78, 0.68, 0.55), Color(0.8, 0.85, 0.92), Color(1, 0.82, 0.35), Color(1, 0.55, 0.25)]
 const STAT_N := {
@@ -16,6 +16,7 @@ const STAT_N := {
 	"as": ["공격 속도", 1], "ha": ["스킬 가속", 1], "mr": ["마나 재생/초", 0], "rg": ["체력 재생/초", 0],
 	"cs": ["시전 속도", 1], "apm": ["주문력", 1], "bd": ["엘리트·보스 피해", 1],
 	"pet": ["소환물 피해", 1], "ally": ["아군 회복·보호", 1],
+	"ms": ["이동 속도", 1], "healp": ["회복량", 1], "shp": ["보호막량", 1], "thf": ["피해 반사(고정)", 0],
 }
 
 var world: Node
@@ -337,7 +338,6 @@ func _detail(gold: int, stones: int) -> Control:
 	# 조합식
 	var r: Dictionary = Game.recipe(sel)
 	if not r.is_empty():
-		v.add_child(_lbl("조합식", 14, Color(0.8, 0.74, 0.62), font))
 		var cc := CenterContainer.new()
 		cc.add_child(_tree(sel))
 		v.add_child(cc)
@@ -366,16 +366,14 @@ func _detail(gold: int, stones: int) -> Control:
 	var bp := Game.buy_plan(sel)
 	var why := Game.can_buy(sel, gold, stones)
 	var u: Array = bp.used
-	if u.size() > 0:
-		v.add_child(_lbl("가진 재료 %d개를 써요" % u.size(), 13, GOLD, font_r))
 	var buy := Button.new()
-	buy.text = "구매  %dG%s" % [int(bp.gold), "  · 돌 %d" % int(bp.stones) if int(bp.stones) > 0 and who < 0 else ""]
+	buy.text = "구매  %dG%s%s" % [int(bp.gold), "  · 돌 %d" % int(bp.stones) if int(bp.stones) > 0 and who < 0 else "", "   (가진 재료 %d개 사용)" % u.size() if u.size() > 0 else ""]
 	if why != "":
 		buy.text = "%s  (%dG)" % [why, int(bp.gold)]
 		buy.disabled = true
 	buy.custom_minimum_size = Vector2(0, 40)
 	buy.add_theme_font_override("font", font)
-	buy.add_theme_font_size_override("font_size", 17)
+	buy.add_theme_font_size_override("font_size", 16)
 	var id := sel
 	buy.pressed.connect(func(): _try_buy(id))
 	v.add_child(buy)
@@ -400,8 +398,8 @@ func _mini_btn(id: String, sz: int, own: bool, dim: bool) -> Button:
 
 
 ## 조합식 나무: 위에 완성 아이템, 아래에 재료 (재료의 재료도 한 층 더). 가진 재료는 금색, 그 아래는 흐리게
-const TREE_SZ := [46, 38, 32]
-const TREE_GAP := 18
+const TREE_SZ := [40, 34, 28]
+const TREE_GAP := 12
 
 
 func _tsz(d: int) -> int:
@@ -431,7 +429,7 @@ func _tree(id: String) -> Control:
 	var lines: Array = []
 	var pool: Array = Game.inv.duplicate()
 	var w := _tree_w(id, 0)
-	var hb := _tree_place(root, id, 0, 0.0, w, pool, true, false, lines)
+	var hb := _tree_place(root, id, 0, 0.0, w, pool, true, false, false, lines)
 	root.custom_minimum_size = Vector2(w, hb)
 	root.draw.connect(func():
 		for l in lines:
@@ -439,11 +437,8 @@ func _tree(id: String) -> Control:
 	return root
 
 
-func _tree_place(root: Control, id: String, d: int, x: float, w: float, pool: Array, top: bool, dim: bool, lines: Array) -> float:
-	var own := false
-	if not top and not dim and id in pool:
-		pool.erase(id)
-		own = true
+## own = 이 재료를 이미 가졌어요 (부모가 정해 줘요: 바로 아래 재료부터 먼저 칸에서 찾아요 — Game._plan 과 같은 순서)
+func _tree_place(root: Control, id: String, d: int, x: float, w: float, pool: Array, top: bool, own: bool, dim: bool, lines: Array) -> float:
 	var sz := _tsz(d)
 	var cx := x + w / 2.0
 	var y := _tree_y(d)
@@ -464,6 +459,12 @@ func _tree_place(root: Control, id: String, d: int, x: float, w: float, pool: Ar
 	for c in r:
 		for k in int(r[c]):
 			kids.append(str(c))
+	var owned: Array = []   # 아이마다 가졌는지: 먼저 바로 아래 재료를 칸에서 빼요
+	for c in kids:
+		var o: bool = not (dim or own) and c in pool
+		if o:
+			pool.erase(c)
+		owned.append(o)
 	var tot := 0.0
 	for c in kids:
 		tot += _tree_w(c, d + 1)
@@ -471,11 +472,12 @@ func _tree_place(root: Control, id: String, d: int, x: float, w: float, pool: Ar
 	var pb := bottom
 	var ym := pb + TREE_GAP / 2.0 - 2.0
 	var yc := _tree_y(d + 1)
-	for c in kids:
+	for i in kids.size():
+		var c: String = kids[i]
 		var cw := _tree_w(c, d + 1)
 		var ccx := x0 + cw / 2.0
 		lines.append(PackedVector2Array([Vector2(cx, pb - 2), Vector2(cx, ym), Vector2(ccx, ym), Vector2(ccx, yc)]))
-		bottom = maxf(bottom, _tree_place(root, c, d + 1, x0, cw, pool, false, dim or own, lines))
+		bottom = maxf(bottom, _tree_place(root, c, d + 1, x0, cw, pool, false, owned[i], dim or own, lines))
 		x0 += cw
 	return bottom
 

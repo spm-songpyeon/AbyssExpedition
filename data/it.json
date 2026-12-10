@@ -453,5 +453,467 @@
    "dust": 1
   },
   "ic": "n_fshield"
+ },
+ "ragur": {
+  "id": "ragur",
+  "cat": "atk",
+  "n": "라구르 대검",
+  "t": 3,
+  "c": 450,
+  "s": {
+   "ad": 10,
+   "ls": 0.02
+  },
+  "r": {
+   "ksword": 2,
+   "sword": 1
+  },
+  "ic": "n_ragur"
+ },
+ "slayer": {
+  "id": "slayer",
+  "cat": "atk",
+  "n": "슬레어의 쌍검",
+  "t": 3,
+  "c": 600,
+  "s": {
+   "as": 0.65,
+   "cr": 0.25,
+   "ms": 0.1
+  },
+  "r": {
+   "gcloak": 1,
+   "kscope": 1,
+   "cloak": 1
+  },
+  "ic": "n_slayer"
+ },
+ "pilj": {
+  "id": "pilj",
+  "cat": "atk",
+  "n": "필중",
+  "t": 3,
+  "c": 920,
+  "s": {
+   "as": 0.15,
+   "cr": 0.4,
+   "cdm": 0.25
+  },
+  "r": {
+   "robin": 1,
+   "kscope": 1,
+   "scope": 1
+  },
+  "ic": "n_pilj"
+ },
+ "brapier": {
+  "id": "brapier",
+  "cat": "atk",
+  "n": "푸른 레이피어",
+  "t": 3,
+  "c": 500,
+  "s": {
+   "ad": 6,
+   "as": 0.3
+  },
+  "r": {
+   "dagger": 2
+  },
+  "ic": "n_brapier"
+ },
+ "bplate": {
+  "id": "bplate",
+  "cat": "atk",
+  "n": "피묻은 칠흑갑옷",
+  "t": 3,
+  "c": 400,
+  "s": {
+   "ad": 5,
+   "hp": 35,
+   "ha": 0.1
+  },
+  "r": {
+   "fsword": 1,
+   "farmor": 1,
+   "lgem": 1
+  },
+  "ic": "n_bplate"
+ },
+ "fblade": {
+  "id": "fblade",
+  "cat": "atk",
+  "n": "페어리 소드",
+  "t": 3,
+  "c": 500,
+  "s": {
+   "ad": 3,
+   "ha": 0.3
+  },
+  "r": {
+   "fsword": 1,
+   "fwing": 1
+  },
+  "ic": "n_fblade"
+ },
+ "hsword": {
+  "id": "hsword",
+  "cat": "atk",
+  "n": "조화의 검",
+  "t": 3,
+  "c": 850,
+  "s": {
+   "ad": 4,
+   "as": 0.15,
+   "hp": 25,
+   "ha": 0.06
+  },
+  "r": {
+   "dagger": 1,
+   "farmor": 1
+  },
+  "ic": "n_hsword"
+ },
+ "doomb": {
+  "id": "doomb",
+  "cat": "atk",
+  "n": "파멸의 대검",
+  "t": 3,
+  "c": 450,
+  "s": {
+   "ad": 8,
+   "cr": 0.15
+  },
+  "r": {
+   "ksword": 1,
+   "elfbow": 1,
+   "sword": 1
+  },
+  "ic": "n_doomb"
+ },
+ "acadhat": {
+  "id": "acadhat",
+  "cat": "ap",
+  "n": "아카데미 마법모자",
+  "t": 3,
+  "c": 550,
+  "s": {
+   "ap": 12
+  },
+  "r": {
+   "mstaff": 2,
+   "wand": 1
+  },
+  "ic": "n_acadhat"
+ },
+ "astral": {
+  "id": "astral",
+  "cat": "ap",
+  "n": "아스트랄 패스트",
+  "t": 3,
+  "c": 500,
+  "s": {
+   "ap": 4,
+   "cs": 0.25
+  },
+  "r": {
+   "mhat": 1,
+   "orb": 1,
+   "wand": 1
+  },
+  "ic": "n_astral"
+ },
+ "nolor": {
+  "id": "nolor",
+  "cat": "ap",
+  "n": "놀로어 백작의 반지",
+  "t": 3,
+  "c": 500,
+  "s": {
+   "cs": 0.2,
+   "ha": 0.2
+  },
+  "r": {
+   "orb": 1,
+   "fwing": 1
+  },
+  "ic": "n_nolor"
+ },
+ "arcst": {
+  "id": "arcst",
+  "cat": "ap",
+  "n": "아크 스태프",
+  "t": 3,
+  "c": 400,
+  "s": {
+   "ap": 7,
+   "ha": 0.1
+  },
+  "r": {
+   "fring": 2
+  },
+  "ic": "n_arcst"
+ },
+ "ysap": {
+  "id": "ysap",
+  "cat": "ap",
+  "n": "세계수의 수액",
+  "t": 3,
+  "c": 200,
+  "s": {
+   "mp": 250,
+   "mr": 2.2,
+   "ha": 0.15
+  },
+  "r": {
+   "fwing": 1,
+   "sstone": 1,
+   "scrys": 1
+  },
+  "ic": "n_ysap"
+ },
+ "klupa": {
+  "id": "klupa",
+  "cat": "ap",
+  "n": "클루파의 스태프",
+  "t": 3,
+  "c": 600,
+  "s": {
+   "ap": 5,
+   "mp": 450,
+   "mr": 2
+  },
+  "r": {
+   "sstone": 1,
+   "glasses": 1,
+   "scrys": 1
+  },
+  "ic": "n_klupa"
+ },
+ "ygrace": {
+  "id": "ygrace",
+  "cat": "ap",
+  "n": "세계수의 자애",
+  "t": 3,
+  "c": 300,
+  "s": {
+   "ap": 3,
+   "ha": 0.15,
+   "healp": 0.1,
+   "shp": 0.1
+  },
+  "r": {
+   "fring": 1,
+   "ftear": 1
+  },
+  "ic": "n_ygrace"
+ },
+ "blessr": {
+  "id": "blessr",
+  "cat": "ap",
+  "n": "회복의 수혜",
+  "t": 3,
+  "c": 350,
+  "s": {
+   "ap": 3,
+   "mp": 450,
+   "mr": 1.5,
+   "healp": 0.1,
+   "shp": 0.1
+  },
+  "r": {
+   "sstone": 1,
+   "glasses": 1
+  },
+  "ic": "n_blessr"
+ },
+ "hstaff": {
+  "id": "hstaff",
+  "cat": "ap",
+  "n": "조화의 스태프",
+  "t": 3,
+  "c": 550,
+  "s": {
+   "ap": 6,
+   "ha": 0.05,
+   "cs": 0.1,
+   "mp": 100,
+   "mr": 1
+  },
+  "r": {
+   "mhat": 1,
+   "fring": 1,
+   "scrys": 1,
+   "mgem": 1
+  },
+  "ic": "n_hstaff"
+ },
+ "forb": {
+  "id": "forb",
+  "cat": "ap",
+  "n": "페어리 오브",
+  "t": 3,
+  "c": 400,
+  "s": {
+   "ap": 6,
+   "ha": 0.1,
+   "mp": 250
+  },
+  "r": {
+   "fring": 1,
+   "fear": 1,
+   "wand": 1
+  },
+  "ic": "n_forb"
+ },
+ "taeguk": {
+  "id": "taeguk",
+  "cat": "ap",
+  "n": "태극부채",
+  "t": 3,
+  "c": 450,
+  "s": {
+   "ad": 4,
+   "ap": 4,
+   "as": 0.15,
+   "ha": 0.05
+  },
+  "r": {
+   "dagger": 1,
+   "fring": 1
+  },
+  "ic": "n_taeguk"
+ },
+ "gogok": {
+  "id": "gogok",
+  "cat": "ap",
+  "n": "곡옥",
+  "t": 3,
+  "c": 500,
+  "s": {
+   "ad": 6,
+   "ap": 6
+  },
+  "r": {
+   "ksword": 1,
+   "mstaff": 1
+  },
+  "ic": "n_gogok"
+ },
+ "yroot": {
+  "id": "yroot",
+  "cat": "def",
+  "n": "세계수 뿌리",
+  "t": 3,
+  "c": 350,
+  "s": {
+   "hp": 25,
+   "rg": 0.8,
+   "mp": 100,
+   "mr": 1
+  },
+  "r": {
+   "score": 1,
+   "sstone": 1
+  },
+  "ic": "n_yroot"
+ },
+ "ratir": {
+  "id": "ratir",
+  "cat": "def",
+  "n": "라티 식 생명 반지",
+  "t": 3,
+  "c": 300,
+  "s": {
+   "hp": 50,
+   "rg": 0.8,
+   "ha": 0.05
+  },
+  "r": {
+   "score": 1,
+   "farmor": 1
+  },
+  "ic": "n_ratir"
+ },
+ "spiked": {
+  "id": "spiked",
+  "cat": "def",
+  "n": "징 박힌 방패",
+  "t": 3,
+  "c": 400,
+  "s": {
+   "ar": 45,
+   "thf": 7
+  },
+  "r": {
+   "bshield": 2
+  },
+  "ic": "n_spiked"
+ },
+ "ruby": {
+  "id": "ruby",
+  "cat": "def",
+  "n": "아틸레 루비 반지",
+  "t": 3,
+  "c": 200,
+  "s": {
+   "hp": 45,
+   "ar": 25
+  },
+  "r": {
+   "gshield": 1,
+   "lorb": 1,
+   "buck": 1
+  },
+  "ic": "n_ruby"
+ },
+ "orcb": {
+  "id": "orcb",
+  "cat": "def",
+  "n": "오크 벨트",
+  "t": 3,
+  "c": 300,
+  "s": {
+   "hp": 35,
+   "ar": 20,
+   "rg": 0.8
+  },
+  "r": {
+   "gshield": 1,
+   "score": 1,
+   "buck": 1
+  },
+  "ic": "n_orcb"
+ },
+ "atlu": {
+  "id": "atlu",
+  "cat": "def",
+  "n": "아틀루 기사의 망토",
+  "t": 3,
+  "c": 300,
+  "s": {
+   "hp": 23,
+   "ar": 17,
+   "ha": 0.1
+  },
+  "r": {
+   "fshield": 1,
+   "farmor": 1
+  },
+  "ic": "n_atlu"
+ },
+ "slime": {
+  "id": "slime",
+  "cat": "def",
+  "n": "슬라임 갑옷",
+  "t": 3,
+  "c": 450,
+  "s": {
+   "hp": 90
+  },
+  "r": {
+   "lorb": 2,
+   "lgem": 2
+  },
+  "ic": "n_slime"
  }
 }

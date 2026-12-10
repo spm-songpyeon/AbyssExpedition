@@ -151,20 +151,31 @@ func recipe(id: String) -> Dictionary:
 
 
 ## 재료를 하나씩 풀어서 셈해요. pool 에 있는 재료는 빼서 쓰고, 없는 재료는 새로 사는 값을 더해요.
-## 돌려주는 값: [골드, 마법의 돌]
+## 바로 아래 재료를 먼저 칸에서 찾고, 없는 것만 그 재료의 재료로 내려가요. 돌려주는 값: [골드, 마법의 돌]
 func _plan(id: String, pool: Array, top: bool) -> Array:
 	if not top and id in pool:
 		pool.erase(id)
 		return [0, 0]
 	var g := price(id)
 	var s: int = STONE_COST[int(DB.items[id].t)]
+	for c in missing_parts(id, pool):
+		var sub := _plan(str(c), pool, true)
+		g += int(sub[0])
+		s += int(sub[1])
+	return [g, s]
+
+
+## 조합식의 바로 아래 재료 중 칸(pool)에 있는 것은 빼서 쓰고, 없는 재료 목록을 돌려줘요
+func missing_parts(id: String, pool: Array) -> Array:
+	var need: Array = []
 	var r := recipe(id)
 	for c in r:
 		for k in int(r[c]):
-			var sub := _plan(str(c), pool, false)
-			g += int(sub[0])
-			s += int(sub[1])
-	return [g, s]
+			if str(c) in pool:
+				pool.erase(str(c))
+			else:
+				need.append(str(c))
+	return need
 
 
 ## 지금 아이템 칸으로 이 아이템을 살 때: {gold, stones, left(남는 칸 목록), used(쓰는 재료)}

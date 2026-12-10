@@ -96,6 +96,7 @@ func calc() -> void:
 		"hm": float(b.get("hm", 1.0)),
 		"aoe": float(b.get("aoe", 1.0)),
 		"bd": 0.0,
+		"thf": 0.0,
 	}
 	# 대장간 아이템 (용병 골드로 산 것): 용병이 쓰는 능력치만 더해요
 	if slot < Game.mercs.size():
@@ -141,7 +142,7 @@ func place_near_player() -> void:
 
 
 # ---------------------------------------------------------------- 피해·회복
-func take_hit(raw: float, magic: bool, _src: Node) -> void:
+func take_hit(raw: float, magic: bool, src: Node) -> void:
 	if dead or buff.has("inv"):
 		return
 	var d := raw * DB.armor_mul(float(stats.ar), magic)
@@ -153,6 +154,8 @@ func take_hit(raw: float, magic: bool, _src: Node) -> void:
 		shield -= ab
 		d -= ab
 	hp -= d
+	if float(stats.get("thf", 0.0)) > 0 and src is Enemy and not src.dead and src.position.distance_to(position) < 220:   # 고정 피해 반사
+		src.take_hit(float(stats.thf), false, null, false, false, true)
 	sprite.hurt = 0.15
 	FX.text_at(world.fx_layer, position + Vector2(0, -46), ("%.1f" % d) if d < 10 else str(int(d)), Color(1, 0.6, 0.5), 13)
 	if hp <= 0:
