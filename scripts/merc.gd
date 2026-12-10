@@ -246,7 +246,7 @@ func _physics_process(dt: float) -> void:
 
 
 func _pick_target(dt: float, p: Player) -> void:
-	if target and (not is_instance_valid(target) or target.dead or (target is Enemy and target.hide_t > 0) or target.position.distance_to(p.position) > 620):
+	if target and (not is_instance_valid(target) or target.dead or (target is Enemy and target.untargetable()) or target.position.distance_to(p.position) > 620):
 		target = null
 	_retgt -= dt
 	if target and _retgt > 0:
@@ -259,7 +259,7 @@ func _pick_target(dt: float, p: Player) -> void:
 	var best: Node2D = null
 	var bd := 1e9
 	for x in world.enemies():
-		if x.dead or x.hide_t > 0 or x.position.distance_to(p.position) > 480:
+		if x.dead or x.untargetable() or x.position.distance_to(p.position) > 480:
 			continue
 		var d: float = x.position.distance_to(position) + (0.0 if world.dungeon.line_clear(position, x.position) else 400.0)
 		if d < bd:

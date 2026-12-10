@@ -600,6 +600,11 @@ func _strike(p: Node2D) -> void:
 		if def.has("poison"):   # 독침 전갈: 3초 동안 독 (다른 사람 그림자면 그 사람에게)
 			world.status_on(p, "poison", dmg * 0.12)
 
+## 공격 대상으로 고를 수 없는지: 은신 중이거나, 대장이 살아 있는 무적 부하 (부하는 우리를 때리지만 우리는 안 때려요)
+func untargetable() -> bool:
+	return hide_t > 0 or (minion and is_instance_valid(leader) and not leader.dead)
+
+
 ## 이 몬스터가 해칠 수 있는 쪽: 플레이어 · 용병 · 다른 사람 그림자
 func _foes() -> Array:
 	var ts: Array = [world.player]

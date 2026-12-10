@@ -361,7 +361,7 @@ func _in_reach() -> Enemy:
 	var best: Enemy = null
 	var bd := INF
 	for e in world.enemies():
-		if e.dead or e.dummy or e.hide_t > 0:
+		if e.dead or e.dummy or e.untargetable():
 			continue
 		var d := position.distance_to(e.position)
 		if d > float(stats.rng) + e.radius + 4.0 or d >= bd:
@@ -378,7 +378,7 @@ func auto_target() -> Enemy:
 	var best: Enemy = null
 	var bd := INF
 	for e in world.enemies():
-		if e.dead or e.dummy or e.hide_t > 0:
+		if e.dead or e.dummy or e.untargetable():
 			continue
 		var d := position.distance_to(e.position)
 		if d > float(stats.rng) + e.radius + 60.0 or d >= bd:
@@ -464,7 +464,7 @@ func _physics_process(dt: float) -> void:
 		path = PackedVector2Array()
 		return
 
-	if is_instance_valid(target) and target is Enemy and target.hide_t > 0:   # 은신한 적: 놓쳐요
+	if is_instance_valid(target) and target is Enemy and target.untargetable():   # 은신한 적·무적 부하: 놓쳐요
 		target = null
 	var kv := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	if buff.has("confuse"):   # 혼란시키는 엘리트: 방향키가 반대

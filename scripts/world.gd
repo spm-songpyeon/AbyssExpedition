@@ -1908,7 +1908,7 @@ func auto_aim() -> Vector2:
 	var best: Enemy = null
 	var bd := 720.0
 	for e in _enemy_list:
-		if not e.dead and e.position.distance_to(player.position) < bd:
+		if not e.dead and not e.untargetable() and e.position.distance_to(player.position) < bd:
 			bd = e.position.distance_to(player.position)
 			best = e
 	if best:
@@ -1920,7 +1920,7 @@ func _click(p: Vector2, fresh: bool) -> void:
 	var best: Enemy = null
 	var bd := 1e9
 	for e in _enemy_list:
-		if e.dead:
+		if e.dead or e.untargetable():   # 은신·무적 부하는 클릭해도 공격하지 않아요
 			continue
 		var c: Vector2 = e.position + Vector2(0, -e.radius * 0.6)
 		var d := c.distance_to(p)

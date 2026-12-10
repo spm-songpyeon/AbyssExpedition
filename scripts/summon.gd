@@ -243,7 +243,7 @@ func _pick_target() -> Node2D:
 	var best: Node2D = null
 	var bd := 1e9
 	for e in world.enemies():
-		if e.dead:
+		if e.dead or e.untargetable():
 			continue
 		var d: float = e.position.distance_to(position) - (400.0 if e.marked > 0 else 0.0)
 		var far := 600.0 if free_ai else rng + 260
