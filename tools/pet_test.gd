@@ -1,5 +1,5 @@
 extends SceneTree
-## 강령술사 소환수 시험: 체력(강령술사 최대 체력 × 해골 35% · 지옥불 60%) · 밴시 무적 · 적이 소환수를 노리고 때림 · 죽으면 사라짐
+## 강령술사 소환수 시험: 체력(해골 30 + 강령술사 최대 체력 × 35% · 지옥불 100 + × 60%) · 암흑 의식 회복(10 + 주문력 100%) · 기본 공격력 없음 · 밴시 무적 · 적이 소환수를 노리고 때림 · 죽으면 사라짐
 ## 벽: 벽 너머 적에게 쏘지 않음 · 벽에 끼면 빠져나옴. 사진 tools/_shots/pet_hit.png
 var t := 0.0
 var step := -1
@@ -54,17 +54,27 @@ func _process(dt: float) -> bool:
 		1:
 			if t < 1.5: return false
 			var p = cs.player
+			var aim0: Vector2 = p.position + Vector2(100, 0)
 			var hpm: float = p.stats.hp
 			var sks := _pets("skel")
 			var hl := _pets("hell")
 			var bs := _pets("banshee")
 			_ok(sks.size() == 2 and hl.size() == 1 and bs.size() == 1, "소환: 해골 %d · 지옥불 %d · 밴시 %d" % [sks.size(), hl.size(), bs.size()])
-			_ok(not sks[0].inv and sks[0].mhp == round(hpm * 0.35), "해골 궁수 체력 %d (강령술사 %d × 35%%)" % [sks[0].mhp, hpm])
-			_ok(not hl[0].inv and hl[0].mhp == round(hpm * 0.6), "지옥불 정령 체력 %d (× 60%%)" % hl[0].mhp)
+			_ok(not sks[0].inv and sks[0].mhp == round(30 + hpm * 0.35), "해골 궁수 체력 %d (30 + 강령술사 %d × 35%%)" % [sks[0].mhp, hpm])
+			_ok(not hl[0].inv and hl[0].mhp == round(100 + hpm * 0.6), "지옥불 정령 체력 %d (100 + × 60%%)" % hl[0].mhp)
 			_ok(bs[0].inv and bs[0].take_hit(50.0, false, null) == 0.0, "밴시는 무적")
 			var pt: Array = cs.pet_targets()
 			_ok(pt.size() == 3 and not bs[0] in pt, "적이 노릴 수 있는 소환수 3 (밴시 빠짐)")
-			_ok(sks[0].mhp < hpm and hl[0].mhp < hpm, "소환수 체력이 강령술사보다 낮음")
+			_ok(sks[0].mhp < hl[0].mhp, "해골보다 지옥불 정령 체력이 높음")
+			var ap: float = p.skills._ap()
+			_ok(absf(sks[0].dmg_fn.call() - 0.45 * ap * p.skills.pet_mul()) < 0.01 and absf(hl[0].dmg_fn.call() - 0.6 * ap * p.skills.pet_mul()) < 0.01 and absf(bs[0].dmg_fn.call() - 0.5 * ap * p.skills.pet_mul()) < 0.01, "소환수 기본 공격력 없음 (주문력 %d → 해골 %.1f · 지옥불 %.1f · 밴시 %.1f)" % [ap, sks[0].dmg_fn.call(), hl[0].dmg_fn.call(), bs[0].dmg_fn.call()])
+			sks[0].hp = 1.0
+			hl[0].hp = 1.0
+			p.skills.cast(1, aim0)
+			var rv: float = (10.0 + ap) * p.res_mul()
+			_ok(absf(sks[0].hp - minf(sks[0].mhp, 1.0 + rv)) < 0.01 and absf(hl[0].hp - minf(hl[0].mhp, 1.0 + rv)) < 0.01, "암흑 의식(W): 해골 %.1f · 지옥불 정령 %.1f 로 회복 (10 + 주문력 %d = %.1f, 전체 회복 아님)" % [sks[0].hp, hl[0].hp, ap, rv])
+			sks[0].hp = sks[0].mhp
+			hl[0].hp = hl[0].mhp
 			var im: Image = root.get_viewport().get_texture().get_image()
 			im.get_region(Rect2i(im.get_width() / 2 - 300, im.get_height() / 2 - 190, 600, 340)).save_png("res://tools/_shots/pet_look.png")
 			# 레벨이 오르면 따라감
@@ -75,7 +85,7 @@ func _process(dt: float) -> bool:
 			if t < 1.2: return false
 			var p = cs.player
 			var sks := _pets("skel")
-			_ok(sks[0].mhp == round(p.stats.hp * 0.35), "레벨 10: 해골 체력도 따라 오름 (%d / 강령술사 %d)" % [sks[0].mhp, p.stats.hp])
+			_ok(sks[0].mhp == round(30 + p.stats.hp * 0.35), "레벨 10: 해골 체력도 따라 오름 (%d / 강령술사 %d)" % [sks[0].mhp, p.stats.hp])
 			# 적이 해골을 노리게: 해골 옆에 적, 강령술사는 멀리
 			sk = sks[0]
 			p.position = sk.position + Vector2(-260, 0)

@@ -1,12 +1,12 @@
 class_name Merc
 extends CharacterBody2D
 ## 용병: 마을 대장간 '용병' 탭에서 고용하는 AI 동료 (최대 3명). 웹판 mercNew·mercCalc·updMercs.
-## 플레이어 레벨을 따라 강해지고, 영웅 스킬 3~4개를 알아서 써요.
+## 플레이어 레벨을 따라 강해지고, 고른 영웅 빌드의 Q·W·E·R 을 알아서 써요.
 ## 쓰러지면 다음 맵에 들어갈 때 체력 50%로 되살아나요.
 
 var world: Node
 var h := "glad"
-var bi := 0                    # 용병 빌드 (data/mb.json 의 0/1)
+var bi := 0                    # 용병 빌드 = 영웅 빌드 순서 (data/builds.json · data/mb.json 의 0/1)
 var slot := 0                  # 몇 번째 용병인지 (따라가는 자리)
 var nm := ""
 var lv := 1
@@ -22,7 +22,7 @@ var undead := false            # 용병은 사람이라 false (강령술사 소�
 var face := 0.0
 var target: Node2D = null
 var sprite: HeroSprite
-var pets: Array = []           # 강령술사 소환 빌드의 해골 / 저격수 소환 빌드의 공성 전차
+var pets: Array = []           # 소환수: 해골 궁수·밴시·지옥불 정령·포탑
 var _acd := 0.5
 var _cd := [1.0, 2.0, 3.0, 4.0]
 var _retgt := 0.0
@@ -30,22 +30,35 @@ var _path := PackedVector2Array()
 var _repath := 0.0
 var _stuck := 0.0
 var _last := Vector2.ZERO
-var _sum_t := 1.0
 
-# 용병 스킬 (웹판 MSK 를 줄여서): [이름, 재사용, 필요 레벨, 종류, 기본 영웅 스킬 칸, 값]
-# 종류: aoe(내 주변) · at(대상 위치 범위) · shot(투사체) · fan(부채꼴 투사체) · heal(아군 회복) · shield(아군 보호막)
-#       guard(받는 피해 감소+회복) · haste(공속 버프) · taunt(도발+보호막) · save(아군 무적+회복)
-const MSK := {
-	"glad": [["회전 베기", 5, 1, "aoe", 0, 120], ["강철 의지", 14, 2, "guard", -1, 0], ["대지 분쇄", 40, 5, "aoe", 3, 200]],
-	"trk": [["화살비", 7, 1, "at", 0, 110], ["구르기 사격", 8, 2, "haste", -1, 3], ["추적 올가미", 9, 3, "shot", 2, 1], ["집중 사격", 30, 5, "haste", -1, 6]],
-	"sni": [["정조준 사격", 3, 1, "shot", 0, 0], ["전략 폭격", 45, 5, "at", 3, 160]],
-	"pri": [["은하의 마력", 8, 1, "heal", 0, 0.25], ["마법공학 방어막", 12, 2, "shield", 1, 0.15], ["구원", 40, 3, "heal", 2, 0.4], ["부활의 기도", 90, 5, "save", 3, 0]],
-	"nec": [["죽음의 숨결", 3, 1, "shot", 0, 0], ["뼈창", 6, 2, "fan", 3, 5], ["지옥불", 30, 5, "at", 3, 150]],
-	"barb": [["쪼개기", 4, 1, "aoe", 0, 150], ["피의 갈증", 14, 2, "haste", -1, 5], ["회오리", 40, 5, "aoe", 3, 170]],
-	"gun": [["난사", 5, 1, "fan", 0, 6], ["섬광탄", 11, 2, "at", 2, 120], ["대포 일격", 45, 5, "shot", 3, 0]],
-	"pal": [["마법 망치", 7, 1, "shot", 0, 1], ["도발의 함성", 12, 2, "taunt", 1, 220], ["신성한 심판", 45, 5, "aoe", 3, 220]],
-	"bard": [["활력의 선율", 12, 1, "haste", -1, 6], ["수호의 화음", 14, 2, "shield", 1, 0.12], ["음파", 6, 5, "shot", 1, 0]],
-	"ele": [["화염구", 4, 1, "at", 0, 100], ["서리 고리", 10, 2, "aoe", 1, 150], ["운석", 38, 5, "at", 3, 170]],
+# 용병 스킬: 플레이어와 같은 영웅 빌드의 Q·W·E·R (data/builds.json) 을 AI 가 알아서 써요.
+# 이름·재사용·피해(기본 + 계수)는 빌드 스킬 그대로, 해금 레벨은 DB.unl. 아래 표는 '어떻게 쓰는지'만 정해요.
+# k(종류): aoe(내 주변 반경 v) · at(대상 자리 반경 v) · shot(대상에게 1발) · fan(부채꼴 v발, 꿰뚫음)
+#          heal(체력 낮은 아군 회복) · shield(주변 아군 보호막: 최대 체력 × v + 주문력 80%) · selfsh(나에게 보호막)
+#          guard(받는 피해 감소+회복) · evade(잠깐 무적) · haste(v초 공속 버프) · taunt(도발+보호막) · save(모든 아군 무적+회복)
+#          pray(나 무적+회복) · choir(아군 공속+보호막) · skel/banshee/hell/turret(소환) · rite(소환수 회복)
+# x = 피해 배수 (여러 번 때리는 스킬을 한 번에) · stun/slow = 맞은 적 기절/둔화 초 · hl = 맞힌 뒤 회복 (self 나 / ally 아군)
+const MAI := {
+	"glad_spin": {"k": "aoe", "v": 120}, "glad_iron": {"k": "guard"}, "glad_charge": {"k": "at", "v": 130}, "glad_slam": {"k": "aoe", "v": 320},
+	"dual_thrust": {"k": "at", "v": 90}, "dual_evade": {"k": "evade", "v": 0.5}, "dual_dance": {"k": "at", "v": 200}, "dual_storm": {"k": "aoe", "v": 300, "x": 4.0},
+	"trk_rain": {"k": "at", "v": 150, "x": 4.0}, "trk_pierce": {"k": "fan", "v": 1}, "trk_snare": {"k": "at", "v": 140, "x": 1.8, "stun": 1.0}, "trk_focus": {"k": "haste", "v": 6},
+	"trk_roll": {"k": "evade", "v": 0.5}, "trk_volley": {"k": "haste", "v": 6},
+	"sni_aim": {"k": "shot"}, "sni_cloak": {"k": "evade", "v": 2.0}, "sni_mine": {"k": "at", "v": 120, "stun": 1.0}, "mag_carpet": {"k": "at", "v": 160, "x": 3.0},
+	"mag_bullet": {"k": "fan", "v": 1}, "mag_mine": {"k": "at", "v": 120, "stun": 1.0}, "mag_turret": {"k": "turret"}, "sni_bomb": {"k": "at", "v": 200, "x": 4.0},
+	"pri_heal": {"k": "heal"}, "pri_shield": {"k": "shield"}, "pri_save": {"k": "save"}, "pri_pray": {"k": "pray"},
+	"jdg_spear": {"k": "fan", "v": 1}, "jdg_brand": {"k": "at", "v": 140, "x": 3.0}, "jdg_purge": {"k": "aoe", "v": 180}, "jdg_wrath": {"k": "aoe", "v": 260, "x": 3.0},
+	"nec_breath": {"k": "shot"}, "nec_rot": {"k": "fan", "v": 1}, "nec_bone": {"k": "selfsh", "v": 0.15}, "nec_lances": {"k": "fan", "v": 7},
+	"nec_skel": {"k": "skel"}, "nec_rite": {"k": "rite"}, "nec_banshee": {"k": "banshee"}, "nec_hell": {"k": "hell"},
+	"barb_cleave": {"k": "aoe", "v": 170}, "barb_thirst": {"k": "haste", "v": 5}, "barb_leap": {"k": "at", "v": 140, "slow": 1.0}, "barb_whirl": {"k": "aoe", "v": 150, "x": 10.0},
+	"axe_boom": {"k": "fan", "v": 1, "x": 2.0}, "axe_storm": {"k": "aoe", "v": 350, "x": 4.0},
+	"gun_spray": {"k": "fan", "v": 6}, "gun_burst": {"k": "shot", "x": 5.0}, "gun_flash": {"k": "at", "v": 120, "stun": 0.8}, "gun_cannon": {"k": "fan", "v": 1},
+	"gun_roll": {"k": "haste", "v": 3}, "gun_barrage": {"k": "aoe", "v": 320, "x": 6.0},
+	"pal_throw": {"k": "shot", "stun": 0.5}, "pal_taunt_h": {"k": "taunt", "v": 280}, "pal_bash_h": {"k": "at", "v": 100, "stun": 0.8}, "pal_judge_h": {"k": "aoe", "v": 220, "x": 1.5, "hl": "self"},
+	"pal_flail": {"k": "aoe", "v": 130, "stun": 1.0}, "pal_taunt_g": {"k": "taunt", "v": 154}, "pal_bash": {"k": "at", "v": 100, "stun": 0.8}, "pal_judge_g": {"k": "aoe", "v": 220, "stun": 1.5, "hl": "ally"},
+	"bard_vigor": {"k": "haste", "v": 6}, "bard_chord": {"k": "shield", "v": 0.12}, "bard_slow": {"k": "haste", "v": 6}, "bard_choir": {"k": "choir"},
+	"dis_tune": {"k": "aoe", "v": 260, "x": 8.0}, "dis_chord": {"k": "fan", "v": 3}, "bard_sonic": {"k": "fan", "v": 1, "slow": 1.5}, "dis_finale": {"k": "aoe", "v": 320},
+	"ele_fire": {"k": "at", "v": 95}, "ele_frost": {"k": "aoe", "v": 170, "slow": 2.0}, "ele_chain": {"k": "at", "v": 150, "x": 2.0}, "ele_meteor": {"k": "at", "v": 190},
+	"arc_missile": {"k": "shot"}, "arc_shield": {"k": "selfsh", "v": 0.0}, "arc_crush": {"k": "aoe", "v": 200, "x": 2.0}, "arc_overflow": {"k": "haste", "v": 10},
 }
 const HEAL_COL := Color(0.5, 1, 0.6)
 
@@ -224,7 +237,6 @@ func _physics_process(dt: float) -> void:
 		return
 	_pick_target(dt, p)
 	var e := target
-	_summon_tick(dt, e)
 	_use_skills(e, p)
 	if hp < stats.hp * 0.25 and e and position.distance_to(p.position) > 70:
 		_go(p.position, spd)
@@ -340,12 +352,16 @@ func _basic(e: Node2D) -> void:
 	world.proj_layer.add_child(pr)
 
 
+## 용병 빌드의 스킬 4개 (플레이어 빌드와 같아요)
+func bsk() -> Array:
+	var l: Array = DB.builds.get(h, [])
+	return l[bi].sk if bi < l.size() else DB.heroes[h].sk
+
+
 func _sk_dmg(i: int) -> float:
-	if i < 0:
-		return 0.0
-	var k: Dictionary = DB.heroes[h].sk[i]
+	var k: Dictionary = bsk()[i]
 	var st := float(stats.ap) if str(k.get("st", "ad")) == "ap" else float(stats.ad)
-	return float(k.get("b", 0)) + float(k.get("sc", 0)) * st
+	return (float(k.get("b", 0)) + float(k.get("sc", 0)) * st + float(k.get("b2", 0)) + float(k.get("sc2", 0)) * float(stats.ad)) * float(MAI.get(str(k.get("id", "")), {}).get("x", 1.0))
 
 
 func _near_n(r: float) -> int:
@@ -357,51 +373,57 @@ func _near_n(r: float) -> int:
 
 
 func _use_skills(e: Node2D, p: Player) -> void:
-	var list: Array = MSK.get(h, [])
+	var list := bsk()
 	var cdm: Dictionary = bdef().get("cd", {})
-	for i in list.size():
-		var s: Array = list[i]
-		if _cd[i] > 0 or p.lv < int(s[2]):
+	for i in mini(4, list.size()):
+		var k: Dictionary = list[i]
+		var ai: Dictionary = MAI.get(str(k.get("id", "")), {})
+		if ai.is_empty() or _cd[i] > 0 or p.lv < int(DB.unl[i]):
 			continue
-		if _try(s, e, p):
-			_cd[i] = float(s[1]) * float(cdm.get(str(i), 1.0))
+		if _try(i, k, ai, e):
+			_cd[i] = float(k.get("cd", 8)) * float(cdm.get(str(i), 1.0))
 			sprite.play_attack(0.3)
-			FX.text_at(world.fx_layer, position + Vector2(0, -78), str(s[0]), Color(0.56, 0.89, 1), 12)
+			FX.text_at(world.fx_layer, position + Vector2(0, -78), str(k.n), Color(0.56, 0.89, 1), 12)
 			return
 
 
+func _fx_hit(x: Node2D, ai: Dictionary) -> void:
+	if ai.has("stun"):
+		x.stun = maxf(x.stun, float(ai.stun))
+	if ai.has("slow"):
+		x.slow = maxf(x.slow, float(ai.slow))
+
+
 ## 쓸 상황이면 쓰고 true
-func _try(s: Array, e: Node2D, p: Player) -> bool:
-	var kind := str(s[3])
-	var d := _sk_dmg(int(s[4]))
-	var v: float = float(s[5])
-	var magic := str(DB.heroes[h].sk[maxi(0, int(s[4]))].get("st", "ad")) == "ap"
+func _try(i: int, k: Dictionary, ai: Dictionary, e: Node2D) -> bool:
+	var kind := str(ai.k)
+	var d := _sk_dmg(i)
+	var v := float(ai.get("v", 0))
+	var magic := str(k.get("st", "ad")) == "ap" or int(k.get("magic", 0)) == 1
 	var aoe_k := float(stats.aoe)
+	var col := Color(0.75, 0.6, 1) if magic else Color(1, 0.75, 0.45)
 	match kind:
 		"aoe":
 			var r := v * aoe_k
-			if _near_n(r) < (2 if int(s[2]) >= 5 else 1):
+			if _near_n(r) < (2 if i == 3 else 1):
 				return false
 			for x in world.enemies():
 				if not x.dead and x.position.distance_to(position) < r + x.radius:
 					_hit(x, d, magic, false)
-					if h == "ele":
-						x.slow = maxf(x.slow, 2.0 if bdef().has("frz") or bi == 1 else 1.5)
-						if bi == 1:
-							x.stun = maxf(x.stun, 2.0)   # 빙결 빌드: 2초 얼어붙음
-			FX.ring(world.fx_layer, position, r, Color(1, 0.9, 0.7), 0.4)
+					_fx_hit(x, ai)
+			FX.ring(world.fx_layer, position, r, col, 0.4)
+			_after_hl(ai)
 		"at":
 			if e == null or position.distance_to(e.position) > maxf(rng(), 300) + 60:
 				return false
 			var c := e.position
 			var r := v * aoe_k
-			FX.beam(world.fx_layer, c, Color(1, 0.7, 0.4), 18)
+			FX.beam(world.fx_layer, c, col, 18)
 			for x in world.enemies():
 				if not x.dead and x.position.distance_to(c) < r + x.radius:
 					_hit(x, d, magic, false)
-					if h == "gun":
-						x.stun = maxf(x.stun, 1.0)
-			FX.ring(world.fx_layer, c, r, Color(1, 0.7, 0.4), 0.4)
+					_fx_hit(x, ai)
+			FX.ring(world.fx_layer, c, r, col, 0.4)
 		"shot", "fan":
 			if e == null or position.distance_to(e.position) > rng() + 120:
 				return false
@@ -417,55 +439,99 @@ func _try(s: Array, e: Node2D, p: Player) -> bool:
 				pr.magic = magic
 				pr.max_dist = rng() + 160
 				pr.pierce = 99 if kind == "fan" else 0
-				pr.col = Color(0.56, 0.89, 1)
+				pr.col = col
 				pr.radius = 9
-				var stun := v if kind == "shot" else 0.0
+				if kind == "shot":
+					pr.home = e
 				pr.hit_fn = func(x):
-					if stun > 0:
-						x.stun = maxf(x.stun, stun)
+					_fx_hit(x, ai)
 					return x.take_hit(d, magic, self, false)
 				world.proj_layer.add_child(pr)
-		"heal":
-			var lo := _lowest(0.75 if v < 0.3 else 0.4)
+		"heal":   # 은하의 마력: 체력 30 + 주문력 80%
+			var lo := _lowest(0.75)
 			if lo == null:
 				return false
-			_holy_heal(lo, (lo.stats.hp * v + float(stats.ap) * 0.8) * float(stats.hm))
-		"shield":
+			_holy_heal(lo, (30.0 + float(stats.ap) * 0.8) * float(stats.hm))
+		"shield":   # 마법공학 방어막 (20 + 주문력 100%) · 수호의 화음 (최대 체력 12% + 주문력 80%)
 			if not _fighting():
 				return false
 			for a in allies(320):
 				if h == "pri" and a.get("undead"):
 					continue
-				_give_shield(a, (float(stats.hp) * v + float(stats.ap) * 0.8) * float(stats.hm))
+				_give_shield(a, ((20.0 + float(stats.ap)) if h == "pri" else float(stats.hp) * v + float(stats.ap) * 0.8) * float(stats.hm))
+		"selfsh":   # 본 쉴드 (최대 체력 15% + 주문력 80%) · 매직 쉴드 (20)
+			if not _fighting() or hp > stats.hp * 0.9:
+				return false
+			add_shield((float(stats.hp) * v + float(stats.ap) * 0.8) if v > 0 else 20.0)
 		"save":
-			var lo := _lowest(0.3)
-			if lo == null:
+			if _lowest(0.3) == null:
 				return false
 			for a in allies(9999):
-				a.buff["inv"] = 1.5
+				a.buff["inv"] = 1.0
 				_holy_heal(a, a.stats.hp)
+		"pray":
+			if hp > stats.hp * 0.3 or not _fighting():
+				return false
+			buff["inv"] = 3.0
+			heal_by(stats.hp)
 		"guard":
 			if hp > stats.hp * 0.75 or _near_n(300) == 0:
 				return false
 			buff["guard"] = 3.0
 			heal_by(stats.hp * 0.1)
+		"evade":
+			if hp > stats.hp * 0.7 or _near_n(200) == 0:
+				return false
+			buff["inv"] = v
 		"haste":
 			if e == null:
 				return false
 			buff["haste"] = v
-			if h == "bard":   # 활력의 선율: 플레이어와 다른 용병도
+			if h == "bard":   # 선율: 플레이어와 다른 용병도
 				for a in allies(400):
 					a.buff["haste" if a is Merc else "vigor"] = v
+		"choir":   # 대합창: 아군 공속 + 보호막 (선율·화음 절반씩)
+			if not _fighting():
+				return false
+			for a in allies(400):
+				a.buff["haste" if a is Merc else "vigor"] = 6.0
+				_give_shield(a, (float(stats.hp) * 0.12 + float(stats.ap) * 0.8) * 0.5 * float(stats.hm))
 		"taunt":
 			if _near_n(v) == 0:
 				return false
 			for x in world.enemies():
 				if not x.dead and x.position.distance_to(position) < v + x.radius:
-					x.taunt_by(self, 3.0)
-					_hit(x, d, true, false)
-			add_shield(stats.hp * 0.15)
+					x.taunt_by(self, 3.0 if d > 0 else 2.0)
+					if d > 0:
+						_hit(x, d, true, false)
+			if d > 0:
+				add_shield(stats.hp * 0.15)
+			else:
+				buff["guard"] = 2.0
 			FX.ring(world.fx_layer, position, v, Color(1, 0.6, 0.3), 0.5)
+		"skel", "banshee", "hell", "turret":
+			return _summon_pet(kind, e)
+		"rite":   # 암흑 의식: 해골 궁수·지옥불 정령 10 + 주문력 100%, 나 20%
+			var hurt := pets.filter(func(x): return is_instance_valid(x) and not x.inv and x.hp < x.mhp * 0.6)
+			if hurt.is_empty() and hp > stats.hp * 0.6:
+				return false
+			for x in pets:
+				if is_instance_valid(x) and not x.inv:
+					x.heal_by(10.0 + float(stats.ap))
+			heal_by(stats.hp * 0.2)
+			FX.ring(world.fx_layer, position, 120, Color(0.6, 0.3, 0.8), 0.6)
 	return true
+
+
+## 신성한 심판: 맞힌 뒤 체력 15% 회복 (마법 망치 = 나, 수호 서약 = 다른 아군)
+func _after_hl(ai: Dictionary) -> void:
+	match str(ai.get("hl", "")):
+		"self":
+			heal_by(stats.hp * 0.15)
+		"ally":
+			for a in allies(320):
+				if a != self:
+					_holy_heal(a, a.stats.hp * 0.15)
 
 
 func _fighting() -> bool:
@@ -512,45 +578,64 @@ func _holy_heal(a: Node2D, v: float) -> void:
 	FX.ring(world.fx_layer, a.position, 34, Color(1, 0.95, 0.6), 0.4)
 
 
-## 강령술사 소환 빌드: 해골 궁수 2마리 / 저격수 소환 빌드: 적이 있으면 공성 전차
-func _summon_tick(dt: float, e: Node2D) -> void:
-	var sum := str(bdef().get("sum", ""))
-	if sum == "":
-		return
-	_sum_t -= dt
-	if _sum_t > 0:
-		return
-	if sum == "skel" and pets.size() < 2:
-		var s := Summon.new()
-		s.world = world
-		s.kind = "skel"
-		s.lead = self
-		s.position = position + Vector2(randf_range(-20, 20), 24)
-		s.rng = 300
-		s.col = Color(0.9, 0.85, 0.6)
-		s.spr = "arrow"
-		s.dmg_fn = func(): return 1.0 + 0.45 * float(stats.ap)
-		world.ent_layer.add_child(s)
-		s.set_hp_k(Skills.SKEL_HP)
-		pets.append(s)
-		_sum_t = 8.0 if pets.size() > 1 else 1.0
-	elif sum == "tank" and e and pets.is_empty():
-		var s := Summon.new()
-		s.world = world
-		s.kind = "turret"
-		s.still = true
-		s.lead = self
-		s.life = 10.0
-		s.position = position + (e.position - position).normalized() * 40
-		s.rng = 380
-		s.rate = 1.2
-		s.col = Color(0.56, 0.89, 1)
-		s.spr = "bullet"
-		s.dmg_fn = func(): return 2.0 + 0.5 * float(stats.ap)
-		world.ent_layer.add_child(s)
-		pets.append(s)
-		_sum_t = 12.0
-		FX.text_at(world.fx_layer, position + Vector2(0, -60), "공성 전차", Color(0.56, 0.89, 1), 12)
+## 소환: 해골 궁수(최대 2) · 밴시(40초, 1마리) · 지옥불 정령(1마리) · 포탑(10초, 1대). 세기는 용병 주문력
+func _pet_n(kind: String) -> int:
+	return pets.filter(func(x): return is_instance_valid(x) and x.kind == kind).size()
+
+
+func _summon_pet(kind: String, e: Node2D) -> bool:
+	if not _fighting() and kind != "skel":
+		return false
+	if _pet_n(kind) >= (2 if kind == "skel" else 1):
+		return false
+	if kind == "turret" and e == null:
+		return false
+	var s := Summon.new()
+	s.world = world
+	s.kind = kind
+	s.lead = self
+	s.position = position + Vector2(randf_range(-20, 20), 24)
+	match kind:
+		"skel":
+			s.rng = 300
+			s.col = Color(0.9, 0.85, 0.6)
+			s.spr = "arrow"
+			s.magic = false
+			s.dmg_fn = func(): return 0.45 * float(stats.ap)
+		"banshee":
+			s.orbit = 70
+			s.life = 40.0
+			s.rng = 260
+			s.rate = 1.2
+			s.col = Color(0.75, 0.85, 1)
+			s.dmg_fn = func(): return 0.5 * float(stats.ap)
+		"hell":
+			s.rng = 220
+			s.col = Color(1, 0.5, 0.15)
+			s.spr = "fireball"
+			s.aura_r = 110.0
+			s.free_ai = true
+			s.speed = 170
+			s.split = true
+			s.aura_fixed = true
+			s.aura_fn = func(): return 0.5
+			s.dmg_fn = func(): return 0.6 * float(stats.ap)
+		"turret":
+			s.still = true
+			s.life = 10.0
+			s.position = position + (e.position - position).normalized() * 40
+			s.rng = 380
+			s.rate = 2.0
+			s.col = Color(0.56, 0.89, 1)
+			s.spr = "bullet"
+			s.dmg_fn = func(): return 1.0 + 0.3 * float(stats.ap)
+	world.ent_layer.add_child(s)
+	if kind == "skel":
+		s.set_hp_k(Skills.SKEL_HP, Skills.SKEL_HP0)
+	elif kind == "hell":
+		s.set_hp_k(Skills.HELL_HP, Skills.HELL_HP0)
+	pets.append(s)
+	return true
 
 
 func _draw() -> void:

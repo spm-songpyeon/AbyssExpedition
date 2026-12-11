@@ -6,8 +6,10 @@ extends Node
 ## 설계: docs/build-design.md
 
 ## 강령술사 소환수 체력 = 강령술사 최대 체력 × 이 값 (밴시는 무적)
-const SKEL_HP := 0.35
-const HELL_HP := 0.6
+const SKEL_HP := 0.35          # 해골 궁수 체력 = 30 + 강령술사 최대 체력 × 0.35
+const SKEL_HP0 := 30.0
+const HELL_HP := 0.6           # 지옥불 정령 체력 = 100 + 강령술사 최대 체력 × 0.6
+const HELL_HP0 := 100.0
 
 var p: Player
 var w: Node
@@ -609,7 +611,7 @@ func cast(i: int, aim: Vector2) -> void:
 		# ------------------------------------------------ 성직자
 		"pri_heal":
 			var lo := lowest_ally()
-			var hv: float = (lo.stats.hp * 0.25 + _ap() * 0.8)
+			var hv: float = 30.0 + _ap() * 0.8   # 은하의 마력: 30 + 주문력 80%
 			var over: float = maxf(0.0, lo.hp + hv * p.res_mul() - lo.stats.hp)
 			heal_ally(lo, hv)
 			if A("ph_over") > 0 and over > 0:   # 넘친 회복량은 보호막으로
@@ -618,7 +620,7 @@ func cast(i: int, aim: Vector2) -> void:
 			p.mp = minf(p.stats.mp, p.mp + p.stats.mp * (V("ph_qmp") / 100.0 if A("ph_qmp") > 0 else 0.15))
 		"pri_shield":
 			for al in allies(320):
-				shield_ally(al, (al.stats.hp * 0.15 + _ap()) * (1.0 + V("ph_wsh") / 100.0))
+				shield_ally(al, (20.0 + _ap()) * (1.0 + V("ph_wsh") / 100.0))   # 마법공학 방어막: 20 + 주문력 100%
 		"pri_save":
 			for al in allies(99999):
 				al.buff["inv"] = 1.0
@@ -720,13 +722,13 @@ func cast(i: int, aim: Vector2) -> void:
 				pets[0].queue_free()
 				pets.remove_at(0)
 			var s := _summon("skel", p.position + Vector2(randf_range(-30, 30), 30))
-			s.set_hp_k(SKEL_HP)
+			s.set_hp_k(SKEL_HP, SKEL_HP0)
 			s.rng = 300
 			s.rate = 1.0
 			s.col = Color(0.9, 0.85, 0.6)
 			s.spr = "arrow"
 			s.magic = false   # 해골 화살은 물리 피해 (세기는 주문력)
-			s.dmg_fn = func(): return (1.0 + 0.45 * _ap()) * pet_mul()
+			s.dmg_fn = func(): return 0.45 * _ap() * pet_mul()
 			s.rate = 1.0 + V("ns_quick") / 100.0
 			if A("ns_mage") > 0:
 				s.spr = ""
@@ -738,8 +740,13 @@ func cast(i: int, aim: Vector2) -> void:
 					e.take_hit(0.15 * _ap(), true, p, false)
 			pets.append(s)
 		"nec_rite":
-			for s in pets:
-				s.hp = s.mhp
+			var rv := (10.0 + _ap()) * p.res_mul()   # 소환수 회복: 10 + 주문력 100%
+			var rl: Array = pets.duplicate()
+			if hell and is_instance_valid(hell):
+				rl.append(hell)
+			for s in rl:
+				s.heal_by(rv)
+				FX.text_at(w.fx_layer, s.position + Vector2(0, -50), "+%d" % int(rv), Color(0.6, 1, 0.6), 12)
 				if A("ns_blood") > 0:
 					s.haste_t = 5.0
 				FX.ring(w.fx_layer, s.position, 30, Color(0.6, 0.3, 0.8), 0.5)
@@ -759,7 +766,7 @@ func cast(i: int, aim: Vector2) -> void:
 			banshee.rng = 260
 			banshee.rate = 1.2
 			banshee.col = Color(0.75, 0.85, 1)
-			banshee.dmg_fn = func(): return (1.5 + 0.5 * _ap()) * pet_mul()
+			banshee.dmg_fn = func(): return 0.5 * _ap() * pet_mul()
 			if A("ns_wail") > 0:
 				banshee.on_shot = func(e): e.slow = maxf(e.slow, 1.0)
 		"nec_hell":
@@ -773,10 +780,10 @@ func cast(i: int, aim: Vector2) -> void:
 			hell.spr = "fireball"
 			hell.aura_r = 110.0 * (1.0 + V("ns_aura") / 100.0)
 			hell.free_ai = true
-			hell.set_hp_k(HELL_HP)
+			hell.set_hp_k(HELL_HP, HELL_HP0)
 			hell.speed = 170
 			say("지옥불 정령 — R 로 이동", Color(1, 0.6, 0.3))
-			hell.dmg_fn = func(): return (2.0 + 0.6 * _ap()) * pet_mul()
+			hell.dmg_fn = func(): return 0.6 * _ap() * pet_mul()
 			hell.split = true   # 공격: 절반 물리 + 절반 마법
 			hell.aura_fixed = true
 			hell.aura_fn = func(): return 0.5   # 화염 오라: 고정 피해 0.5 (방어력·소환수 배율 무시)
@@ -1119,19 +1126,19 @@ func cast(i: int, aim: Vector2) -> void:
 				later(0.12, func(): _missile(aim, d * 0.5, mcd * 0.5, false))
 			if p.buff.has("overflow"):
 				later(0.1, func():
-					_missile(aim, 3.6 + 0.4 * _ad() + 3.6 + 0.4 * _ap(), 7.2 + 0.7 * _ad() + 7.2 + 0.7 * _ap(), true))
+					_missile(aim, 0.9 + 0.4 * _ad() + 0.9 + 0.4 * _ap(), 1.8 + 0.7 * _ad() + 1.8 + 0.7 * _ap(), true))
 		"arc_shield":
 			add_shield(V("ea_wsh") if A("ea_wsh") > 0 else 20.0, 2.0)   # 비전 보호막: 2초
 			p.buff["arcsh"] = 2.0
 			if A("ea_mirror") > 0:   # 마나 거울: 끝날 때 마력 폭발
 				later(2.0, func():
-					aoe(p.position, 140, 4 + 0.5 * _ap(), true, Color(0.7, 0.6, 1)))
+					aoe(p.position, 140, 1 + 0.5 * _ap(), true, Color(0.7, 0.6, 1)))
 		"arc_crush":
 			var cr := 200.0 * (1.0 + V("ea_er") / 100.0)
 			var got := _in(p.position, cr)
 			FX.ring(w.fx_layer, p.position, cr, Color(0.7, 0.6, 1), 0.4)
 			FX.slash(w.fx_layer, p.position, a, 150, Color(0.75, 0.65, 1))
-			var d2 := 8 + 0.8 * _ad() + 8 + 0.8 * _ap()
+			var d2 := 2 + 0.8 * _ad() + 2 + 0.8 * _ap()
 			for e in got:
 				hit(e, d, true, true)
 			# 마나 폭발: 터진 자리 주변 적은 폭발 피해를 한 번만 받아요 (몰려 있어도 겹쳐 맞지 않게)

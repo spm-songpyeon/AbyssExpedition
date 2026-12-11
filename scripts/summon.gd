@@ -2,7 +2,7 @@ class_name Summon
 extends Node2D
 ## 소환수·설치물: 해골 궁수, 밴시, 지옥불 정령, 포탑.
 ## 강령술사 소환수는 언데드라 성기사·성직자의 신성 효과(회복·보호막·무적)를 받지 않아요.
-## 해골 궁수·지옥불 정령은 체력이 있어서 적이 노리고 때려요 (주인 최대 체력 × hp_k, 방어력은 주인의 60%).
+## 해골 궁수·지옥불 정령은 체력이 있어서 적이 노리고 때려요 (기본 체력 + 주인 최대 체력 × hp_k, 방어력은 주인의 60%).
 ## 밴시·포탑은 무적이라 적이 노리지 않아요. 체력이 다 되거나, 시간이 다 되거나, 맵을 떠나면 사라져요.
 ## 벽: 벽 너머 적은 노리지 않고, 막히면 길을 찾아 돌아가요. 벽에 끼면 주인 곁으로 불러와요.
 
@@ -39,6 +39,7 @@ var free_ai := false          # 지옥불 정령: 주인을 따라다니지 않�
 var undead := true
 var inv := true                # 무적 (밴시·포탑). set_hp_k 를 부르면 체력이 생겨요
 var hp_k := 0.0                # 주인 최대 체력 × hp_k
+var hp_base := 0.0             # 기본 체력 (해골 궁수 30 · 지옥불 정령 100)
 var dead := false
 var taunt := false             # (적이 고를 때 쓰는 값 — 소환수는 도발하지 않아요)
 var _hurt := 0.0
@@ -258,9 +259,10 @@ func _pick_target() -> Node2D:
 
 # ------------------------------------------------------------------ 체력 (해골 궁수·지옥불 정령)
 ## 체력 켜기: 주인 최대 체력 × k. 적이 노릴 수 있게 돼요
-func set_hp_k(k: float) -> void:
+func set_hp_k(k: float, base := 0.0) -> void:
 	inv = false
 	hp_k = k
+	hp_base = base
 	mhp = 0.0
 	_sync_hp()
 	hp = mhp
@@ -272,7 +274,7 @@ func _sync_hp() -> void:
 	var o := _src()
 	if o == null or o.get("stats") == null:
 		return
-	var m: float = maxf(1.0, round(float(o.stats.hp) * hp_k))
+	var m: float = maxf(1.0, round(hp_base + float(o.stats.hp) * hp_k))
 	if mhp > 0 and m != mhp:
 		hp = hp / mhp * m
 	mhp = m

@@ -267,18 +267,23 @@ func _roster(r: Dictionary, o: Dictionary) -> void:
 ## 내 영웅·빌드·준비 상태 바꾸기
 func set_pick(h: String, b: String, ready: bool) -> void:
 	if is_host:
-		roster[1] = {"n": my_name, "h": h, "b": b, "r": ready, "e": my_ep()}
+		roster[1] = {"n": my_name, "h": h, "b": b, "r": ready, "e": my_ep(), "k": my_core(), "s": Meta.slot}
 		_fit_ep()
 		_push_roster()
 	else:
-		_pick.rpc_id(1, h, b, ready, my_ep())
+		_pick.rpc_id(1, h, b, ready, my_ep(), my_core(), Meta.slot)
+
+
+## 내 핵심 룬 id (대기실에서 서로 보여 줘요)
+func my_core() -> String:
+	return str(Meta.data.get("core", "")) if Meta.slot >= 0 else ""
 
 
 @rpc("any_peer", "reliable")
-func _pick(h: String, b: String, ready: bool, e: int) -> void:
+func _pick(h: String, b: String, ready: bool, e: int, k: String, s: int) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if is_host and roster.has(id):
-		roster[id] = {"n": roster[id].n, "h": h, "b": b, "r": ready, "e": e}
+		roster[id] = {"n": roster[id].n, "h": h, "b": b, "r": ready, "e": e, "k": k.left(24), "s": s}
 		_fit_ep()
 		_push_roster()
 

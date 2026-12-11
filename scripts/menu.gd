@@ -360,7 +360,7 @@ func _refresh_room() -> void:
 	for id in ids:
 		var r: Dictionary = Net.roster[id]
 		var st := "방장" if id == 1 else ("준비 완료" if r.r else "고르는 중")
-		left.add_child(_player_slot([str(r.n) + ("  (나)" if id == Net.me else ""), str(r.h), _build_name(str(r.h), str(r.b)), st, id == 1 or r.r]))
+		left.add_child(_player_slot([str(r.n) + ("  (나)" if id == Net.me else ""), str(r.h), _build_name(str(r.h), str(r.b)), st, id == 1 or r.r, _meta_line(r)]))
 	for k in Net.MAXP - ids.size():
 		left.add_child(_player_slot(["", "", "", "", false]))
 	# 오른쪽: 원정 설정, 내 영웅, 채팅
@@ -383,8 +383,7 @@ func _refresh_room() -> void:
 		right.add_child(_kv("에피소드", str(DB.episodes[int(o.ep)].n)))
 		right.add_child(_kv("난이도", str(DB.diff[int(o.diff)].n)))
 	right.add_child(_label("에피소드는 방에 있는 모두가 연 곳까지만 고를 수 있어요", 13, DIM, false, font_r))
-	right.add_child(_kv("용병", "멀티에서는 사용 안 함"))
-	right.add_child(_label("내 영웅", 18, GOLD, false))
+	right.add_child(_label("내 영웅 (용병은 멀티에서 안 써요)", 18, GOLD, false))
 	var hs := _option(HEROES.map(func(h): return str(DB.heroes[h].name)), HEROES.find(_my_h), func(i):
 		_my_h = HEROES[i]
 		_my_b = ""
@@ -402,7 +401,32 @@ func _refresh_room() -> void:
 		_my_b = str(bl[i].id)
 		Net.set_pick(_my_h, _my_b, _my_ready))
 	right.add_child(_row2("빌드", bs))
-	var chat := _card(400, 190)
+	# 저장 슬롯: 이 슬롯의 휘장 강화·룬이 내 영웅에 붙고, 원정 보상도 여기에 들어가요
+	var locked := _my_ready and not Net.is_host   # 준비 완료면 바꿀 수 없어요
+	var sl: Array = []
+	for i in 3:
+		var d = Meta.peek(i)
+		sl.append(("슬롯 %d · 휘장 %d" % [i + 1, int(d.badges)]) if d != null else "슬롯 %d (새로 만들기)" % (i + 1))
+	var so := _option(sl, maxi(Meta.slot, 0), func(i):
+		Meta.use_slot(i)
+		Net.set_pick(_my_h, _my_b, _my_ready)
+		_refresh_room())
+	if Meta.slot < 0:
+		so.select(-1)
+		so.text = "슬롯을 골라 주세요"
+	so.disabled = locked
+	right.add_child(_row2("저장 슬롯", so))
+	var mb := HBoxContainer.new()
+	mb.add_theme_constant_override("separation", 8)
+	for it in [["룬", "rune"], ["스펠", "spell"], ["휘장 강화", "upg"]]:
+		var kind: String = it[1]
+		var b := _small_btn(str(it[0]), func(): _open_meta_win(kind))
+		b.disabled = locked or Meta.slot < 0
+		mb.add_child(b)
+	if locked:
+		mb.add_child(_label("준비 취소 후 바꿀 수 있어요", 13, DIM, false, font_r))
+	right.add_child(_row2("", mb))
+	var chat := _card(400, 150)
 	right.add_child(chat)
 	var cv: VBoxContainer = chat.get_meta("v")
 	cv.add_child(_label("채팅", 15, DIM, false))
@@ -435,6 +459,31 @@ func _refresh_room() -> void:
 		btns.add_child(_small_btn("준비 취소" if _my_ready else "준비 완료", func():
 			_my_ready = not _my_ready
 			Net.set_pick(_my_h, _my_b, _my_ready)))
+
+
+## 대기실: 룬·스펠·휘장 강화 창 (싱글 영웅 고르기 화면과 같은 창). 닫으면 바뀐 핵심 룬을 모두에게 알려요
+func _open_meta_win(kind: String) -> void:
+	if Meta.slot < 0:
+		return
+	var w: Control
+	match kind:
+		"rune": w = RuneWin.new(font, font_r, _my_h)
+		"spell": w = SpellWin.new(font, font_r)
+		_: w = UpgWin.new(font, font_r)
+	w.on_close = func():
+		Net.set_pick(_my_h, _my_b, _my_ready)
+		_refresh_room()
+	add_child(w)
+
+
+## 원정대 칸 아랫줄: 슬롯 · 핵심 룬
+func _meta_line(r: Dictionary) -> String:
+	var s := int(r.get("s", -1))
+	if s < 0:
+		return "저장 슬롯 없음 (강화·보상 없음)"
+	var k := str(r.get("k", ""))
+	var kn := str(Meta.rune_def(k).get("n", "")) if k != "" else ""
+	return "슬롯 %d · 핵심 룬 %s" % [s + 1, kn if kn != "" else "없음"]
 
 
 func _build_name(h: String, b: String) -> String:
@@ -494,6 +543,8 @@ func _player_slot(pl: Array) -> Control:
 	h.add_child(nv)
 	nv.add_child(_label(str(pl[0]), 17, Color.WHITE, false))
 	nv.add_child(_label("%s · %s" % [DB.heroes[pl[1]].name, pl[2]], 13, DIM, false, font_r))
+	if pl.size() > 5 and str(pl[5]) != "":
+		nv.add_child(_label(str(pl[5]), 12, Color(0.75, 0.7, 0.95), false, font_r))
 	h.add_child(_label(str(pl[3]), 15, Color(0.5, 0.95, 0.6) if pl[4] else Color(0.95, 0.8, 0.45), false))
 	return c
 
