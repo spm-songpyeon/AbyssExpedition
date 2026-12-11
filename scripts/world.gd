@@ -1439,8 +1439,9 @@ func _net_tick(dt: float) -> void:
 func net_my_state() -> Array:
 	var pets: Array = []
 	for n in ent_layer.get_children():
-		if n is Summon and not n.puppet and (n.lead == null or n.lead == player) and not n.is_queued_for_deletion():
-			pets.append([n.kind, n.position.x, n.position.y, n.col, n.aura_r])
+		if n is Summon and not n.puppet and not n.dead and (n.lead == null or n.lead == player) and not n.is_queued_for_deletion():
+			# 뒤의 셋: 번호(맞으면 이 번호로 돌려받아요), 체력(무적이면 -1), 최대 체력
+			pets.append([n.kind, n.position.x, n.position.y, n.col, n.aura_r, n.get_instance_id(), -1.0 if n.inv else n.hp, n.mhp])
 	var p := player
 	return [p.position.x, p.position.y, p.face, p.velocity.length() > 5, p.hp, float(p.stats.hp), p.dead, p.buff.has("cloak"), p.lv, p.shield, pets, p.frz]
 
@@ -1544,6 +1545,14 @@ func net_hurt(raw: float, magic: bool, src_nid: int) -> void:
 	if player.dead:
 		return
 	player.take_hit(raw, magic, eid.get(src_nid))
+
+
+## 방장 컴퓨터의 몬스터가 내 소환수 그림자를 때렸어요 → 진짜 소환수가 맞아요. list: [[번호, 마법, 몬스터 번호, 피해]...]
+func net_pet_hurt(list: Array) -> void:
+	for h in list:
+		var s = instance_from_id(int(h[0]))
+		if s is Summon and is_instance_valid(s) and not s.puppet and not s.dead and s.get_parent() == ent_layer:
+			s.take_hit(float(h[3]), bool(h[1]), eid.get(int(h[2])))
 
 
 func net_help(kind: String, v: float, peer: int) -> void:

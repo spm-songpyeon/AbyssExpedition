@@ -69,6 +69,18 @@ func apply(d: Array) -> void:
 		s._to = Vector2(q[1], q[2])
 		s.col = q[3]
 		s.aura_r = q[4]
+		s.net_peer = peer
+		if q.size() > 7 and float(q[6]) >= 0.0:   # 체력 있는 소환수: 몬스터가 노리고 맞아요 (방장 컴퓨터만)
+			s.net_sid = int(q[5])
+			s.inv = false
+			s.hp = float(q[6])
+			s.mhp = maxf(1.0, float(q[7]))
+			if Net.is_host and not s.is_in_group("pets"):
+				s.add_to_group("pets")
+		else:
+			s.inv = true
+			if s.is_in_group("pets"):
+				s.remove_from_group("pets")
 		if s.position == Vector2.ZERO:
 			s.position = s._to
 	queue_redraw()

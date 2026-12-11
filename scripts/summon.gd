@@ -27,6 +27,8 @@ var on_gone: Callable          # 사라질 때 (증강: 화염 군주 폭발)
 var haste_t := 0.0             # 공격 속도 +30% 남은 시간 (증강: 피의 의식)
 var pierce := 0                # 투사체 관통 (증강: 해골 마법사)
 var puppet := false            # 멀티: 다른 사람 소환수 그림자 (움직임은 Ghost 가 넣어 줘요)
+var net_peer := 0              # 그림자의 주인 (피해를 보낼 사람)
+var net_sid := 0               # 주인 컴퓨터의 진짜 소환수 번호
 var _to := Vector2.ZERO
 var hp := 1.0
 var mhp := 1.0
@@ -94,6 +96,7 @@ func _physics_process(dt: float) -> void:
 		face = (position - _lx).angle()
 	_lx = position
 	if puppet:
+		_hurt = maxf(0.0, _hurt - dt)
 		position = position.lerp(_to, minf(1.0, dt * 14.0))
 		queue_redraw()
 		return
@@ -281,7 +284,12 @@ func armor() -> float:
 
 
 func take_hit(raw: float, magic: bool, _from: Node = null) -> float:
-	if inv or dead or puppet:
+	if puppet:   # 다른 사람 소환수 그림자: 방장이면 피해를 주인에게 보내요 (체력은 주인이 깎아서 다시 알려 줘요)
+		if not inv and not dead and Net.online and Net.is_host and net_peer > 0:
+			Net.pet_hurt(net_peer, net_sid, raw, magic, _from.nid if _from is Enemy else -1)
+			_hurt = 0.15
+		return 0.0
+	if inv or dead:
 		return 0.0
 	if _from is Enemy and not _from.elite.is_empty() and not _from.dead and not _from._chain:   # 엘리트 특성 (도둑질하는 등). 충격·연타로 맞은 건 다시 안 불러요 (끝없는 반복 막기)
 		_from.elite_hit.call_deferred(self, raw)

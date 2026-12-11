@@ -19,6 +19,8 @@ const MAXP := 4
 var online := false
 var is_host := false
 var me := 1
+var _pet_buf: Dictionary = {}       # 방장: 소환수 그림자가 받은 피해를 잠깐 모아요 (사람 → {"번호|마법|몬스터": 피해})
+var _pet_t := 0.0
 var my_name := "원정대장"
 var roster: Dictionary = {}          # 피어 id → {n 이름, h 영웅, b 빌드, r 준비}
 var opts := {"ep": 0, "diff": 0}
@@ -251,6 +253,10 @@ func _physics_process(dt: float) -> void:
 	var w := world()
 	if w == null or w.player == null:
 		return
+	_pet_t -= dt
+	if _pet_t <= 0 and not _pet_buf.is_empty():
+		_pet_t = 0.1
+		_pet_flush()
 	_send_t -= dt
 	if _send_t <= 0:
 		_send_t = 0.05
@@ -439,6 +445,35 @@ func _hurt(raw: float, magic: bool, src_nid: int) -> void:
 	var w := world()
 	if w:
 		w.net_hurt(raw, magic, src_nid)
+
+
+## 방장: 다른 사람 소환수 그림자가 맞음 → 0.1초씩 모아서 주인에게 한 번에 보내요 (렉 줄이기)
+func pet_hurt(peer: int, sid: int, raw: float, magic: bool, src_nid: int) -> void:
+	if not online:
+		return
+	if not _pet_buf.has(peer):
+		_pet_buf[peer] = {}
+	var b: Dictionary = _pet_buf[peer]
+	var k := "%d|%d|%d" % [sid, int(magic), src_nid]
+	b[k] = float(b.get(k, 0.0)) + raw
+
+
+func _pet_flush() -> void:
+	for peer in _pet_buf:
+		var list: Array = []
+		for k in _pet_buf[peer]:
+			var p: PackedStringArray = str(k).split("|")
+			list.append([int(p[0]), p[1] == "1", int(p[2]), float(_pet_buf[peer][k])])
+		if peer in multiplayer.get_peers():
+			_pet_hurt.rpc_id(peer, list)
+	_pet_buf.clear()
+
+
+@rpc("authority", "reliable")
+func _pet_hurt(list: Array) -> void:
+	var w := world()
+	if w:
+		w.net_pet_hurt(list)
 
 
 ## 다른 사람에게 회복·보호막 (성직자·성기사·바드)
