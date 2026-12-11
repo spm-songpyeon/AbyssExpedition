@@ -1,5 +1,8 @@
 extends Node
-## 멀티플레이 (IP 직접 연결, 최대 4명) — 오토로드 Net
+## 멀티플레이 (최대 4명) — 오토로드 Net
+## - PC판: IP 직접 연결 (ENet)
+## - 웹판(아티팩트): 방 코드로 Claude room 에 모여요 (RoomPeer). 방 목록은 db 에 적어요 (Web 오토로드).
+##   아래 @rpc 코드는 두 방식 모두 똑같이 써요.
 ##
 ## 나누는 일:
 ## - 내 캐릭터(이동·스킬·아이템·증강·상점)는 각자 자기 컴퓨터가 계산해요. 지금 싱글 코드를 그대로 써요.
@@ -28,6 +31,11 @@ var mute := 0                        # 받은 메시지를 처리하는 중이�
 var _send_t := 0.0
 var _snap_t := 0.0
 var last_error := ""                 # 메인 화면으로 돌아왔을 때 보여 줄 말
+var room_code := ""                  # 웹판: 지금 방 코드
+var _lobby_t := 0.0
+var _lobby_open := false
+var away := {}                       # 웹판: 창이 가려진(알트탭) 사람 번호 → true
+const CODE_CHARS := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 
 func _ready() -> void:
@@ -42,6 +50,8 @@ func _ready() -> void:
 # ------------------------------------------------------------------ 연결
 func host(nm: String) -> String:
 	leave()
+	if Web.on:
+		return _host_room(nm)
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_server(PORT, MAXP - 1)
 	if err != OK:
@@ -51,7 +61,7 @@ func host(nm: String) -> String:
 	is_host = true
 	me = 1
 	my_name = nm
-	roster = {1: {"n": nm, "h": "glad", "b": "", "r": false}}
+	roster = {1: {"n": nm, "h": "glad", "b": "", "r": false, "e": my_ep()}}
 	roster_changed.emit()
 	return ""
 
@@ -69,10 +79,97 @@ func join(ip: String, port: int, nm: String) -> String:
 	return ""
 
 
+# ------------------------------------------------------------------ 웹판: 방 코드
+func _host_room(nm: String) -> String:
+	room_code = ""
+	for i in 4:
+		room_code += CODE_CHARS[randi() % CODE_CHARS.length()]
+	(multiplayer as SceneMultiplayer).server_relay = false   # 모두 서로 직접 이어져요
+	var p := RoomPeer.new()
+	p.start(true, room_code, nm)
+	multiplayer.multiplayer_peer = p
+	online = true
+	is_host = true
+	me = 1
+	my_name = nm
+	roster = {1: {"n": nm, "h": "glad", "b": "", "r": false, "e": my_ep()}}
+	_lobby_open = true
+	_lobby_push()
+	roster_changed.emit()
+	return ""
+
+
+func join_room(code: String, nm: String) -> String:
+	leave()
+	code = code.strip_edges().to_upper()
+	if code.length() != 4:
+		return "방 코드 4글자를 넣어 주세요"
+	(multiplayer as SceneMultiplayer).server_relay = false
+	var p := RoomPeer.new()
+	p.start(false, code, nm)
+	multiplayer.multiplayer_peer = p
+	online = true
+	is_host = false
+	my_name = nm
+	room_code = code
+	return ""
+
+
+## 방장: 방 목록(db)에 내 방을 적어요. 원정이 시작되면 목록에서 내려요
+func _lobby_push() -> void:
+	if not (Web.on and is_host and room_code != ""):
+		return
+	_lobby_t = 15.0
+	if _started():
+		if _lobby_open:
+			_lobby_open = false
+			Web.lobby_close(room_code)
+		return
+	_lobby_open = true
+	Web.lobby_set(room_code, {"n": my_name, "c": roster.size(), "ep": int(opts.get("ep", 0)), "diff": int(opts.get("diff", 0))})
+
+
+## 웹판: 브라우저 창이 가려지면 그 사람 게임이 멈춰요 (브라우저 규칙). 2.5초 넘게 소식이 없으면 '자리 비움'으로 알려요.
+## 방장이 오래 비워서 놓친 메시지가 생긴 참가자는 다시 맞출 수 없어서 방에서 나와요.
+func _watch_away() -> void:
+	var p := multiplayer.multiplayer_peer as RoomPeer
+	if p == null:
+		return
+	if not p.gaps.is_empty():
+		var from_host: bool = p.gaps.has(1)
+		p.gaps.clear()
+		if from_host and not is_host:
+			_on_server_gone()
+			last_error = "창을 오래 가려 두는 동안 방장이 보낸 내용을 놓쳐서 방에서 나왔어요. (게임 창이 보이게 두어야 계속 이어져요)"
+			net_error.emit(last_error)
+			return
+	if not _started():
+		return
+	var now := Time.get_ticks_msec()
+	for id in roster:
+		if id == me or not p.last_from.has(id):
+			continue
+		var on: bool = now - int(p.last_from[id]) > 2500
+		if bool(away.get(id, false)) == on:
+			continue
+		away[id] = on
+		var nm := str(roster[id].get("n", "누군가"))
+		if on:
+			_chat_local(("— 방장 %s 님이 잠시 자리를 비웠어요 (창이 가려져 있으면 몬스터가 멈춰요)" if id == 1 else "— %s 님이 잠시 자리를 비웠어요") % nm)
+		else:
+			_chat_local("— %s 님이 돌아왔어요" % nm)
+
+
 func leave() -> void:
+	away.clear()
+	if Web.on and is_host and room_code != "" and _lobby_open:
+		Web.lobby_close(room_code)
+	_lobby_open = false
+	room_code = ""
 	if multiplayer.multiplayer_peer and not multiplayer.multiplayer_peer is OfflineMultiplayerPeer:
 		multiplayer.multiplayer_peer.close()
 	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	(multiplayer as SceneMultiplayer).server_relay = true
 	online = false
 	is_host = false
 	me = 1
@@ -81,17 +178,30 @@ func leave() -> void:
 
 func _on_connected() -> void:
 	me = multiplayer.get_unique_id()
-	_hello.rpc_id(1, my_name)
+	_hello.rpc_id(1, my_name, my_ep())
+
+
+## 웹판: 방에 못 들어갔으면 그 까닭
+func _fail_msg() -> String:
+	var p := multiplayer.multiplayer_peer as RoomPeer
+	return p.fail_msg if p else ""
 
 
 func _on_failed() -> void:
+	var fm := _fail_msg()
 	leave()
-	net_error.emit("접속에 실패했어요. IP·포트와 방장의 방화벽을 확인해 주세요.")
+	if fm != "":
+		net_error.emit(fm)
+	elif Web.on:
+		net_error.emit("방을 찾지 못했어요. 방 코드가 맞는지, 방장이 아직 방에 있는지 확인해 주세요.")
+	else:
+		net_error.emit("접속에 실패했어요. IP·포트와 방장의 방화벽을 확인해 주세요.")
 
 
 func _on_server_gone() -> void:
+	var fm := _fail_msg()
 	leave()
-	last_error = "방장과 연결이 끊겼어요."
+	last_error = fm if fm != "" else "방장과 연결이 끊겼어요."
 	net_error.emit(last_error)
 	var tr := get_tree()
 	tr.paused = false
@@ -115,7 +225,7 @@ func _on_peer_disconnected(id: int) -> void:
 
 
 @rpc("any_peer", "reliable")
-func _hello(nm: String) -> void:
+func _hello(nm: String, e: int) -> void:
 	if not is_host:
 		return
 	var id := multiplayer.get_remote_sender_id()
@@ -125,9 +235,10 @@ func _hello(nm: String) -> void:
 	if roster.size() >= MAXP:
 		_kick.rpc_id(id, "방이 꽉 찼어요 (최대 %d명)." % MAXP)
 		return
-	roster[id] = {"n": nm, "h": "glad", "b": "", "r": false}
-	_push_roster()
+	roster[id] = {"n": nm, "h": "glad", "b": "", "r": false, "e": e}
 	_chat_all("— %s 님이 들어왔어요" % nm)
+	_fit_ep()
+	_push_roster()
 
 
 @rpc("authority", "reliable")
@@ -143,6 +254,7 @@ func _started() -> bool:
 func _push_roster() -> void:
 	_roster.rpc(roster, opts)
 	roster_changed.emit()
+	_lobby_push()
 
 
 @rpc("authority", "reliable")
@@ -155,23 +267,50 @@ func _roster(r: Dictionary, o: Dictionary) -> void:
 ## 내 영웅·빌드·준비 상태 바꾸기
 func set_pick(h: String, b: String, ready: bool) -> void:
 	if is_host:
-		roster[1] = {"n": my_name, "h": h, "b": b, "r": ready}
+		roster[1] = {"n": my_name, "h": h, "b": b, "r": ready, "e": my_ep()}
+		_fit_ep()
 		_push_roster()
 	else:
-		_pick.rpc_id(1, h, b, ready)
+		_pick.rpc_id(1, h, b, ready, my_ep())
 
 
 @rpc("any_peer", "reliable")
-func _pick(h: String, b: String, ready: bool) -> void:
+func _pick(h: String, b: String, ready: bool, e: int) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if is_host and roster.has(id):
-		roster[id] = {"n": roster[id].n, "h": h, "b": b, "r": ready}
+		roster[id] = {"n": roster[id].n, "h": h, "b": b, "r": ready, "e": e}
+		_fit_ep()
 		_push_roster()
+
+
+## 에피소드 제한 (모두 기준): 방에 있는 모든 사람이 연 에피소드까지만 고를 수 있어요.
+## 각자 연 에피소드 = 지금 저장 슬롯에서 이어서 열린 가장 높은 에피소드 (앞 에피소드를 어려움으로 깨야 열려요)
+func my_ep() -> int:
+	var e := 0
+	while e + 1 < DB.episodes.size() and Meta.ep_open(e + 1):
+		e += 1
+	return e
+
+
+## 모두가 연 가장 높은 에피소드
+func open_ep() -> int:
+	var m := DB.episodes.size() - 1
+	for id in roster:
+		m = mini(m, clampi(int(roster[id].get("e", 0)), 0, DB.episodes.size() - 1))
+	return m
+
+
+## 방장: 고른 에피소드가 누군가에게 잠겨 있으면 모두 연 곳까지 내려요
+func _fit_ep() -> void:
+	var m := open_ep()
+	if int(opts.get("ep", 0)) > m:
+		opts["ep"] = m
+		_chat_all("— 아직 열지 않은 사람이 있어서 %s로 바꿨어요" % DB.episodes[m].n)
 
 
 func set_opts(ep: int, diff: int) -> void:
 	if is_host:
-		opts = {"ep": ep, "diff": diff}
+		opts = {"ep": mini(ep, open_ep()), "diff": diff}
 		_push_roster()
 
 
@@ -226,6 +365,7 @@ func host_start() -> void:
 	if not is_host:
 		return
 	var s := randi() % 2000000000 + 1
+	opts["ep"] = mini(int(opts.get("ep", 0)), open_ep())
 	_start.rpc(s, opts)
 	_begin(s, opts)
 
@@ -250,6 +390,14 @@ func scene_key(w: Node) -> String:
 func _physics_process(dt: float) -> void:
 	if not online:
 		return
+	if room_code != "":
+		_watch_away()
+		if not online:
+			return
+	if room_code != "" and is_host:   # 웹판: 방 목록에 '아직 있어요' 알리기
+		_lobby_t -= dt
+		if _lobby_t <= 0 or (_lobby_open and _started()):
+			_lobby_push()
 	var w := world()
 	if w == null or w.player == null:
 		return

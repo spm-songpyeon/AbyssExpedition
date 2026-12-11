@@ -34,6 +34,11 @@ var vol := VOL_DEF.duplicate()    # 0~100
 var cur := ""                     # 지금 곡 열쇠 (act1_field …), 없으면 ""
 var _voices: Array = []           # [{p 플레이어, fade 남은 초(+는 커짐 −는 작아짐), dur}]
 var _cache := {}
+## 아티팩트판: 배경음악은 게임 묶음에 없고 bgm/<곡>.mp3 로 따로 올려요. 필요할 때 받아 와요 (받는 동안은 조용)
+var _web := OS.has_feature("artifact")
+var _pending := {}                # 받는 중인 곡
+var _fail := {}                   # 못 받은 곡 → 다시 시도할 시각
+var _bgm_cb = null                # 자바스크립트가 부를 함수 (붙잡아 둬야 해요)
 var _pick_t := 0.0
 var _hold := 0.0                  # 보스 곡이 너무 자주 바뀌지 않게 잠깐 붙잡기
 
@@ -130,6 +135,9 @@ func _apply(k: String) -> void:
 func _stream(key: String) -> AudioStream:
 	if _cache.has(key):
 		return _cache[key]
+	if _web:
+		_fetch(key)
+		return null
 	var path := DIR + key + ".mp3"
 	var s: AudioStream = load(path) if ResourceLoader.exists(path) else null
 	if s is AudioStreamMP3:
@@ -138,8 +146,51 @@ func _stream(key: String) -> AudioStream:
 	return s
 
 
+## 아티팩트판: 곡 하나 받기 (끝나면 _on_bgm)
+func _fetch(key: String) -> void:
+	if not key in TAIL or _pending.has(key) or _cache.has(key):
+		return
+	if float(_fail.get(key, 0.0)) > Time.get_ticks_msec() / 1000.0:
+		return
+	var win = JavaScriptBridge.get_interface("window")
+	if win == null:
+		return
+	if _bgm_cb == null:
+		_bgm_cb = JavaScriptBridge.create_callback(_on_bgm)
+	_pending[key] = true
+	win.abyssFetchB64("bgm/%s.mp3" % key, _bgm_cb)
+
+
+func _on_bgm(args: Array) -> void:
+	var key := str(args[0]).get_file().get_basename()
+	_pending.erase(key)
+	var b64 := str(args[1]) if args.size() > 1 else ""
+	if b64 == "":
+		_fail[key] = Time.get_ticks_msec() / 1000.0 + 15.0   # 15초 뒤 다시
+		return
+	var s := AudioStreamMP3.new()
+	s.data = Marshalls.base64_to_raw(b64)
+	s.loop = false
+	_cache[key] = s
+
+
+## 아티팩트판: 이 막 곡 셋을 미리 받고, 다른 막 곡은 메모리에서 비워요 (틀고 있는 곡은 그대로)
+func _web_act(act: int) -> void:
+	var keep := ["town", cur]
+	for k in ["field", "mid", "boss"]:
+		keep.append("act%d_%s" % [act + 1, k])
+		_fetch("act%d_%s" % [act + 1, k])
+	for k in _cache.keys():
+		if not k in keep:
+			_cache.erase(k)
+
+
 ## 그 막 곡이 없으면 1막 곡
 func _key_for(act: int, kind: String) -> String:
+	if _web:   # 받는 중이면 조용히 기다려요 (1막 곡으로 바꿔 틀지 않아요)
+		_web_act(act)
+		var wk := "act%d_%s" % [act + 1, kind]
+		return wk if _cache.get(wk) != null else ""
 	var k := "act%d_%s" % [act + 1, kind]
 	if _stream(k) != null:
 		return k

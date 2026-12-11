@@ -1,0 +1,395 @@
+// 심연의 원정대 — 아티팩트판 시동 스크립트 (Godot 엔진보다 먼저 실행돼요)
+// 아티팩트를 다른 사람과 공유하려면 올린 파일을 Claude 가 검사할 수 있어야 해요 (zip·mp3 같은 파일은 검사가 안 돼요).
+// 그래서 엔진(index.wasm)·게임 묶음(index.pck)은 압축한 뒤 base64 글자로 바꿔 data/*.txt 조각으로 올리고, 여기서 다시 붙여 풀어요.
+// 조각 수는 data/manifest.json 에 적혀 있어요.
+// 배경음악은 bgm/<이름>.txt (mp3 를 base64 글자로) 로 따로 올려요: 게임이 abyssFetchB64 로 하나씩 받아 가요.
+(function () {
+	'use strict';
+	const realFetch = window.fetch.bind(window);
+
+	async function inflate(bytes) {
+		const ds = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+		return await new Response(ds).arrayBuffer();
+	}
+
+	function b64bytes(s) {
+		const bin = atob(s.replace(/\s+/g, ''));
+		const u = new Uint8Array(bin.length);
+		for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+		return u;
+	}
+
+	const manifest = realFetch('data/manifest.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+
+	// data/<이름>.<번호>.txt 조각을 모두 받아 이어 붙이고 풀어요
+	async function loadPacked(name) {
+		const mf = await manifest;
+		const n = mf && mf[name];
+		if (!n) return null;
+		const parts = await Promise.all(Array.from({ length: n.parts }, (_, i) => realFetch('data/' + name + '.' + i + '.txt').then((r) => { if (!r.ok) throw new Error(r.status); return r.text(); })));
+		const bytes = parts.map(b64bytes);
+		const all = new Uint8Array(bytes.reduce((a, b) => a + b.length, 0));
+		let o = 0;
+		for (const b of bytes) { all.set(b, o); o += b.length; }
+		return await inflate(all);
+	}
+
+	window.fetch = function (input, init) {
+		const url = typeof input === 'string' ? input : (input && input.url) || '';
+		const m = url.match(/(^|\/)(index\.(wasm|pck))(\?|$)/);
+		if (m) {
+			return loadPacked(m[2]).then((b) => {
+				if (!b) return realFetch(input, init);   // 조각이 없으면 원래 파일
+				return new Response(b, { status: 200, headers: { 'Content-Type': 'application/wasm', 'Content-Length': String(b.byteLength) } });
+			});
+		}
+		return realFetch(input, init);
+	};
+
+	// 게임이 부르는 것: 파일을 받아 base64 글자로 돌려줘요 (실패하면 빈 글자)
+	window.abyssFetchB64 = function (url, cb) {
+		const txt = url.replace(/\.mp3$/, '.txt');   // 음악은 이미 base64 글자로 올려 두었어요
+		if (txt !== url) {
+			realFetch(txt).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.text(); })
+				.then((s) => cb(url, s.replace(/\s+/g, ''))).catch(() => cb(url, ''));
+			return;
+		}
+		realFetch(url)
+			.then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); })
+			.then((buf) => {
+				const u = new Uint8Array(buf);
+				let s = '';
+				for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+				cb(url, btoa(s));
+			})
+			.catch(() => cb(url, ''));
+	};
+})();
+
+// ======================================================================
+// 멀티플레이 · 방 목록 · 우편함 (게임이 window.abyssNet 을 불러요)
+//
+// - 연결: Claude 아티팩트의 room 기능. 같은 방 코드로 들어온 사람끼리 'presence'(내 상태 한 덩어리)로 주고받아요.
+//   presence 는 마지막 값만 전해지고 중간 값은 건너뛸 수 있어서:
+//     · 꼭 가야 하는 메시지(reliable)는 '보낼 함(r)'에 번호를 붙여 넣어 두고, 받는 쪽이 '여기까지 받음(a)'을 알려 주면 그때 지워요.
+//     · 자주 바뀌는 상태(unreliable: 위치·몬스터)는 'u'에 최신 것만 실어요 (놓쳐도 다음 것이 와요).
+//   presence 는 한 사람 4KB까지라 그 안에 들어가게 잘라 보내요. 큰 메시지는 조각으로 나눠요.
+// - 방 목록: db 의 lobby/<코드> 문서 (방장이 15초마다 시각을 새로 적어요. 40초 넘게 안 바뀌면 닫힌 방으로 봐요)
+// - 우편함: db 의 mail 컬렉션(운영자가 보냄) + mailr/<내 id>(내가 받은 기록)
+// - Claude 밖(내 컴퓨터 시험)에서는 BroadcastChannel·localStorage 로 흉내 내요 (같은 브라우저의 탭끼리).
+// ======================================================================
+window.abyssNet = (function () {
+	'use strict';
+	const Q = [];                       // 게임이 poll() 로 가져갈 일들
+	const ev = (o) => Q.push(o);
+	const hasClaude = !!(window.claude && typeof window.claude.use === 'function');
+	let rootRoom = null, db = null, user = null, me = null;
+	const ready = (async () => {
+		if (!hasClaude) { ev({ t: 'ready', room: true, db: false, local: true }); return; }
+		try { [rootRoom, db, user] = await Promise.all([window.claude.use('room'), window.claude.use('db'), window.claude.use('user')]); } catch (e) { }
+		try { if (user) me = await user.me(); } catch (e) { }
+		ev({ t: 'ready', room: !!rootRoom, db: !!db, local: false, owner: !!(me && me.isOwner) });
+	})();
+
+	// ------------------------------------------------------------ 연결 (presence 로 주고받기)
+	const LIMIT = 3900, CHUNK = 2600;
+	let R = null, myId = 0, myName = '', joined = '';
+	let seq = 0, outbox = [], unrel = [], uc = 0, flushT = 0;
+	let last = {}, lastU = {}, ackOf = {}, seenPr = {}, known = new Set(), part = {};
+	// 창이 가려진(알트탭) 사람: 브라우저가 게임을 멈춰도 여기 타이머는 1초에 한 번쯤 돌아서 '받았어요' 답은 계속 보내요.
+	// 그래도 STALL 동안 답이 없으면 그 사람은 기다리지 않아요 (다른 사람이 렉 걸리지 않게)
+	const STALL = 5000;   // 가려진 창도 1초에 한 번쯤은 답해요. 5초 넘게 없으면 얼어붙은 것으로 봐요
+	let ackAt = {}, bgT = 0;
+	let dirty = false;
+
+	function reset() {
+		seq = 0; outbox = []; unrel = []; uc = 0; last = {}; lastU = {}; ackOf = {}; seenPr = {}; known = new Set(); part = {}; ackAt = {};
+	}
+
+	// 내 컴퓨터 시험용 방: 같은 브라우저 탭끼리 BroadcastChannel
+	function localRoom(name) {
+		const bc = new BroadcastChannel('abyss-' + name);
+		const label = Math.random().toString(36).slice(2);
+		const others = {};   // label → {presence, at}
+		let mine = {}, snap = Object.freeze([]);
+		const rebuild = () => {
+			const now = Date.now();
+			for (const k in others) if (now - others[k].at > 60000) delete others[k];   // 진짜 room 처럼: 창이 가려져도 바로 나간 걸로 보지 않아요
+			snap = Object.freeze([{ peer: label, sameTab: true, isMe: true, presence: mine }].concat(Object.keys(others).map((k) => ({ peer: k, sameTab: false, isMe: false, presence: others[k].presence }))));
+		};
+		bc.onmessage = (m) => { const d = m.data; if (d && d.peer) { if (d.bye) delete others[d.peer]; else others[d.peer] = { presence: d.pr, at: Date.now() }; rebuild(); } };
+		const beat = setInterval(() => { bc.postMessage({ peer: label, pr: mine }); rebuild(); }, 500);
+		return {
+			presence(p) { mine = Object.freeze(Object.assign({}, mine, p)); bc.postMessage({ peer: label, pr: mine }); rebuild(); return Promise.resolve(); },
+			peers() { return snap; },
+			leave() { clearInterval(beat); bc.postMessage({ peer: label, bye: 1 }); bc.close(); return Promise.resolve(); },
+		};
+	}
+
+	async function join(code, id, name) {
+		await leave();
+		await ready;
+		reset();
+		myId = id; myName = String(name).slice(0, 24); joined = code;
+		let why = '';
+		try {
+			// room 이름은 소문자·숫자·- _ . 만 돼요 (대문자를 넣으면 거절돼요)
+			R = hasClaude ? (rootRoom ? await rootRoom.join('abyss-' + String(code).toLowerCase()) : null) : localRoom(code);
+		} catch (e) { R = null; why = (e && (e.code || e.message)) || ''; }
+		if (!R) {
+			const m = !rootRoom ? '방 기능을 쓸 수 없어요. Claude 에 로그인한 채로 아티팩트 페이지에서 열어 주세요.'
+				: why === 'not_permitted' ? '이 계정은 방에 들어갈 권한이 없어요. (아티팩트 주인에게 권한을 받아 주세요)'
+				: why === 'limit_reached' ? '지금은 방을 더 열 수 없어요. 잠시 뒤에 다시 해 주세요.'
+				: '방에 들어가지 못했어요' + (why ? ' (' + why + ')' : '') + '. 잠시 뒤에 다시 해 주세요.';
+			ev({ t: 'joinfail', m }); return;
+		}
+		dirty = true;
+		flushT = setInterval(flush, 50);
+		bgT = setInterval(() => { if (document.hidden) { pump(); flush(); } }, 250);
+		ev({ t: 'joined', code });
+	}
+
+	async function leave() {
+		if (flushT) clearInterval(flushT);
+		if (bgT) clearInterval(bgT);
+		flushT = 0; bgT = 0;
+		const r = R; R = null; joined = '';
+		if (r) { try { await r.leave(); } catch (e) { } }
+	}
+
+	// 보낼 것 넣기: to 0 = 모두, reliable 이면 번호를 붙여 보낼 함에
+	function send(to, rel, d) {
+		if (!R) return;
+		if (rel) {
+			for (let i = 0; i < d.length || i === 0; i += CHUNK) {
+				const more = i + CHUNK < d.length ? 1 : 0;
+				outbox.push([++seq, to | 0, d.slice(i, i + CHUNK), more]);
+				if (!more) break;
+			}
+			if (outbox.length > 4000) outbox.splice(0, outbox.length - 4000);   // 아무도 받지 않으면 끝없이 쌓이지 않게
+			dirty = true;
+		} else if (d.length < CHUNK) {
+			unrel.push([to | 0, d]);
+			if (unrel.length > 24) unrel.shift();
+			dirty = true;
+		}
+	}
+
+	function flush() {
+		if (!R || !dirty) return;
+		dirty = false;
+		const a = Object.keys(last).map((k) => [+k, last[k]]);
+		const pr = { id: myId, n: myName, q: seq, a };
+		let used = new TextEncoder().encode(JSON.stringify(pr)).length + 96;   // 한글 이름은 글자당 3바이트라 바이트로 재요
+		const r = [];
+		for (const e of outbox) { const l = e[2].length + 32; if (used + l > LIMIT) { dirty = true; break; } r.push(e); used += l; }
+		pr.r = r;
+		if (unrel.length) {
+			const u = [];
+			for (let i = unrel.length - 1; i >= 0; i--) { const l = unrel[i][1].length + 16; if (used + l > LIMIT) continue; u.unshift(unrel[i]); used += l; }
+			unrel = [];
+			pr.u = [++uc, u];
+		}
+		R.presence(pr).catch(() => { dirty = true; });
+	}
+
+	function deliver(pid, d) { ev({ t: 'pkt', f: pid, d }); }
+
+	function pump() {
+		if (!R) return;
+		const alive = new Set();
+		for (const p of R.peers()) {
+			if (p.sameTab) continue;
+			const pr = p.presence || {};
+			const pid = pr.id | 0;
+			if (!pid || pid === myId) continue;
+			alive.add(pid);
+			if (seenPr[pid] === pr) continue;
+			seenPr[pid] = pr;
+			const r = Array.isArray(pr.r) ? pr.r : [];
+			if (!known.has(pid)) {
+				known.add(pid);
+				ackAt[pid] = Date.now();
+				last[pid] = r.length ? (r[0][0] | 0) - 1 : (pr.q | 0);
+				lastU[pid] = Array.isArray(pr.u) ? pr.u[0] : 0;
+				ev({ t: 'peer', id: pid, on: true, n: String(pr.n || '').slice(0, 24) });
+			}
+			for (const e of r) {
+				const s = e[0] | 0;
+				if (s <= last[pid]) continue;
+				if (s > last[pid] + 1) { part[pid] = ''; ev({ t: 'gap', f: pid }); }   // 앞의 것을 놓쳤어요 (너무 오래 자리를 비움)
+				last[pid] = s;
+				dirty = true;   // '여기까지 받음'을 알려야 해요
+				if (e[1] !== 0 && e[1] !== myId) { part[pid] = ''; continue; }
+				part[pid] = (part[pid] || '') + e[2];
+				if (!e[3]) { deliver(pid, part[pid]); part[pid] = ''; }
+			}
+			if (!r.length && (pr.q | 0) > last[pid]) { last[pid] = pr.q | 0; part[pid] = ''; dirty = true; ev({ t: 'gap', f: pid }); }   // 보낼 함이 이미 비워졌어요: 놓쳤어요
+			if (Array.isArray(pr.u) && pr.u[0] !== lastU[pid]) {
+				lastU[pid] = pr.u[0];
+				for (const e of pr.u[1] || []) if (e[0] === 0 || e[0] === myId) deliver(pid, e[1]);
+			}
+			for (const x of pr.a || []) if (x[0] === myId) { const v = x[1] | 0; if (v !== ackOf[pid]) ackAt[pid] = Date.now(); ackOf[pid] = v; }
+		}
+		for (const pid of [...known]) {
+			if (alive.has(pid)) continue;
+			known.delete(pid);
+			delete last[pid]; delete lastU[pid]; delete ackOf[pid]; delete seenPr[pid]; delete part[pid]; delete ackAt[pid];
+			ev({ t: 'peer', id: pid, on: false });
+		}
+		// 모두가 받은 것은 보낼 함에서 지워요
+		if (!known.size) { if (outbox.length) { outbox = []; dirty = true; } }
+		else {
+			let min = Infinity, stalled = 0;
+			const now = Date.now();
+			for (const pid of known) {
+				if (!(pid in ackOf)) continue;
+				if (ackOf[pid] >= seq) ackAt[pid] = now;   // 다 받은 상태 = 밀린 게 없어요 (밀리기 시작한 때부터 STALL 을 재요)
+				if (ackOf[pid] < seq && now - (ackAt[pid] || 0) > STALL) { stalled++; continue; }   // 오래 답이 없는 사람은 기다리지 않아요
+				min = Math.min(min, ackOf[pid]);
+			}
+			if (min === Infinity && stalled) min = seq;
+			if (min !== Infinity && outbox.length && outbox[0][0] <= min) { outbox = outbox.filter((e) => e[0] > min); dirty = true; }
+		}
+	}
+
+	// ------------------------------------------------------------ 방 목록 (db: lobby/<코드>)
+	let lobbyUnsub = null, lobbyLocalT = 0;
+	function lobbyWatch(on) {
+		if (lobbyUnsub) { lobbyUnsub(); lobbyUnsub = null; }
+		if (lobbyLocalT) { clearInterval(lobbyLocalT); lobbyLocalT = 0; }
+		if (!on) return;
+		ready.then(() => {
+			if (db) {
+				lobbyUnsub = db.collection('lobby').onSnapshot((sn) => {
+					ev({ t: 'lobby', list: sn.docs.map((d) => Object.assign({ code: d.id }, d.data() || {})), now: Date.now() });
+				}, () => ev({ t: 'lobby', list: [], err: 1, now: Date.now() }));
+			} else if (!hasClaude) {
+				const tick = () => { let o = {}; try { o = JSON.parse(localStorage.getItem('abyss-lobby') || '{}'); } catch (e) { } ev({ t: 'lobby', list: Object.keys(o).map((k) => Object.assign({ code: k }, o[k])), now: Date.now() }); };
+				tick();
+				lobbyLocalT = setInterval(tick, 2000);
+			} else ev({ t: 'lobby', list: [], err: 1, now: Date.now() });
+		});
+	}
+	function lobbySet(code, json) {
+		let v = {};
+		try { v = JSON.parse(json); } catch (e) { return; }
+		v.t = Date.now();
+		ready.then(() => {
+			if (db) db.doc('lobby/' + code).set(v).catch(() => { });
+			else if (!hasClaude) { try { const o = JSON.parse(localStorage.getItem('abyss-lobby') || '{}'); o[code] = v; localStorage.setItem('abyss-lobby', JSON.stringify(o)); } catch (e) { } }
+		});
+	}
+	function lobbyClose(code) {
+		ready.then(() => {
+			if (db) db.doc('lobby/' + code).delete().catch(() => { });
+			else if (!hasClaude) { try { const o = JSON.parse(localStorage.getItem('abyss-lobby') || '{}'); delete o[code]; localStorage.setItem('abyss-lobby', JSON.stringify(o)); } catch (e) { } }
+		});
+	}
+
+	// ------------------------------------------------------------ 우편함 (db: mail, mailr/<id>)
+	const MAIL = { list: [], claim: {}, codes: [], stat: {}, on: false };
+	const lget = (k) => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+	const lset = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { } };
+	async function hash(t) {
+		t = String(t || '').trim().toUpperCase();
+		if (!t) return '';
+		try { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('abyss-mail:' + t)); return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join(''); } catch (e) { return ''; }
+	}
+	const live = (m) => !(m.exp && Date.now() > m.exp) && !(m.at && Date.now() < m.at);
+	function mine(m) {
+		if (!m || typeof m !== 'object' || !live(m)) return false;
+		if (m.to === '*') return true;
+		if (m.to && me && m.to === me.id) return true;
+		if (typeof m.nm === 'string' && m.nm.trim() && me) {
+			const k = m.nm.trim().toLowerCase();
+			if ((me.name && me.name.toLowerCase() === k) || (me.email && me.email.toLowerCase().split('@')[0] === k)) return true;
+		}
+		return typeof m.ch === 'string' && !!m.ch && MAIL.codes.includes(m.ch);
+	}
+	const num = (v) => Math.max(0, Math.min(1e6, +v || 0) | 0);
+	function mailPush() {
+		const box = MAIL.list.filter((d) => mine(d.m)).map((d) => ({
+			id: d.id, title: String(d.m.title || '운영자 우편').slice(0, 60), body: String(d.m.body || '').slice(0, 400),
+			b: num(d.m.badges), sh: num(d.m.shards), t: +(d.m.at || d.m.t) || 0, exp: +d.m.exp || 0, got: MAIL.claim[d.id] || null,
+		})).sort((x, y) => y.t - x.t);
+		const out = { t: 'mail', box, owner: !!(me && me.isOwner) };
+		if (out.owner) out.all = MAIL.list.map((d) => ({
+			id: d.id, title: String(d.m.title || '').slice(0, 60), b: num(d.m.badges), sh: num(d.m.shards), t: +d.m.t || 0, exp: +d.m.exp || 0,
+			to: d.m.to === '*' ? '전체' : d.m.nm ? '이름: ' + String(d.m.nm).slice(0, 40) : d.m.ch ? '쿠폰 코드' : '지정 계정', got: MAIL.stat[d.id] || 0,
+		})).sort((x, y) => y.t - x.t);
+		ev(out);
+	}
+	function mailInit() {
+		if (MAIL.on) { mailPush(); return; }
+		MAIL.on = true;
+		try { const o = JSON.parse(lget('abyss-mailc') || '{}'); if (o && typeof o === 'object') MAIL.claim = o; } catch (e) { }
+		try { const c = JSON.parse(lget('abyss-mailcode') || '[]'); if (Array.isArray(c)) MAIL.codes = c.slice(0, 20); } catch (e) { }
+		ready.then(async () => {
+			if (!db || !me || !me.id) { ev({ t: 'mailoff', m: hasClaude ? 'Claude 계정에 로그인해야 우편함을 쓸 수 있어요.' : '우편함은 Claude 아티팩트에서만 열려요.' }); MAIL.on = false; return; }
+			try { const c = await db.doc('mailr/' + me.id).get(); if (c.exists) { const d = c.data() || {}; if (d.c && typeof d.c === 'object') for (const k in d.c) if (!MAIL.claim[k]) MAIL.claim[k] = d.c[k]; } } catch (e) { }
+			lset('abyss-mailc', JSON.stringify(MAIL.claim));
+			db.collection('mail').onSnapshot((sn) => { MAIL.list = sn.docs.map((d) => ({ id: d.id, m: d.data() || {} })); mailPush(); }, () => ev({ t: 'mailoff', m: '우편함을 불러오지 못했어요.' }));
+			if (me.isOwner) db.collection('mailr').onSnapshot((sn) => {
+				const st = {};
+				for (const d of sn.docs) { const c = (d.data() || {}).c || {}; for (const k in c) st[k] = (st[k] || 0) + 1; }
+				MAIL.stat = st; mailPush();
+			}, () => { });
+		});
+	}
+	// 받기: 받을 수 있는 것만 기록하고, 게임에 보상을 알려 줘요 (게임이 슬롯에 넣어요)
+	function mailClaim(idsJson, slot) {
+		let ids = [];
+		try { ids = JSON.parse(idsJson); } catch (e) { }
+		const got = [];
+		for (const id of ids) {
+			const d = MAIL.list.find((x) => x.id === id);
+			if (!d || !mine(d.m) || MAIL.claim[id]) continue;
+			MAIL.claim[id] = { s: slot | 0, t: Date.now() };
+			got.push({ id, b: num(d.m.badges), sh: num(d.m.shards) });
+		}
+		lset('abyss-mailc', JSON.stringify(MAIL.claim));
+		if (got.length && db && me && me.id) db.doc('mailr/' + me.id).set({ c: MAIL.claim }).catch(() => { });
+		ev({ t: 'claimed', got });
+		mailPush();
+	}
+	async function mailCode(text) {
+		const h = await hash(text);
+		const hit = h && MAIL.list.find((d) => d.m.ch === h && live(d.m));
+		if (!hit) { ev({ t: 'mailmsg', ok: false, m: '올바르지 않거나 기한이 지난 쿠폰 코드예요.' }); return; }
+		if (!MAIL.codes.includes(h)) { MAIL.codes.push(h); lset('abyss-mailcode', JSON.stringify(MAIL.codes)); }
+		ev({ t: 'mailmsg', ok: true, m: '쿠폰이 등록됐어요. 우편을 확인하세요.' });
+		mailPush();
+	}
+	// 운영자: 보내기 {title, body, b, sh, days, to:'*'|'nm'|'code', v}
+	async function mailSend(json) {
+		let o = {};
+		try { o = JSON.parse(json); } catch (e) { }
+		if (!db || !me || !me.isOwner) { ev({ t: 'mailmsg', ok: false, m: '운영자만 보낼 수 있어요.' }); return; }
+		const title = String(o.title || '').trim().slice(0, 60);
+		if (!title) { ev({ t: 'mailmsg', ok: false, m: '제목을 입력하세요.' }); return; }
+		const now = Date.now();
+		const doc = { title, body: String(o.body || '').trim().slice(0, 400), badges: num(o.b), shards: num(o.sh), t: now };
+		if ((o.days | 0) > 0) doc.exp = now + (o.days | 0) * 864e5;
+		const v = String(o.v || '').trim();
+		if (o.to === 'nm') { if (!v) { ev({ t: 'mailmsg', ok: false, m: '받을 사람 이름을 입력하세요.' }); return; } doc.nm = v.slice(0, 40); }
+		else if (o.to === 'code') { if (!v) { ev({ t: 'mailmsg', ok: false, m: '쿠폰 코드를 입력하세요.' }); return; } doc.ch = await hash(v); }
+		else doc.to = '*';
+		try { await db.collection('mail').add(doc); ev({ t: 'mailmsg', ok: true, m: '우편을 보냈어요.', sent: true }); }
+		catch (e) { ev({ t: 'mailmsg', ok: false, m: '보내기 실패: ' + ((e && e.code) || '오류') }); }
+	}
+	function mailDelete(id) {
+		if (!db || !me || !me.isOwner) return;
+		db.doc('mail/' + id).delete().then(() => ev({ t: 'mailmsg', ok: true, m: '우편을 회수했어요.' })).catch(() => ev({ t: 'mailmsg', ok: false, m: '회수 실패' }));
+	}
+
+	return {
+		join: (code, id, name) => { join(String(code), id | 0, String(name)); },
+		leave: () => { leave(); },
+		send: (to, rel, d) => send(to, !!rel, String(d)),
+		dbg: () => JSON.stringify({ ob: outbox.length, seq, ackOf, known: [...known], hidden: document.hidden, q: Q.length }),
+		poll: () => { pump(); if (!Q.length) return ''; const s = JSON.stringify(Q); Q.length = 0; return s; },
+		lobbyWatch: (on) => lobbyWatch(!!on), lobbySet: (c, j) => lobbySet(String(c), String(j)), lobbyClose: (c) => lobbyClose(String(c)),
+		mailInit, mailClaim: (j, s) => mailClaim(String(j), s), mailCode: (t) => { mailCode(String(t)); }, mailSend: (j) => { mailSend(String(j)); }, mailDelete: (id) => mailDelete(String(id)),
+	};
+})();

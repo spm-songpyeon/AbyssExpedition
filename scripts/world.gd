@@ -1477,13 +1477,37 @@ func net_anim(peer: int, kind: int, v: float) -> void:
 
 
 ## 방장 → 몬스터 [번호, x, y, 체력, 방향, 상태] 반복
+## 몬스터 상태 보내기 (방장, 20번/초): 바뀐 몬스터만 + 안 바뀐 몬스터는 돌아가며 조금씩 (놓친 것 바로잡기).
+## 한 번에 최대 SNAP_MAX 마리 (웹판 room 은 한 사람 4KB 까지라 작게 보내요)
+const SNAP_MAX := 48
+const SNAP_SPIN := 6
+var _snap_last := {}                  # nid → 마지막으로 보낸 [x, y, hp, face, fl]
+var _snap_i := 0
 func net_enemy_snap() -> PackedFloat32Array:
 	var a := PackedFloat32Array()
+	var still: Array = []
+	var n := 0
 	for e in _enemy_list:
 		if e.dead or e.nid < 0:
 			continue
 		var fl := (1 if e.sprite.moving else 0) | (2 if e.sprite.attacking else 0) | (4 if not e.visible else 0)
+		var cur := [roundf(e.position.x), roundf(e.position.y), snappedf(e.hp, 0.1), snappedf(e.face, 0.05), fl]
+		if _snap_last.get(e.nid) == cur:
+			still.append(e)
+			continue
+		if n >= SNAP_MAX:
+			continue
+		_snap_last[e.nid] = cur
 		a.append_array([e.nid, e.position.x, e.position.y, e.hp, e.face, fl])
+		n += 1
+	for k in mini(SNAP_SPIN, still.size()):   # 가만히 있는 몬스터도 가끔 다시 보내요
+		if n >= SNAP_MAX:
+			break
+		_snap_i = (_snap_i + 1) % still.size()
+		var e = still[_snap_i]
+		var fl := (1 if e.sprite.moving else 0) | (2 if e.sprite.attacking else 0) | (4 if not e.visible else 0)
+		a.append_array([e.nid, e.position.x, e.position.y, e.hp, e.face, fl])
+		n += 1
 	return a
 
 

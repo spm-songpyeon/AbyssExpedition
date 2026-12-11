@@ -1,6 +1,7 @@
 extends Control
 ## 메인 화면: 싱글플레이 · 멀티플레이 · 게임 종료
 ## 멀티플레이: 방 만들기 / IP로 참가 / 대기실 (영웅·빌드·준비·채팅) → 방장이 출발. 연결은 scripts/net.gd
+## 웹판(아티팩트): IP 대신 방 코드 · 열린 방 목록으로 참가하고, 메인 화면에 우편함이 있어요 (Web 오토로드)
 
 const GOLD := Color(0.95, 0.76, 0.31)
 const DIM := Color(0.8, 0.75, 0.65)
@@ -48,6 +49,7 @@ func show_screen(n: String) -> void:
 	_multi.visible = n == "multi"
 	_room.visible = n == "room"
 	_slots.visible = n == "slots"
+	Web.lobby_watch(n == "multi")
 	if n == "slots":
 		_arm = ""
 		_fill_slots()
@@ -79,14 +81,17 @@ func _build_main() -> Control:
 	gap.custom_minimum_size = Vector2(0, 8)
 	box.add_child(gap)
 	box.add_child(_big_btn("싱글플레이", "혼자 원정을 떠나요", func(): show_screen("slots")))
-	box.add_child(_big_btn("멀티플레이", "IP로 친구와 함께 (최대 4명)", func(): show_screen("multi")))
+	box.add_child(_big_btn("멀티플레이", ("방 코드로 친구와 함께 (최대 4명)" if Web.on else "IP로 친구와 함께 (최대 4명)"), func(): show_screen("multi")))
+	if Web.on:
+		box.add_child(_small_btn("우편함", func(): MailWin.open(self)))
 	var cb := _small_btn("조작: " + Game.ctrl_name(), Callable())
 	cb.pressed.connect(func():
 		Game.set_ctrl("keys" if Game.ctrl == "mouse" else "mouse")
 		cb.text = "  조작: %s  " % Game.ctrl_name())
 	box.add_child(cb)
 	box.add_child(_small_btn("설정", func(): SoundWin.open(self)))
-	box.add_child(_big_btn("게임 종료", "", func(): get_tree().quit(), Color(0.85, 0.55, 0.5)))
+	if not Web.on:   # 브라우저에서는 끌 수 없어요
+		box.add_child(_big_btn("게임 종료", "", func(): get_tree().quit(), Color(0.85, 0.55, 0.5)))
 	var ver := _label("Godot 버전 · 시험판 %s" % ProjectSettings.get_setting("application/config/version", ""), 13, Color(0.7, 0.66, 0.6), false)
 	ver.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 	ver.position = Vector2(-220, -34)
@@ -143,6 +148,89 @@ func _build_multi() -> Control:
 	var cols := HBoxContainer.new()
 	cols.add_theme_constant_override("separation", 16)
 	body.add_child(cols)
+	if Web.on:
+		_build_multi_web(cols)
+	else:
+		_build_multi_ip(cols, cf)
+	_status = _label(Net.last_error, 14, Color(1, 0.6, 0.5), true, font_r)
+	Net.last_error = ""
+	body.add_child(_status)
+	body.add_child(_small_btn("← 메인 화면", func(): show_screen("main")))
+	Net.roster_changed.connect(_on_roster)
+	Net.net_error.connect(_on_net_error)
+	Net.chat_msg.connect(_on_chat)
+	Web.lobby.connect(_on_lobby)
+	return root
+
+
+## 웹판: 방 만들기 / 열린 방 목록 · 방 코드로 참가
+var _code: LineEdit
+var _lobby_box: VBoxContainer
+func _build_multi_web(cols: HBoxContainer) -> void:
+	var host := _card(330, 300)
+	cols.add_child(host)
+	var hv: VBoxContainer = host.get_meta("v")
+	hv.add_child(_label("방 만들기 (방장)", 20, GOLD, false))
+	hv.add_child(_label("방장의 화면이 몬스터를 움직여요.\n만든 방은 오른쪽 '열린 방'에 올라가고,\n친구는 거기서 고르거나 방 코드를 넣어요.", 14, DIM, false, font_r))
+	var sp := Control.new()
+	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	hv.add_child(sp)
+	hv.add_child(_small_btn("방 만들기", _on_host))
+	var join := _card(490, 300)
+	cols.add_child(join)
+	var jv: VBoxContainer = join.get_meta("v")
+	jv.add_child(_label("열린 방", 20, GOLD, false))
+	var sc := ScrollContainer.new()
+	sc.custom_minimum_size = Vector2(0, 160)
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	jv.add_child(sc)
+	_lobby_box = VBoxContainer.new()
+	_lobby_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_lobby_box.add_theme_constant_override("separation", 6)
+	sc.add_child(_lobby_box)
+	_lobby_box.add_child(_label("방 목록을 불러오는 중…", 14, DIM, false, font_r))
+	var cr := HBoxContainer.new()
+	cr.add_theme_constant_override("separation", 8)
+	cr.add_child(_label("방 코드", 16, Color.WHITE, false))
+	_code = _field("", 120)
+	_code.max_length = 4
+	_code.placeholder_text = "ABCD"
+	cr.add_child(_code)
+	cr.add_child(_small_btn("참가", func(): _on_join_code(_code.text)))
+	jv.add_child(cr)
+
+
+func _on_lobby(list: Array) -> void:
+	if _lobby_box == null:
+		return
+	for c in _lobby_box.get_children():
+		c.queue_free()
+	if list.is_empty():
+		_lobby_box.add_child(_label("열린 방이 없어요. 방을 만들거나 방 코드를 넣어 주세요.", 14, DIM, false, font_r))
+		return
+	for r in list:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 8)
+		var ep := clampi(int(r.get("ep", 0)), 0, DB.episodes.size() - 1)
+		var df := clampi(int(r.get("diff", 0)), 0, DB.diff.size() - 1)
+		var t := _label("%s · %s 님의 방 · %d/%d명 · %s %s" % [str(r.get("code", "")), str(r.get("n", "")).left(12), int(r.get("c", 1)), Net.MAXP, str(DB.episodes[ep].n), str(DB.diff[df].n)], 14, Color.WHITE, false, font_r)
+		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		t.clip_text = true
+		h.add_child(t)
+		var code := str(r.get("code", ""))
+		h.add_child(_small_btn("참가", func(): _on_join_code(code)))
+		_lobby_box.add_child(h)
+
+
+func _on_join_code(code: String) -> void:
+	_save_net()
+	var err := Net.join_room(code, _my_name())
+	_status.add_theme_color_override("font_color", Color(0.56, 0.89, 1))
+	_status.text = err if err != "" else "방 %s 에 들어가는 중…" % code.strip_edges().to_upper()
+	_chat_lines = []
+
+
+func _build_multi_ip(cols: HBoxContainer, cf: ConfigFile) -> void:
 	# 왼쪽: 방 만들기
 	var host := _card(410, 250)
 	cols.add_child(host)
@@ -172,14 +260,6 @@ func _build_multi() -> Control:
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	jv.add_child(sp)
 	jv.add_child(_small_btn("접속", _on_join))
-	_status = _label(Net.last_error, 14, Color(1, 0.6, 0.5), true, font_r)
-	Net.last_error = ""
-	body.add_child(_status)
-	body.add_child(_small_btn("← 메인 화면", func(): show_screen("main")))
-	Net.roster_changed.connect(_on_roster)
-	Net.net_error.connect(_on_net_error)
-	Net.chat_msg.connect(_on_chat)
-	return root
 
 
 func _on_net_error(t: String) -> void:
@@ -197,7 +277,8 @@ func _on_chat(t: String) -> void:
 
 
 func _exit_tree() -> void:
-	for sg in [[Net.roster_changed, _on_roster], [Net.net_error, _on_net_error], [Net.chat_msg, _on_chat]]:
+	Web.lobby_watch(false)
+	for sg in [[Net.roster_changed, _on_roster], [Net.net_error, _on_net_error], [Net.chat_msg, _on_chat], [Web.lobby, _on_lobby]]:
 		if sg[0].is_connected(sg[1]):
 			sg[0].disconnect(sg[1])
 
@@ -206,7 +287,8 @@ func _save_net() -> void:
 	var cf := ConfigFile.new()
 	cf.load(Game.SETTINGS)
 	cf.set_value("net", "name", _nick.text.strip_edges())
-	cf.set_value("net", "ip", _ip.text.strip_edges())
+	if _ip:
+		cf.set_value("net", "ip", _ip.text.strip_edges())
 	cf.save(Game.SETTINGS)
 
 
@@ -223,7 +305,7 @@ func _on_host() -> void:
 		return
 	_my_ready = false
 	Net.set_pick(_my_h, _my_b, false)
-	_chat_lines = ["— 방을 만들었어요. 친구에게 IP %s 를 알려 주세요" % _local_ip()]
+	_chat_lines = [("— 방을 만들었어요. 친구에게 방 코드 %s 를 알려 주세요 (열린 방 목록에도 보여요)" % Net.room_code) if Web.on else ("— 방을 만들었어요. 친구에게 IP %s 를 알려 주세요" % _local_ip())]
 	show_screen("room")
 	_refresh_room()
 
@@ -260,7 +342,7 @@ func _build_room() -> Control:
 func _refresh_room() -> void:
 	for c in _room.get_children():
 		c.queue_free()
-	var addr := ("%s:%d" % [_local_ip(), Net.PORT]) if Net.is_host else ("%s:%s" % [_ip.text.strip_edges(), _port.text])
+	var addr := ("방 코드 %s" % Net.room_code) if Web.on else (("%s:%d" % [_local_ip(), Net.PORT]) if Net.is_host else ("%s:%s" % [_ip.text.strip_edges(), _port.text]))
 	var panel := _panel_root(Vector2(980, 590), "대기실 · %s" % addr)
 	remove_child(panel)
 	_room.add_child(panel)
@@ -289,12 +371,18 @@ func _refresh_room() -> void:
 	var o: Dictionary = Net.opts
 	if Net.is_host:
 		var eps := _option(DB.episodes.map(func(e): return str(e.n)), int(o.ep), func(i): Net.set_opts(i, int(Net.opts.diff)))
+		var top := Net.open_ep()
+		for i in DB.episodes.size():   # 모두 기준: 누군가 아직 못 연 에피소드는 잠가요
+			if i > top:
+				eps.set_item_text(i, "🔒 " + str(DB.episodes[i].n))
+				eps.set_item_disabled(i, true)
 		right.add_child(_row2("에피소드", eps))
 		var dfs := _option(DB.diff.map(func(e): return str(e.n)), int(o.diff), func(i): Net.set_opts(int(Net.opts.ep), i))
 		right.add_child(_row2("난이도", dfs))
 	else:
 		right.add_child(_kv("에피소드", str(DB.episodes[int(o.ep)].n)))
 		right.add_child(_kv("난이도", str(DB.diff[int(o.diff)].n)))
+	right.add_child(_label("에피소드는 방에 있는 모두가 연 곳까지만 고를 수 있어요", 13, DIM, false, font_r))
 	right.add_child(_kv("용병", "멀티에서는 사용 안 함"))
 	right.add_child(_label("내 영웅", 18, GOLD, false))
 	var hs := _option(HEROES.map(func(h): return str(DB.heroes[h].name)), HEROES.find(_my_h), func(i):
@@ -387,7 +475,7 @@ func _player_slot(pl: Array) -> Control:
 	h.add_theme_constant_override("separation", 12)
 	v.add_child(h)
 	if str(pl[0]) == "":
-		h.add_child(_label("빈 자리 — IP를 알려 주면 들어와요", 15, Color(0.55, 0.52, 0.48), false, font_r))
+		h.add_child(_label("빈 자리 — 방 코드를 알려 주면 들어와요" if Web.on else "빈 자리 — IP를 알려 주면 들어와요", 15, Color(0.55, 0.52, 0.48), false, font_r))
 		return c
 	var port := DB.tex("res://art/portraits/%s.png" % pl[1])
 	var tr := TextureRect.new()

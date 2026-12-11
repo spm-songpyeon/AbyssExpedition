@@ -1,0 +1,130 @@
+extends Node
+## 웹판(아티팩트) 다리 — 오토로드 Web
+## 브라우저의 window.abyssNet (tools/artifact/abyss_boot.js) 과 이야기해요.
+## - 멀티: RoomPeer 가 send / 받은 메시지를 써요 (IP 대신 Claude room)
+## - 방 목록: db 의 lobby 문서
+## - 우편함: db 의 mail · mailr
+## PC판에서는 아무것도 하지 않아요 (on = false).
+
+signal lobby(list: Array)               # [{code, n 방장 이름, c 인원, s 시작됨, ep, diff, t}]
+signal mail(d: Dictionary)              # {box:[...], owner, all:[...]}
+signal mail_off(text: String)
+signal mail_msg(ok: bool, text: String, sent: bool)
+signal claimed(got: Array)              # [{id, b 휘장, sh 룬 파편}]
+
+var on := false                          # 웹판인지 (window.abyssNet 이 있는지)
+var is_ready := false
+var has_db := false
+var is_owner := false
+var _net = null                          # window.abyssNet
+var peer = null                          # 지금 쓰는 RoomPeer (없으면 null)
+
+
+func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	if not OS.has_feature("web"):
+		return
+	var win = JavaScriptBridge.get_interface("window")
+	if win == null:
+		return
+	_net = win.abyssNet
+	on = _net != null
+
+
+## 매 프레임: 브라우저에 쌓인 일을 가져와 나눠 줘요
+func _process(_dt: float) -> void:
+	if on:
+		pump()
+
+
+func pump() -> void:
+	var s = _net.poll()
+	if s == null or str(s) == "":
+		return
+	var list = JSON.parse_string(str(s))
+	if not list is Array:
+		return
+	for e in list:
+		if not e is Dictionary:
+			continue
+		match str(e.get("t", "")):
+			"ready":
+				is_ready = true
+				has_db = bool(e.get("db", false))
+				is_owner = bool(e.get("owner", false))
+			"pkt", "peer", "joined", "joinfail", "gap":
+				if peer != null:
+					peer.feed(e)
+			"lobby":
+				var out: Array = []
+				var now := float(e.get("now", 0))
+				for r in e.get("list", []):
+					if r is Dictionary and now - float(r.get("t", 0)) < 40000.0 and not bool(r.get("s", false)):
+						out.append(r)
+				lobby.emit(out)
+			"mail":
+				mail.emit(e)
+			"mailoff":
+				mail_off.emit(str(e.get("m", "")))
+			"mailmsg":
+				mail_msg.emit(bool(e.get("ok", false)), str(e.get("m", "")), bool(e.get("sent", false)))
+			"claimed":
+				claimed.emit(e.get("got", []))
+
+
+# ------------------------------------------------------------------ 멀티
+func join(code: String, id: int, nm: String) -> void:
+	if on:
+		_net.join(code, id, nm)
+
+
+func leave() -> void:
+	if on:
+		_net.leave()
+
+
+func send(to: int, reliable: bool, data: PackedByteArray) -> void:
+	if on:
+		_net.send(to, reliable, Marshalls.raw_to_base64(data))
+
+
+# ------------------------------------------------------------------ 방 목록
+func lobby_watch(v: bool) -> void:
+	if on:
+		_net.lobbyWatch(v)
+
+
+func lobby_set(code: String, info: Dictionary) -> void:
+	if on:
+		_net.lobbySet(code, JSON.stringify(info))
+
+
+func lobby_close(code: String) -> void:
+	if on:
+		_net.lobbyClose(code)
+
+
+# ------------------------------------------------------------------ 우편함
+func mail_init() -> void:
+	if on:
+		_net.mailInit()
+
+
+func mail_claim(ids: Array, slot: int) -> void:
+	if on:
+		_net.mailClaim(JSON.stringify(ids), slot)
+
+
+func mail_code(t: String) -> void:
+	if on:
+		_net.mailCode(t)
+
+
+func mail_send(d: Dictionary) -> void:
+	if on:
+		_net.mailSend(JSON.stringify(d))
+
+
+func mail_delete(id: String) -> void:
+	if on:
+		_net.mailDelete(id)

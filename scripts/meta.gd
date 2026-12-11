@@ -87,6 +87,21 @@ func use_slot(i: int) -> void:
 	cf.save(LAST)
 
 
+## 우편함 보상: 그 슬롯에 휘장·룬 파편을 더해요 (지금 쓰는 슬롯이면 바로, 아니면 파일에)
+func add_reward(i: int, b: int, sh: int) -> void:
+	if i == slot:
+		data.badges = badges() + b
+		data.shards = int(data.get("shards", 0)) + sh
+		save()
+		return
+	var v = _read(_path(i))
+	if v == null:
+		return
+	v.badges = int(v.get("badges", 0)) + b
+	v.shards = int(v.get("shards", 0)) + sh
+	_write(_path(i), v)
+
+
 func save() -> void:
 	if slot < 0:
 		return
@@ -232,7 +247,7 @@ func offer_runes() -> Array:
 	var e: int = clampi(Game.ep, 0, CORECH.size() - 1)
 	var d: int = clampi(Game.diff, 0, 2)
 	var clr: Dictionary = data.get("epClr", {})
-	if int(clr.get(str(e), 0)) < d + 1:
+	if ep_open(e) and int(clr.get(str(e), 0)) < d + 1:   # 내가 아직 안 연 에피소드는 기록하지 않아요 (건너뛰기 막기)
 		clr[str(e)] = d + 1
 	data.epClr = clr
 	# 개수 (사용자 규칙): 쉬움 1 · 보통 1 + 파편 · 어려움 2 + 파편. 같은 룬이 이미 최대면 파편으로 바꿔 줘요
