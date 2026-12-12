@@ -27,6 +27,7 @@ var _sk_t0 := -99.0
 var _sk_dur := 0.5
 var _meta: Dictionary = {}
 var _tex: Texture2D
+var _v2_tex: Texture2D          # 새 SD 그림 (영상에서 뽑은 8방향 걷기·대기). data/h2meta.json 의 <영웅>.v2
 
 ## 테두리: 막 배경과 반대되는 옅은 색 (world.gd 가 막에 들어갈 때 정해요). a = 진하기
 static var outline := Color(0, 0, 0, 0.0)
@@ -57,6 +58,7 @@ func setup(h: String) -> void:
 	hero = h
 	_meta = DB.h2meta.get(h, {})
 	_tex = DB.tex("res://art/heroes/%s.png" % h) if not _meta.is_empty() else null
+	_v2_tex = DB.tex("res://art/heroes/%s.png" % _meta.v2.tex) if _meta.has("v2") else null
 
 
 func play_attack(dur: float) -> void:
@@ -104,6 +106,9 @@ func _draw() -> void:
 	draw_set_transform(Vector2.ZERO)
 	if _tex == null:
 		_draw_placeholder()
+		return
+	if _v2_tex:
+		_draw_v2(_dir8(face))
 		return
 	var A: Dictionary = _meta["a"]
 	var c := cos(face)
@@ -171,6 +176,34 @@ func _draw() -> void:
 	var mod := Color(1.8, 1.8, 1.8) if hurt > 0.04 else Color.WHITE
 	stamp(self, _tex, dst, src)
 	draw_texture_rect_region(_tex, dst, src, mod)
+	draw_set_transform(Vector2.ZERO)
+
+
+## 새 SD 그림: 8방향 걷기 (8프레임, 10장/초) · 8방향 대기 (천천히 숨쉬기)
+## 공격·스킬 그림은 아직 없어서, 그동안은 대기 그림이 살짝 커졌다 돌아와요
+func _draw_v2(d: int) -> void:
+	var V: Dictionary = _meta.v2
+	var fr: Array
+	var sc := 1.0
+	if moving:
+		var W: Array = V.w8[d]
+		fr = W[int(_t * 10.0) % W.size()]
+	else:
+		var I: Array = V.i8[d]
+		fr = I[int(_t * 1.25) % I.size()]
+		var act := -1.0
+		if _t - _atk_t0 < _atk_dur:
+			act = (_t - _atk_t0) / _atk_dur
+		elif _sk_key != "" and _t - _sk_t0 < _sk_dur:
+			act = (_t - _sk_t0) / _sk_dur
+		if act >= 0.0:
+			sc = 1.0 + sin(act * PI) * 0.08
+	var K: float = float(V.s) * scale_k
+	draw_set_transform(Vector2(0, 16 * scale_k), 0, Vector2(sc, sc))
+	var src := Rect2(fr[0], fr[1], fr[2], fr[3])
+	var dst := Rect2(-float(fr[4]) * K, -float(fr[5]) * K, float(fr[2]) * K, float(fr[3]) * K)
+	stamp(self, _v2_tex, dst, src)
+	draw_texture_rect_region(_v2_tex, dst, src, Color(1.8, 1.8, 1.8) if hurt > 0.04 else Color.WHITE)
 	draw_set_transform(Vector2.ZERO)
 
 
