@@ -32,6 +32,13 @@ var _v2_tex: Texture2D          # 새 SD 그림 (영상에서 뽑은 8방향 걷
 ## 테두리: 막 배경과 반대되는 옅은 색 (world.gd 가 막에 들어갈 때 정해요). a = 진하기
 static var outline := Color(0, 0, 0, 0.0)
 static var _omat: ShaderMaterial
+## 새 SD 그림(v2) 이 어두운 맵에서 묻히지 않게: 테두리 두께·진하기, 밝기, 발밑 그림자 진하기
+static var pop := true
+const POP_W := 1.2
+const POP_A := 0.8
+const POP_LIGHT := 1.14
+const POP_SHADOW := 0.62
+static var _sil := {}            # 그림 → 흰 실루엣 (테두리용)
 
 
 static func outline_mat() -> ShaderMaterial:
@@ -101,8 +108,9 @@ func _skill_anim(k: String) -> String:
 
 func _draw() -> void:
 	# 그림자
+	var v2p := pop and _v2_tex != null
 	draw_set_transform(Vector2(0, 14), 0, Vector2(1, 0.36))
-	draw_circle(Vector2.ZERO, 20, Color(0, 0, 0, 0.42))
+	draw_circle(Vector2.ZERO, 22.0 if v2p else 20.0, Color(0, 0, 0, POP_SHADOW if v2p else 0.42))
 	draw_set_transform(Vector2.ZERO)
 	if _tex == null:
 		_draw_placeholder()
@@ -202,9 +210,39 @@ func _draw_v2(d: int) -> void:
 	draw_set_transform(Vector2(0, 16 * scale_k), 0, Vector2(sc, sc))
 	var src := Rect2(fr[0], fr[1], fr[2], fr[3])
 	var dst := Rect2(-float(fr[4]) * K, -float(fr[5]) * K, float(fr[2]) * K, float(fr[3]) * K)
-	stamp(self, _v2_tex, dst, src)
-	draw_texture_rect_region(_v2_tex, dst, src, Color(1.8, 1.8, 1.8) if hurt > 0.04 else Color.WHITE)
+	if pop:
+		_stamp8(_v2_tex, dst, src)
+	else:
+		stamp(self, _v2_tex, dst, src)
+	var lt := POP_LIGHT if pop else 1.0
+	draw_texture_rect_region(_v2_tex, dst, src, Color(1.8, 1.8, 1.8) if hurt > 0.04 else Color(lt, lt, lt))
 	draw_set_transform(Vector2.ZERO)
+
+
+## 진한 테두리: 흰 실루엣을 막 테두리 색으로 8방향으로 밀어 찍어요 (대각선도 끊기지 않게)
+func _stamp8(tex: Texture2D, dst: Rect2, src: Rect2) -> void:
+	if outline.a <= 0.0:
+		return
+	var sil := _silhouette(tex)
+	var c := Color(outline.r, outline.g, outline.b, maxf(outline.a, POP_A))
+	var w := POP_W * scale_k
+	for a in 8:
+		var o := Vector2.from_angle(a * PI / 4.0) * w
+		draw_texture_rect_region(sil, Rect2(dst.position + o, dst.size), src, c)
+
+
+static func _silhouette(tex: Texture2D) -> Texture2D:
+	if not _sil.has(tex):
+		var im := tex.get_image()
+		if im.is_compressed():
+			im.decompress()
+		im.convert(Image.FORMAT_RGBA8)
+		var white := Image.create(im.get_width(), im.get_height(), false, Image.FORMAT_RGBA8)
+		white.fill(Color.WHITE)
+		var out := Image.create(im.get_width(), im.get_height(), false, Image.FORMAT_RGBA8)
+		out.blit_rect_mask(white, im, Rect2i(Vector2i.ZERO, im.get_size()), Vector2i.ZERO)
+		_sil[tex] = ImageTexture.create_from_image(out)
+	return _sil[tex]
 
 
 ## 아직 그림이 없는 영웅 (바바리안·건슬링거·성기사·바드): 새 스프라이트 시트를 받으면 교체
