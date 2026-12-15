@@ -586,6 +586,7 @@ func _build_mask() -> void:
 		for k in cw * ch:
 			if a[k] == 1 and seen[k] == 0:
 				a[k] = 0
+	_fill_specks()
 	# 상점(대장간) 건물 자리
 	for rm in rooms:
 		if camp_smithy and rm.get("shop", false):
@@ -618,20 +619,80 @@ func _sidev(cellv: Dictionary, opsv: Dictionary, gx: int, gy: int, dx: int, dy: 
 
 ## 벽 테두리를 매끈한 선분으로: [a, b, a, b, ...] (마스크 좌표 × FC = 월드 px, 스레드에서 불러도 돼요)
 ## 8px 계단 모서리를 그대로 쓰면 둥근 몸이 걸려요. 윤곽을 따라 eps칸까지 깎아 비스듬한 선으로 펴요.
-func wall_segments(eps: float = 1.6) -> PackedVector2Array:
-	var d := PackedByteArray()
-	d.resize(cw * ch * 2)
-	for k in cw * ch:
-		d[k * 2 + 1] = 0 if a[k] == 1 else 255
-	var img := Image.create_from_data(cw, ch, false, Image.FORMAT_LA8, d)
-	var bm := BitMap.new()
-	bm.create_from_image_alpha(img, 0.5)
+## 바닥 한가운데 아주 작은 벽 부스러기(SPECK 칸 미만) 를 바닥으로 메워요.
+## 너무 작아서 벽 선(wall_segments)이 안 생기는데 벽 속 막기는 벽으로 봐서, 밟으면 되돌려져 끼었어요.
+const SPECK := 40
+func _fill_specks() -> void:
+	var seen := PackedByteArray()
+	seen.resize(cw * ch)
+	var n := cw * ch
+	for k0 in n:
+		if a[k0] == 1 or seen[k0] != 0:
+			continue
+		var i0 := k0 % cw
+		# 바닥에 붙은 벽 칸에서만 시작 (벽 속 깊은 곳은 건너뛰어요)
+		if not ((i0 > 0 and a[k0 - 1] == 1) or (i0 < cw - 1 and a[k0 + 1] == 1) or (k0 >= cw and a[k0 - cw] == 1) or (k0 + cw < n and a[k0 + cw] == 1)):
+			continue
+		var comp := PackedInt32Array([k0])
+		seen[k0] = 1
+		var h := 0
+		var big := false
+		while h < comp.size():
+			var k: int = comp[h]
+			h += 1
+			var ii := k % cw
+			if ii == 0 or ii == cw - 1 or k < cw or k >= n - cw:
+				big = true   # 맵 가장자리에 닿음 = 바깥 벽
+				break
+			for q in [k - 1, k + 1, k - cw, k + cw]:
+				if a[q] != 0:
+					continue
+				if seen[q] == 2:   # 이미 큰 벽으로 판정된 곳과 이어짐
+					big = true
+				elif seen[q] == 0:
+					seen[q] = 1
+					comp.append(q)
+			if big or comp.size() >= SPECK:
+				big = true
+				break
+		if big:
+			for k in comp:
+				seen[k] = 2   # 큰 벽 (다음에 여기 닿는 조각도 큰 벽)
+		else:
+			for k in comp:
+				a[k] = 1
+
+
+## 벽 선: 바닥·벽 경계 칸 변을 그대로 이어 붙여요 (보이는 벽 = 부딪히는 벽).
+## 예전엔 BitMap.opaque_to_polygons 로 다듬었는데, 맵 바깥 벽 안쪽 테두리와 바깥 벽에 가늘게 이어진 바위의 테두리를
+## 돌려주지 않아서, 그 벽 속으로 걸어 들어가 끼었어요. eps 는 예전 호출과 맞추려고 남겨 둬요 (안 써요).
+func wall_segments(_eps: float = 1.6) -> PackedVector2Array:
 	var out := PackedVector2Array()
-	for poly in bm.opaque_to_polygons(Rect2i(0, 0, cw, ch), eps):
-		var n: int = poly.size()
-		for k in n:
-			out.append(poly[k] * FC)
-			out.append(poly[(k + 1) % n] * FC)
+	var F := float(FC)
+	# 가로 변: j 줄 위쪽 변 (j-1 줄과 j 줄 사이)
+	for j in range(1, ch):
+		var r0 := (j - 1) * cw
+		var r1 := j * cw
+		var run := -1
+		for i in cw + 1:
+			var e := i < cw and a[r0 + i] != a[r1 + i]
+			if e and run < 0:
+				run = i
+			elif not e and run >= 0:
+				out.append(Vector2(run * F, j * F))
+				out.append(Vector2(i * F, j * F))
+				run = -1
+	# 세로 변: i 칸 왼쪽 변 (i-1 칸과 i 칸 사이)
+	for i in range(1, cw):
+		var run := -1
+		for j in ch + 1:
+			var e := j < ch and a[j * cw + i - 1] != a[j * cw + i]
+			if e and run < 0:
+				run = j
+			elif not e and run >= 0:
+				out.append(Vector2(i * F, run * F))
+				out.append(Vector2(i * F, j * F))
+				run = -1
 	return out
 
 

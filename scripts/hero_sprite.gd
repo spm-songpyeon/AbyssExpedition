@@ -64,7 +64,7 @@ func _enter_tree() -> void:
 func setup(h: String) -> void:
 	hero = h
 	_meta = DB.h2meta.get(h, {})
-	_tex = DB.tex("res://art/heroes/%s.png" % h) if not _meta.is_empty() else null
+	_tex = DB.tex("res://art/heroes/%s.png" % h) if _meta.has("a") else null   # 예전 그림 (새 SD 그림만 있는 영웅은 없어요)
 	_v2_tex = DB.tex("res://art/heroes/%s.png" % _meta.v2.tex) if _meta.has("v2") else null
 
 
@@ -112,11 +112,11 @@ func _draw() -> void:
 	draw_set_transform(Vector2(0, 14), 0, Vector2(1, 0.36))
 	draw_circle(Vector2.ZERO, 22.0 if v2p else 20.0, Color(0, 0, 0, POP_SHADOW if v2p else 0.42))
 	draw_set_transform(Vector2.ZERO)
-	if _tex == null:
-		_draw_placeholder()
-		return
 	if _v2_tex:
 		_draw_v2(_dir8(face))
+		return
+	if _tex == null:
+		_draw_placeholder()
 		return
 	var A: Dictionary = _meta["a"]
 	var c := cos(face)

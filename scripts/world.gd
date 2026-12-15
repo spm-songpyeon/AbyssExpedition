@@ -1651,6 +1651,21 @@ func run_end(win: bool, gave_up := false) -> void:
 ## 방 안쪽 85%까지 들어오면 닫히고, 그 보스가 죽으면 열려요.
 ## 닫힐 때 모두 방 안으로 옮겨요: 내 용병·소환수, 멀티면 다른 사람도 (Net.wev "seal").
 ## 닫힌 동안 플레이어가 방 밖(반지름 R)으로 나가면 방 안으로 되돌려요. 점멸·순간이동은 in_seal 로 도착점을 미리 막아요.
+## 순간이동(점멸·이동기)으로 내려앉을 수 있는 자리: 바닥 + 봉인된 방 안 + 닫힌 보스방 안이 아님
+func can_land(p: Vector2) -> bool:
+	return dungeon.walkable(p) and in_seal(p) and not in_locked_boss(p)
+
+
+## 관문이 아직 닫혀 있는데 보스방 안쪽인 자리
+func in_locked_boss(p: Vector2) -> bool:
+	if gate.is_empty() or gate.open or field == null or field.br.is_empty():
+		return false
+	var b: Dictionary = field.br
+	var v: Vector2 = p - dungeon.fpos(Vector2(b.cx, b.cy))
+	var lim: float = float(b.R) + 20.0
+	return maxf(absf(v.x), absf(v.y)) <= lim if b.sq else v.length() <= lim
+
+
 func in_seal(p: Vector2) -> bool:
 	if seal.is_empty():
 		return true
@@ -1691,9 +1706,14 @@ func _seal_tick() -> void:
 		return
 	if player.dead:
 		return
+	if in_locked_boss(player.position):
+		_kick_from_boss()
+		return
 	for q in _seal_rooms():
 		var who = q[2]
 		if who == null or not is_instance_valid(who) or who.dead:
+			continue
+		if q[0] == "boss" and not gate.is_empty() and not gate.open:   # 관문이 닫혀 있으면 보스전 시작 안 해요
 			continue
 		var b: Dictionary = q[1]
 		var c := dungeon.fpos(Vector2(b.cx, b.cy))
@@ -1702,6 +1722,19 @@ func _seal_tick() -> void:
 			_seal_close(str(q[0]), true)
 			return
 		seal = {}
+
+
+## 관문이 닫힌 보스방 안에 들어가 버렸으면 (벽 틈·순간이동 등) 관문 바깥으로 내보내요
+func _kick_from_boss() -> void:
+	var q: Vector2 = gate.pos + (gate.pos - dungeon.fpos(Vector2(field.br.cx, field.br.cy))).normalized() * 60.0
+	if not dungeon.walkable(q):
+		q = dungeon.center_of(dungeon.nearest_floor(dungeon.cell_of(q)))
+	player.position = q
+	player.reset_physics_interpolation()
+	player._dash = {}
+	player.path = PackedVector2Array()
+	player.target = null
+	log_msg("보스방 관문이 아직 닫혀 있어요. 중간보스를 먼저 쓰러뜨려야 해요.", Color(1, 0.6, 0.45))
 
 
 ## 봉인 닫기. mine = 내가 들어가서 닫힘 (다른 사람에게 알려요). 아니면 다른 사람이 들어가서 나를 데려가요
@@ -1902,11 +1935,12 @@ func _unhandled_input(ev: InputEvent) -> void:
 			if Game.ctrl != "mouse" and str(player.skill_def(i).get("id", "")) in NOAIM:
 				ai = player.position + Vector2.from_angle(player.move_a) * 300.0
 			player.cast(i, ai)
+	# 방향키 조작: 스펠(점멸 등)은 방향키로 나아가는 방향으로 / 마우스 조작: 커서 쪽
+	var sp_aim := aim if Game.ctrl == "mouse" else player.position + Vector2.from_angle(player.move_a) * 230.0
 	if ev.is_action_pressed("spell_d"):
-		player.cast(4, aim)
+		player.cast(4, sp_aim)
 	if ev.is_action_pressed("spell_f"):
-		# 방향키 조작: 점멸은 바라보는 방향으로
-		player.cast(5, aim if Game.ctrl == "mouse" else player.position + Vector2.from_angle(player.face) * 230)
+		player.cast(5, sp_aim)
 	if ev.is_action_pressed("potion_hp"):
 		player.drink(0)
 	if ev.is_action_pressed("potion_mp"):

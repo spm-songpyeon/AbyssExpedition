@@ -62,7 +62,7 @@ const SPELL_DEF := {
 	"barr": {"n": "방어막", "d": "6초 동안 최대 체력 40%만큼 보호막", "cd": 120.0},
 	"dance": {"n": "검무", "d": "8초 동안 주는 피해 +20% (공격력·주문력)", "cd": 120.0},
 	"ghost": {"n": "유체화", "d": "8초 동안 이동 속도 +60%", "cd": 160.0},
-	"flash": {"n": "점멸", "d": "커서 방향으로 짧게 순간이동 (최대 230)", "cd": 150.0},
+	"flash": {"n": "점멸", "d": "마우스 조작은 커서 쪽, 방향키 조작은 방향키 쪽으로 짧게 순간이동 (최대 230)", "cd": 150.0},
 }
 var SPELLS: Array = spell_list()
 
@@ -770,7 +770,7 @@ func cast(i: int, aim: Vector2) -> void:
 		world.log_msg("침묵: 스킬을 쓸 수 없어요", Color(0.7, 0.7, 0.85))
 		return
 	if i >= 4:
-		_cast_spell(i)
+		_cast_spell(i, aim)
 		return
 	if not skill_unlocked(i):
 		world.log_msg("%s: Lv %d에 해금됩니다." % [skill_def(i).n, DB.unl[i]], Color(0.66, 0.6, 0.53))
@@ -818,7 +818,7 @@ func _dash_tick(dt: float) -> void:
 	var step := minf(_dash.left, spd * dt)
 	var dir: Vector2 = _dash.dir
 	var nxt := position + dir * step
-	if not world.dungeon.walkable(nxt):
+	if not world.dungeon.walkable(nxt) or world.in_locked_boss(nxt):
 		_end_dash()
 		return
 	velocity = dir * spd
@@ -848,7 +848,7 @@ func _end_dash() -> void:
 		f.call()
 
 
-func _cast_spell(i: int) -> void:
+func _cast_spell(i: int, aim: Vector2) -> void:
 	if cd[i] > 0:
 		return
 	var sp: Dictionary = SPELLS[i - 4]
@@ -875,10 +875,10 @@ func _cast_spell(i: int) -> void:
 		FX.ring(world.fx_layer, position, 60, Color(0.7, 1, 0.9), 0.5)
 		FX.text_at(world.fx_layer, position + Vector2(0, -60), "유체화", Color(0.7, 1, 0.9), 15)
 	elif sp.id == "flash":
-		var to: Vector2 = world.get_global_mouse_position()
-		var d := position.direction_to(to) * minf(230.0, position.distance_to(to))
+		# 마우스 조작: 커서 쪽 / 방향키 조작: 방향키 쪽 (world 가 정해서 넘겨줘요)
+		var d := position.direction_to(aim) * minf(230.0, position.distance_to(aim))
 		var dst := position + d
-		while d.length() > 10 and not (world.dungeon.walkable(dst) and world.in_seal(dst)):   # 보스방이 닫혀 있으면 밖으로는 못 가요
+		while d.length() > 10 and not world.can_land(dst):   # 벽 속·닫힌 보스방 안팎으로는 못 가요
 			d *= 0.85
 			dst = position + d
 		FX.burst(world.fx_layer, position, Color(1, 1, 0.7), 12, 120)

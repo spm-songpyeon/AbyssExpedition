@@ -1,6 +1,6 @@
 extends SceneTree
 ## 영상 프레임 → 영웅 v2 시트 (8방향 걷기 + 8방향 대기)
-## godot --headless --path . -s tools/sprite/vsheet.gd -- <영웅 id>
+## godot --headless --path . -s tools/sprite/vsheet.gd -- <영웅 id> [프레임 이름 앞부분]
 ## 입력 (tools/_shots/vframes, tools/sprite/vgrab.js 로 12장/초 로 뽑은 것):
 ##   w0~w7_###.png : 방향별 제자리 걷기 영상 (한 명)
 ##   idle_###.png  : 대기 영상. 4칸 × 2줄 격자로 8방향이 나오는 부분을 써요 (앞부분이 다른 장면이면 건너뛰어요)
@@ -14,6 +14,7 @@ const IDLE_N := 4
 const PAD := 6
 const BIG_HOLE := 400          # 갇힌 배경색 덩어리: 이보다 크면 지워요 (눈·보석은 작아서 남아요)
 const FRINGE := 3
+const HOLE_DIFF := 0.16          # 작은 틈이 배경색과 이만큼 이내로 같으면 지워요 (r·g·b 차이 합)
 const SMALL := 900             # 따로 떨어진 작은 조각 (반짝이·제미나이 표식): 지워요. 해골 불꽃은 이보다 커요
 
 var dir := "res://tools/_shots/vframes/"
@@ -36,6 +37,7 @@ func _bgish(c: Color) -> bool:
 func _key(im: Image) -> void:
 	var w := im.get_width()
 	var h := im.get_height()
+	var bgc := im.get_pixel(2, 2)   # 배경색 (구석)
 	var seen := PackedByteArray()
 	seen.resize(w * h)
 	var st: Array[Vector2i] = []
@@ -55,8 +57,16 @@ func _key(im: Image) -> void:
 		st.append(p + Vector2i(-1, 0))
 		st.append(p + Vector2i(0, 1))
 		st.append(p + Vector2i(0, -1))
+	# 갇힌 배경색: 크거나, 작아도 배경색과 거의 같으면 (머리카락 사이 틈) 지워요. 눈·보석은 색이 달라서 남아요
 	for c in _comps(im, seen, func(c): return _bgish(c)):
-		if c.size() > BIG_HOLE:
+		var avg := Color(0, 0, 0, 0)
+		for p in c:
+			avg += im.get_pixelv(p)
+		avg /= float(c.size())
+		var near := absf(avg.r - bgc.r) + absf(avg.g - bgc.g) + absf(avg.b - bgc.b) < HOLE_DIFF
+		# 머리카락 색과 섞인 밝은 하늘색 틈 (빨강이 낮고 초록·파랑이 높고 둘이 비슷함)
+		var cyanish := avg.r < 0.5 and avg.g > 0.7 and avg.b > 0.7 and absf(avg.g - avg.b) < 0.12
+		if c.size() > BIG_HOLE or near or cyanish:
 			for p in c:
 				im.set_pixelv(p, Color(0, 0, 0, 0))
 	for k in FRINGE:
@@ -210,49 +220,76 @@ func _finish(raw: Array, k: float) -> Dictionary:
 	return {"f": frames, "ax": int(round(sx / maxi(1, n))), "ay": foot}
 
 func _initialize() -> void:
-	var hero := OS.get_cmdline_user_args()[0]
+	var args := OS.get_cmdline_user_args()
+	var hero: String = args[0]
+	var pre: String = (str(args[1]) + "_") if args.size() > 1 else ""   # 프레임 이름 앞부분 (예: pal → pal_w0_000.png)
 	var full := Rect2i(0, 0, 1280, 720)
 	# 걷기 배율: 아래 방향 첫 프레임 키를 H 로
-	var w2 := _clip("w2", [0], full)
+	var w2 := _clip(pre + "w2", [0], full)
 	var kw := float(H) / float((w2[0] as Image).get_used_rect().size.y)
 	var walks := []
 	for d in 8:
-		var nm := "w%d" % d
+		var nm := pre + "w%d" % d
 		var n := _count(nm)
 		var per := _period(nm, 0, n, Rect2i(0, 360, 900, 360), 14, 40)   # 다리 쪽
 		var ids := []
 		for i in WALK_N:
 			ids.append(int(round(i * per / float(WALK_N))))
 		print("걷기 %d: 한 바퀴 %d 프레임 (%.2f초) → %s" % [d, per, per / 12.0, str(ids)])
-		walks.append(_finish(_clip(nm, ids, full), kw))
-	# 대기: 격자가 시작하는 프레임 찾기 (왼쪽 아래 칸에 캐릭터가 있으면 격자)
-	var ni := _count("idle")
-	var g0 := -1
-	for i in ni:
-		var c := _frame("idle", i).get_region(Rect2i(0, 360, 320, 360))
-		var cnt := 0
-		for y in range(0, 360, 4):
-			for x in range(0, 320, 4):
-				if not _bgish(c.get_pixel(x, y)):
-					cnt += 1
-		if cnt > 400:
-			g0 = i
-			break
-	g0 = mini(ni - 1, g0 + 3)   # 바뀌는 순간은 건너뛰어요
-	print("대기 격자 시작: 프레임 %d / %d" % [g0, ni])
+		var raw := _clip(nm, ids, full)
+		# 영상마다 캐릭터 크기가 달라서, 방향마다 키를 H 에 맞춰요 (한 바퀴 중 가장 큰 키 기준)
+		var hmax := 0
+		for im: Image in raw:
+			hmax = maxi(hmax, im.get_used_rect().size.y)
+		var kd := float(H) / float(maxi(1, hmax))
+		print("  배율 %.3f (아래 방향 기준 %.3f)" % [kd, kw])
+		walks.append(_finish(raw, kd))
+	# 대기: 4칸 × 2줄 격자(8방향)가 나오는 프레임 찾기. 7칸 이상에 캐릭터가 있으면 격자예요
+	var ni := _count(pre + "idle")
 	var cells := []
 	for d in 8:
 		cells.append(Rect2i((d % 4) * 320, (d / 4) * 360, 320, 360))
-	var id2 := _clip("idle", [g0], cells[2])
-	var ki := float(H) / float((id2[0] as Image).get_used_rect().size.y)
-	var iper := _period("idle", g0, ni, cells[2], 8, 40)
-	var iids := []
-	for i in IDLE_N:
-		iids.append(g0 + int(round(i * iper / float(IDLE_N))))
-	print("대기: 한 바퀴 %d 프레임 (%.2f초) → %s" % [iper, iper / 12.0, str(iids)])
+	var g0 := -1
+	for i in ni:
+		var fr := _frame(pre + "idle", i)
+		var full_cells := 0
+		for r: Rect2i in cells:
+			var cnt := 0
+			for y in range(r.position.y + 40, r.end.y - 20, 8):
+				for x in range(r.position.x + 40, r.end.x - 40, 8):
+					if not _bgish(fr.get_pixel(x, y)):
+						cnt += 1
+			if cnt > 40:
+				full_cells += 1
+		if full_cells >= 7:
+			g0 = i
+			break
 	var idles := []
-	for d in 8:
-		idles.append(_finish(_clip("idle", iids, cells[d]), ki))
+	if g0 >= 0:
+		g0 = mini(ni - 1, g0 + 3)   # 바뀌는 순간은 건너뛰어요
+		print("대기 격자 시작: 프레임 %d / %d" % [g0, ni])
+		var id2 := _clip(pre + "idle", [g0], cells[2])
+		var ki := float(H) / float((id2[0] as Image).get_used_rect().size.y)
+		var iper := _period(pre + "idle", g0, ni, cells[2], 8, 40)
+		var iids := []
+		for i in IDLE_N:
+			iids.append(g0 + int(round(i * iper / float(IDLE_N))))
+		print("대기: 한 바퀴 %d 프레임 (%.2f초) → %s" % [iper, iper / 12.0, str(iids)])
+		for d in 8:
+			idles.append(_finish(_clip(pre + "idle", iids, cells[d]), ki))
+	else:
+		# 8방향 격자 대기 영상이 없으면: 방향마다 걷기 중 두 발이 가장 모인 장면(폭이 가장 좁은) 한 장을 대기로 써요
+		print("대기: 8방향 격자 영상이 아니라서 걷기 장면으로 대신해요")
+		for d in 8:
+			var W: Dictionary = walks[d]
+			var best := 0
+			var bw := 99999
+			for j in W.f.size():
+				var uw: int = (W.f[j] as Image).get_used_rect().size.x
+				if uw < bw:
+					bw = uw
+					best = j
+			idles.append({"f": [W.f[best]], "ax": W.ax, "ay": W.ay})
 	# 시트: 칸 크기 = 가장 큰 것
 	var lft := 0
 	var rgt := 0
