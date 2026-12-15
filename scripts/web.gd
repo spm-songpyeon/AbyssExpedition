@@ -83,9 +83,10 @@ func leave() -> void:
 		_net.leave()
 
 
-func send(to: int, reliable: bool, data: PackedByteArray) -> void:
+## ch: 1 이상이면 "가장 새 것만 중요한 상태" (위치·몬스터) — 브라우저 쪽이 채널마다 최신 하나만 먼저 실어요
+func send(to: int, reliable: bool, data: PackedByteArray, ch := 0) -> void:
 	if on:
-		_net.send(to, reliable, Marshalls.raw_to_base64(data))
+		_net.send(to, reliable, Marshalls.raw_to_base64(data), ch)
 
 
 # ------------------------------------------------------------------ 방 목록

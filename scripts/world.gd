@@ -150,7 +150,10 @@ func _ready() -> void:
 	Meta.save_run()   # 마을·막에 들어올 때마다 자동 저장 (이어하기)
 	_ready_done = true
 	if Net.online:
-		log_msg("멀티플레이 · %d명 · 포털은 방장이 들어가면 모두 함께 이동해요" % Net.roster.size(), Color(0.6, 0.85, 1))
+		log_msg("멀티플레이 · %d명 · 포털은 방장이 들어가면 모두 함께 이동해요 · Enter 채팅" % Net.roster.size(), Color(0.6, 0.85, 1))
+	if field:   # 이 막을 하는 동안 그다음 막 맵을 조금씩 미리 만들어 둬요
+		Game.preload_act(Game.act + 1)
+	Game.loading_done()
 
 
 func _build_layers() -> void:
@@ -1307,11 +1310,23 @@ func _use_interact(a: Dictionary) -> void:
 	if a.kind == "hearth":
 		_light_hearth(a)
 		return
+	_use_altar(a, false)
+
+
+## 축복의 제단·축복의 정수: 멀티에서는 한 사람이 쓰면 모두 함께 켜지고, 각자 자기 축복을 골라요
+func _use_altar(a: Dictionary, remote: bool) -> void:
+	if a.used:
+		return
 	a.used = true
+	if not remote:
+		Net.wev("alt", [interacts.find(a), str(a.kind)])
+	else:
+		log_msg("동료가 %s을(를) 활성화했어요. 나도 축복을 골라요" % ("축복의 정수" if a.kind == "orb" else "축복의 제단"), Color(1, 0.85, 0.45))
 	FX.ring(fx_layer, a.pos, 70, Color(0.8, 0.7, 1), 0.5)
 	if a.has("cry"):
 		(a.cry as Sprite2D).modulate = Color(0.35, 0.35, 0.4)
-	hud.show_boons("중간 보스의 축복" if a.kind == "orb" else "축복의 제단", Callable())
+	if not player.dead:
+		hud.show_boons("중간 보스의 축복" if a.kind == "orb" else "축복의 제단", Callable())
 
 
 func _act_short() -> String:
@@ -1443,7 +1458,7 @@ func net_my_state() -> Array:
 			# 뒤의 셋: 번호(맞으면 이 번호로 돌려받아요), 체력(무적이면 -1), 최대 체력
 			pets.append([n.kind, n.position.x, n.position.y, n.col, n.aura_r, n.get_instance_id(), -1.0 if n.inv else n.hp, n.mhp])
 	var p := player
-	return [p.position.x, p.position.y, p.face, p.velocity.length() > 5, p.hp, float(p.stats.hp), p.dead, p.buff.has("cloak"), p.lv, p.shield, pets, p.frz]
+	return [p.position.x, p.position.y, p.face, p.velocity.length() > 5, p.hp, float(p.stats.hp), p.dead, p.buff.has("cloak"), p.lv, p.shield, pets, p.frz, Buffs.pack(p.buff_list())]
 
 
 func net_pstate(peer: int, d: Array) -> void:
@@ -1820,6 +1835,8 @@ func shake(v: float) -> void:
 
 
 func _process(dt: float) -> void:
+	if chest_fx != null and is_instance_valid(chest_fx) and not player.dead:   # 상자 열기 연출을 보는 동안 무적
+		player.buff["inv"] = maxf(float(player.buff.get("inv", 0.0)), 0.5)
 	if not player.dead:
 		time += dt
 		if not hud._end.visible:
@@ -1862,7 +1879,14 @@ func _process(dt: float) -> void:
 
 
 func _reveal() -> void:
-	var c := dungeon.cell_of(player.position)
+	_reveal_at(player.position)
+	for g in others.values():   # 멀티: 파티원이 본 곳도 함께 지도에 밝혀요
+		if is_instance_valid(g) and g.visible:
+			_reveal_at(g.position)
+
+
+func _reveal_at(pos: Vector2) -> void:
+	var c := dungeon.cell_of(pos)
 	for oy in range(-7, 8):
 		for ox in range(-9, 10):
 			var q := c + Vector2i(ox, oy)
@@ -1920,6 +1944,12 @@ func _draw() -> void:
 
 
 func _unhandled_input(ev: InputEvent) -> void:
+	if Net.online and ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode in [KEY_ENTER, KEY_KP_ENTER] and not hud.chat_open():
+		hud.open_chat()   # 게임 안 채팅
+		get_viewport().set_input_as_handled()
+		return
+	if hud.chat_open():
+		return
 	if hud.windows_open():
 		return
 	if ev is InputEventMouseButton and hud.mouse_on_ui():   # 아래 바 위 클릭은 무시 (키 입력은 그대로)
@@ -2040,7 +2070,12 @@ func _use_portal(forced := false) -> void:
 	save_mercs()
 	Game.carry = {"lv": player.lv, "xp": player.xp, "gold": player.gold, "pots": player.pots, "stones": player.stones}
 	Game.in_town = portal_to == "town"
-	get_tree().reload_current_scene()
+	var tr := get_tree()
+	if Game.in_town:
+		Game.show_loading("마을로 돌아가는 중", -1)
+		tr.process_frame.connect(func(): tr.reload_current_scene(), CONNECT_ONE_SHOT)
+	else:   # 막으로: 맵이 덜 됐으면 로딩 화면에서 마저 만들고 들어가요
+		Game.go_when_ready(Game.act, str(DB.acts[Game.act].n), func(): tr.reload_current_scene())
 
 
 # ------------------------------------------------------------------ 마을 그리기
@@ -2055,7 +2090,36 @@ func _draw_decor() -> void:
 		_decor.draw_circle(f + Vector2(sin(k * 0.7) * 8, -10 - i * 4), r * (1.0 - i * 0.12), Color(1, 0.45 + i * 0.08, 0.15, 0.55))
 
 
+## 채팅 말풍선: 말한 사람 머리 위에 5초 (peer: 내 번호면 내 캐릭터)
+var _bubbles: Dictionary = {}   # 노드 → [글, 남은 시간]
+func chat_bubble(peer: int, t: String) -> void:
+	var n: Node2D = player if peer == Net.me else others.get(peer)
+	if n == null or not is_instance_valid(n):
+		return
+	_bubbles[n] = [t.substr(0, 40) + ("…" if t.length() > 40 else ""), 5.0]
+
+
+func _draw_bubbles() -> void:
+	var dt := get_process_delta_time()
+	for n in _bubbles.keys():
+		var b: Array = _bubbles[n]
+		b[1] -= dt
+		if b[1] <= 0 or not is_instance_valid(n):
+			_bubbles.erase(n)
+			continue
+		var sz := 14
+		var w := _font.get_string_size(b[0], HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x + 20
+		var p: Vector2 = (n as Node2D).position + Vector2(0, -132)
+		var a := clampf(b[1] / 0.4, 0, 1)
+		var r := Rect2(p.x - w / 2, p.y - 26, w, 28)
+		_labels.draw_rect(r, Color(0.98, 0.96, 0.9, 0.93 * a))
+		_labels.draw_rect(r, Color(0.2, 0.17, 0.12, a), false, 1.5)
+		_labels.draw_colored_polygon(PackedVector2Array([Vector2(p.x - 7, p.y + 2), Vector2(p.x + 7, p.y + 2), Vector2(p.x, p.y + 10)]), Color(0.98, 0.96, 0.9, 0.93 * a))
+		_labels.draw_string(_font, Vector2(r.position.x + 10, p.y - 7), b[0], HORIZONTAL_ALIGNMENT_LEFT, -1, sz, Color(0.12, 0.1, 0.08, a))
+
+
 func _draw_labels() -> void:
+	_draw_bubbles()
 	if not in_town and town_npc != Vector2.INF:
 		_label(town_npc + Vector2(0, -150), "대장간", Color(0.95, 0.76, 0.31))
 	if not in_town and camp_fire != Vector2.INF:
@@ -2069,6 +2133,11 @@ func _draw_labels() -> void:
 	for a in interacts:
 		if a.has("label") and not a.used:
 			_label(a.pos + Vector2(0, -32), a.label, Color(0.98, 0.94, 0.85), 14)
+	# 바드 불협화음: 적 머리 위에 쌓인 불협 스택
+	if player and player.pas == "discord":
+		for e in _enemy_list:
+			if is_instance_valid(e) and not e.dead and e.dis > 0:
+				_label(e.position + Vector2(0, -e.radius * 2.0 - 46.0), "♪%d" % e.dis, Color(0.85, 0.62, 1), 14)
 	if portal_pos != Vector2.INF:
 		var t := "마을로"
 		if portal_to == "act":
@@ -2186,26 +2255,20 @@ static func chest_res(roll: float) -> Array:
 var chest_fx: CanvasLayer = null   # 상자 열기 연출 (열려 있는 동안)
 
 
+## 멀티: 누가 열든 파티원 모두가 같은 열기 연출을 보고, 보는 동안 무적이며, 보상도 각자 똑같이 받아요
+## (상자 결과는 같은 씨앗으로 정해져서 모두 같아요. 미믹은 방장 한 명만 만들어요)
 func _open_chest(a: Dictionary, remote := false) -> void:
 	a.used = true
-	if remote:   # 다른 사람이 연 상자: 그림만 (보상·미믹은 연 사람·방장이 처리)
-		a.st = 1
-		a.t0 = Time.get_ticks_msec()
-		(a.node as Node2D).queue_redraw()
-		get_tree().create_timer(1.7, true).timeout.connect(func():
-			var mim: bool = chest_res(float(a.roll))[0] == "mimic"
-			a.st = 3 if mim else 2
-			if mim and Net.is_host:
-				var m := spawn_enemy("mimic", a.pos)
-				if m:
-					m.aggro = true
-			(a.node as Node2D).queue_redraw())
-		return
-	Net.wev("chest", [interacts.find(a)])
+	if not remote:
+		Net.wev("chest", [interacts.find(a)])
 	a.st = 1
 	a.t0 = Time.get_ticks_msec()
+	(a.node as Node2D).queue_redraw()
 	player.buff["inv"] = maxf(float(player.buff.get("inv", 0.0)), 1.0)
-	log_msg("보물상자를 엽니다…", Color(1, 0.85, 0.45))
+	log_msg("동료가 보물상자를 엽니다…" if remote else "보물상자를 엽니다…", Color(1, 0.85, 0.45))
+	if chest_fx != null and is_instance_valid(chest_fx):   # 이미 다른 상자 연출을 보는 중: 연출 없이 1.7초 뒤 결과만
+		get_tree().create_timer(1.7, true).timeout.connect(func(): _chest_resolve(a))
+		return
 	var frz := not Net.online
 	if frz:
 		get_tree().paused = true
@@ -2356,7 +2419,7 @@ func salt_txt(r: Dictionary) -> Array:
 	return ["평타 피해 증가", "기본 공격 피해 +" + p2.call(r.v)]
 
 
-func _use_salt(a: Dictionary) -> void:
+func _use_salt(a: Dictionary, remote := false) -> void:
 	if not a.has("roll"):
 		a["roll"] = salt_roll()
 	var tx := salt_txt(a.roll)
@@ -2370,6 +2433,8 @@ func _use_salt(a: Dictionary) -> void:
 			Game.salt[r.k] = float(Game.salt.get(r.k, 0.0)) + float(r.v)
 		a.used = true
 		a.erase("roll")
+		if not remote:
+			Net.wev("salt", [interacts.find(a)])
 		player.calc()
 		log_msg("스킬 강화 제단: " + tx[1], Color(0.56, 0.89, 1))
 		FX.ring(fx_layer, a.pos, 70, Color(0.56, 0.89, 1), 0.5)
@@ -2381,7 +2446,7 @@ func _use_salt(a: Dictionary) -> void:
 			return
 		player.stones -= 1
 		a["roll"] = salt_roll()
-		_use_salt(a))
+		_use_salt(a, remote))
 
 
 # ------------------------------------------------------------------ 함정 (웹판 buildHaz · hazTick)
@@ -2676,6 +2741,15 @@ func net_wev(kind: String, a: Array, _peer: int) -> void:
 				_open_chest(interacts[i], true)
 		"ez":
 			EZone.from_net(self, a)
+		"alt":   # 동료가 축복의 제단·정수를 씀 → 나도
+			var i := int(a[0])
+			if i >= 0 and i < interacts.size() and str(interacts[i].kind) == str(a[1]):
+				_use_altar(interacts[i], true)
+		"salt":   # 동료가 스킬 강화 제단을 씀 → 나도 내 강화를 하나 골라요
+			var i := int(a[0])
+			if i >= 0 and i < interacts.size() and str(interacts[i].kind) == "salt" and not interacts[i].used:
+				log_msg("동료가 스킬 강화 제단을 활성화했어요. 나도 강화를 받아요", Color(0.56, 0.89, 1))
+				_use_salt(interacts[i], true)
 		"st":
 			status_on(player, str(a[0]), float(a[1]))
 		"seal":   # 다른 사람이 보스·중간보스 방에 들어가 닫힘 → 나도 데려가요

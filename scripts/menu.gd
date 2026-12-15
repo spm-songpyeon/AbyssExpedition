@@ -127,6 +127,8 @@ var _nick: LineEdit
 var _ip: LineEdit
 var _port: LineEdit
 var _chat_lines: Array = []
+var _chat_box: VBoxContainer = null      # 대기실 채팅 줄 (스크롤 안)
+var _chat_sc: ScrollContainer = null
 var _my_h := "glad"
 var _my_b := ""
 var _my_ready := false
@@ -270,10 +272,34 @@ func _on_net_error(t: String) -> void:
 
 func _on_chat(t: String) -> void:
 	_chat_lines.append(t)
-	if _chat_lines.size() > 8:
+	if _chat_lines.size() > 60:
 		_chat_lines.pop_front()
-	if _room.visible:
+	# 채팅만 한 줄 붙여요 (대기실 전체를 다시 그리면 쓰던 메시지가 지워져요)
+	if _room.visible and is_instance_valid(_chat_box):
+		_chat_box.add_child(_chat_label(t))
+		while _chat_box.get_child_count() > 60:
+			var old := _chat_box.get_child(0)
+			_chat_box.remove_child(old)
+			old.queue_free()
+		_chat_bottom()
+	elif _room.visible:
 		_refresh_room()
+
+
+func _chat_label(t: String) -> Label:
+	var l := _label(str(t), 13, Color(0.88, 0.85, 0.8), false, font_r)
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART   # 긴 말은 줄바꿈 (옆으로 늘어나지 않게)
+	l.custom_minimum_size.x = 350
+	return l
+
+
+## 채팅을 맨 아래(새 말)로
+func _chat_bottom() -> void:
+	if not is_instance_valid(_chat_sc):
+		return
+	await get_tree().process_frame
+	if is_instance_valid(_chat_sc):
+		_chat_sc.scroll_vertical = int(_chat_sc.get_v_scroll_bar().max_value)
 
 
 func _exit_tree() -> void:
@@ -430,11 +456,20 @@ func _refresh_room() -> void:
 	right.add_child(chat)
 	var cv: VBoxContainer = chat.get_meta("v")
 	cv.add_child(_label("채팅", 15, DIM, false))
+	# 정해진 높이 안에서 스크롤 (말이 많아져도 아래 버튼이 밀려나지 않게)
+	_chat_sc = ScrollContainer.new()
+	_chat_sc.custom_minimum_size = Vector2(376, 96)
+	_chat_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	cv.add_child(_chat_sc)
+	var vb := _chat_sc.get_v_scroll_bar()
+	vb.changed.connect(func(): if is_instance_valid(_chat_sc): _chat_sc.scroll_vertical = int(vb.max_value))   # 새 말이 붙어 길이가 바뀌면 맨 아래로
+	_chat_box = VBoxContainer.new()
+	_chat_box.add_theme_constant_override("separation", 2)
+	_chat_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_chat_sc.add_child(_chat_box)
 	for t in _chat_lines:
-		cv.add_child(_label(str(t), 13, Color(0.88, 0.85, 0.8), false, font_r))
-	var sp := Control.new()
-	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	cv.add_child(sp)
+		_chat_box.add_child(_chat_label(t))
+	_chat_bottom()
 	var msg := _field("", 370)
 	msg.placeholder_text = "메시지 입력 (Enter)"
 	msg.text_submitted.connect(func(t):

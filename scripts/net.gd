@@ -24,6 +24,8 @@ var is_host := false
 var me := 1
 var _pet_buf: Dictionary = {}       # 방장: 소환수 그림자가 받은 피해를 잠깐 모아요 (사람 → {"번호|마법|몬스터": 피해})
 var _pet_t := 0.0
+var _dmg_buf: Dictionary = {}       # 참가자: 몬스터에게 준 피해를 0.1초 모아 한 번에 (몬스터 번호 → 피해)
+var _dmg_t := 0.0
 var my_name := "원정대장"
 var roster: Dictionary = {}          # 피어 id → {n 이름, h 영웅, b 빌드, r 준비}
 var opts := {"ep": 0, "diff": 0}
@@ -131,6 +133,12 @@ func _lobby_push() -> void:
 
 ## 웹판: 브라우저 창이 가려지면 그 사람 게임이 멈춰요 (브라우저 규칙). 2.5초 넘게 소식이 없으면 '자리 비움'으로 알려요.
 ## 방장이 오래 비워서 놓친 메시지가 생긴 참가자는 다시 맞출 수 없어서 방에서 나와요.
+var _grace_until := 0
+## 모두 함께 다른 맵으로 옮겨 갈 때 부르면, 맵을 만드는 동안(최대 25초) 소식이 끊겨도 '자리 비움'이라 하지 않아요
+func load_grace() -> void:
+	_grace_until = Time.get_ticks_msec() + 25000
+
+
 func _watch_away() -> void:
 	var p := multiplayer.multiplayer_peer as RoomPeer
 	if p == null:
@@ -151,6 +159,8 @@ func _watch_away() -> void:
 			continue
 		var on: bool = now - int(p.last_from[id]) > 2500
 		if bool(away.get(id, false)) == on:
+			continue
+		if on and now < _grace_until:   # 막 이동 중: 맵을 만드는 몇 초 동안은 '자리 비움'이라 하지 않아요
 			continue
 		away[id] = on
 		var nm := str(roster[id].get("n", "누군가"))
@@ -332,6 +342,9 @@ func say(t: String) -> void:
 		return
 	_chat.rpc("%s: %s" % [my_name, t.strip_edges()])
 	_chat_local("%s: %s" % [my_name, t.strip_edges()])
+	var w := world()
+	if w:   # 내 머리 위 말풍선
+		w.chat_bubble(me, t.strip_edges())
 
 
 func _chat_all(t: String) -> void:
@@ -342,6 +355,10 @@ func _chat_all(t: String) -> void:
 @rpc("any_peer", "reliable")
 func _chat(t: String) -> void:
 	_chat_local(t)
+	var w := world()
+	var i := t.find(": ")
+	if w and i > 0:   # 말한 사람 머리 위 말풍선
+		w.chat_bubble(multiplayer.get_remote_sender_id(), t.substr(i + 2))
 
 
 func _chat_local(t: String) -> void:
@@ -349,6 +366,9 @@ func _chat_local(t: String) -> void:
 	var w := world()
 	if w:
 		w.log_msg(t, Color(0.75, 0.9, 1))
+		w.hud.chat_hist.append(t)
+		if w.hud.chat_hist.size() > 40:
+			w.hud.chat_hist.pop_front()
 
 
 # ------------------------------------------------------------------ 원정 시작
@@ -358,6 +378,7 @@ func _start(seed_v: int, o: Dictionary) -> void:
 
 
 func _begin(seed_v: int, o: Dictionary) -> void:
+	load_grace()
 	var mine: Dictionary = roster.get(me, {"h": "glad", "b": ""})
 	Game.new_run(str(mine.h), int(o.diff), int(o.ep), str(mine.b))
 	Game.run_seed = seed_v
@@ -406,6 +427,10 @@ func _physics_process(dt: float) -> void:
 	var w := world()
 	if w == null or w.player == null:
 		return
+	_dmg_t -= dt
+	if _dmg_t <= 0 and not _dmg_buf.is_empty():
+		_dmg_t = 0.1
+		_dmg_flush()
 	_pet_t -= dt
 	if _pet_t <= 0 and not _pet_buf.is_empty():
 		_pet_t = 0.1
@@ -421,7 +446,7 @@ func _physics_process(dt: float) -> void:
 			_esnap.rpc(scene_key(w), w.net_enemy_snap())
 
 
-@rpc("any_peer", "unreliable_ordered")
+@rpc("any_peer", "unreliable_ordered", "call_remote", 1)   # 채널 1: 내 상태 (최신 것만)
 func _pstate(key: String, d: Array) -> void:
 	var w := world()
 	if w and scene_key(w) == key:
@@ -430,7 +455,7 @@ func _pstate(key: String, d: Array) -> void:
 		w.net_peer_away(multiplayer.get_remote_sender_id())
 
 
-@rpc("authority", "unreliable_ordered")
+@rpc("authority", "unreliable_ordered", "call_remote", 2)   # 채널 2: 몬스터 위치 (최신 것만)
 func _esnap(key: String, d: PackedFloat32Array) -> void:
 	var w := world()
 	if w and scene_key(w) == key:
@@ -443,7 +468,7 @@ func anim(kind: int, v: float) -> void:
 		_anim.rpc(scene_key(world()), kind, v)
 
 
-@rpc("any_peer", "reliable")
+@rpc("any_peer", "unreliable")   # 모션은 놓쳐도 괜찮아요 (믿을 수 있는 줄을 막지 않게)
 func _anim(key: String, kind: int, v: float) -> void:
 	var w := world()
 	if w and scene_key(w) == key:
@@ -535,16 +560,31 @@ func _zone(key: String, a: Array) -> void:
 
 
 ## 그림자 몬스터를 때림 → 방장에게 피해 보내기
+## (한 대마다 보내면 광역기에 메시지가 쏟아져 렉이 생겨요 → 0.1초 모아 한 번에)
 func edmg(nid: int, d: float) -> void:
 	if online and not is_host:
-		_edmg.rpc_id(1, nid, d)
+		_dmg_buf[nid] = float(_dmg_buf.get(nid, 0.0)) + d
+
+
+func _dmg_flush() -> void:
+	var a := PackedFloat32Array()
+	for k in _dmg_buf:
+		a.append(float(k))
+		a.append(float(_dmg_buf[k]))
+	_dmg_buf.clear()
+	_edmgs.rpc_id(1, a)
 
 
 @rpc("any_peer", "reliable")
-func _edmg(nid: int, d: float) -> void:
+func _edmgs(a: PackedFloat32Array) -> void:
 	var w := world()
-	if w and is_host:
-		w.net_edmg(nid, d, multiplayer.get_remote_sender_id())
+	if w == null or not is_host:
+		return
+	var from := multiplayer.get_remote_sender_id()
+	var i := 0
+	while i + 1 < a.size():
+		w.net_edmg(int(a[i]), a[i + 1], from)
+		i += 2
 
 
 ## 그림자 몬스터에 건 상태 (기절·둔화·표식·도발 …) → 방장에게
@@ -645,11 +685,13 @@ func _help(kind: String, v: float) -> void:
 ## 방장이 포털에 들어감 → 모두 함께 이동
 func portal(w: Node) -> void:
 	if online and is_host:
+		load_grace()
 		_portal.rpc(scene_key(w))
 
 
 @rpc("authority", "reliable")
 func _portal(key: String) -> void:
+	load_grace()
 	var w := world()
 	if w and scene_key(w) == key:
 		w.net_portal()

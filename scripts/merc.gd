@@ -654,3 +654,4 @@ func _draw() -> void:
 		draw_rect(Rect2(-w / 2, y + 4, w * minf(1.0, shield / float(stats.hp)), 2), Color(0.75, 0.9, 1))
 	var f := ThemeDB.fallback_font
 	draw_string(f, Vector2(-w, y - 4), str(DB.heroes[h].name), HORIZONTAL_ALIGNMENT_CENTER, w * 2, 10, Color(0.56, 0.89, 1))
+	Buffs.draw_row(self, Vector2(0, y - 16), Buffs.list_for(buff, shield), 14.0, f)   # 버프 아이콘

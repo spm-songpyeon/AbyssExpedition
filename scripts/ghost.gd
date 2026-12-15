@@ -15,6 +15,7 @@ var cloak := false
 var lv := 1
 var buff: Dictionary = {}     # 바드 노래 같은 것이 써 넣어도 되게 (그림자에서는 쓰지 않아요)
 var taunt := false
+var buffs: Array = []        # 그 사람이 보내 준 버프 목록 (머리 위 아이콘)
 var sprite: HeroSprite
 var _to := Vector2.ZERO
 var _pets: Array = []         # 소환수 그림자 (Summon.puppet)
@@ -53,6 +54,7 @@ func apply(d: Array) -> void:
 	visible = true
 	modulate.a = 0.45 if cloak else (0.5 if dead else 1.0)
 	ice.set_t(float(d[11]) if d.size() > 11 else 0.0)
+	buffs = Buffs.unpack(d[12]) if d.size() > 12 and d[12] is Array else []
 	var pets: Array = d[10] if d.size() > 10 else []
 	while _pets.size() < pets.size():
 		var s := Summon.new()
@@ -140,3 +142,4 @@ func _draw() -> void:
 	var f := ThemeDB.fallback_font
 	var label := "%s  Lv %d%s" % [nm, lv, "  (쓰러짐)" if dead else ""]
 	draw_string(f, Vector2(-w * 2, y - 5), label, HORIZONTAL_ALIGNMENT_CENTER, w * 4, 12, Color(0.6, 0.85, 1))
+	Buffs.draw_row(self, Vector2(0, y - 20), buffs, 16.0, f)   # 버프 아이콘

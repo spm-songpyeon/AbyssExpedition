@@ -26,6 +26,7 @@ const MERC_GOLD0 := 700        # 용병 시작 골드 (용병 아이템은 용�
 const MERC_SHARE := 0.5        # 플레이어가 버는 골드의 50% 를 용병마다 따로 받아요 (골드 획득 증가는 빼고)
 var augs: Dictionary = {}     # 스킬 증강 id → 레벨 (1~3) — docs/augments.md
 var aug_pick := 0            # 아직 안 고른 증강 수 (원정 시작 1 + Lv 3·5·7·9·11·13·15)
+var aug_hold: Array = []      # 지금 보여 준 증강 카드 ("나중에"로 닫았다 다시 열어도·맵을 옮겨도 같은 카드 — 공짜 다시 뽑기 막기)
 const AUG_LV := [3, 5, 7, 9, 11, 13, 15]
 var boons: Array = []        # 받은 축복 id (같은 것 여러 번 = 겹침) — docs/run-progression.md 3
 var rerolls := 0             # 축복 새로고침 남은 수 (영구 강화 '운명 바꾸기', 막에 들어갈 때마다 채움)
@@ -53,7 +54,10 @@ const FIELD_DECORS := ["cave", "castle", "hell", "desert", "ice"]  # 웹판 열�
 # 다음 막 맵을 마을에 있는 동안 뒤에서 미리 만들어 둬요 (들어갈 때 렉 없게)
 var _pre_task := -1
 var _pre_key := ""
-var _pre: Dictionary = {}
+var _pre_f: Field = null       # 미리 만드는 맵 (다 되면 done())
+var pre_boost := false         # 로딩 화면이 떠 있으면 크게 (한 화면에 40ms)
+const PRE_BUDGET := 3000       # 평소: 한 화면에 3ms만 (게임이 끊기지 않게)
+const PRE_BOOST := 40000
 
 
 ## 조작 방식: "mouse" = 마우스 이동 + QWER (스킬은 커서 쪽), "keys" = 방향키 + QWER (스킬은 가까운 적 자동 조준)
@@ -76,6 +80,7 @@ func new_run(h: String, d: int, e: int, b: String = "") -> void:
 	ep = e
 	act = 0
 	in_town = true
+	aug_hold = []
 	badge = 0.0
 	carry = {}
 	inv = []
@@ -103,26 +108,38 @@ func new_run(h: String, d: int, e: int, b: String = "") -> void:
 	run_seed = randi()
 
 
-## 마을에 들어오면 부르기: 다음 막(Game.act) 맵을 뒤에서 만들기 시작
-func preload_act() -> void:
-	if act >= acts_total():
+## 다음 막 맵을 미리 만들기 시작 (a: 막 번호, 빼면 Game.act)
+## 마을에 들어오면 그 막을, 막에 들어가면 그다음 막을 미리 만들어요 → 포털을 타면 거의 바로 들어가요.
+## PC판은 뒤에서 따로(스레드), 웹판은 스레드가 없어서 화면마다 조금씩(3ms) 나눠 만들어요.
+func preload_act(a: int = -1) -> void:
+	if a < 0:
+		a = act
+	if a >= acts_total():
 		return
-	var ad: Dictionary = DB.acts[act]
+	var ad: Dictionary = DB.acts[a]
 	if not str(ad.get("decor", "")) in FIELD_DECORS:
 		return
-	var key := "%d|%d|%d|%d" % [act, run_seed, diff, ep]
+	var key := "%d|%d|%d|%d" % [a, run_seed, diff, ep]
 	if key == _pre_key:
 		return
 	_wait_preload()
 	_pre_key = key
-	_pre = {}
-	_pre_task = WorkerThreadPool.add_task(_pre_build.bind(act, ad, diff, ep, run_seed + act * 7919))
-
-
-func _pre_build(a: int, ad: Dictionary, d: int, e: int, s: int) -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	var f := Field.new()
-	f.generate(a, ad, d, e, s)
-	_pre = {"field": f, "segs": f.wall_segments()}
+	f.begin(a, ad, diff, ep, run_seed + a * 7919)
+	_pre_f = f
+	if _threads():
+		_pre_task = WorkerThreadPool.add_task(func(): f.step(0))
+
+
+var force_slice := false   # 시험용: PC에서도 웹처럼 나눠 만들기
+func _threads() -> bool:
+	return not OS.has_feature("web") and not force_slice
+
+
+func _process(_dt: float) -> void:
+	if _pre_f != null and _pre_task == -1 and not _pre_f.done():
+		_pre_f.step(PRE_BOOST if pre_boost else PRE_BUDGET)
 
 
 func _wait_preload() -> void:
@@ -131,15 +148,63 @@ func _wait_preload() -> void:
 		_pre_task = -1
 
 
-## 막에 들어갈 때: 미리 만든 맵이 있으면 받아요 (아직 만드는 중이면 끝날 때까지 기다려요). 없으면 {}
+## 미리 만들던 맵이 다 됐나 (a 막)
+func preload_ready(a: int) -> bool:
+	if _pre_key != "%d|%d|%d|%d" % [a, run_seed, diff, ep] or _pre_f == null:
+		return false
+	if _pre_task != -1:
+		return WorkerThreadPool.is_task_completed(_pre_task)
+	return _pre_f.done()
+
+
+func preload_progress() -> float:
+	return _pre_f.progress if _pre_f != null else 0.0
+
+
+## 막에 들어갈 때: 미리 만든 맵이 있으면 받아요 (아직 만드는 중이면 끝까지 만들어요). 없으면 {}
 func take_field(a: int) -> Dictionary:
-	if _pre_key != "%d|%d|%d|%d" % [a, run_seed, diff, ep]:
+	if _pre_key != "%d|%d|%d|%d" % [a, run_seed, diff, ep] or _pre_f == null:
 		return {}
 	_wait_preload()
-	var r := _pre
-	_pre = {}
+	var f := _pre_f
+	if not f.done():
+		f.step(0)
+	_pre_f = null
 	_pre_key = ""
-	return r
+	return {"field": f, "segs": f.segs}
+
+
+# ------------------------------------------------------------------ 로딩 화면
+var _loading: CanvasLayer = null
+
+
+## 막으로 갈 때 맵이 덜 됐으면 로딩 화면을 띄우고, 다 되면 go 를 불러요 (그다음 새 장면이 다 그려지면 loading_done)
+func go_when_ready(a: int, title: String, go: Callable) -> void:
+	preload_act(a)
+	if preload_ready(a) or not str(DB.acts[a].get("decor", "")) in FIELD_DECORS:
+		show_loading(title, -1)
+		get_tree().process_frame.connect(go, CONNECT_ONE_SHOT)   # 로딩 화면이 한 번 그려진 뒤 이동
+		return
+	show_loading(title, a)
+	pre_boost = true
+	_loading.ready_cb = func():
+		pre_boost = false
+		go.call()
+
+
+func show_loading(title: String, a: int) -> void:
+	if _loading == null or not is_instance_valid(_loading):
+		_loading = load("res://scripts/loading.gd").new()
+		get_tree().root.add_child(_loading)
+	_loading.setup(title, a)
+
+
+## 새 장면 준비가 끝나면 (world._ready 끝)
+func loading_done() -> void:
+	pre_boost = false
+	if _loading != null and is_instance_valid(_loading):
+		_loading.finish()
+	_loading = null
 
 
 ## 아이템 칸 수: 6칸 + 돌파한 막마다 1칸, 최대 10칸

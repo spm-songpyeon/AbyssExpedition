@@ -7,7 +7,7 @@ extends CanvasLayer
 const ICON_HPOT := "res://art/icons/util/pot_hp.png"
 const ICON_MPOT := "res://art/icons/util/pot_mp.png"
 const ICON_STONE := "res://art/icons/util/stone.png"
-const ONLINE_CLOSE := 2.6   # 멀티: 이 시간이 지나면 저절로 닫혀요
+const ONLINE_CLOSE := 3.8   # 멀티: 결과 글자까지 보고 나서 저절로 닫혀요 (보는 동안 무적)
 
 class _StageCanvas extends Control:
 	var owner_layer: CanvasLayer
@@ -21,7 +21,8 @@ var _pct: int = 0
 var _label: String = ""
 var _gold_target: int = 0
 var _done: Callable = Callable()
-var _compact_mode: bool = false
+var _compact_mode: bool = false   # (예전 멀티용 작은 창 — 이제 멀티도 화면 가득)
+var _online: bool = false          # 멀티: 정해진 시간이 지나면 저절로 닫혀요
 
 var _stage: _StageCanvas
 var _icon_rect: TextureRect
@@ -97,7 +98,8 @@ func play(kind: String, pct: int, label: String, gold: int, done: Callable) -> v
 	_label = label
 	_gold_target = max(gold, 0)
 	_done = done
-	_compact_mode = _is_online_mode()
+	_online = _is_online_mode()
+	_compact_mode = false
 
 	_elapsed = 0.0
 	_phase = 0
@@ -353,9 +355,9 @@ func _spawn_sparks(count: int) -> void:
 			"max_life": 0.95
 		})
 
-## 클릭·G·Space: 처음엔 마지막 장면으로, 한 번 더 누르면 닫혀요. 멀티는 게임 조작을 막지 않아요 (저절로 닫혀요)
+## 클릭·G·Space: 처음엔 마지막 장면으로, 한 번 더 누르면 닫혀요. 멀티는 보는 동안 무적이고, 정해진 시간이 지나면 저절로 닫혀요
 func _input(event: InputEvent) -> void:
-	if _closing or _compact_mode:
+	if _closing:
 		return
 	var triggered := false
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
@@ -409,7 +411,7 @@ func _process(delta: float) -> void:
 	if _closing:
 		return
 	_elapsed += delta
-	if _compact_mode and _elapsed >= ONLINE_CLOSE:
+	if _online and _elapsed >= ONLINE_CLOSE:
 		_finish_and_close()
 		return
 	_icon_bob = sin(_elapsed * 5.0) * 6.0

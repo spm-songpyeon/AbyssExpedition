@@ -467,6 +467,8 @@ func _physics_process(dt: float) -> void:
 	if is_instance_valid(target) and target is Enemy and target.untargetable():   # 은신한 적·무적 부하: 놓쳐요
 		target = null
 	var kv := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	if world.hud and world.hud.chat_open():   # 채팅을 쓰는 중: 방향키는 글자 입력용
+		kv = Vector2.ZERO
 	if buff.has("confuse"):   # 혼란시키는 엘리트: 방향키가 반대
 		kv = -kv
 	var moving := false
@@ -885,6 +887,11 @@ func _cast_spell(i: int, aim: Vector2) -> void:
 		position = dst
 		reset_physics_interpolation()   # 순간이동은 보간 없이 바로
 		path = PackedVector2Array()
+
+
+## 화면에 보여 줄 버프 목록 (HUD·멀티로 보내기)
+func buff_list() -> Array:
+	return Buffs.list_for(buff, shield, {"res": res_n, "gale": gale_n, "br_as": br_as_n, "crit_next": crit_n})
 
 
 func drink(i: int) -> void:

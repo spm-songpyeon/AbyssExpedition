@@ -146,12 +146,65 @@ static func _k(x: int, y: int) -> String:
 
 # ------------------------------------------------------------------ 1. 레이아웃 (genRooms)
 func generate(act_i: int, act_def: Dictionary, diff: int, ep: int, seed_v: int) -> void:
+	begin(act_i, act_def, diff, ep, seed_v)
+	while not step(0):
+		pass
+
+
+# ---------------------------------------------------------------- 나눠 만들기
+## 웹판은 뒤에서 따로 일하는 기능(스레드)이 없어서, 맵을 한 번에 만들면 몇 초 멈춰요.
+## begin() 뒤 step(예산 마이크로초)를 화면마다 부르면 그만큼만 하고 돌아와요. 다 되면 true.
+## (예산 0 = 끝까지 한 번에). 결과는 generate()와 똑같아요. 벽 선(segs)까지 만들어 둬요.
+var progress := 0.0           # 0~1 (로딩 화면 막대)
+var segs := PackedVector2Array()
+var _ph := 0                  # 단계
+var _pk := 0                   # 단계 안 위치
+var _m := {}                  # 단계 사이에 넘기는 값들
+
+
+func begin(act_i: int, act_def: Dictionary, diff: int, ep: int, seed_v: int) -> void:
 	decor = str(act_def.get("decor", "cave"))
 	th = FTH.get(decor, FTH.cave)
 	_seed(seed_v * 31 + act_i * 7919 + 1)
 	_gen_rooms(act_i, act_def, diff, ep)
 	_open_shapes(seed_v)
-	_build_mask()
+	_mask_setup()
+	_ph = 1
+	_pk = 0
+	progress = 0.02
+
+
+func done() -> bool:
+	return _ph >= 9
+
+
+func step(budget_us: int) -> bool:
+	var t0 := Time.get_ticks_usec()
+	while _ph < 9:
+		var fin := false
+		match _ph:
+			1: fin = _st_warp(t0, budget_us)
+			2: fin = _st_cells(t0, budget_us)
+			3: fin = _st_flood(t0, budget_us)
+			4: fin = _st_trim(t0, budget_us)
+			5: fin = _st_specks(t0, budget_us)
+			6:
+				_mask_shop()
+				fin = true
+			7: fin = _st_hsegs(t0, budget_us)
+			8: fin = _st_vsegs(t0, budget_us)
+		if fin:
+			_ph += 1
+			_pk = 0
+		progress = [0.0, 0.02, 0.08, 0.82, 0.86, 0.88, 0.92, 0.92, 0.96, 1.0][_ph] if fin else progress
+		if budget_us > 0 and Time.get_ticks_usec() - t0 > budget_us:
+			return _ph >= 9
+	_m.clear()
+	return true
+
+
+func _over(t0: int, b: int) -> bool:
+	return b > 0 and Time.get_ticks_usec() - t0 > b
 
 
 func _gen_rooms(ai: int, act: Dictionary, diff: int, ep: int) -> void:
@@ -468,7 +521,7 @@ func _open_shapes(seed_v: int) -> void:
 
 
 # ------------------------------------------------------------------ 3. 마스크 (buildField + openMask)
-func _build_mask() -> void:
+func _mask_setup() -> void:
 	var M := 200
 	x0 = floori((bounds.position.x - M) / FC) * FC
 	y0 = floori((bounds.position.y - M) / FC) * FC
@@ -476,10 +529,8 @@ func _build_mask() -> void:
 	ch = ceili((bounds.size.y + 2 * M) / FC)
 	a = PackedByteArray()
 	a.resize(cw * ch)
-	var TW := 230.0 if decor == "hell" else 120.0
 	var ice := decor == "ice"
-	var WA := 60.0 if ice else 360.0
-	var WB := 10.0 if ice else 70.0
+	_m = {"TW": 230.0 if decor == "hell" else 120.0, "WA": 60.0 if ice else 360.0, "WB": 10.0 if ice else 70.0}
 	# 빠르게: 휘어짐(warp)은 4칸(32px)마다 계산해 사이를 직선 보간, 방/통로 찾기는 정수 키
 	var cellv := {}
 	for k in cell:
@@ -491,103 +542,250 @@ func _build_mask() -> void:
 		var pa := parts[0].split(",")
 		var pb := parts[1].split(",")
 		opsv[Vector4i(int(pa[0]), int(pa[1]), int(pb[0]), int(pb[1]))] = ops[k]
+	_m.cellv = cellv
+	_m.opsv = opsv
 	var G := 4
-	var gw := cw / G + 2
-	var gh := ch / G + 2
+	_m.gw = cw / G + 2
+	_m.gh = ch / G + 2
 	var WXg := PackedFloat32Array()
 	var WYg := PackedFloat32Array()
-	WXg.resize(gw * gh)
-	WYg.resize(gw * gh)
-	for gj in gh:
+	WXg.resize(_m.gw * _m.gh)
+	WYg.resize(_m.gw * _m.gh)
+	_m.WXg = WXg
+	_m.WYg = WYg
+
+
+## 1) 휘어짐 격자 (한 줄씩)
+func _st_warp(t0: int, b: int) -> bool:
+	var G := 4
+	var gw: int = _m.gw
+	var WA: float = _m.WA
+	var WB: float = _m.WB
+	var WXg: PackedFloat32Array = _m.WXg
+	var WYg: PackedFloat32Array = _m.WYg
+	while _pk < _m.gh:
+		var gj := _pk
 		var yy := y0 + gj * G * FC + FC / 2.0
 		for gi in gw:
 			var xx := x0 + gi * G * FC + FC / 2.0
 			WXg[gj * gw + gi] = (fvn(xx, yy, 340) - 0.5) * WA + (fvn(xx + 500, yy, 90) - 0.5) * WB
 			WYg[gj * gw + gi] = (fvn(xx + 977, yy + 311, 340) - 0.5) * WA + (fvn(xx, yy + 500, 90) - 0.5) * WB
-	for j in ch:
-		var y := y0 + j * FC + FC / 2.0
-		var gj := j / G
-		var ty := float(j - gj * G) / G
-		for i in cw:
-			var x := x0 + i * FC + FC / 2.0
-			var gi := i / G
-			var tx := float(i - gi * G) / G
-			var k00 := gj * gw + gi
-			var dxw := lerpf(lerpf(WXg[k00], WXg[k00 + 1], tx), lerpf(WXg[k00 + gw], WXg[k00 + gw + 1], tx), ty)
-			var dyw := lerpf(lerpf(WYg[k00], WYg[k00 + 1], tx), lerpf(WYg[k00 + gw], WYg[k00 + gw + 1], tx), ty)
-			var wx := x + dxw
-			var wy := y + dyw
-			var gx := roundi(wx / OCS)
-			var gy := roundi(wy / OCS)
-			var rm = cellv.get(Vector2i(gx, gy))
-			if rm == null:
-				continue
-			var lx := wx - gx * OCS
-			var ly := wy - gy * OCS
-			var ok := true
-			if lx > OHF - TW and not _sidev(cellv, opsv, gx, gy, 1, 0, ly):
+		_pk += 1
+		if _over(t0, b):
+			break
+	_m.WXg = WXg
+	_m.WYg = WYg
+	return _pk >= _m.gh
+
+
+## 2) 칸마다 바닥인지 (64칸마다 시간 확인)
+func _st_cells(t0: int, b: int) -> bool:
+	var G := 4
+	var gw: int = _m.gw
+	var TW: float = _m.TW
+	var WXg: PackedFloat32Array = _m.WXg
+	var WYg: PackedFloat32Array = _m.WYg
+	var cellv: Dictionary = _m.cellv
+	var opsv: Dictionary = _m.opsv
+	var n := cw * ch
+	var cnt := 0
+	while _pk < n:
+		var j := _pk / cw
+		var i := _pk - j * cw
+		_pk += 1
+		cnt += 1
+		if cnt >= 64:
+			cnt = 0
+			progress = 0.08 + 0.74 * float(_pk) / n
+			if _over(t0, b):
+				_cell(i, j, G, gw, TW, WXg, WYg, cellv, opsv)
+				return false
+		_cell(i, j, G, gw, TW, WXg, WYg, cellv, opsv)
+	return true
+
+
+func _cell(i: int, j: int, G: int, gw: int, TW: float, WXg: PackedFloat32Array, WYg: PackedFloat32Array, cellv: Dictionary, opsv: Dictionary) -> void:
+	var y := y0 + j * FC + FC / 2.0
+	var gj := j / G
+	var ty := float(j - gj * G) / G
+	var x := x0 + i * FC + FC / 2.0
+	var gi := i / G
+	var tx := float(i - gi * G) / G
+	var k00 := gj * gw + gi
+	var dxw := lerpf(lerpf(WXg[k00], WXg[k00 + 1], tx), lerpf(WXg[k00 + gw], WXg[k00 + gw + 1], tx), ty)
+	var dyw := lerpf(lerpf(WYg[k00], WYg[k00 + 1], tx), lerpf(WYg[k00 + gw], WYg[k00 + gw + 1], tx), ty)
+	var wx := x + dxw
+	var wy := y + dyw
+	var gx := roundi(wx / OCS)
+	var gy := roundi(wy / OCS)
+	var rm = cellv.get(Vector2i(gx, gy))
+	if rm == null:
+		return
+	var lx := wx - gx * OCS
+	var ly := wy - gy * OCS
+	var ok := true
+	if lx > OHF - TW and not _sidev(cellv, opsv, gx, gy, 1, 0, ly):
+		ok = false
+	elif lx < -OHF + TW and not _sidev(cellv, opsv, gx, gy, -1, 0, ly):
+		ok = false
+	if ok and ly > OHF - TW and not _sidev(cellv, opsv, gx, gy, 0, 1, lx):
+		ok = false
+	elif ok and ly < -OHF + TW and not _sidev(cellv, opsv, gx, gy, 0, -1, lx):
+		ok = false
+	if ok and (rm.get("boss", false) or rm.midb):
+		var d: float = maxf(absf(x - rm.cx), absf(y - rm.cy)) if rm.sq else Vector2(x - rm.cx, y - rm.cy).length()
+		var rr: float = rm.R if rm.sq else rm.R * (0.98 + 0.04 * fvn(x, y, 40))
+		if d > rr:
+			var gap := false
+			for dd in rm.doors:
+				if dd.dx != 0:
+					if signf(x - rm.cx) == dd.dx and absf(y - rm.cy) < 125:
+						gap = true
+				elif signf(y - rm.cy) == dd.dy and absf(x - rm.cx) < 125:
+					gap = true
+			if not gap:
 				ok = false
-			elif lx < -OHF + TW and not _sidev(cellv, opsv, gx, gy, -1, 0, ly):
+	if ok:
+		for hh in rm.holes:
+			var inside := false
+			if hh.get("rect", false):
+				inside = x > hh.x and x < hh.x + hh.w and y > hh.y and y < hh.y + hh.h
+			else:
+				var hd := Vector2(x - hh.x, (y - hh.y) * 1.2).length()
+				if hd < hh.r * 0.75:
+					inside = true
+				elif hd < hh.r * 1.25:
+					inside = hd < hh.r * (0.75 + 0.5 * fvn(x, y, 35))
+			if inside:
 				ok = false
-			if ok and ly > OHF - TW and not _sidev(cellv, opsv, gx, gy, 0, 1, lx):
-				ok = false
-			elif ok and ly < -OHF + TW and not _sidev(cellv, opsv, gx, gy, 0, -1, lx):
-				ok = false
-			if ok and (rm.get("boss", false) or rm.midb):
-				var d: float = maxf(absf(x - rm.cx), absf(y - rm.cy)) if rm.sq else Vector2(x - rm.cx, y - rm.cy).length()
-				var rr: float = rm.R if rm.sq else rm.R * (0.98 + 0.04 * fvn(x, y, 40))
-				if d > rr:
-					var gap := false
-					for dd in rm.doors:
-						if dd.dx != 0:
-							if signf(x - rm.cx) == dd.dx and absf(y - rm.cy) < 125:
-								gap = true
-						elif signf(y - rm.cy) == dd.dy and absf(x - rm.cx) < 125:
-							gap = true
-					if not gap:
-						ok = false
-			if ok:
-				for hh in rm.holes:
-					var inside := false
-					if hh.get("rect", false):
-						inside = x > hh.x and x < hh.x + hh.w and y > hh.y and y < hh.y + hh.h
-					else:
-						var hd := Vector2(x - hh.x, (y - hh.y) * 1.2).length()
-						if hd < hh.r * 0.75:
-							inside = true
-						elif hd < hh.r * 1.25:
-							inside = hd < hh.r * (0.75 + 0.5 * fvn(x, y, 35))
-					if inside:
-						ok = false
-						break
-			if ok:
-				a[j * cw + i] = 1
-	# 시작 방에서 닿지 않는 조각 지우기
-	var r0: Dictionary = rooms[0]
-	var si := floori((r0.cx - x0) / float(FC))
-	var sj := floori((r0.cy - y0) / float(FC))
-	var s0 := sj * cw + si
-	if a[s0] == 1:
+				break
+	if ok:
+		a[j * cw + i] = 1
+
+
+## 3) 시작 방에서 닿는 곳 찾기
+func _st_flood(t0: int, b: int) -> bool:
+	if _pk == 0:
+		_pk = 1
+		var r0: Dictionary = rooms[0]
+		var si := floori((r0.cx - x0) / float(FC))
+		var sj := floori((r0.cy - y0) / float(FC))
+		var s0 := sj * cw + si
+		if a[s0] != 1:
+			_m.flood = false
+			return true
 		var seen := PackedByteArray()
 		seen.resize(cw * ch)
 		seen[s0] = 1
-		var stack := PackedInt32Array([s0])
-		while stack.size() > 0:
-			var k: int = stack[stack.size() - 1]
-			stack.resize(stack.size() - 1)
-			var ii := k % cw
-			for qq in [k - 1, k + 1, k - cw, k + cw]:
-				if qq < 0 or qq >= cw * ch or seen[qq] == 1 or a[qq] == 0:
-					continue
-				if (qq == k - 1 and ii == 0) or (qq == k + 1 and ii == cw - 1):
-					continue
-				seen[qq] = 1
-				stack.append(qq)
-		for k in cw * ch:
+		_m.flood = true
+		_m.seen = seen
+		_m.stack = PackedInt32Array([s0])
+	var seen2: PackedByteArray = _m.seen
+	var stack: PackedInt32Array = _m.stack
+	var cnt := 0
+	while stack.size() > 0:
+		var k: int = stack[stack.size() - 1]
+		stack.resize(stack.size() - 1)
+		var ii := k % cw
+		for qq in [k - 1, k + 1, k - cw, k + cw]:
+			if qq < 0 or qq >= cw * ch or seen2[qq] == 1 or a[qq] == 0:
+				continue
+			if (qq == k - 1 and ii == 0) or (qq == k + 1 and ii == cw - 1):
+				continue
+			seen2[qq] = 1
+			stack.append(qq)
+		cnt += 1
+		if cnt >= 256:
+			cnt = 0
+			if _over(t0, b):
+				_m.seen = seen2
+				_m.stack = stack
+				return false
+	_m.seen = seen2
+	_m.stack = stack
+	return true
+
+
+## 4) 닿지 않는 조각 지우기
+func _st_trim(t0: int, b: int) -> bool:
+	if not _m.get("flood", false):
+		return true
+	var seen: PackedByteArray = _m.seen
+	var n := cw * ch
+	while _pk < n:
+		var e := mini(n, _pk + 4096)
+		for k in range(_pk, e):
 			if a[k] == 1 and seen[k] == 0:
 				a[k] = 0
-	_fill_specks()
-	# 상점(대장간) 건물 자리
+		_pk = e
+		if _over(t0, b):
+			return _pk >= n
+	_m.erase("seen")
+	return true
+
+
+## 5) 바닥 한가운데 작은 벽 부스러기 메우기 (_fill_specks 와 같아요)
+func _st_specks(t0: int, b: int) -> bool:
+	if _pk == 0:
+		var sp := PackedByteArray()
+		sp.resize(cw * ch)
+		_m.sp = sp
+	var seen: PackedByteArray = _m.sp
+	var n := cw * ch
+	var cnt := 0
+	while _pk < n:
+		var k0 := _pk
+		_pk += 1
+		cnt += 1
+		if cnt >= 2048:
+			cnt = 0
+			if _over(t0, b):
+				_pk -= 1
+				_m.sp = seen
+				return false
+		if a[k0] == 1 or seen[k0] != 0:
+			continue
+		var i0 := k0 % cw
+		if not ((i0 > 0 and a[k0 - 1] == 1) or (i0 < cw - 1 and a[k0 + 1] == 1) or (k0 >= cw and a[k0 - cw] == 1) or (k0 + cw < n and a[k0 + cw] == 1)):
+			continue
+		_speck_from(k0, seen, n)
+	_m.erase("sp")
+	return true
+
+
+func _speck_from(k0: int, seen: PackedByteArray, n: int) -> void:
+	var comp := PackedInt32Array([k0])
+	seen[k0] = 1
+	var h := 0
+	var big := false
+	while h < comp.size():
+		var k: int = comp[h]
+		h += 1
+		var ii := k % cw
+		if ii == 0 or ii == cw - 1 or k < cw or k >= n - cw:
+			big = true
+			break
+		for q in [k - 1, k + 1, k - cw, k + cw]:
+			if a[q] != 0:
+				continue
+			if seen[q] == 2:
+				big = true
+			elif seen[q] == 0:
+				seen[q] = 1
+				comp.append(q)
+		if big or comp.size() >= SPECK:
+			big = true
+			break
+	if big:
+		for k in comp:
+			seen[k] = 2
+	else:
+		for k in comp:
+			a[k] = 1
+
+
+## 6) 상점(대장간) 건물 자리
+func _mask_shop() -> void:
 	for rm in rooms:
 		if camp_smithy and rm.get("shop", false):
 			var fx0: float = rm.cx - 196
@@ -597,6 +795,52 @@ func _build_mask() -> void:
 			for j in range(maxi(0, floori((fy0 - y0) / FC)), mini(ch - 1, floori((fy1 - y0) / FC)) + 1):
 				for i in range(maxi(0, floori((fx0 - x0) / FC)), mini(cw - 1, floori((fx1 - x0) / FC)) + 1):
 					a[j * cw + i] = 0
+
+
+## 7·8) 벽 선 (wall_segments 와 같아요)
+func _st_hsegs(t0: int, b: int) -> bool:
+	if _pk == 0:
+		segs = PackedVector2Array()
+		_pk = 1
+	var F := float(FC)
+	while _pk < ch:
+		var j := _pk
+		var r0 := (j - 1) * cw
+		var r1 := j * cw
+		var run := -1
+		for i in cw + 1:
+			var e := i < cw and a[r0 + i] != a[r1 + i]
+			if e and run < 0:
+				run = i
+			elif not e and run >= 0:
+				segs.append(Vector2(run * F, j * F))
+				segs.append(Vector2(i * F, j * F))
+				run = -1
+		_pk += 1
+		if _over(t0, b):
+			break
+	return _pk >= ch
+
+
+func _st_vsegs(t0: int, b: int) -> bool:
+	if _pk == 0:
+		_pk = 1
+	var F := float(FC)
+	while _pk < cw:
+		var i := _pk
+		var run := -1
+		for j in ch + 1:
+			var e := j < ch and a[j * cw + i - 1] != a[j * cw + i]
+			if e and run < 0:
+				run = j
+			elif not e and run >= 0:
+				segs.append(Vector2(i * F, run * F))
+				segs.append(Vector2(i * F, j * F))
+				run = -1
+		_pk += 1
+		if _over(t0, b):
+			break
+	return _pk >= cw
 
 
 func _side(gx: int, gy: int, dx: int, dy: int, t: float) -> bool:
@@ -667,6 +911,8 @@ func _fill_specks() -> void:
 ## 예전엔 BitMap.opaque_to_polygons 로 다듬었는데, 맵 바깥 벽 안쪽 테두리와 바깥 벽에 가늘게 이어진 바위의 테두리를
 ## 돌려주지 않아서, 그 벽 속으로 걸어 들어가 끼었어요. eps 는 예전 호출과 맞추려고 남겨 둬요 (안 써요).
 func wall_segments(_eps: float = 1.6) -> PackedVector2Array:
+	if done() and not segs.is_empty():   # 나눠 만들기·generate 가 이미 만들어 뒀어요
+		return segs
 	var out := PackedVector2Array()
 	var F := float(FC)
 	# 가로 변: j 줄 위쪽 변 (j-1 줄과 j 줄 사이)

@@ -58,6 +58,76 @@ func _ready() -> void:
 	add_child(info)
 	info.setup(world, font)
 	_build_tip()
+	_build_chat()
+
+
+# ------------------------------------------------------------------ 게임 안 채팅 (멀티)
+## Enter: 열기 → 쓰고 Enter: 보내기 · Esc: 닫기. 열려 있는 동안은 최근 대화가 보이고, 캐릭터는 안 움직여요.
+var _chat_in: LineEdit
+var chat_hist: Array = []     # 최근 대화 (Net 이 넣어요)
+
+
+func _build_chat() -> void:
+	_chat_in = LineEdit.new()
+	_chat_in.placeholder_text = "메시지 입력 (Enter 보내기 · Esc 닫기)"
+	_chat_in.max_length = 120
+	_chat_in.add_theme_font_override("font", font_r)
+	_chat_in.add_theme_font_size_override("font_size", 14)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.045, 0.06, 0.92)
+	sb.border_color = Color(0.6, 0.8, 1, 0.8)
+	sb.set_border_width_all(1)
+	sb.set_content_margin_all(6)
+	_chat_in.add_theme_stylebox_override("normal", sb)
+	_chat_in.add_theme_stylebox_override("focus", sb)
+	_chat_in.visible = false
+	_chat_in.text_submitted.connect(func(t: String):
+		Net.say(t)
+		close_chat())
+	_chat_in.gui_input.connect(func(e: InputEvent):
+		if e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE:
+			close_chat()
+			_chat_in.accept_event())
+	add_child(_chat_in)
+
+
+func chat_open() -> bool:
+	return _chat_in.visible
+
+
+func open_chat() -> void:
+	if not Net.online:
+		return
+	var s := canvas.size
+	_chat_in.position = Vector2(14, _chat_y())
+	_chat_in.size = Vector2(420, 32)
+	_chat_in.visible = true
+	_chat_in.text = ""
+	_chat_in.grab_focus()
+
+
+## 입력칸 높이: 평소엔 아래 바 바로 위 (기록이 뜨던 자리), 버프가 있을 때만 버프 줄 위로
+func _chat_y() -> float:
+	return canvas.size.y - (186.0 if not _buff_rects.is_empty() else 136.0)
+
+
+func close_chat() -> void:
+	_chat_in.text = ""
+	_chat_in.release_focus()
+	_chat_in.visible = false
+
+
+## 채팅이 열려 있으면 최근 대화를 입력칸 위에 (닫혀 있으면 아래 기록 줄에 잠깐 떠요)
+func _chat_panel() -> void:
+	if not _chat_in.visible:
+		return
+	_chat_in.position.y = _chat_y()   # 버프가 생기거나 사라지면 따라 움직여요
+	var n := mini(chat_hist.size(), 8)
+	var top := _chat_in.position.y - 8 - n * 19 - 10
+	_panel(Rect2(10, top, 428, n * 19 + 14))
+	for i in n:
+		var t: String = chat_hist[chat_hist.size() - n + i]
+		_txt(Vector2(20, top + 22 + i * 19), t, 13, Color(0.75, 0.9, 1), font_r)
 
 
 var show_fps := false          # F3: 초당 프레임 표시 (렉 확인용)
@@ -180,6 +250,7 @@ func _on_draw() -> void:
 	_merc_frames()
 	_meter()
 	_bottom_bar(p)
+	_chat_panel()
 	# G로 할 수 있는 일 (웹판 updGAct)
 	var gh: String = world.g_hint()
 	if gh != "":
@@ -190,8 +261,8 @@ func _on_draw() -> void:
 		_txt(gr.position + Vector2(14, 23), "G", 16, GOLD)
 		_txt(gr.position + Vector2(36, 23), gh, 16, Color(0.92, 0.88, 1))
 	# 기록
-	var y := s.y - 112.0
-	for i in range(_logs.size() - 1, -1, -1):
+	var y := s.y - (160.0 if not _buff_rects.is_empty() else 112.0)   # 버프 줄이 있으면 그 위로
+	for i in range(_logs.size() - 1 if not _chat_in.visible else -1, -1, -1):   # 채팅 창이 열리면 기록 대신 대화
 		var l: Array = _logs[i]
 		var c: Color = l[1]
 		c.a = clampf(l[2] / 1.5, 0, 1)
@@ -239,6 +310,25 @@ func _minimap() -> void:
 		canvas.draw_arc(q, 4.5, 0, TAU, 16, Color(1, 0.35, 0.25, a), 1.5)
 		canvas.draw_line(q + Vector2(-2.2, -2.2), q + Vector2(2.2, 2.2), Color(1, 0.85, 0.7, a), 1.4)
 		canvas.draw_line(q + Vector2(2.2, -2.2), q + Vector2(-2.2, 2.2), Color(1, 0.85, 0.7, a), 1.4)
+	# 제단·보물상자 (본 곳만, 아직 안 쓴 것만): 축복 = 금색 마름모 · 스킬 강화 = 파란 마름모 · 상자 = 노란 네모
+	for it in world.interacts:
+		if it.used or not str(it.kind) in ["altar", "salt", "chest"]:
+			continue
+		var ic := d.cell_of(it.pos)
+		if world.seen[ic.y * d.w + ic.x] != 1:
+			continue
+		var q2: Vector2 = o + it.pos / Dungeon.TILE * k
+		if str(it.kind) == "chest":
+			canvas.draw_rect(Rect2(q2 - Vector2(2.5, 2), Vector2(5, 4)), Color(0.95, 0.75, 0.3))
+		else:
+			var cc := Color(1, 0.85, 0.4) if str(it.kind) == "altar" else Color(0.5, 0.85, 1)
+			canvas.draw_colored_polygon(PackedVector2Array([q2 + Vector2(0, -3.5), q2 + Vector2(3, 0), q2 + Vector2(0, 3.5), q2 + Vector2(-3, 0)]), cc)
+	# 파티원 (멀티): 하늘색 점 + 테두리
+	for g in world.others.values():
+		if is_instance_valid(g) and g.visible:
+			var gq: Vector2 = o + g.position / Dungeon.TILE * k
+			canvas.draw_circle(gq, 3.4, Color(0.05, 0.1, 0.2))
+			canvas.draw_circle(gq, 2.6, Color(0.45, 0.8, 1) if not g.dead else Color(0.5, 0.5, 0.55))
 	canvas.draw_circle(pc, 2.8, Color(1, 0.95, 0.6))
 
 
@@ -335,6 +425,32 @@ func _boss_bar() -> void:
 	canvas.draw_rect(r, EDGE, false, 1)
 
 
+## 내 버프·디버프: 아래 바 왼쪽 위에 한 줄 (아이콘 · 남은 초 · 스택). 마우스를 올리면 설명
+var _buff_rects: Array = []   # [칸, 버프 하나]
+func _buff_bar(p: Player, r: Rect2) -> void:
+	_buff_rects.clear()
+	var t := Buffs.tex()
+	if t == null:
+		return
+	var lst: Array = p.buff_list()
+	var sz := 28.0
+	for i in mini(lst.size(), 14):
+		var e: Array = lst[i]
+		var key := str(e[0])
+		var br := Rect2(r.position.x + 10 + i * (sz + 5), r.position.y - sz - 18, sz, sz)
+		var good: bool = Buffs.DEF[key][2]
+		canvas.draw_rect(br.grow(1.5), Color(0.35, 0.8, 0.45) if good else Color(0.95, 0.3, 0.25))
+		canvas.draw_texture_rect_region(t, br, Buffs.region(key))
+		var left := float(e[1])
+		if left >= 0.0:
+			_txt_c(br.position + Vector2(sz / 2, sz + 13), ("%.1f" % left) if left < 10.0 else str(int(left)), 11, Color(0.95, 0.92, 0.85), font_r)
+		if key == "shield":
+			_txt_c(br.position + Vector2(sz / 2, sz + 13), str(int(e[2])), 11, Color(0.75, 0.9, 1), font_r)
+		elif int(e[2]) > 1:
+			_txt(br.position + Vector2(sz - 9, sz - 1), str(int(e[2])), 13, Color.WHITE)
+		_buff_rects.append([br, e])
+
+
 func _bottom_bar(p: Player) -> void:
 	var r := _bar_rect()
 	_panel(r)
@@ -356,6 +472,7 @@ func _bottom_bar(p: Player) -> void:
 	_hp_label(hr, p.hp, p.shield, float(p.stats.hp))
 	_bar(Rect2(bx, r.position.y + 36, 190, 18), p.mp / p.stats.mp, Color(0.29, 0.55, 1), "%d / %d" % [int(p.mp), int(p.stats.mp)])
 	_bar(Rect2(bx, r.position.y + 60, 190, 8), p.xp / p.xp_need() if p.lv < DB.lvmax else 1.0, Color(0.72, 0.55, 1), "")
+	_buff_bar(p, r)
 	if world.cold_map():   # 5막 추위 게이지 (아래 바 바로 위)
 		var cc: float = p.cold
 		_bar(Rect2(r.end.x - 200, r.position.y - 22, 190, 16), cc / 100.0, Color(0.55, 0.82, 1).lerp(Color(0.9, 0.97, 1), cc / 100.0), "추움 %d" % int(cc))
@@ -487,6 +604,11 @@ func _tip_tick() -> void:
 			if _inv_rect(k).has_point(m) and (k < Game.inv.size() or (k == Game.inv_cap() and Game.boots != "")):
 				hit = 100 + k
 				break
+	if p != null and free_screen() and hit < 0:
+		for k in _buff_rects.size():
+			if (_buff_rects[k][0] as Rect2).has_point(m):
+				hit = 200 + k
+				break
 	if hit < 0:
 		_tip.visible = false
 		_tip_i = -1
@@ -495,7 +617,7 @@ func _tip_tick() -> void:
 		_tip_i = hit
 		_tip_txt.text = _tip_text(p, hit)
 		_tip.reset_size()
-	var sr := _slot_rect(hit) if hit < 100 else _inv_rect(hit - 100)
+	var sr: Rect2 = _buff_rects[hit - 200][0] if hit >= 200 else (_slot_rect(hit) if hit < 100 else _inv_rect(hit - 100))
 	var ts := _tip.get_combined_minimum_size()
 	var x := clampf(sr.get_center().x - ts.x / 2.0, 8.0, canvas.size.x - ts.x - 8.0)
 	_tip.position = Vector2(x, sr.position.y - ts.y - 14)
@@ -503,6 +625,18 @@ func _tip_tick() -> void:
 
 
 func _tip_text(p: Player, i: int) -> String:
+	if i >= 200:   # 버프
+		if i - 200 >= _buff_rects.size():
+			return ""
+		var e: Array = _buff_rects[i - 200][1]
+		var d: Array = Buffs.DEF[str(e[0])]
+		var extra := ""
+		if float(e[1]) >= 0.0:
+			extra += "  [color=#9c958a]%.1f초[/color]" % float(e[1])
+		if int(e[2]) > 1:
+			extra += "  [color=#f2c14e]%s %d[/color]" % ["양" if str(e[0]) == "shield" else "스택", int(e[2])]
+		return "[b][color=%s]%s[/color][/b]%s
+[color=#cfc6b4]%s[/color]" % ["#8fe39a" if d[2] else "#ff7a6e", d[0], extra, d[1]]
 	if i >= 100:   # 장비 칸
 		var k := i - 100
 		if k == Game.inv_cap():
@@ -1083,7 +1217,10 @@ func augs_open() -> bool:
 func show_augs() -> void:
 	if Game.aug_pick <= 0:
 		return
-	_aug_cards = Game.aug_cards(world.player.lv)
+	# 닫았다 다시 열면 같은 카드 (다시 뽑기는 버튼으로만: 마법의 돌·무료 횟수)
+	if Game.aug_hold.is_empty():
+		Game.aug_hold = Game.aug_cards(world.player.lv)
+	_aug_cards = Game.aug_hold
 	if _aug_cards.is_empty():   # 더 고를 증강이 없어요
 		Game.aug_pick = 0
 		return
@@ -1195,6 +1332,7 @@ func _fill_augs() -> void:
 		else:
 			return
 		_aug_cards = Game.aug_cards(world.player.lv)
+		Game.aug_hold = _aug_cards
 		_fill_augs())
 	rr.custom_minimum_size = Vector2(320, 44)
 	rr.disabled = not free and world.player.stones < 1
@@ -1210,8 +1348,10 @@ func pick_aug(id: String) -> void:
 	world.player.calc()
 	var x := Game.aug_def(id)
 	log_msg("증강 %s: %s%s" % ["강화" if up else "획득", x.n, " (Lv %d)" % Game.al(id) if Game.aug_max(x) > 1 else ""], Color(0.55, 0.85, 1))
+	Game.aug_hold = []   # 골랐으니 다음 카드는 새로 뽑아요
 	if Game.aug_pick > 0:
 		_aug_cards = Game.aug_cards(world.player.lv)
+		Game.aug_hold = _aug_cards
 		if not _aug_cards.is_empty():
 			_fill_augs()
 			return

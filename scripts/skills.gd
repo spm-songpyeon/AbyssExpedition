@@ -1447,14 +1447,14 @@ func _sonic(a: float, d: float) -> void:
 		add_dis(e)
 
 
-## 불협의 울림: 1스택 (3스택 — 빠른 울림이면 2스택 — 에 터져요)
+## 불협의 울림: 1스택. 스택은 계속 쌓이고 (6초 안에 다시 못 쌓으면 모두 사라져요), 3스택마다 — 빠른 울림이면 2스택마다 — 터져요.
+## 쌓인 스택은 피날레가 모두 써서 스택마다 피해를 올려요
 func add_dis(e: Enemy) -> void:
 	if p.pas != "discord" or e == null or e.dead:
 		return
 	e.dis += 1
 	e.dis_t = 6.0
-	if e.dis >= (2 if A("bd_fast") > 0 else 3):
-		e.dis = 0
+	if e.dis % (2 if A("bd_fast") > 0 else 3) == 0:
 		var c: Vector2 = e.position
 		var bd := (2 + 0.6 * _ap()) * (1.0 + V("bd_big") / 100.0)
 		for x in _in(c, 120):

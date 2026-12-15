@@ -93,7 +93,7 @@ func _get_packet_mode() -> MultiplayerPeer.TransferMode:
 func _put_packet_script(p_buffer: PackedByteArray) -> Error:
 	if _status != MultiplayerPeer.CONNECTION_CONNECTED:
 		return ERR_UNCONFIGURED
-	Web.send(_target, _mode == MultiplayerPeer.TRANSFER_MODE_RELIABLE, p_buffer)
+	Web.send(_target, _mode == MultiplayerPeer.TRANSFER_MODE_RELIABLE, p_buffer, _chan)
 	return OK
 
 

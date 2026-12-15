@@ -95,15 +95,21 @@ window.abyssNet = (function () {
 	const LIMIT = 3900, CHUNK = 2600;
 	let R = null, myId = 0, myName = '', joined = '';
 	let seq = 0, outbox = [], unrel = [], uc = 0, flushT = 0;
+	// 상태(채널 1 이상: 내 위치·몬스터 위치)는 채널마다 가장 새 것 하나만, 묶음에 가장 먼저 실어요 (효과 그림에 밀려 빠지지 않게)
+	let state = {};
 	let last = {}, lastU = {}, ackOf = {}, seenPr = {}, known = new Set(), part = {};
 	// 창이 가려진(알트탭) 사람: 브라우저가 게임을 멈춰도 여기 타이머는 1초에 한 번쯤 돌아서 '받았어요' 답은 계속 보내요.
 	// 그래도 STALL 동안 답이 없으면 그 사람은 기다리지 않아요 (다른 사람이 렉 걸리지 않게)
-	const STALL = 5000;   // 가려진 창도 1초에 한 번쯤은 답해요. 5초 넘게 없으면 얼어붙은 것으로 봐요
+	const STALL = 30000;   // 맵 만드는 동안(몇 초) 멈춘 사람도 기다려 줘요   // 가려진 창도 1초에 한 번쯤은 답해요. 5초 넘게 없으면 얼어붙은 것으로 봐요
 	let ackAt = {}, bgT = 0;
+	// 이어 보내기: 답을 기다리지 않고 sent 다음 것을 계속 실어 보내요. 답(ack)이 RTO 동안 안 늘면 안 받은 데부터 다시 보내요
+	const RTO = 900;
+	let sent = 0, progAt = 0, lastMin = -1;
 	let dirty = false;
 
 	function reset() {
-		seq = 0; outbox = []; unrel = []; uc = 0; last = {}; lastU = {}; ackOf = {}; seenPr = {}; known = new Set(); part = {}; ackAt = {};
+		sent = 0; progAt = 0; lastMin = -1;
+		seq = 0; outbox = []; unrel = []; state = {}; uc = 0; last = {}; lastU = {}; ackOf = {}; seenPr = {}; known = new Set(); part = {}; ackAt = {};
 	}
 
 	// 내 컴퓨터 시험용 방: 같은 브라우저 탭끼리 BroadcastChannel
@@ -158,9 +164,12 @@ window.abyssNet = (function () {
 	}
 
 	// 보낼 것 넣기: to 0 = 모두, reliable 이면 번호를 붙여 보낼 함에
-	function send(to, rel, d) {
+	function send(to, rel, d, ch) {
 		if (!R) return;
-		if (rel) {
+		if (!rel && ch > 0 && d.length < LIMIT - 600) {
+			state[(to | 0) + ":" + ch] = [to | 0, d];
+			dirty = true;
+		} else if (rel) {
 			for (let i = 0; i < d.length || i === 0; i += CHUNK) {
 				const more = i + CHUNK < d.length ? 1 : 0;
 				outbox.push([++seq, to | 0, d.slice(i, i + CHUNK), more]);
@@ -179,17 +188,26 @@ window.abyssNet = (function () {
 		if (!R || !dirty) return;
 		dirty = false;
 		const a = Object.keys(last).map((k) => [+k, last[k]]);
-		const pr = { id: myId, n: myName, q: seq, a };
+		const pr = { id: myId, n: myName, q: seq, a, f: outbox.length ? outbox[0][0] : seq + 1 };
 		let used = new TextEncoder().encode(JSON.stringify(pr)).length + 96;   // 한글 이름은 글자당 3바이트라 바이트로 재요
+		const u = [];
+		for (const k in state) { u.push(state[k]); used += state[k][1].length + 16; }   // 위치는 언제나 먼저
+		state = {};
 		const r = [];
-		for (const e of outbox) { const l = e[2].length + 32; if (used + l > LIMIT) { dirty = true; break; } r.push(e); used += l; }
+		const now = Date.now();
+		if (outbox.length && (sent < outbox[0][0] - 1 || (sent >= outbox[0][0] && now - progAt > RTO))) { sent = outbox[0][0] - 1; progAt = now; }   // 되감기: 안 받은 것부터 다시
+		for (const e of outbox) { if (e[0] <= sent) continue; const l = e[2].length + 32; if (used + l > LIMIT) break; r.push(e); used += l; }
+		if (r.length) sent = r[r.length - 1][0];
+		if (outbox.length && outbox[outbox.length - 1][0] > sent) dirty = true;   // 더 보낼 게 남았어요
+		else if (outbox.length) dirty = true;   // 답이 올 때까지 같은 끝을 계속 알려요 (되감기 판단용)
 		pr.r = r;
-		if (unrel.length) {
-			const u = [];
-			for (let i = unrel.length - 1; i >= 0; i--) { const l = unrel[i][1].length + 16; if (used + l > LIMIT) continue; u.unshift(unrel[i]); used += l; }
+		if (unrel.length) {   // 효과 그림: 남은 자리에 새 것부터
+			const fx = [];
+			for (let i = unrel.length - 1; i >= 0; i--) { const l = unrel[i][1].length + 16; if (used + l > LIMIT) continue; fx.unshift(unrel[i]); used += l; }
 			unrel = [];
-			pr.u = [++uc, u];
+			u.push(...fx);
 		}
+		if (u.length) pr.u = [++uc, u];
 		R.presence(pr).catch(() => { dirty = true; });
 	}
 
@@ -210,21 +228,21 @@ window.abyssNet = (function () {
 			if (!known.has(pid)) {
 				known.add(pid);
 				ackAt[pid] = Date.now();
-				last[pid] = r.length ? (r[0][0] | 0) - 1 : (pr.q | 0);
+				last[pid] = pr.f ? (pr.f | 0) - 1 : (r.length ? (r[0][0] | 0) - 1 : (pr.q | 0));
 				lastU[pid] = Array.isArray(pr.u) ? pr.u[0] : 0;
 				ev({ t: 'peer', id: pid, on: true, n: String(pr.n || '').slice(0, 24) });
 			}
 			for (const e of r) {
 				const s = e[0] | 0;
 				if (s <= last[pid]) continue;
-				if (s > last[pid] + 1) { part[pid] = ''; ev({ t: 'gap', f: pid }); }   // 앞의 것을 놓쳤어요 (너무 오래 자리를 비움)
+				if (s > last[pid] + 1) break;   // 사이를 못 받았어요: 보낸 쪽이 되감아 다시 보내요
 				last[pid] = s;
 				dirty = true;   // '여기까지 받음'을 알려야 해요
 				if (e[1] !== 0 && e[1] !== myId) { part[pid] = ''; continue; }
 				part[pid] = (part[pid] || '') + e[2];
 				if (!e[3]) { deliver(pid, part[pid]); part[pid] = ''; }
 			}
-			if (!r.length && (pr.q | 0) > last[pid]) { last[pid] = pr.q | 0; part[pid] = ''; dirty = true; ev({ t: 'gap', f: pid }); }   // 보낼 함이 이미 비워졌어요: 놓쳤어요
+			if ((pr.f | 0) > last[pid] + 1) { last[pid] = (pr.f | 0) - 1; part[pid] = ''; dirty = true; ev({ t: 'gap', f: pid }); }   // 보낸 쪽이 이미 지워 버렸어요: 진짜 놓침
 			if (Array.isArray(pr.u) && pr.u[0] !== lastU[pid]) {
 				lastU[pid] = pr.u[0];
 				for (const e of pr.u[1] || []) if (e[0] === 0 || e[0] === myId) deliver(pid, e[1]);
@@ -249,6 +267,7 @@ window.abyssNet = (function () {
 				min = Math.min(min, ackOf[pid]);
 			}
 			if (min === Infinity && stalled) min = seq;
+			if (min !== Infinity && min !== lastMin) { lastMin = min; progAt = now; }
 			if (min !== Infinity && outbox.length && outbox[0][0] <= min) { outbox = outbox.filter((e) => e[0] > min); dirty = true; }
 		}
 	}
@@ -386,7 +405,7 @@ window.abyssNet = (function () {
 	return {
 		join: (code, id, name) => { join(String(code), id | 0, String(name)); },
 		leave: () => { leave(); },
-		send: (to, rel, d) => send(to, !!rel, String(d)),
+		send: (to, rel, d, ch) => send(to, !!rel, String(d), ch | 0),
 		dbg: () => JSON.stringify({ ob: outbox.length, seq, ackOf, known: [...known], hidden: document.hidden, q: Q.length }),
 		poll: () => { pump(); if (!Q.length) return ''; const s = JSON.stringify(Q); Q.length = 0; return s; },
 		lobbyWatch: (on) => lobbyWatch(!!on), lobbySet: (c, j) => lobbySet(String(c), String(j)), lobbyClose: (c) => lobbyClose(String(c)),
