@@ -956,6 +956,8 @@ func take_hit(raw: float, magic: bool, src: Node) -> void:
 		src.take_hit(thf, false, null, false, false, true)
 	sprite.hurt = 0.15
 	FX.text_at(world.fx_layer, position + Vector2(0, -50), ("%.1f" % d) if d < 10 else str(int(d)), Color(1, 0.42, 0.36), 15)
+	if hp <= 0 and Game.tut:   # 튜토리얼: 쓰러지지 않아요
+		hp = 1.0
 	if hp <= 0 and Meta.up_r("undying") > 0 and not Game.undy:   # 휘장 강화 '불사의 각인': 원정당 1번
 		Game.undy = true
 		hp = maxf(1.0, stats.hp * 0.3)

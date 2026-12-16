@@ -71,6 +71,7 @@ var _next_eid := 0
 var _ready_done := false
 var _portal_msg_t := 0.0
 var _revive_t := 0.0
+var tut: Node = null           # 튜토리얼 안내 (scripts/tutorial.gd)
 
 
 ## 캐릭터·몬스터 테두리 색: 막 바닥과 반대되는 옅은 색 [r, g, b, 진하기]
@@ -97,7 +98,12 @@ func _ready() -> void:
 	else:
 		act_def = DB.acts[Game.act]
 		var seed_v: int = Game.run_seed + Game.act * 7919
-		if str(act_def.get("decor", "")) in Game.FIELD_DECORS:
+		if Game.tut:
+			field = Field.new()
+			field.tut = true
+			field.generate(0, act_def, 0, 0, 12345)
+			dungeon.make_field(field, 12345)
+		elif str(act_def.get("decor", "")) in Game.FIELD_DECORS:
 			var pre := Game.take_field(Game.act)
 			if pre.is_empty():
 				field = Field.new()
@@ -123,11 +129,13 @@ func _ready() -> void:
 		_populate_field()
 		_build_field_decor()
 		_build_altars()
-		_build_salt_altar()
+		if not Game.tut:
+			_build_salt_altar()
 		_build_hearths()
-		_build_chests()
-		_build_haz()
-		_build_gate()
+		if not Game.tut:
+			_build_chests()
+			_build_haz()
+			_build_gate()
 		_build_camp_smithy()
 	else:
 		_populate()
@@ -141,6 +149,10 @@ func _ready() -> void:
 		if Game.act == 0:
 			log_msg("왼쪽 클릭으로 이동·공격, QWER 스킬, D 회복 · F 점멸, 1·2 물약", Color(0.7, 0.75, 0.85))
 			log_msg("훈련장 짚인형으로 스킬을 시험해 볼 수 있어요.", Color(0.85, 0.78, 0.6))
+	elif Game.tut:
+		tut = preload("res://scripts/tutorial.gd").new()
+		tut.world = self
+		add_child(tut)
 	else:
 		var ep_n: String = DB.episodes[Game.ep].n
 		hud.banner(str(act_def.n), "%s · %s" % [ep_n, DB.diff[Game.diff].n])
@@ -151,7 +163,7 @@ func _ready() -> void:
 	_ready_done = true
 	if Net.online:
 		log_msg("멀티플레이 · %d명 · 포털은 방장이 들어가면 모두 함께 이동해요 · Enter 채팅" % Net.roster.size(), Color(0.6, 0.85, 1))
-	if field:   # 이 막을 하는 동안 그다음 막 맵을 조금씩 미리 만들어 둬요
+	if field and not Game.tut:   # 이 막을 하는 동안 그다음 막 맵을 조금씩 미리 만들어 둬요
 		Game.preload_act(Game.act + 1)
 	Game.loading_done()
 
@@ -517,6 +529,8 @@ func _populate_field() -> void:
 						mobs.append(e)
 		# 엘리트 (웹판 spawnRoom): 방마다 확률 p로 n마리 (접두어 aff개), 나머지도 extra 확률로 접두어 1개
 		# 멀티: 모든 컴퓨터가 같은 씨앗으로 골라서 같은 몬스터가 같은 엘리트가 돼요
+		if Game.tut:
+			continue
 		var cfg := elite_cfg(true)
 		var er := RandomNumberGenerator.new()
 		er.seed = Game.run_seed * 7 + Game.act * 977 + int(rm.cx) * 31 + int(rm.cy) * 17 + 99
@@ -902,7 +916,9 @@ func on_enemy_dead(e: Enemy) -> void:
 			FX.text_at(fx_layer, e.position + Vector2(0, -40), "마법의 돌 +1", Color(0.56, 0.89, 1), 14)
 	if e.boss == "mid":
 		_mid_down(e)
-	if e == boss_ref:
+	if e == boss_ref and tut:
+		tut.finish(false)
+	elif e == boss_ref:
 		_act_clear()
 		log_msg("%s 처치!" % e.display_name, Color(1, 0.84, 0.42))
 

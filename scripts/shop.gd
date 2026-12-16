@@ -7,6 +7,15 @@ extends Control
 const GOLD := Color(0.95, 0.76, 0.31)
 const STONE := Color(0.56, 0.89, 1)
 const EDGE := Color(0.55, 0.45, 0.3, 0.9)
+## 탭 옆 한 줄 설명 (처음 쓰는 사람도 탭마다 뭐가 있는지 알게)
+const TAB_HELP := {
+	"t1": "싼 기본 아이템 · 모아서 레어·전설을 만들어요 · 두 번 누르면 바로 구매",
+	"t2": "일반 아이템을 합쳐 만드는 중간 아이템",
+	"t3": "가장 강한 아이템 · 누르면 조합도, 재료를 하나씩 사 모아도 돼요",
+	"util": "물약 · 마법의 돌 · 장화(원정당 1개) · 능력치 강화",
+	"skill": "골드와 마법의 돌로 스킬 재사용 대기시간 줄이기 (연마)",
+	"merc": "용병 고용 (최대 3명, 마을에서만) · 멀티플레이에서는 쓸 수 없어요",
+}
 const TABS := [["t1", "일반"], ["t2", "레어"], ["t3", "전설"], ["util", "유틸"], ["skill", "스킬"], ["merc", "용병"]]   # 신화(t4)는 아직 없어서 숨겨요
 const TIER_N := ["", "일반", "레어", "전설", "신화"]
 const TIER_C := [Color.WHITE, Color(0.78, 0.68, 0.55), Color(0.8, 0.85, 0.92), Color(1, 0.82, 0.35), Color(1, 0.55, 0.25)]
@@ -173,6 +182,9 @@ func refresh() -> void:
 		b.add_theme_font_size_override("font_size", 16)
 		b.pressed.connect(func(): tab = t[0]; _info.text = ""; refresh())
 		_tabs.add_child(b)
+	var help := _lbl("   " + str(TAB_HELP.get(tab, "")), 13, Color(0.78, 0.74, 0.66), font_r)
+	help.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	_tabs.add_child(help)
 	for c in _body.get_children():
 		c.queue_free()
 	match tab:
@@ -888,8 +900,8 @@ func _merc_tab(p: Player) -> void:
 			refresh())
 		r1.add_child(b)
 	_body.add_child(r1)
-	var can: bool = world.in_town and n < Game.MERC_MAX and p.gold >= Game.MERC_COST
-	_body.add_child(_lbl("고용하기  %dG  (용병은 %dG를 들고 와서, 공격·주문력·방어 탭에서 자기 아이템을 사요)%s" % [Game.MERC_COST, Game.MERC_GOLD0, "" if world.in_town else "   (마을에서만 고용할 수 있어요)"], 15, GOLD, font))
+	var can: bool = (world.in_town or Game.tut) and n < Game.MERC_MAX and p.gold >= Game.MERC_COST
+	_body.add_child(_lbl("고용하기  %dG  (용병은 %dG를 들고 와서, 공격·주문력·방어 탭에서 자기 아이템을 사요)%s" % [Game.MERC_COST, Game.MERC_GOLD0, "" if world.in_town else ("   (원래는 마을에서만 고용할 수 있어요 · 튜토리얼이라 여기서도 돼요)" if Game.tut else "   (마을에서만 고용할 수 있어요)")], 15, GOLD, font))
 	var g := GridContainer.new()
 	g.columns = 4
 	g.add_theme_constant_override("h_separation", 6)
@@ -902,7 +914,7 @@ func _merc_tab(p: Player) -> void:
 				b.modulate = Color(0.7, 0.7, 0.7)
 			b.mouse_entered.connect(func(): _info.text = "[b]%s 용병 · %s[/b]   %s" % [DB.heroes[h].name, bd.n, bd.d])
 			b.pressed.connect(func():
-				if world.in_town and Game.mercs.size() < Game.MERC_MAX and p.gold >= Game.MERC_COST:
+				if (world.in_town or Game.tut) and Game.mercs.size() < Game.MERC_MAX and p.gold >= Game.MERC_COST:
 					p.gold -= Game.MERC_COST
 					Game.mercs.append({"h": h, "b": bi, "hpf": 1.0, "dead": false, "gold": float(Game.MERC_GOLD0), "inv": [], "myth": ""})
 					var m: Merc = world.add_merc_node(Game.mercs.size() - 1)

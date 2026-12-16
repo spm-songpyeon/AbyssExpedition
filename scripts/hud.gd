@@ -877,6 +877,10 @@ func _build_pause() -> void:
 	v.add_child(_btn("설정", func(): SoundWin.open(self)))
 	if Net.online:
 		v.add_child(_btn("방 나가기", _to_title))
+	elif Game.tut:
+		v.add_child(_btn("튜토리얼 건너뛰기", func():
+			toggle_pause()
+			world.tut.finish(true)))
 	else:
 		v.add_child(_btn("저장하고 나가기", _to_title))
 		var gv := _btn("원정 포기", Callable())

@@ -81,6 +81,9 @@ func _build_main() -> Control:
 	gap.custom_minimum_size = Vector2(0, 8)
 	box.add_child(gap)
 	box.add_child(_big_btn("싱글플레이", "혼자 원정을 떠나요", func(): show_screen("slots")))
+	box.add_child(_small_btn("튜토리얼 (1분)", func():
+		Game.start_tutorial("slots")
+		get_tree().change_scene_to_file("res://scenes/world.tscn")))
 	box.add_child(_big_btn("멀티플레이", ("방 코드로 친구와 함께 (최대 4명)" if Web.on else "IP로 친구와 함께 (최대 4명)"), func(): show_screen("multi")))
 	if Web.on:
 		box.add_child(_small_btn("우편함", func(): MailWin.open(self)))
@@ -760,8 +763,16 @@ func _slot_card(i: int) -> Control:
 		v.add_child(g)
 		v.add_child(_label("새 기록을 시작해요", 15, DIM, true, font_r))
 		v.add_child(_wide_btn("새로 시작", func():
+			var first := true   # 기록이 하나도 없으면 처음 하는 사람: 튜토리얼부터 (끝나면 캐릭터 선택)
+			for k in Meta.SLOTS:
+				if Meta.peek(k) != null:
+					first = false
 			Meta.use_slot(i)
-			get_tree().change_scene_to_file("res://scenes/title.tscn"), true))
+			if first:
+				Game.start_tutorial("title")
+				get_tree().change_scene_to_file("res://scenes/world.tscn")
+			else:
+				get_tree().change_scene_to_file("res://scenes/title.tscn"), true))
 		return p
 	var bd := HBoxContainer.new()
 	bd.add_theme_constant_override("separation", 6)

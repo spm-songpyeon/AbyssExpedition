@@ -314,7 +314,7 @@ const RUN_KEYS := ["hero", "build", "diff", "ep", "act", "run_seed", "in_town", 
 
 ## 마을·막에 들어갈 때마다 불러요 (멀티에서는 저장 안 함)
 func save_run() -> void:
-	if slot < 0 or Net.online or settled:
+	if slot < 0 or Net.online or settled or Game.tut:
 		return
 	var r := {}
 	for k in RUN_KEYS:

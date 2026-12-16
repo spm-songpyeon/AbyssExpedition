@@ -43,6 +43,7 @@ var br: Dictionary = {}      # 보스방 {cx, cy, R, sq}
 
 var _rs := 0                 # seeded() 상태
 var camp_smithy := true      # 상점(대장간) 방 건물 자리 비우기
+var tut := false             # 튜토리얼: 방 5개를 한 줄로 (시작 → 몹·제단 → 몹·상점 → 모닥불 → 보스)
 
 
 # ------------------------------------------------------------------ 웹판 난수·노이즈 (값이 같아야 모양이 같아요)
@@ -208,6 +209,9 @@ func _over(t0: int, b: int) -> bool:
 
 
 func _gen_rooms(ai: int, act: Dictionary, diff: int, ep: int) -> void:
+	if tut:
+		_tut_rooms(act)
+		return
 	var K := maxi(4, mini(14, 6 + diff + ep + (1 if ai >= 2 else 0) + _ri(3) - 1))
 	var D4 := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 	var cells: Array[Vector2i] = [Vector2i.ZERO]
@@ -422,6 +426,19 @@ func _gen_rooms(ai: int, act: Dictionary, diff: int, ep: int) -> void:
 				edges.append([k, o, true])
 
 
+## 튜토리얼 길: 왼쪽에서 오른쪽으로 한 줄 (시작 → 거미·제단 → 상점 → 거미 떼 → 모닥불 → 보스). 구멍 없이 곧게
+func _tut_rooms(act: Dictionary) -> void:
+	rooms = [
+		_mk(Vector2i(0, 0), 560, 480, {"safe": true}),
+		_mk(Vector2i(1, 0), 700, 600, {"altar": true, "sp": {"cspider": 3}, "tut": 1}),
+		_mk(Vector2i(2, 0), 700, 600, {"shop": true, "sp": {}}),
+		_mk(Vector2i(3, 0), 760, 640, {"sp": {"cspider": 6}, "tut": 2}),
+		_mk(Vector2i(4, 0), 720, 560, {"safe": true, "camp": true}),
+		_mk(Vector2i(5, 0), 980, 900, {"boss": true, "sp": {str(act.get("boss", "")): 1}}),
+	]
+	edges = [[0, 1, false], [1, 2, false], [2, 3, false], [3, 4, false], [4, 5, false]]
+
+
 func _mk(g: Vector2i, w: int, h: int, o: Dictionary) -> Dictionary:
 	var r := {"x": roundi(g.x * OCS - w / 2.0), "y": roundi(g.y * OCS - h / 2.0), "w": w, "h": h, "dd": 1.0, "deg": 1,
 		"safe": false, "midb": false}
@@ -452,7 +469,9 @@ func _open_shapes(seed_v: int) -> void:
 		rm["doors"] = []
 		_seed(absi(_i32(rm.gx * 977 + rm.gy * 131)) + seed_v % 1000000)
 		var holes: Array = []
-		if decor == "ice" and not rm.safe and not is_b and not is_m:
+		if tut:
+			pass
+		elif decor == "ice" and not rm.safe and not is_b and not is_m:
 			var n := 3 + int(_rnd() * 3)
 			for k in n:
 				var hor := _rnd() < 0.5

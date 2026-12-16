@@ -79,7 +79,20 @@ func _ready() -> void:
 		ctrl = str(cf.get_value("play", "ctrl", "mouse"))
 
 
+## 튜토리얼 (검투사, 1분짜리 길): 끝나면 tut_next 로 ("title" = 캐릭터 선택, "slots" = 슬롯 고르기)
+var tut := false
+var tut_next := "title"
+func start_tutorial(next: String) -> void:
+	new_run("glad", 0, 0, "")
+	tut = true
+	tut_next = next
+	in_town = false
+	aug_pick = 0
+	carry["lv"] = 5   # 스킬 4개를 다 써 보게
+
+
 func new_run(h: String, d: int, e: int, b: String = "") -> void:
+	tut = false
 	hero = h
 	var bl: Array = DB.builds.get(h, [])
 	build = b if bl.any(func(x): return x.id == b) else (str(bl[0].id) if bl.size() > 0 else "")
