@@ -27,6 +27,11 @@ var _boon_why := ""
 var _aug: Control
 var _aug_box: VBoxContainer
 var _aug_cards: Array = []
+var _fx: Node                  # 카드 고르기 연출 (scripts/pick_fx.gd)
+var _fx_cards: Array = []
+var _fx_busy := false
+const AUG_TINT := Color(0.45, 0.75, 1.0)
+const BOON_TINT := Color(1.0, 0.8, 0.35)
 var _icons: Array = []        # 하단 8칸 아이콘 (Q W E R D F 1 2)
 var touch_ui: Control          # 휴대폰 터치 조작 (Game.touch 일 때만 보여요)
 
@@ -1072,6 +1077,7 @@ func settle_continue() -> void:
 func _build_boons() -> void:
 	_boon = _overlay()
 	_boon.process_mode = Node.PROCESS_MODE_ALWAYS
+	_boon.gui_input.connect(_fx_skip_input)
 	var bg := TextureRect.new()
 	bg.texture = DB.tex("res://art/town/altar_bg.jpg")
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1116,6 +1122,7 @@ func close_runes() -> void:
 
 
 func _fill_boons(cards: Array) -> void:
+	_fx_cards = []
 	for ch in _boon_box.get_children():
 		ch.queue_free()
 	var t := Label.new()
@@ -1182,14 +1189,16 @@ func _fill_boons(cards: Array) -> void:
 			v.add_child(h)
 		for c in v.get_children():
 			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		btn.pressed.connect(pick_boon.bind(str(b.id)))
-		row.add_child(btn)
+		btn.pressed.connect(_fx_pick.bind(btn, "boon", str(b.id), str(b.n)))
+		row.add_child(_fx_slot(btn, BOON_TINT))
 	if Game.rerolls > 0:
 		var rr := _btn("새로고침 (%d)" % Game.rerolls, func():
 			Game.rerolls -= 1
 			_fill_boons(Game.boon_pool(3)))
 		rr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		_boon_box.add_child(rr)
+	_fx_switch(_boon_box, func(): _fill_boons(cards))
+	_fx_begin(BOON_TINT)
 
 
 ## 원정 성공 룬 보상 창 (웹판 offerRunes 화면) — 축복 창 자리를 같이 써요
@@ -1354,6 +1363,7 @@ func _build_augs() -> void:
 	_aug = _overlay()
 	_aug.process_mode = Node.PROCESS_MODE_ALWAYS
 	_aug.color = Color(0.02, 0.02, 0.05, 0.78)
+	_aug.gui_input.connect(_fx_skip_input)
 	var cc := CenterContainer.new()
 	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_aug.add_child(cc)
@@ -1396,6 +1406,7 @@ const SLOT_TAG := {0: "Q", 1: "W", 2: "E", 3: "R", "atk": "평타", "pas": "패�
 
 
 func _fill_augs() -> void:
+	_fx_cards = []
 	for ch in _aug_box.get_children():
 		ch.queue_free()
 	var t := Label.new()
@@ -1474,8 +1485,8 @@ func _fill_augs() -> void:
 		for c in v.get_children():
 			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		btn.pressed.connect(pick_aug.bind(str(x.id)))
-		row.add_child(btn)
+		btn.pressed.connect(_fx_pick.bind(btn, "aug", str(x.id), str(x.n)))
+		row.add_child(_fx_slot(btn, AUG_TINT))
 	var bar := HBoxContainer.new()
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	bar.add_theme_constant_override("separation", 14)
@@ -1495,6 +1506,74 @@ func _fill_augs() -> void:
 	rr.disabled = not free and world.player.stones < 1
 	bar.add_child(rr)
 	bar.add_child(_btn("나중에 (G로 다시 열기)", close_augs))
+	_fx_switch(bar, _fill_augs)
+	_fx_begin(AUG_TINT)
+
+
+## ---- 카드 고르기 연출 연결 (고르기 전 intro · 고를 때 hover · 고른 뒤 outro/after)
+## 카드를 크기 고정 칸에 넣어요: 상자(HBox)가 카드 위치를 다시 잡지 않아서 연출이 카드를 마음대로 움직일 수 있어요
+func _fx_slot(btn: Button, tint: Color) -> Control:
+	var h := Control.new()
+	h.custom_minimum_size = btn.custom_minimum_size
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	btn.size = btn.custom_minimum_size
+	h.add_child(btn)
+	btn.mouse_entered.connect(func(): if _fx: _fx.hover(btn, true, tint))
+	btn.mouse_exited.connect(func(): if _fx: _fx.hover(btn, false, tint))
+	_fx_cards.append(btn)
+	return h
+
+
+func _fx_begin(tint: Color) -> void:
+	var cards := _fx_cards.filter(func(c): return is_instance_valid(c) and c.is_inside_tree())
+	_fx_cards = []
+	_fx_busy = false
+	if _fx == null or _fx.get_meta("style", -1) != PickFx.cur:
+		if _fx:
+			_fx.queue_free()
+		_fx = PickFx.make()
+		_fx.set_meta("style", PickFx.cur)
+		add_child(_fx)
+	_fx_now = cards
+	_fx.intro(cards, tint)
+
+
+var _fx_now: Array = []
+
+
+## 비교용: 연출 파일이 2개 이상이면 창 아래에 "연출: ○○" 버튼 (누르면 다음 연출로 다시 보여 줘요)
+func _fx_switch(box: Container, refill: Callable) -> void:
+	if PickFx.available().size() < 2:
+		return
+	var b := _btn(PickFx.label(), func():
+		PickFx.next()
+		refill.call())
+	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	box.add_child(b)
+
+
+func _fx_pick(btn: Button, kind: String, id: String, title: String) -> void:
+	if _fx_busy:
+		_fx.skip()
+		return
+	_fx_busy = true
+	var tint := AUG_TINT if kind == "aug" else BOON_TINT
+	var others := _fx_now.filter(func(c): return c != btn and is_instance_valid(c))
+	var target: Vector2 = world.player.get_global_transform_with_canvas().origin if world and world.player else get_viewport().get_visible_rect().get_center()
+	_fx.outro(btn, others, tint, target, func():
+		_fx_busy = false
+		if kind == "aug":
+			pick_aug(id)
+		else:
+			pick_boon(id)
+		if _fx and world and world.player:
+			_fx.after(world.player, tint, title))
+
+
+## 연출 도중 빈 곳을 누르면 건너뛰기
+func _fx_skip_input(ev: InputEvent) -> void:
+	if ev is InputEventMouseButton and ev.pressed and _fx and _fx_busy:
+		_fx.skip()
 
 
 func pick_aug(id: String) -> void:
