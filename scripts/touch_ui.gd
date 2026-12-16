@@ -1,0 +1,235 @@
+extends Control
+## 휴대폰 터치 조작 (Game.touch 일 때만): 왼쪽 아래 조이스틱, 오른쪽 아래 스킬 버튼, 상황 버튼(G·채팅·메뉴 …)
+## 버튼은 키보드 키와 같은 신호(입력 동작)를 보내서, 게임 쪽 처리는 키보드와 똑같아요.
+## 조이스틱은 방향키 동작(move_*)을 세기만큼 눌러요. 스킬은 자동 조준 (방향키 조작과 같아요).
+## 화면을 그냥 톡 찍으면 그 자리로 걸어가거나 그 적을 공격해요 (마우스 클릭과 같아요).
+
+var hud: Node
+var _font: Font
+var _touch: Dictionary = {}      # 손가락 번호 → 잡은 것 ("joy" 또는 버튼 이름)
+var _joy_c := Vector2.ZERO       # 조이스틱 가운데 (누른 자리)
+var _joy_v := Vector2.ZERO       # -1~1
+var _flash: Dictionary = {}      # 버튼 → 눌린 반짝임 남은 시간
+
+const JOY_R := 78.0
+## 버튼: 이름 → [입력 동작, 반지름, 하단 바 칸 번호(-1 없음), 글자]
+const BTN := {
+	"q": ["skill_q", 42.0, 0, "Q"], "w": ["skill_w", 42.0, 1, "W"], "e": ["skill_e", 42.0, 2, "E"], "r": ["skill_r", 46.0, 3, "R"],
+	"d": ["spell_d", 32.0, 4, "D"], "f": ["spell_f", 32.0, 5, "F"],
+	"p1": ["potion_hp", 28.0, 6, "1"], "p2": ["potion_mp", 28.0, 7, "2"],
+	"g": ["interact", 40.0, -1, "G"],
+	"menu": ["pause", 24.0, -1, "Ⅱ"], "bag": ["bag", 24.0, -1, "가방"], "chat": ["", 24.0, -1, "채팅"],
+	"shop": ["shop", 24.0, -1, "상점"], "map": ["", 24.0, -1, "지도"],
+}
+
+
+func setup(h: Node) -> void:
+	hud = h
+	_font = load("res://fonts/Pretendard-Bold.otf")
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+## 버튼 자리 (화면 크기에 맞춰). 보이지 않는 버튼은 빠져요.
+func _layout() -> Dictionary:
+	var s := size
+	var out := {}
+	var R := Vector2(s.x - 96, s.y - 214)           # 큰 스킬 묶음의 가운데
+	out.r = R
+	out.q = R + Vector2(-128, 40)
+	out.w = R + Vector2(-112, -74)
+	out.e = R + Vector2(-14, -122)
+	out.d = R + Vector2(-226, 70)
+	out.f = R + Vector2(-216, -12)
+	out.p1 = Vector2(262, s.y - 168)
+	out.p2 = Vector2(262, s.y - 236)
+	if hud.world.g_hint() != "":
+		out.g = R + Vector2(-236, -112)
+	out.menu = Vector2(s.x - 34, 236)
+	out.bag = Vector2(s.x - 34, 296)
+	# 상점 버튼: 마을에서, 또는 필드 던전에서는 상점(대장간) 가까이(160) 갔을 때만
+	var w: Node = hud.world
+	if w.in_town or (w.town_npc != Vector2.INF and w.player.position.distance_to(w.town_npc) < 160):
+		out.shop = Vector2(s.x - 34, 356)
+	out.map = Vector2(s.x - 34, 416)
+	if Net.online:
+		out.chat = Vector2(40, 300)
+	return out
+
+
+func active() -> bool:
+	return Game.touch and visible and hud.world.player != null and not hud.windows_open() and not hud.chat_open()
+
+
+## 이 자리(화면 좌표)가 터치 조작이 쓰는 곳인가 (마우스 흉내 클릭을 게임이 무시하게)
+func owns(p: Vector2) -> bool:
+	if not active():
+		return false
+	if not _touch.is_empty():
+		return true
+	if _joy_zone().has_point(p):
+		return true
+	var lay := _layout()
+	for k in lay:
+		if p.distance_to(lay[k]) < float(BTN[k][1]) + 10.0:
+			return true
+	return false
+
+
+func _joy_zone() -> Rect2:
+	return Rect2(0, size.y * 0.42, size.x * 0.28, size.y * 0.58 - 100)
+
+
+func _input(ev: InputEvent) -> void:
+	if not active():
+		if not _touch.is_empty():
+			_release_all()
+		return
+	if ev is InputEventScreenTouch:
+		var p: Vector2 = ev.position
+		if ev.pressed:
+			var lay := _layout()
+			for k in lay:
+				if p.distance_to(lay[k]) < float(BTN[k][1]) + 10.0:
+					_touch[ev.index] = k
+					_press(k)
+					get_viewport().set_input_as_handled()
+					return
+			if _joy_zone().has_point(p) and not _touch.values().has("joy"):
+				_touch[ev.index] = "joy"
+				_joy_c = p
+				_joy_v = Vector2.ZERO
+				get_viewport().set_input_as_handled()
+		else:
+			var k = _touch.get(ev.index)
+			if k != null:
+				_touch.erase(ev.index)
+				if k == "joy":
+					_joy_v = Vector2.ZERO
+					_apply_joy()
+				get_viewport().set_input_as_handled()
+	elif ev is InputEventScreenDrag:
+		if _touch.get(ev.index) == "joy":
+			var d: Vector2 = ev.position - _joy_c
+			if d.length() > JOY_R:   # 손가락을 멀리 끌면 조이스틱이 따라와요
+				_joy_c = ev.position - d.normalized() * JOY_R
+				d = ev.position - _joy_c
+			_joy_v = d / JOY_R
+			if _joy_v.length() < 0.18:
+				_joy_v = Vector2.ZERO
+			_apply_joy()
+			get_viewport().set_input_as_handled()
+
+
+func _apply_joy() -> void:
+	var v := _joy_v.limit_length(1.0)
+	_set_axis("move_left", maxf(0.0, -v.x))
+	_set_axis("move_right", maxf(0.0, v.x))
+	_set_axis("move_up", maxf(0.0, -v.y))
+	_set_axis("move_down", maxf(0.0, v.y))
+
+
+func _set_axis(a: String, s: float) -> void:
+	if s > 0.0:
+		Input.action_press(a, s)
+	else:
+		Input.action_release(a)
+
+
+func _release_all() -> void:
+	_touch.clear()
+	_joy_v = Vector2.ZERO
+	_apply_joy()
+
+
+## 버튼 누름: 키보드와 같은 입력 동작을 한 번 보내요
+func _press(k: String) -> void:
+	_flash[k] = 0.18
+	if k == "chat":
+		hud.open_chat()
+		return
+	if k == "map":
+		hud.map_open = true
+		return
+	var a := InputEventAction.new()
+	a.action = str(BTN[k][0])
+	a.pressed = true
+	Input.parse_input_event(a)
+	var b := InputEventAction.new()
+	b.action = a.action
+	b.pressed = false
+	Input.parse_input_event(b)
+
+
+func _process(dt: float) -> void:
+	visible = Game.touch
+	for k in _flash.keys():
+		_flash[k] -= dt
+		if _flash[k] <= 0:
+			_flash.erase(k)
+	queue_redraw()
+
+
+func _draw() -> void:
+	if not active():
+		return
+	var p: Player = hud.world.player
+	# 조이스틱: 누르지 않으면 흐릿한 자리 표시
+	var jc := _joy_c if _touch.values().has("joy") else Vector2(140, size.y - 210)
+	var on := _touch.values().has("joy")
+	draw_circle(jc, JOY_R, Color(0, 0, 0, 0.28 if on else 0.16))
+	draw_arc(jc, JOY_R, 0, TAU, 48, Color(1, 1, 1, 0.35 if on else 0.18), 2.5, true)
+	draw_circle(jc + _joy_v * JOY_R, 32, Color(1, 0.92, 0.75, 0.55 if on else 0.25))
+	if not on:
+		_txt(jc + Vector2(0, JOY_R + 22), "이동", 13, Color(1, 1, 1, 0.35))
+	# 버튼
+	var lay := _layout()
+	for k in lay:
+		var c: Vector2 = lay[k]
+		var r: float = BTN[k][1]
+		var slot: int = BTN[k][2]
+		var lit: bool = _flash.has(k)
+		draw_circle(c, r, Color(0.08, 0.07, 0.06, 0.72) if not lit else Color(0.4, 0.33, 0.18, 0.85))
+		var ready_ := true
+		if slot >= 0:
+			var ic: Texture2D = hud._icons[slot] if slot < hud._icons.size() else null
+			if ic:
+				var w := r * 1.25
+				draw_texture_rect(ic, Rect2(c - Vector2(w, w) / 2, Vector2(w, w)), false)
+			# 재사용 대기: 어둡게 덮고 남은 초
+			if slot < 6:
+				var cdv: float = p.cd[slot]
+				var mx := 1.0
+				if slot < 4:
+					mx = float(p.skill_def(slot).get("cd", 1))
+					if not p.skill_unlocked(slot):
+						draw_circle(c, r, Color(0, 0, 0, 0.6))
+						_txt(c + Vector2(0, 5), "Lv%d" % int(DB.unl[slot]), 13, Color(0.8, 0.75, 0.7))
+						ready_ = false
+				else:
+					mx = float(p.SPELLS[slot - 4].cd)
+				if cdv > 0.05 and ready_:
+					var fr := clampf(cdv / maxf(0.1, mx), 0, 1)
+					draw_circle(c, r, Color(0, 0, 0, 0.45))
+					draw_arc(c, r - 3, -PI / 2, -PI / 2 + TAU * fr, 32, Color(0.95, 0.8, 0.4, 0.9), 4.0, true)
+					_txt(c + Vector2(0, 6), str(ceili(cdv)), 18, Color.WHITE)
+					ready_ = false
+			else:
+				var n: int = p.pots[slot - 6]
+				_txt(c + Vector2(r * 0.55, r * 0.75), "×%d" % n, 12, Color(1, 0.9, 0.8))
+				if n <= 0:
+					draw_circle(c, r, Color(0, 0, 0, 0.55))
+			if ready_ and slot < 4:
+				_txt(c + Vector2(-r * 0.62, -r * 0.5), str(BTN[k][3]), 12, Color(1, 0.9, 0.6))
+		else:
+			_txt(c + Vector2(0, 6 if r > 30 else 5), str(BTN[k][3]), 20 if r > 30 else 12, Color(1, 0.92, 0.75))
+		draw_arc(c, r, 0, TAU, 40, Color(0.95, 0.76, 0.31, 0.95 if lit else (0.75 if ready_ else 0.35)), 2.5, true)
+	# G 버튼 설명
+	if lay.has("g"):
+		_txt(lay.g + Vector2(0, -BTN.g[1] - 10), hud.world.g_hint(), 13, Color(0.92, 0.88, 1))
+
+
+func _txt(p: Vector2, t: String, sz: int, col: Color) -> void:
+	var w := _font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x
+	draw_string_outline(_font, p - Vector2(w / 2, 0), t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, 4, Color(0, 0, 0, 0.75))
+	draw_string(_font, p - Vector2(w / 2, 0), t, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, col)

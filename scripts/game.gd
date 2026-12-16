@@ -62,11 +62,18 @@ const PRE_BOOST := 40000
 
 ## 조작 방식: "mouse" = 마우스 이동 + QWER (스킬은 커서 쪽), "keys" = 방향키 + QWER (스킬은 가까운 적 자동 조준)
 var ctrl := "mouse"
+## 휴대폰(터치) 조작: 휴대폰·태블릿 브라우저나 모바일 기기면 켜져요. 조이스틱·스킬 버튼이 나오고 스킬은 자동 조준
+var touch := false
 const SETTINGS := "user://settings.cfg"
 
 
 func _ready() -> void:
 	_setup_input()
+	touch = OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+	var rot := CanvasLayer.new()   # 휴대폰을 세로로 들면 "가로로 돌려 주세요"
+	rot.layer = 300
+	rot.set_script(load("res://scripts/rotate_hint.gd"))
+	add_child(rot)
 	var cf := ConfigFile.new()
 	if cf.load(SETTINGS) == OK:
 		ctrl = str(cf.get_value("play", "ctrl", "mouse"))

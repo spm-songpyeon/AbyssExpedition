@@ -1857,11 +1857,11 @@ func _process(dt: float) -> void:
 	else:
 		cam.offset = Vector2.ZERO
 	# 왼쪽 버튼을 누르고 있으면 계속 그쪽으로 이동
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not hud.blocking():
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not hud.blocking() and not hud.touch_ui.owns(_ptr):
 		_hold -= dt
 		if _hold <= 0:
 			_hold = 0.15
-			_click(get_global_mouse_position(), false)
+			_click(_ptr_world(), false)
 	_seen_t -= dt
 	if _seen_t <= 0:
 		_seen_t = 0.2
@@ -1943,6 +1943,17 @@ func _draw() -> void:
 		draw_set_transform(Vector2.ZERO)
 
 
+## 누른 자리 (화면 좌표): 마우스든 손가락이든 마지막으로 받은 자리. 휴대폰은 커서가 없어서 이걸 써요
+var _ptr := Vector2.ZERO
+func _ptr_world() -> Vector2:
+	return get_global_mouse_position() if not Game.touch else get_canvas_transform().affine_inverse() * _ptr
+
+
+func _input(ev: InputEvent) -> void:
+	if ev is InputEventMouse or ev is InputEventScreenTouch or ev is InputEventScreenDrag:
+		_ptr = ev.position
+
+
 func _unhandled_input(ev: InputEvent) -> void:
 	if Net.online and ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode in [KEY_ENTER, KEY_KP_ENTER] and not hud.chat_open():
 		hud.open_chat()   # 게임 안 채팅
@@ -1954,19 +1965,22 @@ func _unhandled_input(ev: InputEvent) -> void:
 		return
 	if ev is InputEventMouseButton and hud.mouse_on_ui():   # 아래 바 위 클릭은 무시 (키 입력은 그대로)
 		return
+	if ev is InputEventMouseButton and hud.touch_ui.owns(ev.position):   # 휴대폰: 조이스틱·버튼을 누른 손가락 (마우스 흉내 클릭은 무시)
+		return
 	if ev is InputEventMouseButton and ev.pressed and (ev.button_index == MOUSE_BUTTON_LEFT or ev.button_index == MOUSE_BUTTON_RIGHT):
 		_hold = 0.2
-		_click(get_global_mouse_position(), true)
-	var aim := get_global_mouse_position() if Game.ctrl == "mouse" else auto_aim()
+		_click(_ptr_world(), true)
+	var mouse_aim := Game.ctrl == "mouse" and not Game.touch   # 휴대폰은 늘 자동 조준
+	var aim := get_global_mouse_position() if mouse_aim else auto_aim()
 	for i in 4:
 		if ev.is_action_pressed(["skill_q", "skill_w", "skill_e", "skill_r"][i]):
 			var ai := aim
 			# 피해 없는 구르기류는 자동 조준 없이: 방향키면 나아가던 방향, 마우스면 마우스 방향
-			if Game.ctrl != "mouse" and str(player.skill_def(i).get("id", "")) in NOAIM:
+			if not mouse_aim and str(player.skill_def(i).get("id", "")) in NOAIM:
 				ai = player.position + Vector2.from_angle(player.move_a) * 300.0
 			player.cast(i, ai)
 	# 방향키 조작: 스펠(점멸 등)은 방향키로 나아가는 방향으로 / 마우스 조작: 커서 쪽
-	var sp_aim := aim if Game.ctrl == "mouse" else player.position + Vector2.from_angle(player.move_a) * 230.0
+	var sp_aim := aim if mouse_aim else player.position + Vector2.from_angle(player.move_a) * 230.0
 	if ev.is_action_pressed("spell_d"):
 		player.cast(4, sp_aim)
 	if ev.is_action_pressed("spell_f"):

@@ -28,6 +28,7 @@ var _aug: Control
 var _aug_box: VBoxContainer
 var _aug_cards: Array = []
 var _icons: Array = []        # 하단 8칸 아이콘 (Q W E R D F 1 2)
+var touch_ui: Control          # 휴대폰 터치 조작 (Game.touch 일 때만 보여요)
 
 const PANEL := Color(0.07, 0.06, 0.055, 0.88)
 const EDGE := Color(0.55, 0.45, 0.3, 0.9)
@@ -59,6 +60,10 @@ func _ready() -> void:
 	info.setup(world, font)
 	_build_tip()
 	_build_chat()
+	touch_ui = load("res://scripts/touch_ui.gd").new()
+	add_child(touch_ui)
+	touch_ui.setup(self)
+	move_child(touch_ui, canvas.get_index() + 1)   # 그림 위, 창(상점·증강 …) 아래
 
 
 # ------------------------------------------------------------------ 게임 안 채팅 (멀티)
@@ -108,6 +113,8 @@ func open_chat() -> void:
 
 ## 입력칸 높이: 평소엔 아래 바 바로 위 (기록이 뜨던 자리), 버프가 있을 때만 버프 줄 위로
 func _chat_y() -> float:
+	if Game.touch:   # 휴대폰: 조이스틱 위
+		return canvas.size.y - 340.0
 	return canvas.size.y - (186.0 if not _buff_rects.is_empty() else 136.0)
 
 
@@ -137,6 +144,103 @@ var _ft: Array = []
 func _input(ev: InputEvent) -> void:
 	if ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode == KEY_F3:
 		show_fps = not show_fps
+	# 큰 지도: M 키 또는 미니맵 누르기 (열려 있으면 아무 데나 누르거나 M·Esc 로 닫기)
+	if ev is InputEventKey and ev.pressed and not ev.echo and not chat_open():
+		if ev.keycode == KEY_M and (map_open or free_screen()):
+			map_open = not map_open
+			get_viewport().set_input_as_handled()
+		elif ev.keycode == KEY_ESCAPE and map_open:
+			map_open = false
+			get_viewport().set_input_as_handled()
+	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+		if map_open:
+			map_open = false
+			get_viewport().set_input_as_handled()
+		elif free_screen() and not chat_open() and _mini_rect().has_point(ev.position):
+			map_open = true
+			get_viewport().set_input_as_handled()
+
+
+# ------------------------------------------------------------------ 큰 지도 (M · 미니맵 누르기)
+## 본 곳의 바닥을 그림 한 장으로 만들어 두고(0.3초마다 새로), 그 위에 나·동료·적·제단·상자·모닥불·포털·상점·보스방을 표시해요.
+## 게임은 멈추지 않아요 (멀티).
+var map_open := false
+var _map_tex: ImageTexture = null
+var _map_t := 0.0
+
+
+func _big_map() -> void:
+	if not map_open:
+		return
+	var s := canvas.size
+	var d: Dungeon = world.dungeon
+	_map_t -= get_process_delta_time()
+	if _map_tex == null or _map_t <= 0:
+		_map_t = 0.3
+		var img := Image.create(d.w, d.h, false, Image.FORMAT_RGBA8)
+		for y in d.h:
+			for x in d.w:
+				var i := y * d.w + x
+				if world.seen[i] == 1 and d.grid[i] == 1:
+					img.set_pixel(x, y, Color(0.62, 0.56, 0.48, 0.9))
+		_map_tex = ImageTexture.create_from_image(img)
+	canvas.draw_rect(Rect2(Vector2.ZERO, s), Color(0, 0, 0, 0.55))
+	var area := Rect2(s.x * 0.08, s.y * 0.1, s.x * 0.84, s.y * 0.78)
+	_panel(area)
+	var k := minf((area.size.x - 30) / d.w, (area.size.y - 60) / d.h)
+	var o := area.position + Vector2((area.size.x - d.w * k) / 2, 40 + (area.size.y - 60 - d.h * k) / 2)
+	canvas.draw_texture_rect(_map_tex, Rect2(o, Vector2(d.w, d.h) * k), false)
+	var T := float(Dungeon.TILE)
+	var seen_at := func(pos: Vector2) -> bool:
+		var c := d.cell_of(pos)
+		return c.x >= 0 and c.y >= 0 and c.x < d.w and c.y < d.h and world.seen[c.y * d.w + c.x] == 1
+	# 적 (싸우는 중인 것만)
+	for e in world.enemies():
+		if e.aggro and not e.dummy and seen_at.call(e.position):
+			canvas.draw_circle(o + e.position / T * k, 2.5 if e.boss == "" else 6.0, Color(1, 0.35, 0.3) if e.boss == "" else Color(1, 0.6, 0.2))
+	# 제단·상자·모닥불
+	for it in world.interacts:
+		if not seen_at.call(it.pos):
+			continue
+		var q: Vector2 = o + it.pos / T * k
+		var kind := str(it.kind)
+		if kind == "chest" and not it.used:
+			canvas.draw_rect(Rect2(q - Vector2(5, 4), Vector2(10, 8)), Color(0.95, 0.75, 0.3))
+			canvas.draw_rect(Rect2(q - Vector2(5, 4), Vector2(10, 8)), Color(0.3, 0.2, 0.1), false, 1.5)
+		elif kind in ["altar", "salt", "orb"]:
+			var cc := Color(1, 0.85, 0.4) if kind != "salt" else Color(0.5, 0.85, 1)
+			if it.used:
+				cc = Color(0.45, 0.42, 0.4)
+			canvas.draw_colored_polygon(PackedVector2Array([q + Vector2(0, -7), q + Vector2(6, 0), q + Vector2(0, 7), q + Vector2(-6, 0)]), cc)
+		elif kind == "hearth":
+			canvas.draw_circle(q, 4.5, Color(1, 0.55, 0.2) if it.used else Color(0.5, 0.4, 0.35))
+	if world.camp_fire != Vector2.INF and seen_at.call(world.camp_fire):
+		canvas.draw_circle(o + world.camp_fire / T * k, 6, Color(1, 0.55, 0.2))
+		_txt_c(o + world.camp_fire / T * k + Vector2(0, -10), "모닥불", 12, Color(1, 0.75, 0.5), font_r)
+	if world.town_npc != Vector2.INF and seen_at.call(world.town_npc):
+		canvas.draw_rect(Rect2(o + world.town_npc / T * k - Vector2(6, 6), Vector2(12, 12)), Color(0.95, 0.76, 0.31))
+		_txt_c(o + world.town_npc / T * k + Vector2(0, -10), "상점", 12, GOLD, font_r)
+	if world.portal_pos != Vector2.INF:
+		canvas.draw_circle(o + world.portal_pos / T * k, 7, Color(0.6, 0.9, 1))
+		_txt_c(o + world.portal_pos / T * k + Vector2(0, -11), "포털", 12, Color(0.6, 0.9, 1), font_r)
+	var bp: Vector2 = world.boss_mark()
+	if bp != Vector2.INF:
+		var q2 := o + bp / T * k
+		canvas.draw_circle(q2, 9, Color(0.1, 0.02, 0.02, 0.9))
+		canvas.draw_arc(q2, 9, 0, TAU, 20, Color(1, 0.35, 0.25), 2)
+		_txt_c(q2 + Vector2(0, -14), "보스", 13, Color(1, 0.5, 0.4), font_r)
+	# 동료·나
+	for g in world.others.values():
+		if is_instance_valid(g) and g.visible:
+			var gq: Vector2 = o + g.position / T * k
+			canvas.draw_circle(gq, 6, Color(0.05, 0.1, 0.2))
+			canvas.draw_circle(gq, 4.5, Color(0.45, 0.8, 1) if not g.dead else Color(0.5, 0.5, 0.55))
+			_txt_c(gq + Vector2(0, -10), str(g.nm), 12, Color(0.6, 0.85, 1), font_r)
+	var pq: Vector2 = o + world.player.position / T * k
+	canvas.draw_circle(pq, 7, Color(0.15, 0.1, 0.02))
+	canvas.draw_circle(pq, 5, Color(1, 0.95, 0.6))
+	_txt_c(Vector2(area.get_center().x, area.position.y + 26), "지도 · " + str(world.act_def.n), 18, GOLD)
+	_txt_c(Vector2(area.get_center().x, area.end.y - 10), "노랑 나 · 파랑 동료 · 금색 마름모 축복 제단 · 하늘 마름모 스킬 강화 제단 · 네모 보물상자 · 주황 모닥불     (M·누르기: 닫기)", 12, Color(0.75, 0.7, 0.62), font_r)
 
 
 func _process(dt: float) -> void:
@@ -171,7 +275,7 @@ func blocking() -> bool:
 
 ## 게임을 덮는 창이 열려 있는지 (키 입력도 막아요)
 func windows_open() -> bool:
-	return _pause.visible or _end.visible or _settle.visible or shop.visible or _boon.visible or _aug.visible or info.visible
+	return map_open or _pause.visible or _end.visible or _settle.visible or shop.visible or _boon.visible or _aug.visible or info.visible
 
 
 ## 마우스가 아래 바·미니맵 위에 있는지 (클릭만 막고, 스킬 키는 그대로 써져요)
@@ -262,6 +366,8 @@ func _on_draw() -> void:
 		_txt(gr.position + Vector2(36, 23), gh, 16, Color(0.92, 0.88, 1))
 	# 기록
 	var y := s.y - (160.0 if not _buff_rects.is_empty() else 112.0)   # 버프 줄이 있으면 그 위로
+	if Game.touch:   # 휴대폰: 조이스틱·물약 버튼 위로
+		y = s.y - 312.0
 	for i in range(_logs.size() - 1 if not _chat_in.visible else -1, -1, -1):   # 채팅 창이 열리면 기록 대신 대화
 		var l: Array = _logs[i]
 		var c: Color = l[1]
@@ -273,6 +379,7 @@ func _on_draw() -> void:
 		var a := clampf(_banner[2] / 0.6, 0, 1) * clampf((3.2 - _banner[2]) / 0.3, 0, 1)
 		_txt_c(Vector2(s.x / 2, s.y * 0.36), _banner[0], 46, Color(GOLD, a))
 		_txt_c(Vector2(s.x / 2, s.y * 0.36 + 34), _banner[1], 16, Color(0.9, 0.85, 0.75, a), font_r)
+	_big_map()
 
 
 func _pill(pos: Vector2, s: String, c: Color, w := 96.0) -> void:
