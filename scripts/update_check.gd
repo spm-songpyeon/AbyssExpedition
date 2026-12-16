@@ -7,6 +7,8 @@ extends Node
 
 const URL := "https://raw.githubusercontent.com/spm-songpyeon/AbyssExpedition/update/version.json"
 const GOLD := Color(0.95, 0.76, 0.31)
+## 공지사항: 최신 버전이면 켤 때 한 번 띄워요. version.json 의 "notice" 가 있으면 그 글, 못 읽으면(인터넷 없음·웹) 이 글
+const NOTICE := "지금 스킬 이펙트와 캐릭터 걷는 모션을 계속 추가하고 있어요.\n영웅마다 조금씩 새 그림이 들어가니 기대해 주세요!"
 
 static var done := false        # 한 번 켤 때 한 번만 확인 (메인 화면으로 돌아와도 다시 안 물어봐요)
 
@@ -33,7 +35,9 @@ func _ready() -> void:
 	add_child(_http)
 	_http.request_completed.connect(func(res: int, code: int, _h, body: PackedByteArray):
 		if res == HTTPRequest.RESULT_SUCCESS and code == 200:
-			_got(body.get_string_from_utf8()))
+			_got(body.get_string_from_utf8())
+		else:
+			_notice(NOTICE))
 	_http.request(URL + "?t=%d" % Time.get_unix_time_from_system())
 
 
@@ -51,10 +55,49 @@ static func newer(a: String, b: String) -> bool:   # a 가 b 보다 높은 버�
 func _got(txt: String) -> void:
 	var j = JSON.parse_string(txt)
 	if typeof(j) != TYPE_DICTIONARY or not j.has("version"):
+		_notice(NOTICE)
 		return
 	var cur := str(ProjectSettings.get_setting("application/config/version", "0"))
 	if newer(str(j.version), cur):
 		_show(str(j.version), cur, str(j.get("url", "")), str(j.get("note", "")))
+	else:
+		_notice(str(j.get("notice", NOTICE)))
+
+
+## 공지사항 창 (글이 비어 있으면 안 띄워요)
+func _notice(txt: String) -> void:
+	if txt.strip_edges() == "":
+		return
+	var layer := CanvasLayer.new()
+	layer.layer = 50
+	add_child(layer)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.5)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	layer.add_child(dim)
+	var pc := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.09, 0.07, 0.06, 0.98)
+	sb.border_color = GOLD
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(10)
+	sb.set_content_margin_all(26)
+	pc.add_theme_stylebox_override("panel", sb)
+	pc.custom_minimum_size = Vector2(560, 0)
+	pc.position = Vector2(360, 220)
+	dim.add_child(pc)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 16)
+	pc.add_child(v)
+	v.add_child(_label("공지사항", 28, GOLD, font))
+	var n := _label(txt, 17, Color(0.9, 0.86, 0.78), font_r)
+	n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	v.add_child(n)
+	var h := HBoxContainer.new()
+	h.alignment = BoxContainer.ALIGNMENT_CENTER
+	v.add_child(h)
+	h.add_child(_btn("확인", func(): layer.queue_free()))
 
 
 func _show(nv: String, cur: String, url: String, note: String) -> void:
