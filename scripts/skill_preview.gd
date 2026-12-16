@@ -51,9 +51,13 @@ class PreviewStage extends Node2D:
 	var _keep_build := ""
 	var cam := Camera2D.new()
 	var dmg_tag := ""   # 실제 월드와 같은 이름 (피해 집계는 미리보기에서 안 해요)
+	var hud = null      # 미리보기엔 화면 UI(상점·채팅)가 없어요
 
 	func meter_add(_src, _d) -> void:
 		pass
+
+	func can_land(p: Vector2) -> bool:   # 순간이동·돌진 도착 자리 (연습장 안이면 어디든)
+		return dungeon.walkable(p)
 
 	func _ready() -> void:
 		_keep_build = Game.build
@@ -133,6 +137,9 @@ class FakeDungeon extends RefCounted:
 
 	func line_clear(_a: Vector2, _b: Vector2) -> bool:
 		return true
+
+	func keep_out(b: Node2D, _safe: Vector2) -> Vector2:   # 벽이 없으니 늘 그 자리 그대로
+		return b.position
 
 	func path(_a: Vector2, b: Vector2) -> PackedVector2Array:
 		return PackedVector2Array([b])

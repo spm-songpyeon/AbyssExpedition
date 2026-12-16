@@ -5,6 +5,7 @@ var a: PackedStringArray
 var t := 0.0
 var step := 0
 var tt
+var hd: Node
 
 
 func _initialize() -> void:
@@ -23,19 +24,16 @@ func _process(dt: float) -> bool:
 		0:
 			if current_scene and t > 0.5:
 				tt = current_scene
-				tt._pick_hero(a[0])
-				tt._open_builds()
-				var bl: Array = root.get_node("DB").builds[a[0]]
-				for b in bl:
-					if b.id == a[1]:
-						tt._preview(b, int(a[2]))
+				tt._pick_hero(a[0])   # 영웅 자세히 보기가 열려요
+				hd = tt.get_children().filter(func(c): return c.has_method("_pick_build"))[0]
+				hd._pick_build(a[1])
+				hd._show(int(a[2]))
 				step = 1
 				t = 0.0
 		1:
 			if t > 1.05:
 				_shot("select")
-				tt._build = a[1]
-				tt._start()
+				hd.on_go.call(a[1])   # 원정 출발
 				step = 2
 				t = 0.0
 		2:
