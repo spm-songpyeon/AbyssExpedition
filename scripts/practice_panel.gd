@@ -11,6 +11,9 @@ var _mob_ids: Array = []
 var _elite: SpinBox
 var _aug: OptionButton
 var _aug_ids: Array = []
+var _aug_desc: RichTextLabel   # 고른 증강 효과
+var _aug_have: RichTextLabel   # 가진 증강 목록과 효과
+var _have_key := ""
 var _boon: OptionButton
 var _boon_ids: Array = []
 var font: Font
@@ -92,7 +95,7 @@ func _build() -> void:
 
 	_head("돈·물약")
 	_row([["+1,000 G", _gold.bind(1000)], ["+10,000 G", _gold.bind(10000)], ["돈 0", _gold.bind(-999999999)]])
-	_row([["마법의 돌 +5", func(): _p().stones += 5; _say("마법의 돌 +5")], ["물약 +5", func(): _p().pots[0] += 5; _p().pots[1] += 5; _say("물약 +5")]])
+	_row([["마법의 돌 +5", func(): _p().stones += 5; _refresh_shop(); _say("마법의 돌 +5")], ["물약 +5", func(): _p().pots[0] += 5; _p().pots[1] += 5; _refresh_shop(); _say("물약 +5")]])
 
 	_head("레벨")
 	_row([["+1", _lv_up], ["-1", _lv_set.bind(-1)], ["최대", _lv_max], ["1로", _lv_set.bind(-99)]])
@@ -102,6 +105,13 @@ func _build() -> void:
 	_aug = _option([])
 	_fill_aug()
 	_row([["이 증강 넣기 (+1 레벨)", _aug_add]], _aug)
+	_aug_desc = _rich()
+	_box.add_child(_aug_desc)
+	_aug.item_selected.connect(func(_i: int): _aug_show())
+	_aug_show()
+	_box.add_child(_lbl("가진 증강", 12, Color(0.6, 0.85, 1)))
+	_aug_have = _rich()
+	_box.add_child(_aug_have)
 
 	_head("축복")
 	_row([["고르기 (카드 창)", func(): world.hud.show_boons("테스트", Callable())], ["전부 빼기", _boon_clear]])
@@ -197,6 +207,59 @@ func _row(items: Array, before: Control = null, toggle := false) -> void:
 	_box.add_child(h)
 
 
+func _rich() -> RichTextLabel:
+	var r := RichTextLabel.new()
+	r.bbcode_enabled = true
+	r.fit_content = true
+	r.scroll_active = false
+	r.custom_minimum_size = Vector2(290, 0)
+	r.add_theme_font_override("normal_font", font_r)
+	r.add_theme_font_override("bold_font", font)
+	r.add_theme_font_size_override("normal_font_size", 12)
+	r.add_theme_font_size_override("bold_font_size", 12)
+	return r
+
+
+## 목록에서 고른 증강: 지금 레벨 효과 (넣으면 다음 레벨로 어떻게 바뀌는지)
+func _aug_show() -> void:
+	if _aug.selected < 0 or _aug.selected >= _aug_ids.size():
+		_aug_desc.text = ""
+		return
+	var x := Game.aug_def(_aug_ids[_aug.selected])
+	var lv := Game.al(str(x.id))
+	var mx := Game.aug_max(x)
+	var eff: String = Game.aug_text(x, maxi(1, lv), lv + 1 if lv > 0 and lv < mx else 0)
+	_aug_desc.text = "[b]%s[/b]  ·  %s\n%s" % [x.n, ("지금 Lv %d / 최대 %d" % [lv, mx]) if lv > 0 else ("없음 · 최대 Lv %d" % mx), eff]
+	var ex := []
+	for e in Game.aug_ex(x):
+		ex.append(str(Game.aug_def(str(e)).get("n", e)))
+	if ex.size() > 0:
+		_aug_desc.text += "\n[color=#ff9a80]같이 못 가짐: %s[/color]" % ", ".join(ex)
+
+
+## 가진 증강 목록 (바뀔 때만 다시 써요)
+func _aug_list_show() -> void:
+	var key := str(Game.augs)
+	if key == _have_key:
+		return
+	_have_key = key
+	var lines := []
+	for id in Game.augs:
+		var x := Game.aug_def(str(id))
+		if x.is_empty():
+			continue
+		var lv := Game.al(str(id))
+		lines.append("[b][%s] %s Lv %d[/b] — %s" % [world.hud.SLOT_TAG.get(Game.aug_slot(x), "?"), x.n, lv, Game.aug_text(x, lv)])
+	_aug_have.text = "\n".join(lines) if lines.size() > 0 else "(없음)"
+	# 가진 증강과 부딪치는 증강은 목록에서 고를 수 없게 (회색)
+	for i in _aug_ids.size():
+		var ax := Game.aug_def(_aug_ids[i])
+		var bl := Game.al(_aug_ids[i]) == 0 and Game.aug_blocked(ax)
+		_aug.set_item_disabled(i, bl)
+		_aug.set_item_text(i, ("[%s] %s" % [world.hud.SLOT_TAG.get(Game.aug_slot(ax), "?"), ax.n]) + ("  (같이 못 가짐)" if bl else ""))
+	_aug_show()
+
+
 func _option(items: Array) -> OptionButton:
 	var o := OptionButton.new()
 	o.focus_mode = Control.FOCUS_NONE
@@ -219,6 +282,7 @@ func _process(_dt: float) -> void:
 	var p := _p()
 	if p == null or not _panel.visible:
 		return
+	_aug_list_show()
 	var where := "마을" if world.in_town else str(DB.acts[world.act_i].n)
 	_info.text = "%s · %s · %s · Lv %d · %d G · 증강 %d · 축복 %d · 아이템 %d · 속도 %.1f배" % [
 		DB.heroes[Game.hero].name, DB.diff[Game.diff].n, where, p.lv, p.gold, Game.augs.size(), Game.boons.size(), Game.inv.size(), Engine.time_scale]
@@ -390,6 +454,9 @@ func _aug_add() -> void:
 		return
 	var id: String = _aug_ids[_aug.selected]
 	var x := Game.aug_def(id)
+	if Game.al(id) == 0 and Game.aug_blocked(x):
+		_say("%s 은(는) 가진 증강과 같이 가질 수 없어요 (서로 반대 효과)" % x.n, Color(1, 0.6, 0.45))
+		return
 	if Game.al(id) >= Game.aug_max(x):
 		_say("%s 은(는) 이미 최대 레벨이에요." % x.n)
 		return

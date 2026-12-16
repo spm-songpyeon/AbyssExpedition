@@ -164,8 +164,19 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 
 
 # ------------------------------------------------------------------ 그리기
+## 상점이 열린 동안 돈·마법의 돌·물약이 바뀌면 (멀티에서 몹을 잡거나, 테스트 서버 버튼) 화면을 다시 그려요
+var _seen: Array = []
+func _process(_dt: float) -> void:
+	if not visible or world == null or world.player == null:
+		return
+	var p: Player = world.player
+	if [p.gold, p.stones, p.pots[0], p.pots[1]] != _seen:
+		refresh()
+
+
 func refresh() -> void:
 	var p: Player = world.player
+	_seen = [p.gold, p.stones, p.pots[0], p.pots[1]]
 	if who >= Game.mercs.size():
 		who = -1
 	_money.text = "%d G    마법의 돌 %d    " % [p.gold, p.stones]

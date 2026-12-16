@@ -60,6 +60,7 @@ var hud: Node
 var cam: Camera2D
 
 var _hold := 0.0
+var _keys_msg_t := 0.0   # 방향키 조작 중 클릭 안내 (너무 자주 안 뜨게)
 var _shake := 0.0
 var _seen_t := 0.0
 var _enemy_list: Array = []
@@ -1897,7 +1898,8 @@ func _process(dt: float) -> void:
 	else:
 		cam.offset = Vector2.ZERO
 	# 왼쪽 버튼을 누르고 있으면 계속 그쪽으로 이동
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not hud.blocking() and not hud.touch_ui.owns(_ptr):
+	_keys_msg_t -= dt
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not hud.blocking() and not hud.touch_ui.owns(_ptr) and not keys_only():
 		_hold -= dt
 		if _hold <= 0:
 			_hold = 0.15
@@ -2008,8 +2010,13 @@ func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventMouseButton and hud.touch_ui.owns(ev.position):   # 휴대폰: 조이스틱·버튼을 누른 손가락 (마우스 흉내 클릭은 무시)
 		return
 	if ev is InputEventMouseButton and ev.pressed and (ev.button_index == MOUSE_BUTTON_LEFT or ev.button_index == MOUSE_BUTTON_RIGHT):
-		_hold = 0.2
-		_click(_ptr_world(), true)
+		if keys_only():   # 방향키 조작: 마우스 클릭으로는 움직이지 않아요
+			if _keys_msg_t <= 0:
+				_keys_msg_t = 6.0
+				log_msg("방향키 조작 중이라 클릭 이동은 꺼져 있어요 (Esc → 조작에서 마우스로 바꿀 수 있어요)", Color(0.66, 0.6, 0.53))
+		else:
+			_hold = 0.2
+			_click(_ptr_world(), true)
 	var mouse_aim := Game.ctrl == "mouse" and not Game.touch   # 휴대폰은 늘 자동 조준
 	var aim := get_global_mouse_position() if mouse_aim else auto_aim()
 	for i in 4:
@@ -2082,6 +2089,11 @@ func auto_aim() -> Vector2:
 	if best:
 		return best.position
 	return player.position + Vector2.from_angle(player.face) * 220
+
+
+## 방향키 조작이면 마우스 클릭 이동·공격을 안 받아요 (휴대폰·튜토리얼은 빼고: 튜토리얼은 클릭하면 마우스 조작으로 바뀌어요)
+func keys_only() -> bool:
+	return Game.ctrl == "keys" and not Game.touch and not Game.tut
 
 
 func _click(p: Vector2, fresh: bool) -> void:

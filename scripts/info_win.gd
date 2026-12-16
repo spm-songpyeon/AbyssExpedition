@@ -76,7 +76,20 @@ func close() -> void:
 	Net.pause(get_tree(), false)
 
 
+## 창이 열린 동안 증강·축복·아이템·레벨이 바뀌면 (테스트 서버 버튼, 멀티에서 레벨업 등) 바로 다시 채워요
+var _seen := ""
+func _state() -> String:
+	var p = world.player if world else null
+	return str([Game.augs, Game.boons, Game.inv, Game.boots, Game.myth, Game.sup, Game.sk_up, p.lv if p else 0, p.gold if p else 0, p.stones if p else 0])
+
+
+func _process(_dt: float) -> void:
+	if visible and world and world.player and _state() != _seen:
+		_fill()
+
+
 func _fill() -> void:
+	_seen = _state()
 	for c in _box.get_children():
 		c.queue_free()
 	_pv = null

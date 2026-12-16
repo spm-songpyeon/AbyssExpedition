@@ -357,7 +357,8 @@ func sell(id: String) -> int:
 
 ## 축복 카드 n장 (꺼진 것·물리 영웅의 '영창 가속' 빼고 무작위)
 func boon_pool(n: int) -> Array:
-	var pool: Array = DB.boons.filter(func(b): return not b.has("off") and not (b.id == "cs" and hero in PHYS))
+	var pool: Array = DB.boons.filter(func(b): return not b.has("off") and not (b.id == "cs" and hero in PHYS) \
+		and not (b.id == "petd" and not (hero == "nec" and build == "summon")))   # 군단의 맹약(소환물 피해): 강령술사 소환 빌드만
 	pool.shuffle()
 	return pool.slice(0, n)
 
@@ -479,7 +480,7 @@ func aug_cards(plv: int, n := -1) -> Array:
 		var lv := al(x.id)
 		if lv >= aug_max(x):
 			continue
-		if lv == 0 and x.has("ex") and al(str(x.ex)) > 0:
+		if lv == 0 and aug_blocked(x):   # 같이 못 가지는 증강을 이미 가졌어요
 			continue
 		pool.append(x)
 	pool.shuffle()
@@ -499,6 +500,25 @@ func aug_cards(plv: int, n := -1) -> Array:
 			cards.append(x)
 	cards.shuffle()
 	return cards
+
+
+## 같이 못 가지는 증강 (ex) id 목록
+func aug_ex(x: Dictionary) -> Array:
+	if not x.has("ex"):
+		return []
+	return x.ex if x.ex is Array else [str(x.ex)]
+
+
+## 이 증강과 부딪치는 증강을 이미 가졌는지 (서로 반대 방향: 공격력↔공격 속도 같은)
+func aug_blocked(x: Dictionary) -> bool:
+	for e in aug_ex(x):
+		if al(str(e)) > 0:
+			return true
+	for id in augs:   # 반대쪽에만 ex 가 적혀 있어도 막아요
+		if str(x.id) in aug_ex(aug_def(str(id))):
+			return true
+	return false
+
 
 
 func aug_take(id: String) -> void:
