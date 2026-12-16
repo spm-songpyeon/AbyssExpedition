@@ -900,7 +900,7 @@ func _merc_tab(p: Player) -> void:
 			refresh())
 		r1.add_child(b)
 	_body.add_child(r1)
-	var can: bool = (world.in_town or Game.tut) and n < Game.MERC_MAX and p.gold >= Game.MERC_COST
+	var can: bool = (world.in_town or Game.tut or Practice.on()) and n < Game.MERC_MAX and p.gold >= Game.MERC_COST
 	_body.add_child(_lbl("고용하기  %dG  (용병은 %dG를 들고 와서, 공격·주문력·방어 탭에서 자기 아이템을 사요)%s" % [Game.MERC_COST, Game.MERC_GOLD0, "" if world.in_town else ("   (원래는 마을에서만 고용할 수 있어요 · 튜토리얼이라 여기서도 돼요)" if Game.tut else "   (마을에서만 고용할 수 있어요)")], 15, GOLD, font))
 	var g := GridContainer.new()
 	g.columns = 4
@@ -914,7 +914,7 @@ func _merc_tab(p: Player) -> void:
 				b.modulate = Color(0.7, 0.7, 0.7)
 			b.mouse_entered.connect(func(): _info.text = "[b]%s 용병 · %s[/b]   %s" % [DB.heroes[h].name, bd.n, bd.d])
 			b.pressed.connect(func():
-				if (world.in_town or Game.tut) and Game.mercs.size() < Game.MERC_MAX and p.gold >= Game.MERC_COST:
+				if (world.in_town or Game.tut or Practice.on()) and Game.mercs.size() < Game.MERC_MAX and p.gold >= Game.MERC_COST:
 					p.gold -= Game.MERC_COST
 					Game.mercs.append({"h": h, "b": bi, "hpf": 1.0, "dead": false, "gold": float(Game.MERC_GOLD0), "inv": [], "myth": ""})
 					var m: Merc = world.add_merc_node(Game.mercs.size() - 1)

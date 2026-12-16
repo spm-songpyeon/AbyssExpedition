@@ -119,6 +119,8 @@ func _ready() -> void:
 		seen.fill(1)
 	_font = load("res://fonts/Pretendard-Bold.otf")
 	Sfx.play("")   # 효과음 재생기 미리 띄우기 (파일 찾기·훑기)
+	if Practice.on():   # 테스트 서버: 연습 도구 창
+		add_child.call_deferred(Practice.panel())
 	_build_layers()
 	_build_floor()
 	_build_walls()
@@ -2176,6 +2178,10 @@ func _draw_labels() -> void:
 		_label(town_npc + Vector2(0, -150), "대장간", Color(0.95, 0.76, 0.31))
 	if not in_town and camp_fire != Vector2.INF:
 		_label(camp_fire + Vector2(0, -70), "모닥불", Color(1, 0.72, 0.42), 13)
+	if not in_town and Practice.on():   # 테스트 서버: 필드에 놓은 짚인형도 DPS 표시
+		for e in _enemy_list:
+			if e.dummy and e.dps() > 0:
+				_label(e.position + Vector2(0, -62), "DPS %d" % int(e.dps()), Color(1, 0.84, 0.4), 13)
 	if in_town:
 		_label(town_npc + Vector2(0, -150), "대장간", Color(0.95, 0.76, 0.31))
 		_label(dungeon.town_pos(Vector2(600, 1320)) + Vector2(0, 30), "훈련장 — 짚인형으로 DPS 측정", Color(0.91, 0.86, 0.75), 13)

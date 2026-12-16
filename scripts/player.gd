@@ -422,6 +422,11 @@ func _physics_process(dt: float) -> void:
 		if i < 4 and skills and skills.cd_frozen(i):
 			continue
 		cd[i] = maxf(0.0, cd[i] - dt)
+	if Practice.nocd:   # 테스트 서버: 재사용 대기 없음
+		for i in cd.size():
+			cd[i] = 0.0
+	if Practice.infmp:   # 테스트 서버: 마나 무한
+		mp = float(stats.mp)
 	for b in buff.keys():
 		buff[b] -= dt
 		if buff[b] <= 0:
@@ -916,6 +921,8 @@ func drink(i: int) -> void:
 
 # ---------------------------------------------------------------- 피해·성장
 func take_hit(raw: float, magic: bool, src: Node) -> void:
+	if Practice.god:   # 테스트 서버: 무적
+		return
 	if dead or buff.has("inv") or (not _dash.is_empty() and _dash.get("inv", false)):
 		return
 	if world.has_method("cold_map") and world.cold_map():   # 5막: 맞으면 추위 +10 (같은 적은 0.5초에 한 번)

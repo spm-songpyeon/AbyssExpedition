@@ -15,6 +15,12 @@ var prefix := "user://"       # 시험 도구는 "user://test_" 로 바꿔서 �
 
 
 func _ready() -> void:
+	if Practice.on():   # 테스트 서버: 저장하지 않고(슬롯 없음), 에피소드 모두 열기
+		slot = -1
+		data = _blank()
+		for e in 10:
+			data.epClr[str(e)] = 3
+		return
 	var cf := ConfigFile.new()
 	if cf.load(LAST) == OK:
 		var s := int(cf.get_value("meta", "slot", -1))

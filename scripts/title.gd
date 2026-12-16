@@ -106,11 +106,14 @@ func _ready() -> void:
 	go.pressed.connect(_start)
 	box.add_child(go)
 	var back := Button.new()
-	back.text = "  ← 메인 화면  "
+	back.text = "  ← 메인 화면  " if not Practice.on() else "  테스트 서버 끄기  "
 	back.position = Vector2(20, 20)
 	back.add_theme_font_override("font", font)
 	back.add_theme_font_size_override("font_size", 16)
 	back.pressed.connect(func():
+		if Practice.on():
+			get_tree().quit()
+			return
 		Meta.menu_to = "slots"
 		get_tree().change_scene_to_file("res://scenes/menu.tscn"))
 	add_child(back)
