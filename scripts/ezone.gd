@@ -22,7 +22,7 @@ var col := Color(1, 0.3, 0.2)
 var slow := false             # 맞으면 둔화 (모래폭풍 띠)
 var stun_t := 0.0             # 맞으면 기절 (얼음 덫)
 var on_fire: Callable         # 터질 때 (이 장판을 넘겨요)
-var visual := false           # 멀티: 방장이 보낸 그림 (피해 없음)
+var visual := false           # 멀티: 방장이 보낸 장판 (내 캐릭터만 내 화면에서 맞았는지 봐요)
 
 var _t := 0.0
 var _fired := false
@@ -32,7 +32,8 @@ var _next := 0.0
 func _ready() -> void:
 	z_index = -4
 	if not visual and Net.online and Net.is_host:   # 다른 사람 화면에도 경고가 보이게
-		Net.wev("ez", [kind, position, r, r0, a, len, w, h, delay, dur, col.to_html()])
+		var sn: int = src.nid if src is Enemy else -1
+		Net.wev("ez", [kind, position, r, r0, a, len, w, h, delay, dur, col.to_html(), Net.now_s(), dmg, slow, stun_t, tick, tick_mul, sn])
 
 
 ## 방장이 보낸 경고 장판 그림 만들기
@@ -51,6 +52,17 @@ static func from_net(wd: Node, d: Array) -> void:
 	z.delay = d[8]
 	z.dur = d[9]
 	z.col = Color.html(str(d[10]))
+	if d.size() > 17:
+		# 방장 시계로 만든 시각 → 늦게 받은 만큼 앞당겨서 방장 화면과 같은 때 터지게 (경고는 최소 40%는 보여요)
+		var hn := Net.their_now(Net.host_pid)
+		if hn >= 0:
+			z._t = clampf(hn - float(d[11]), 0.0, z.delay * 0.6)
+		z.dmg = float(d[12])
+		z.slow = bool(d[13])
+		z.stun_t = float(d[14])
+		z.tick = float(d[15])
+		z.tick_mul = float(d[16])
+		z.src = wd.eid.get(int(d[17]))
 	wd.fx_layer.add_child(z)
 
 
@@ -59,9 +71,9 @@ func _targets() -> Array:
 	var ms = world.get("mercs")
 	if ms != null:
 		ts.append_array(ms)
-	var os = world.get("others")
-	if os != null:
-		ts.append_array(os.values())
+	if visual:   # 방장이 보낸 장판: 내 캐릭터만 (내 화면에서 피했으면 안 맞아요)
+		return [world.player].filter(func(o): return o != null and is_instance_valid(o) and not o.dead)
+	# 다른 사람 그림자는 넣지 않아요: 그 사람 화면의 장판이 그 사람을 판정해요
 	if world.has_method("pet_targets"):   # 소환수 (해골 궁수·지옥불 정령)
 		ts.append_array(world.pet_targets())
 	return ts.filter(func(o): return o != null and is_instance_valid(o) and not o.dead and o.visible)
@@ -86,8 +98,6 @@ func inside(p: Vector2) -> bool:
 
 
 func _hit(mult: float) -> void:
-	if visual:
-		return
 	for o in _targets():
 		if not inside(o.position):
 			continue

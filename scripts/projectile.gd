@@ -61,6 +61,17 @@ func _physics_process(dt: float) -> void:
 	if visual:
 		if _dist > max_dist or not world.dungeon.walkable(position):
 			queue_free()
+			return
+		# 방장 몬스터가 쏜 탄: 내 화면에서 내 캐릭터에 닿으면 맞아요
+		var me: Node = world.player
+		if not from_player and dmg > 0 and me and not me.dead and position.distance_to(me.position) < 14 + radius:
+			me.take_hit(dmg, magic, shooter if is_instance_valid(shooter) else null)
+			if slow_t > 0:
+				world.status_on(me, "slow", slow_t)
+			if debuff != "":
+				world.status_on(me, debuff, debuff_v)
+			queue_free()
+			return
 		queue_redraw()
 		return
 	if _dist > max_dist or not world.dungeon.walkable(position):
@@ -92,9 +103,7 @@ func _physics_process(dt: float) -> void:
 		var ms = world.get("mercs")
 		if ms != null:
 			ts.append_array(ms)
-		var os = world.get("others")   # 멀티: 다른 사람 그림자 (방장 컴퓨터)
-		if os != null:
-			ts.append_array(os.values())
+		# 다른 사람 그림자는 넣지 않아요: 그 사람 화면에 간 같은 탄이 그 사람을 판정해요
 		if world.has_method("pet_targets"):   # 소환수 (해골 궁수·지옥불 정령)
 			ts.append_array(world.pet_targets())
 		for p in ts:

@@ -18,6 +18,7 @@ var taunt := false
 var buffs: Array = []        # 그 사람이 보내 준 버프 목록 (머리 위 아이콘)
 var sprite: HeroSprite
 var _to := Vector2.ZERO
+var _nl := NetLerp.new()      # 받은 자리를 보낸 시각과 함께 (고르게 이어 그리기)
 var _pets: Array = []         # 소환수 그림자 (Summon.puppet)
 var ice: IceBox = null        # 얼어붙은 모습
 
@@ -41,7 +42,10 @@ func cloaked() -> bool:
 ## 받은 상태: [x, y, 방향, 움직임, 체력, 최대 체력, 쓰러짐, 은신, 레벨, 보호막, 소환수 [종류, x, y, 색]...]
 func apply(d: Array) -> void:
 	_to = Vector2(d[0], d[1])
-	if position == Vector2.ZERO or position.distance_to(_to) > 300:
+	if d.size() > 13:
+		Net.clock_in(peer, float(d[13]))
+		_nl.push(float(d[13]), _to)
+	if position == Vector2.ZERO or (_nl.empty() and position.distance_to(_to) > 300):
 		position = _to
 	sprite.face = d[2]
 	sprite.moving = d[3]
@@ -96,7 +100,12 @@ func play(kind: int, v: float) -> void:
 
 
 func _process(dt: float) -> void:
-	position = position.lerp(_to, minf(1.0, dt * 14.0))
+	if _nl.empty():
+		position = position.lerp(_to, minf(1.0, dt * 14.0))
+		return
+	var rt := Net.render_t(peer)
+	var to := _nl.sample(rt) if rt >= 0 else _to
+	position = to if position.distance_to(to) > NetLerp.TELEPORT else position.lerp(to, minf(1.0, dt * 25.0))
 
 
 func clear_pets() -> void:

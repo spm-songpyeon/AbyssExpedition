@@ -32,6 +32,50 @@ var opts := {"ep": 0, "diff": 0}
 var mute := 0                        # 받은 메시지를 처리하는 중이면 다시 보내지 않아요
 var _send_t := 0.0
 var _snap_t := 0.0
+## 멀티 시계 맞추기: 사람마다 (내 시계 - 그 사람 시계) 값을 모아 가장 작은 값(가장 빨리 온 것)을 기준으로 삼고,
+## 들쭉날쭉한 정도(늦게 온 정도의 90%)만큼 늦춰서 그려요. 그래야 받는 간격이 고르지 않아도 고르게 보여요.
+var _clk: Dictionary = {}     # 번호 → {offs: [], off, delay, n}
+var host_pid := 1             # 몬스터 정보를 보내는 방장 번호 (받을 때 기록)
+
+
+func now_s() -> float:
+	return Time.get_ticks_msec() / 1000.0
+
+
+func clock_in(peer: int, sent: float) -> void:
+	var o := now_s() - sent
+	var c: Dictionary = _clk.get(peer, {})
+	if c.is_empty():
+		c = {"offs": [], "off": o, "delay": 0.15, "n": 0}
+		_clk[peer] = c
+	var offs: Array = c.offs
+	offs.append(o)
+	if offs.size() > 100:
+		offs.pop_front()
+	c.n = int(c.n) + 1
+	if o < float(c.off) or int(c.n) % 10 == 0:
+		var mn: float = offs.min()
+		c.off = mn
+		var js: Array = offs.map(func(x): return float(x) - mn)
+		js.sort()
+		var p90: float = js[int((js.size() - 1) * 0.9)]
+		c.delay = lerpf(float(c.delay), clampf(p90 + 0.05, 0.08, 0.6), 0.3)
+
+
+## 그 사람 것을 그릴 시각 (그 사람 시계 기준). 아직 모르면 -1
+func render_t(peer: int) -> float:
+	var c: Dictionary = _clk.get(peer, {})
+	if c.is_empty():
+		return -1.0
+	return now_s() - float(c.off) - float(c.delay)
+
+
+## 그 사람 시계로 지금 몇 시쯤인지 (가장 빨리 온 길 기준)
+func their_now(peer: int) -> float:
+	var c: Dictionary = _clk.get(peer, {})
+	if c.is_empty():
+		return -1.0
+	return now_s() - float(c.off)
 var last_error := ""                 # 메인 화면으로 돌아왔을 때 보여 줄 말
 var room_code := ""                  # 웹판: 지금 방 코드
 var _lobby_t := 0.0
@@ -459,6 +503,7 @@ func _pstate(key: String, d: Array) -> void:
 func _esnap(key: String, d: PackedFloat32Array) -> void:
 	var w := world()
 	if w and scene_key(w) == key:
+		host_pid = multiplayer.get_remote_sender_id()
 		w.net_esnap(d)
 
 
@@ -502,7 +547,7 @@ func _fx(key: String, fn: String, args: Array) -> void:
 func proj(p: Projectile) -> void:
 	var w := world()
 	if send_ok() and w:
-		_proj.rpc(scene_key(w), [p.position, p.vel, p.spr, p.col, p.radius, p.scale_k, p.max_dist, p.from_player])
+		_proj.rpc(scene_key(w), [p.position, p.vel, p.spr, p.col, p.radius, p.scale_k, p.max_dist, p.from_player, p.dmg if not p.from_player else 0.0, p.magic, p.slow_t, p.debuff, p.debuff_v, p.shooter.nid if p.shooter is Enemy else -1])
 
 
 @rpc("any_peer", "unreliable")
@@ -522,6 +567,14 @@ func _proj(key: String, a: Array) -> void:
 	pr.scale_k = a[5]
 	pr.max_dist = a[6]
 	pr.from_player = a[7]
+	pr.dmg = 0.0
+	if a.size() > 13:   # 몬스터 탄: 내 캐릭터에 맞는지는 내 화면에서
+		pr.dmg = float(a[8])
+		pr.magic = bool(a[9])
+		pr.slow_t = float(a[10])
+		pr.debuff = str(a[11])
+		pr.debuff_v = float(a[12])
+		pr.shooter = w.eid.get(int(a[13]))
 	w.proj_layer.add_child(pr)
 	mute -= 1
 

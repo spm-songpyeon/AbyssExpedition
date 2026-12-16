@@ -1458,7 +1458,7 @@ func net_my_state() -> Array:
 			# 뒤의 셋: 번호(맞으면 이 번호로 돌려받아요), 체력(무적이면 -1), 최대 체력
 			pets.append([n.kind, n.position.x, n.position.y, n.col, n.aura_r, n.get_instance_id(), -1.0 if n.inv else n.hp, n.mhp])
 	var p := player
-	return [p.position.x, p.position.y, p.face, p.velocity.length() > 5, p.hp, float(p.stats.hp), p.dead, p.buff.has("cloak"), p.lv, p.shield, pets, p.frz, Buffs.pack(p.buff_list())]
+	return [p.position.x, p.position.y, p.face, p.velocity.length() > 5, p.hp, float(p.stats.hp), p.dead, p.buff.has("cloak"), p.lv, p.shield, pets, p.frz, Buffs.pack(p.buff_list()), Net.now_s()]
 
 
 func net_pstate(peer: int, d: Array) -> void:
@@ -1499,7 +1499,7 @@ const SNAP_SPIN := 6
 var _snap_last := {}                  # nid → 마지막으로 보낸 [x, y, hp, face, fl]
 var _snap_i := 0
 func net_enemy_snap() -> PackedFloat32Array:
-	var a := PackedFloat32Array()
+	var a := PackedFloat32Array([Net.now_s()])   # 맨 앞: 보낸 시각
 	var still: Array = []
 	var n := 0
 	for e in _enemy_list:
@@ -1527,11 +1527,18 @@ func net_enemy_snap() -> PackedFloat32Array:
 
 
 func net_esnap(d: PackedFloat32Array) -> void:
-	var i := 0
+	if d.is_empty():
+		return
+	var st := d[0]   # 보낸 시각
+	Net.clock_in(Net.host_pid, st)
+	var i := 1
 	while i + 5 < d.size():
 		var e: Enemy = eid.get(int(d[i]))
 		if e and not e.dead:
 			e._net_to = Vector2(d[i + 1], d[i + 2])
+			if e._nl == null:
+				e._nl = NetLerp.new()
+			e._nl.push(st, e._net_to)
 			e.hp = d[i + 3]
 			e.face = d[i + 4]
 			e.sprite.face = e.face
@@ -1582,6 +1589,11 @@ func net_espawn(nid: int, k: String, pos: Vector2, xp: float, gold: float, el: A
 
 func net_hurt(raw: float, magic: bool, src_nid: int) -> void:
 	if player.dead:
+		return
+	# 근접 공격: 방장 화면의 내 그림자는 조금 늦은 자리라, 내 화면에서 그 몬스터에게서 이미 멀리 벗어났으면 피한 걸로
+	var e: Enemy = eid.get(src_nid)
+	if e and not magic and is_instance_valid(e) and player.position.distance_to(e.position) > e.rng + e.radius + 22.0 + 110.0:
+		FX.text_at(fx_layer, player.position + Vector2(0, -62), "회피", Color(0.8, 0.85, 0.9), 13)
 		return
 	player.take_hit(raw, magic, eid.get(src_nid))
 
