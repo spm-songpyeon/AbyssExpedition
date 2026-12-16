@@ -412,3 +412,39 @@ window.abyssNet = (function () {
 		mailInit, mailClaim: (j, s) => mailClaim(String(j), s), mailCode: (t) => { mailCode(String(t)); }, mailSend: (j) => { mailSend(String(j)); }, mailDelete: (id) => mailDelete(String(id)),
 	};
 })();
+
+// ======================================================================
+// 전체화면 버튼 (왼쪽 위, 막 이름 창 아래 빈자리) (폰·태블릿처럼 손가락으로 누르는 화면에서만)
+// 브라우저는 진짜 터치로 눌러야 전체화면을 허락해서, 게임 안이 아니라 페이지 위에 버튼을 띄워요.
+// 전체화면을 쓸 수 없는 곳(아이폰 사파리, 허락이 없는 틀 안)에서는 버튼을 아예 안 보여요.
+// ======================================================================
+(function () {
+	'use strict';
+	const de = document.documentElement;
+	const req = de.requestFullscreen || de.webkitRequestFullscreen;
+	const can = (document.fullscreenEnabled || document.webkitFullscreenEnabled) && req;
+	const touch = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+	if (!can || !touch) return;
+	function isFull() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+	function make() {
+		const b = document.createElement('button');
+		b.textContent = '⛶ 전체화면';
+		b.style.cssText = 'position:fixed;top:48px;left:8px;z-index:9999;padding:4px 10px;' +
+			'font:600 12px sans-serif;color:#f2c14e;background:rgba(20,15,12,.85);border:1px solid #f2c14e;border-radius:8px;opacity:.9;transition:opacity .6s';
+		b.addEventListener('click', function (ev) {
+			ev.preventDefault();
+			const p = req.call(de, { navigationUI: 'hide' });
+			if (p && p.then) {
+				p.then(function () {
+					if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(function () {});
+				}).catch(function () { b.remove(); });   // 거절되면 다시는 안 보여요
+			}
+		});
+		document.body.appendChild(b);
+		setTimeout(function () { b.style.opacity = '.4'; }, 6000);   // 잠시 뒤 흐리게 (게임을 가리지 않게)
+		const upd = function () { b.style.display = isFull() ? 'none' : ''; };
+		document.addEventListener('fullscreenchange', upd);
+		document.addEventListener('webkitfullscreenchange', upd);
+	}
+	if (document.body) make(); else window.addEventListener('DOMContentLoaded', make);
+})();

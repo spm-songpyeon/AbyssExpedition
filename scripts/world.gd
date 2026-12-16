@@ -321,8 +321,22 @@ func _spawn_player() -> void:
 	cam.process_callback = Camera2D.CAMERA2D_PROCESS_PHYSICS   # 물리 보간과 맞춤
 	cam.position_smoothing_enabled = true
 	cam.position_smoothing_speed = 9.0
-	cam.zoom = Vector2(1.15, 1.15)
+	cam.zoom = Vector2.ONE * 1.15 * small_k()
 	player.add_child(cam)
+	get_viewport().size_changed.connect(func():   # 폰을 돌리거나 창 크기가 바뀌면 다시 맞춰요
+		if is_instance_valid(cam):
+			cam.zoom = Vector2.ONE * 1.15 * small_k())
+
+
+## 작은 화면(폰 가로 화면 등)이면 카메라를 더 당겨서 캐릭터가 작게 보이지 않게 해요
+## 화면 높이를 '폰 기준 크기'(고해상도 배율을 나눈 값)로 재요: 560 이상이면 그대로, 360 이면 1.4배
+static func small_k() -> float:
+	var win := DisplayServer.window_get_size()
+	var sc := maxf(1.0, DisplayServer.screen_get_scale())
+	var h := float(win.y) / sc
+	if h <= 0.0:
+		return 1.0
+	return clampf(1.0 + (560.0 - h) / 500.0, 1.0, 1.4)
 
 
 func _populate() -> void:
