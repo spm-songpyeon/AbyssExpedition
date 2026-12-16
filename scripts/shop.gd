@@ -23,7 +23,8 @@ var world: Node
 var font: Font
 var font_r: Font
 var tab := "t1"
-var sel := ""                 # 아이템 탭에서 고른 아이템 (오른쪽에 조합식)
+var sel := ""                 # 아이템 탭에서 고른 아이템 (오른쪽 설명·구매)
+var tree_id := ""             # 조합도의 기준 아이템 (조합도 안의 재료를 눌러도 그대로, 롤 상점처럼)
 var _body: VBoxContainer
 var _tabs: HBoxContainer
 var _money: Label
@@ -236,6 +237,7 @@ func _item_tab(p: Player) -> void:
 	var t := int(tab.substr(1))
 	if sel != "" and (not DB.items.has(sel)):
 		sel = ""
+		tree_id = ""
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 12)
 	_body.add_child(row)
@@ -322,9 +324,28 @@ func _item_cell(id: String, bp: Dictionary, why: String) -> Button:
 
 func _select(id: String) -> void:
 	sel = id
+	tree_id = id
 	_from_inv = false
 	_sell_pending = ""
 	refresh()
+
+
+## 조합도 안의 칸을 누름: 조합도는 그대로 두고, 설명·구매만 그 아이템으로 (맨 위를 누르면 원래대로)
+func _focus(id: String) -> void:
+	sel = id
+	_from_inv = false
+	_sell_pending = ""
+	refresh()
+
+
+## 이 아이템(root)의 조합도 안에 id 가 들어 있는지
+func _in_tree(root: String, id: String) -> bool:
+	if root == id:
+		return true
+	for c in Game.recipe(root):
+		if _in_tree(str(c), id):
+			return true
+	return false
 
 
 ## 오른쪽: 고른 아이템 이름·효과, 조합식(나무 모양), 이걸로 만드는 아이템, 구매 버튼
@@ -368,12 +389,15 @@ func _detail(gold: int, stones: int) -> Control:
 	var st := _lbl(_stats_text(it.get("s", {})), 15, Color(0.6, 0.9, 0.6), font)
 	st.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	v.add_child(st)
-	# 조합식
+	# 조합식: 기준 아이템(tree_id)의 조합도. 그 안의 재료를 골랐으면 조합도는 그대로, 고른 칸만 밝게
+	if tree_id == "" or not DB.items.has(tree_id) or not _in_tree(tree_id, sel):
+		tree_id = sel
+	if not Game.recipe(tree_id).is_empty():
+		var cc := CenterContainer.new()
+		cc.add_child(_tree(tree_id))
+		v.add_child(cc)
 	var r: Dictionary = Game.recipe(sel)
 	if not r.is_empty():
-		var cc := CenterContainer.new()
-		cc.add_child(_tree(sel))
-		v.add_child(cc)
 		var cost := "조합비 %dG" % Game.price(sel)
 		if Game.STONE_COST[t] > 0 and who < 0:
 			cost += " · 마법의 돌 %d" % Game.STONE_COST[t]
@@ -430,7 +454,7 @@ func _detail(gold: int, stones: int) -> Control:
 
 
 ## 작은 아이템 그림 버튼 (누르면 그 아이템을 골라요). own = 이미 가진 재료(금색 테두리), dim = 안 사도 되는 재료
-func _mini_btn(id: String, sz: int, own: bool, dim: bool) -> Button:
+func _mini_btn(id: String, sz: int, own: bool, dim: bool, in_tree := false) -> Button:
 	var b := Button.new()
 	b.custom_minimum_size = Vector2(sz + 4, sz + 4)
 	b.focus_mode = Control.FOCUS_NONE
@@ -441,8 +465,17 @@ func _mini_btn(id: String, sz: int, own: bool, dim: bool) -> Button:
 		_edge(b, GOLD)
 	if dim:
 		b.modulate = Color(1, 1, 1, 0.35)
+	if in_tree and id == sel:   # 조합도에서 지금 고른 칸: 밝은 하늘색 굵은 테두리
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.16, 0.22, 0.28)
+		sb.border_color = Color(0.55, 0.9, 1)
+		sb.set_border_width_all(3)
+		sb.set_corner_radius_all(4)
+		b.add_theme_stylebox_override("normal", sb)
+		b.add_theme_stylebox_override("hover", sb)
+		b.modulate = Color.WHITE
 	b.mouse_entered.connect(func(): _info.text = "[b]%s[/b]   %s" % [DB.items[id].n, _stats_text(DB.items[id].get("s", {}))])
-	b.pressed.connect(func(): _select(id))
+	b.pressed.connect(func(): _focus(id) if in_tree else _select(id))
 	b.gui_input.connect(func(ev: InputEvent):   # 두 번 클릭: 바로 사요
 		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and ev.double_click:
 			_try_buy(id))
@@ -494,7 +527,7 @@ func _tree_place(root: Control, id: String, d: int, x: float, w: float, pool: Ar
 	var sz := _tsz(d)
 	var cx := x + w / 2.0
 	var y := _tree_y(d)
-	var b := _mini_btn(id, sz, own, dim)
+	var b := _mini_btn(id, sz, own, dim, true)
 	b.position = Vector2(cx - (sz + 4) / 2.0, y)
 	root.add_child(b)
 	var pt := "조합 %d" % Game.price(id) if top and not Game.recipe(id).is_empty() else ("보유" if own else "%d" % Game.full_cost(id))
@@ -801,6 +834,7 @@ func _pick_inv(id: String) -> void:
 	elif not tab.begins_with("t"):
 		tab = "t1"
 	sel = id
+	tree_id = id
 	_from_inv = true
 	_sell_pending = ""
 	refresh()
