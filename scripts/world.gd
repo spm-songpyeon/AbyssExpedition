@@ -1458,7 +1458,7 @@ func net_my_state() -> Array:
 			# 뒤의 셋: 번호(맞으면 이 번호로 돌려받아요), 체력(무적이면 -1), 최대 체력
 			pets.append([n.kind, n.position.x, n.position.y, n.col, n.aura_r, n.get_instance_id(), -1.0 if n.inv else n.hp, n.mhp])
 	var p := player
-	return [p.position.x, p.position.y, p.face, p.velocity.length() > 5, p.hp, float(p.stats.hp), p.dead, p.buff.has("cloak"), p.lv, p.shield, pets, p.frz, Buffs.pack(p.buff_list()), Net.now_s()]
+	return [p.position.x, p.position.y, p.face, p.velocity.length() > 5, p.hp, float(p.stats.hp), p.dead, p.buff.has("cloak"), p.lv, p.shield, pets, p.frz, Buffs.pack(p.buff_list()), Net.now_s(), p.mp, float(p.stats.mp)]
 
 
 func net_pstate(peer: int, d: Array) -> void:
@@ -1499,7 +1499,9 @@ const SNAP_SPIN := 6
 var _snap_last := {}                  # nid → 마지막으로 보낸 [x, y, hp, face, fl]
 var _snap_i := 0
 func net_enemy_snap() -> PackedFloat32Array:
-	var a := PackedFloat32Array([Net.now_s()])   # 맨 앞: 보낸 시각
+	var a := PackedFloat32Array([Net.now_s(), Net.dmg_acks.size()])   # 맨 앞: 보낸 시각, 피해 받은 번호들 [번호 위·아래 16비트, 묶음]
+	for pid in Net.dmg_acks:
+		a.append_array([int(pid) >> 16, int(pid) & 0xFFFF, Net.dmg_acks[pid]])
 	var still: Array = []
 	var n := 0
 	for e in _enemy_list:
@@ -1531,7 +1533,12 @@ func net_esnap(d: PackedFloat32Array) -> void:
 		return
 	var st := d[0]   # 보낸 시각
 	Net.clock_in(Net.host_pid, st)
-	var i := 1
+	var i := 2
+	for _k in int(d[1]):
+		if (int(d[i]) << 16 | int(d[i + 1])) == Net.me:
+			Net.dmg_ack(int(d[i + 2]))
+		i += 3
+	var pend := Net.pending_dmg()   # 방장이 아직 못 받은 내 피해 → 체력에서 빼고 보여 줘요
 	while i + 5 < d.size():
 		var e: Enemy = eid.get(int(d[i]))
 		if e and not e.dead:
@@ -1539,7 +1546,7 @@ func net_esnap(d: PackedFloat32Array) -> void:
 			if e._nl == null:
 				e._nl = NetLerp.new()
 			e._nl.push(st, e._net_to)
-			e.hp = d[i + 3]
+			e.hp = d[i + 3] - float(pend.get(e.nid, 0.0))
 			e.face = d[i + 4]
 			e.sprite.face = e.face
 			var fl := int(d[i + 5])

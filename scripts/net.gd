@@ -36,6 +36,28 @@ var _snap_t := 0.0
 ## 들쭉날쭉한 정도(늦게 온 정도의 90%)만큼 늦춰서 그려요. 그래야 받는 간격이 고르지 않아도 고르게 보여요.
 var _clk: Dictionary = {}     # 번호 → {offs: [], off, delay, n}
 var host_pid := 1             # 몬스터 정보를 보내는 방장 번호 (받을 때 기록)
+## 체력바 왔다갔다 막기: 내가 준 피해를 묶음 번호와 함께 보내고, 방장이 "몇 번 묶음까지 받았다"를 몬스터 정보에 실어 보내요.
+## 아직 방장이 못 받은 내 피해만큼은 방장이 보낸 체력에서 빼고 보여 줘요.
+var _dmg_seq := 0
+var _pend: Array = []         # 참가자: [묶음 번호, {몬스터 번호: 피해}, 보낸 시각]
+var dmg_acks: Dictionary = {} # 방장: 사람 번호 → 받은 묶음 번호
+
+
+## 참가자: 방장이 내 피해를 seq 묶음까지 받았어요 → 그 묶음들은 이제 방장 체력에 들어가 있어요
+func dmg_ack(seq: int) -> void:
+	var t := now_s()
+	while not _pend.is_empty() and (int(_pend[0][0]) <= seq or t - float(_pend[0][2]) > 4.0):
+		_pend.pop_front()
+
+
+## 방장이 아직 모르는 내 피해 (몬스터 번호 → 합계)
+func pending_dmg() -> Dictionary:
+	var out: Dictionary = _dmg_buf.duplicate()
+	for p in _pend:
+		var b: Dictionary = p[1]
+		for k in b:
+			out[k] = float(out.get(k, 0.0)) + float(b[k])
+	return out
 
 
 func now_s() -> float:
@@ -63,11 +85,28 @@ func clock_in(peer: int, sent: float) -> void:
 
 
 ## 그 사람 것을 그릴 시각 (그 사람 시계 기준). 아직 모르면 -1
+## 목표 시각(지금 - 시계 차 - 늦춤)으로 바로 건너뛰지 않고, 그리는 시계를 0.8~1.25배 빠르기로만 맞춰 가요.
+## (늦춤 값이 바뀔 때마다 시각이 뒤로 튀면 캐릭터·몬스터가 앞뒤로 덜덜거려요)
 func render_t(peer: int) -> float:
 	var c: Dictionary = _clk.get(peer, {})
 	if c.is_empty():
 		return -1.0
-	return now_s() - float(c.off) - float(c.delay)
+	var now := now_s()
+	var target := now - float(c.off) - float(c.delay)
+	if not c.has("play"):
+		c.play = target
+		c.pt = now
+		return target
+	var el := now - float(c.pt)
+	c.pt = now
+	if el <= 0.0:
+		return float(c.play)
+	var diff := target - float(c.play)
+	if absf(diff) > 0.6:   # 너무 벌어지면 (탭을 오래 안 봤을 때 등) 바로 맞춰요
+		c.play = target
+	else:
+		c.play = float(c.play) + el * clampf(1.0 + diff * 2.0, 0.8, 1.25)
+	return float(c.play)
 
 
 ## 그 사람 시계로 지금 몇 시쯤인지 (가장 빨리 온 길 기준)
@@ -624,16 +663,19 @@ func _dmg_flush() -> void:
 	for k in _dmg_buf:
 		a.append(float(k))
 		a.append(float(_dmg_buf[k]))
+	_dmg_seq += 1
+	_pend.append([_dmg_seq, _dmg_buf.duplicate(), now_s()])
 	_dmg_buf.clear()
-	_edmgs.rpc_id(1, a)
+	_edmgs.rpc_id(1, a, _dmg_seq)
 
 
 @rpc("any_peer", "reliable")
-func _edmgs(a: PackedFloat32Array) -> void:
+func _edmgs(a: PackedFloat32Array, seq: int = 0) -> void:
 	var w := world()
 	if w == null or not is_host:
 		return
 	var from := multiplayer.get_remote_sender_id()
+	dmg_acks[from] = maxi(int(dmg_acks.get(from, 0)), seq)
 	var i := 0
 	while i + 1 < a.size():
 		w.net_edmg(int(a[i]), a[i + 1], from)

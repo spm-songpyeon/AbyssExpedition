@@ -111,11 +111,11 @@ func open_chat() -> void:
 	_chat_in.grab_focus()
 
 
-## 입력칸 높이: 평소엔 아래 바 바로 위 (기록이 뜨던 자리), 버프가 있을 때만 버프 줄 위로
+## 입력칸 높이: 평소엔 아래 바 바로 위 (기록이 뜨던 자리), 체력바 위에 버프가 있을 때만 그 위로
 func _chat_y() -> float:
 	if Game.touch:   # 휴대폰: 조이스틱 위
 		return canvas.size.y - 340.0
-	return canvas.size.y - (186.0 if not _buff_rects.is_empty() else 136.0)
+	return canvas.size.y - (186.0 if _buff_good > 0 else 136.0)
 
 
 func close_chat() -> void:
@@ -359,13 +359,13 @@ func _on_draw() -> void:
 	var gh: String = world.g_hint()
 	if gh != "":
 		var tw := font.get_string_size("G  " + gh, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 28
-		var gr := Rect2(s.x / 2 - tw / 2, s.y - 140, tw, 34)
+		var gr := Rect2(s.x / 2 - tw / 2, s.y - (140.0 if _buff_bad == 0 else 190.0), tw, 34)   # 디버프 줄이 있으면 그 위
 		canvas.draw_rect(gr, Color(0.1, 0.08, 0.14, 0.9))
 		canvas.draw_rect(gr, Color(0.8, 0.7, 1, 0.9), false, 1.5)
 		_txt(gr.position + Vector2(14, 23), "G", 16, GOLD)
 		_txt(gr.position + Vector2(36, 23), gh, 16, Color(0.92, 0.88, 1))
 	# 기록
-	var y := s.y - (160.0 if not _buff_rects.is_empty() else 112.0)   # 버프 줄이 있으면 그 위로
+	var y := s.y - (160.0 if _buff_good > 0 else 112.0)   # 체력바 위에 버프가 있으면 그 위로
 	if Game.touch:   # 휴대폰: 조이스틱·물약 버튼 위로
 		y = s.y - 312.0
 	for i in range(_logs.size() - 1 if not _chat_in.visible else -1, -1, -1):   # 채팅 창이 열리면 기록 대신 대화
@@ -449,8 +449,7 @@ func _meter() -> void:
 	var tot := 0.0
 	for r in rows:
 		tot += r[1]
-	var nm: int = world.mercs.filter(func(x): return is_instance_valid(x)).size()
-	var y: float = 90.0 + (10 + nm * 34 + 8 if nm > 0 else 0)
+	var y: float = 90.0 + (_frames_h + 8.0 if _frames_h > 0 else 0.0)   # 파티원·용병 창 아래
 	var h := 30 + rows.size() * 20
 	_panel(Rect2(14, y, 240, h))
 	_txt(Vector2(24, y + 19), "피해 집계", 13, GOLD)
@@ -476,12 +475,41 @@ func _fmt(v: float) -> String:
 
 
 ## 왼쪽 위 막 정보 아래: 용병 목록 (웹판 renderMercF) — 이름 · 체력바 · 숫자, 쓰러지면 부활 안내
+var _frames_h := 0.0   # 왼쪽 위 파티원·용병 창 높이 (피해 집계가 그 아래로)
+
+
 func _merc_frames() -> void:
 	var ms: Array = world.mercs.filter(func(m): return is_instance_valid(m))
-	if ms.is_empty():
+	var gs: Array = world.others.values().filter(func(g): return is_instance_valid(g))
+	_frames_h = 0.0
+	if ms.is_empty() and gs.is_empty():
 		return
 	var y := 90.0
-	_panel(Rect2(14, y, 240, 10 + ms.size() * 34))
+	_frames_h = 10.0 + gs.size() * 44 + ms.size() * 34
+	_panel(Rect2(14, y, 240, _frames_h))
+	# 파티원: 이름·레벨, 체력(보호막)·마나
+	for g in gs:
+		var top := y + 8
+		var away: bool = not g.visible
+		var nc := Color(0.6, 0.85, 1) if not (g.dead or away) else Color(0.55, 0.5, 0.5)
+		_txt(Vector2(24, top + 12), str(g.nm).substr(0, 6), 13, nc)
+		_txt(Vector2(24, top + 30), "Lv %d" % int(g.lv), 11, Color(0.75, 0.7, 0.6), font_r)
+		var r := Rect2(92, top + 1, 152, 14)
+		var mr := Rect2(92, top + 18, 152, 9)
+		if away:
+			canvas.draw_rect(r, Color(0, 0, 0, 0.6))
+			_txt(Vector2(98, top + 12), "다른 곳에 있어요", 11, Color(0.7, 0.66, 0.6), font_r)
+		elif g.dead:
+			canvas.draw_rect(r, Color(0, 0, 0, 0.6))
+			_txt(Vector2(98, top + 12), "쓰러짐", 11, Color(0.85, 0.55, 0.55), font_r)
+		else:
+			var mx: float = maxf(1.0, float(g.stats.hp))
+			_bar(r, g.hp / mx, Color(0.85, 0.28, 0.23), "")
+			_shield_over(r, g.hp, g.shield, mx)
+			_hp_label(r, g.hp, g.shield, mx)
+			_bar(mr, g.mp / maxf(1.0, g.mmp), Color(0.27, 0.5, 0.95), "")
+			_txt_c(Vector2(mr.get_center().x, mr.end.y - 0.5), "%d / %d" % [int(g.mp), int(g.mmp)], 9, Color(0.9, 0.95, 1), font_r)
+		y += 44
 	for m in ms:
 		var top := y + 8
 		_txt(Vector2(24, top + 12), str(DB.heroes[m.h].name), 13, Color(0.56, 0.89, 1) if not m.dead else Color(0.55, 0.5, 0.5))
@@ -532,7 +560,9 @@ func _boss_bar() -> void:
 	canvas.draw_rect(r, EDGE, false, 1)
 
 
-## 내 버프·디버프: 아래 바 왼쪽 위에 한 줄 (아이콘 · 남은 초 · 스택). 마우스를 올리면 설명
+## 내 버프·디버프: 좋은 것은 체력바 위, 나쁜 것(디버프)은 주문(D·F) 칸 위
+var _buff_good := 0
+var _buff_bad := 0   # 아이콘 · 남은 초 · 스택. 마우스를 올리면 설명
 var _buff_rects: Array = []   # [칸, 버프 하나]
 func _buff_bar(p: Player, r: Rect2) -> void:
 	_buff_rects.clear()
@@ -541,11 +571,27 @@ func _buff_bar(p: Player, r: Rect2) -> void:
 		return
 	var lst: Array = p.buff_list()
 	var sz := 28.0
-	for i in mini(lst.size(), 14):
+	var ng := 0   # 좋은 것: 체력바 위
+	var nb := 0   # 나쁜 것(디버프): 주문(D·F) 칸 위
+	_buff_good = 0
+	_buff_bad = 0
+	for i in lst.size():
 		var e: Array = lst[i]
 		var key := str(e[0])
-		var br := Rect2(r.position.x + 10 + i * (sz + 5), r.position.y - sz - 18, sz, sz)
 		var good: bool = Buffs.DEF[key][2]
+		var br: Rect2
+		if good:
+			if ng >= 7:
+				continue
+			br = Rect2(r.position.x + 92 + ng * (sz + 5), r.position.y - sz - 18, sz, sz)
+			ng += 1
+		else:
+			if nb >= 10:
+				continue
+			br = Rect2(_slot_rect(4).position.x + nb * (sz + 5), r.position.y - sz - 18, sz, sz)
+			nb += 1
+		_buff_good = ng
+		_buff_bad = nb
 		canvas.draw_rect(br.grow(1.5), Color(0.35, 0.8, 0.45) if good else Color(0.95, 0.3, 0.25))
 		canvas.draw_texture_rect_region(t, br, Buffs.region(key))
 		var left := float(e[1])

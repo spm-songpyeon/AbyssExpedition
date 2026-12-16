@@ -10,6 +10,8 @@ var hero := "glad"
 var hp := 1.0
 var stats := {"hp": 1.0}
 var shield := 0.0
+var mp := 0.0
+var mmp := 1.0               # 파티원 창에 보여 줄 마나
 var dead := false
 var cloak := false
 var lv := 1
@@ -55,6 +57,9 @@ func apply(d: Array) -> void:
 	cloak = d[7]
 	lv = d[8]
 	shield = d[9]
+	if d.size() > 15:
+		mp = float(d[14])
+		mmp = maxf(1.0, float(d[15]))
 	visible = true
 	modulate.a = 0.45 if cloak else (0.5 if dead else 1.0)
 	ice.set_t(float(d[11]) if d.size() > 11 else 0.0)
