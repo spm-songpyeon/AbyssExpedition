@@ -1,6 +1,6 @@
 extends SceneTree
 ## 영상 프레임 → 영웅 v2 시트 (8방향 걷기 + 8방향 대기)
-## godot --headless --path . -s tools/sprite/vsheet.gd -- <영웅 id> [프레임 이름 앞부분]
+## godot --headless --path . -s tools/sprite/vsheet.gd -- <영웅 id> [프레임 이름 앞부분] [걷기 시작 프레임]
 ## 입력 (tools/_shots/vframes, tools/sprite/vgrab.js 로 12장/초 로 뽑은 것):
 ##   w0~w7_###.png : 방향별 제자리 걷기 영상 (한 명)
 ##   idle_###.png  : 대기 영상. 4칸 × 2줄 격자로 8방향이 나오는 부분을 써요 (앞부분이 다른 장면이면 건너뛰어요)
@@ -223,6 +223,7 @@ func _initialize() -> void:
 	var args := OS.get_cmdline_user_args()
 	var hero: String = args[0]
 	var pre: String = (str(args[1]) + "_") if args.size() > 1 else ""   # 프레임 이름 앞부분 (예: pal → pal_w0_000.png)
+	var s0: int = int(args[2]) if args.size() > 2 else 0   # 걷기 시작 프레임 (영상 앞부분이 서 있는 자세면 건너뛰어요)
 	var full := Rect2i(0, 0, 1280, 720)
 	# 걷기 배율: 아래 방향 첫 프레임 키를 H 로
 	var w2 := _clip(pre + "w2", [0], full)
@@ -231,10 +232,12 @@ func _initialize() -> void:
 	for d in 8:
 		var nm := pre + "w%d" % d
 		var n := _count(nm)
-		var per := _period(nm, 0, n, Rect2i(0, 360, 900, 360), 14, 40)   # 다리 쪽
+		var per := _period(nm, s0, n, Rect2i(0, 360, 900, 360), 14, 40)   # 다리 쪽
+		if per < 22:   # 한 걸음만 잡혔으면 (대각선은 양발이 비슷해 보여요) 두 걸음으로: 다른 방향과 빠르기를 맞춰요
+			per = _period(nm, s0, n, Rect2i(0, 360, 900, 360), per * 2 - 3, per * 2 + 3)
 		var ids := []
 		for i in WALK_N:
-			ids.append(int(round(i * per / float(WALK_N))))
+			ids.append(s0 + int(round(i * per / float(WALK_N))))
 		print("걷기 %d: 한 바퀴 %d 프레임 (%.2f초) → %s" % [d, per, per / 12.0, str(ids)])
 		var raw := _clip(nm, ids, full)
 		# 영상마다 캐릭터 크기가 달라서, 방향마다 키를 H 에 맞춰요 (한 바퀴 중 가장 큰 키 기준)
