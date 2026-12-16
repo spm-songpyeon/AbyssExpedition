@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://d4a17actdso2t"
+path="res://.godot/imported/bow_shot.mp3-15278648657ad6f106509a9becf7aa32.mp3str"
+
+[deps]
+
+source_file="res://audio/영웅 평타/bow_shot.mp3"
+dest_files=["res://.godot/imported/bow_shot.mp3-15278648657ad6f106509a9becf7aa32.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

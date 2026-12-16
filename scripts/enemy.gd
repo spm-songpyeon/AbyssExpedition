@@ -214,6 +214,8 @@ func _take(d: float, magic: bool, src: Node, crit: bool, fixed: bool) -> float:
 		Net.edmg(nid, d)
 	hp -= d
 	sprite.hurt = 0.12
+	if src != null:   # 피격음 (피해를 준 쪽이 없는 독·불 틱은 소리 없이): 치명타 / 큰 몹·보스 / 보통
+		Sfx.play("hit_crit" if crit else ("hit_big" if boss != "" or radius >= 40.0 else "hit"), position)
 	aggro = true
 	var txt := ("%.1f" % d) if d < 10 else str(int(round(d)))
 	if fixed:

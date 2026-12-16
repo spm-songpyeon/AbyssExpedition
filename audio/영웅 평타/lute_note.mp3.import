@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://b5niqy383fn0u"
+path="res://.godot/imported/lute_note.mp3-2adaf221d9d93a9644942fc7896da5e1.mp3str"
+
+[deps]
+
+source_file="res://audio/영웅 평타/lute_note.mp3"
+dest_files=["res://.godot/imported/lute_note.mp3-2adaf221d9d93a9644942fc7896da5e1.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://65s6bentnsm"
+path="res://.godot/imported/magic_bolt.mp3-278a84e34db95714fd4644f36407bdfc.mp3str"
+
+[deps]
+
+source_file="res://audio/영웅 평타/magic_bolt.mp3"
+dest_files=["res://.godot/imported/magic_bolt.mp3-278a84e34db95714fd4644f36407bdfc.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

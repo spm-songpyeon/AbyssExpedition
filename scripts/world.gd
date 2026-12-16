@@ -118,6 +118,7 @@ func _ready() -> void:
 	if in_town:
 		seen.fill(1)
 	_font = load("res://fonts/Pretendard-Bold.otf")
+	Sfx.play("")   # 효과음 재생기 미리 띄우기 (파일 찾기·훑기)
 	_build_layers()
 	_build_floor()
 	_build_walls()

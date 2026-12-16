@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://c6tijh7gxxnb6"
+path="res://.godot/imported/blunt_smash.mp3-e79b9d7018130a7422b608be0e6ce74d.mp3str"
+
+[deps]
+
+source_file="res://audio/영웅 평타/blunt_smash.mp3"
+dest_files=["res://.godot/imported/blunt_smash.mp3-e79b9d7018130a7422b608be0e6ce74d.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

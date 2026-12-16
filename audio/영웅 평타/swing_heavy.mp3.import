@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://bhqaavgm76nkx"
+path="res://.godot/imported/swing_heavy.mp3-a9176f76478b0ee7508b1d18ffa51d68.mp3str"
+
+[deps]
+
+source_file="res://audio/영웅 평타/swing_heavy.mp3"
+dest_files=["res://.godot/imported/swing_heavy.mp3-a9176f76478b0ee7508b1d18ffa51d68.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

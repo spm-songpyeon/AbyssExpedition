@@ -1,0 +1,19 @@
+[remap]
+
+importer="mp3"
+type="AudioStreamMP3"
+uid="uid://bi7pug70e87gw"
+path="res://.godot/imported/rifle_shot.mp3-bcd184e8116bd7798d6890bb9e0b5840.mp3str"
+
+[deps]
+
+source_file="res://audio/영웅 평타/rifle_shot.mp3"
+dest_files=["res://.godot/imported/rifle_shot.mp3-bcd184e8116bd7798d6890bb9e0b5840.mp3str"]
+
+[params]
+
+loop=false
+loop_offset=0
+bpm=0
+beat_count=0
+bar_beats=4

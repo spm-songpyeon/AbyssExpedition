@@ -597,9 +597,17 @@ func basic_bonus() -> float:
 	return b
 
 
+## 평타 소리 (audio/ 아래 파일 이름) — 영웅·빌드별
+const BASIC_SFX := {"glad/great": "swing_heavy", "glad/dual": "swing_light", "trk": "bow_shot", "sni": "rifle_shot", "pri": "holy_bolt",
+	"nec": "dark_bolt", "barb": "axe_chop", "gun": "pistol_shot", "pal": "blunt_smash", "bard": "lute_note", "ele": "magic_bolt"}
+func basic_sfx() -> String:
+	return str(BASIC_SFX.get("%s/%s" % [hero, Game.build], BASIC_SFX.get(hero, "")))
+
+
 func _land_attack() -> void:
 	if atk_to == null or not is_instance_valid(atk_to) or atk_to.dead:
 		return
+	Sfx.play(basic_sfx(), position)
 	if buff.has("blind"):   # 실명 (눈부심 사제): 기본 공격이 빗나가요
 		FX.text_at(world.fx_layer, atk_to.position + Vector2(0, -40), "빗나감", Color(0.8, 0.8, 0.7), 12)
 		return
@@ -955,6 +963,7 @@ func take_hit(raw: float, magic: bool, src: Node) -> void:
 	if thf > 0 and src is Enemy and not src.dead and src.position.distance_to(position) < 220:
 		src.take_hit(thf, false, null, false, false, true)
 	sprite.hurt = 0.15
+	Sfx.play("player_hurt", position)
 	FX.text_at(world.fx_layer, position + Vector2(0, -50), ("%.1f" % d) if d < 10 else str(int(d)), Color(1, 0.42, 0.36), 15)
 	if hp <= 0 and Game.tut:   # 튜토리얼: 쓰러지지 않아요
 		hp = 1.0
