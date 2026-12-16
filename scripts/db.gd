@@ -24,6 +24,7 @@ var boons: Array = []
 var runes: Array = []
 var cores: Array = []          # 핵심 룬 17종 (1개만 장착, 최대 Lv5)
 var spells: Array = []
+var evo: Dictionary = {}        # 진화 보스 이름·색·대사 (에피소드 3·5, scripts/boss_evo.gd)
 var augs: Dictionary = {}       # 스킬 증강 (영웅 → 목록). tools/gen_augs.js 로 만들어요
 var mb: Dictionary = {}         # 용병 빌드 (영웅 → 2개)
 var builds: Dictionary = {}     # 영웅 → 빌드 2개 (패시브·스킬 4칸). tools/gen_builds.js 로 만들어요
@@ -68,6 +69,7 @@ func _ready() -> void:
 	boons = _j("boons")
 	runes = _j("runes")
 	spells = _j("spells")
+	evo = _j("evo")
 	h2meta = _j("h2meta")
 	enemy_sprites = _j("enemy_sprites")
 

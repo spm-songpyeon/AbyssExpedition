@@ -11,6 +11,7 @@ static var god := false     # 무적
 static var nocd := false    # 재사용 대기 없음
 static var infmp := false   # 마나 무한
 static var shown := true    # 창 열림 (장면이 바뀌어도 유지)
+static var tab := "이동"    # 연습 도구에서 보던 탭
 
 
 static func on() -> bool:

@@ -17,15 +17,36 @@ var storm := false           # 황혼의 모래폭풍 (네페르칸)
 var _storm_t := 2.0
 var jail: Enemy = null       # 얼음 감옥 (엘퀴네스)
 var _sum := false
+var evo: BossEvo = null       # 진화 보스 (에피소드 3·5)
 
 
 func _init(en: Enemy) -> void:
 	e = en
 	for n in ["a", "b", "c"]:
 		t[n] = randf_range(2.0, 4.0)
+	evo = BossEvo.make(self)
 
 
 var _wc: Node = null   # 게임 화면 (보스가 죽어 사라진 뒤에 터지는 장판도 쓸 수 있게 기억해 둬요)
+
+
+## 보스가 있는 방 안인지 (봉인이 닫혀 있으면 봉인 테두리, 아니면 중간보스·막 보스 방 테두리)
+func _in_home(q: Vector2) -> bool:
+	var w := _w()
+	if w == null:
+		return true
+	if not w.seal.is_empty() and w.seal.get("who") == e:
+		return w.in_seal(q)
+	var rm: Dictionary = {}
+	if e.boss == "mid" and e == w.mid_ref:
+		rm = w.mid_room
+	elif e.boss == "act" and w.field != null and e == w.boss_ref:
+		rm = w.field.br
+	if rm.is_empty():
+		return true
+	var v: Vector2 = q - w.dungeon.fpos(Vector2(rm.cx, rm.cy))
+	var lim: float = float(rm.R) * 0.95
+	return maxf(absf(v.x), absf(v.y)) <= lim if rm.get("sq", false) else v.length() <= lim
 
 
 func _w() -> Node:
@@ -131,8 +152,8 @@ func interrupt() -> bool:
 func tick(dt: float, p: Node2D) -> bool:
 	if home == Vector2.INF:
 		home = e.position
-	var enr := e.hp < e.mhp * 0.3
-	var sp := (0.65 if enr else 1.0) * (1.0 / 1.3 if e.key == "mortax" else 1.0)
+	var enr := e.hp < e.mhp * (evo.enr_at() if evo else 0.3)
+	var sp := (0.65 if enr else 1.0) * (1.0 / 1.3 if e.key == "mortax" else 1.0) * (evo.spm() if evo else 1.0)
 	for n in ["a", "b", "c"]:
 		t[n] -= dt
 	var half := not _sum and e.hp < e.mhp * 0.5
@@ -141,12 +162,15 @@ func tick(dt: float, p: Node2D) -> bool:
 	_patterns(p, sp, enr, half)
 	if storm:
 		_storm_tick(dt)
+	if evo and evo.tick(dt, p, sp):
+		return true
 	# 움직임
 	if dash_t > 0:
 		dash_t -= dt
 		busy = maxf(0.0, busy - dt)
 		e.velocity = Vector2.from_angle(dash_a) * 1400.0
-		if not e.world.dungeon.walkable(e.position + e.velocity * dt):   # 벽에 닿으면 돌진 끝
+		var nx: Vector2 = e.position + e.velocity * dt
+		if not e.world.dungeon.walkable(nx) or not _in_home(nx):   # 벽이나 방 테두리(빨간 봉인)에 닿으면 돌진 끝 — 문으로 빠져나가지 않게
 			dash_t = 0.0
 			e.velocity = Vector2.ZERO
 			return true
@@ -159,6 +183,8 @@ func tick(dt: float, p: Node2D) -> bool:
 		whirl -= dt
 		_wt -= dt
 		e.velocity = Vector2.from_angle(_ang(p)) * 175.0
+		if not _in_home(e.position + e.velocity * dt):   # 칼날 폭풍도 방 밖으로는 안 따라가요
+			e.velocity = Vector2.ZERO
 		e.move_and_slide()
 		e.sprite.moving = true
 		e.sprite.attacking = true

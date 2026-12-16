@@ -80,7 +80,7 @@ func close() -> void:
 var _seen := ""
 func _state() -> String:
 	var p = world.player if world else null
-	return str([Game.augs, Game.boons, Game.inv, Game.boots, Game.myth, Game.sup, Game.sk_up, p.lv if p else 0, p.gold if p else 0, p.stones if p else 0])
+	return str([Game.augs, Game.boons, Game.salt, Meta.data.get("runes"), Meta.data.get("req"), Meta.data.get("core"), Meta.data.get("up"), Game.inv, Game.boots, Game.myth, Game.sup, Game.sk_up, p.lv if p else 0, p.gold if p else 0, p.stones if p else 0])
 
 
 func _process(_dt: float) -> void:

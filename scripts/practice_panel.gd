@@ -14,6 +14,27 @@ var _aug_ids: Array = []
 var _aug_desc: RichTextLabel   # 고른 증강 효과
 var _aug_have: RichTextLabel   # 가진 증강 목록과 효과
 var _have_key := ""
+var _salt: OptionButton        # 스킬 강화 제단 효과 종류
+var _salt_v: SpinBox           # 수치 (%, 버프 지속은 초)
+var _salt_have: RichTextLabel  # 지금 가진 제단 효과
+var _salt_key := "-"
+var _rune: OptionButton        # 룬 (일반 + 핵심)
+var _rune_ids: Array = []
+var _rune_lv: SpinBox
+var _rune_desc: RichTextLabel
+var _rune_have: RichTextLabel
+var _upg: OptionButton         # 휘장 강화
+var _upg_desc: RichTextLabel
+var _upg_have: RichTextLabel
+var _meta_key := "-"
+var _spl_d: OptionButton       # 스펠 D 칸
+var _spl_f: OptionButton       # 스펠 F 칸
+var _spl_desc: RichTextLabel
+var _tabbar: HBoxContainer     # 탭 버튼 줄
+var _pages: VBoxContainer      # 탭 내용들 (고른 탭만 보여요)
+var _scroll: ScrollContainer
+var _tabs := {}
+const SALT_K := [["sk", 0], ["sk", 1], ["sk", 2], ["sk", 3], ["atk"], ["heal"], ["mcd"], ["buff"], ["pas"]]
 var _boon: OptionButton
 var _boon_ids: Array = []
 var font: Font
@@ -69,19 +90,25 @@ func _build() -> void:
 	sb.content_margin_bottom = 6
 	_panel.add_theme_stylebox_override("panel", sb)
 	add_child(_panel)
-	var sc := ScrollContainer.new()
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	sc.custom_minimum_size = Vector2(300, 356)
-	_panel.add_child(sc)
-	_box = VBoxContainer.new()
-	_box.custom_minimum_size = Vector2(290, 0)
-	_box.add_theme_constant_override("separation", 4)
-	sc.add_child(_box)
-
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 4)
+	_panel.add_child(outer)
 	_info = _lbl("", 12, Color(0.85, 0.85, 0.8))
 	_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_box.add_child(_info)
+	_info.custom_minimum_size = Vector2(300, 0)
+	outer.add_child(_info)
+	_tabbar = HBoxContainer.new()
+	_tabbar.add_theme_constant_override("separation", 2)
+	outer.add_child(_tabbar)
+	_scroll = ScrollContainer.new()
+	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_scroll.custom_minimum_size = Vector2(300, 286)
+	outer.add_child(_scroll)
+	_pages = VBoxContainer.new()
+	_pages.custom_minimum_size = Vector2(290, 0)
+	_scroll.add_child(_pages)
 
+	_tab("이동")
 	_head("이동")
 	_row([["마을로", _go_town], ["중간보스로", _to_mid], ["보스로", _to_boss]])
 	_row([["대장간 앞", _to_smith], ["모닥불 앞", _to_camp], ["마우스 위치로", _to_mouse]])
@@ -90,6 +117,7 @@ func _build() -> void:
 		acts.append(["%d막" % (a + 1), _go_act.bind(a)])
 	_row(acts)
 
+	_tab("돈·레벨")
 	_head("상점")
 	_row([["상점 열기 (어디서나)", func(): world.hud.shop.open_shop()]])
 
@@ -100,6 +128,7 @@ func _build() -> void:
 	_head("레벨")
 	_row([["+1", _lv_up], ["-1", _lv_set.bind(-1)], ["최대", _lv_max], ["1로", _lv_set.bind(-99)]])
 
+	_tab("증강·축복·제단")
 	_head("증강")
 	_row([["고르기 +1 (카드 창)", _aug_pick], ["전부 빼기", _aug_clear]])
 	_aug = _option([])
@@ -123,6 +152,100 @@ func _build() -> void:
 	_boon = _option(bn)
 	_row([["이 축복 넣기", _boon_add]], _boon)
 
+	_head("스킬 강화 제단")
+	_row([["제단 창 열기 (무작위)", _salt_open], ["전부 빼기", _salt_clear]])
+	_salt = _option(["Q 스킬 피해 +%", "W 스킬 피해 +%", "E 스킬 피해 +%", "R 스킬 피해 +%", "기본 공격 피해 +%", "회복량·보호막 +%", "이동기 재사용 대기 -%", "버프 지속시간 +초", "패시브 효과 +%"])
+	_box.add_child(_salt)
+	var sr := HBoxContainer.new()
+	sr.add_child(_lbl("수치 (실제 제단: 3~15%, 버프 0.3~1.5초)", 12, Color(0.85, 0.85, 0.8)))
+	_salt_v = SpinBox.new()
+	_salt_v.min_value = 0.1
+	_salt_v.max_value = 100
+	_salt_v.step = 0.1
+	_salt_v.value = 15
+	_salt_v.focus_mode = Control.FOCUS_NONE
+	sr.add_child(_salt_v)
+	_box.add_child(sr)
+	_salt.item_selected.connect(func(i: int): _salt_v.value = 1.0 if SALT_K[i][0] == "buff" else 15.0)
+	_row([["이 효과 넣기", _salt_add]])
+	_box.add_child(_lbl("가진 제단 효과", 12, Color(0.56, 0.89, 1)))
+	_salt_have = _rich()
+	_box.add_child(_salt_have)
+
+	_tab("룬·휘장·스펠")
+	_head("스펠 (D · F)")
+	var sn := []
+	for k in Player.SPELL_DEF:
+		sn.append(str(Player.SPELL_DEF[k].n))
+	var sr2 := HBoxContainer.new()
+	sr2.add_child(_lbl("D", 13, GOLD))
+	_spl_d = _option(sn)
+	_spl_d.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_spl_d.custom_minimum_size = Vector2(125, 0)   # 두 칸이 한 줄에 들어가게
+	_spl_d.fit_to_longest_item = false
+	sr2.add_child(_spl_d)
+	sr2.add_child(_lbl("F", 13, GOLD))
+	_spl_f = _option(sn)
+	_spl_f.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_spl_f.custom_minimum_size = Vector2(125, 0)   # 두 칸이 한 줄에 들어가게
+	_spl_f.fit_to_longest_item = false
+	sr2.add_child(_spl_f)
+	_box.add_child(sr2)
+	var ks2: Array = Player.SPELL_DEF.keys()
+	for i in 2:
+		var id := str(_p().SPELLS[i].id)
+		[_spl_d, _spl_f][i].select(ks2.find(id))
+	_row([["이 스펠로 바꾸기", _spl_set]])
+	_spl_desc = _rich()
+	_box.add_child(_spl_desc)
+	_spl_show()
+
+	_head("룬")
+	var rn := []
+	for r in DB.cores:
+		_rune_ids.append(str(r.id))
+		rn.append("[핵심] %s" % r.n)
+	for r in DB.runes:
+		_rune_ids.append(str(r.id))
+		rn.append("[%s] %s" % [r.get("t", "일반"), r.n])
+	_rune = _option(rn)
+	_box.add_child(_rune)
+	var rr := HBoxContainer.new()
+	rr.add_child(_lbl("룬 레벨 (일반 최대 3 · 핵심 최대 5)", 12, Color(0.85, 0.85, 0.8)))
+	_rune_lv = SpinBox.new()
+	_rune_lv.min_value = 1
+	_rune_lv.max_value = 3
+	_rune_lv.value = 3
+	_rune_lv.focus_mode = Control.FOCUS_NONE
+	rr.add_child(_rune_lv)
+	_box.add_child(rr)
+	_rune_desc = _rich()
+	_box.add_child(_rune_desc)
+	_rune.item_selected.connect(func(_i: int): _rune_sel())
+	_rune_lv.value_changed.connect(func(_v: float): _rune_show())
+	_rune_sel()
+	_row([["이 룬 끼기", _rune_on], ["이 룬 빼기", _rune_off], ["룬 전부 빼기", _rune_clear]])
+	_box.add_child(_lbl("낀 룬", 12, Color(0.85, 0.7, 1)))
+	_rune_have = _rich()
+	_box.add_child(_rune_have)
+
+	_head("휘장 강화")
+	var un := []
+	for u in DB.upg:
+		un.append("%s — %s" % [u.n, u.d])
+	_upg = _option(un)
+	_box.add_child(_upg)
+	_upg_desc = _rich()
+	_box.add_child(_upg_desc)
+	_upg.item_selected.connect(func(_i: int): _upg_show())
+	_upg_show()
+	_row([["+1 단계", _upg_step.bind(1)], ["-1 단계", _upg_step.bind(-1)], ["최대", _upg_step.bind(99)]])
+	_row([["모든 휘장 강화 최대", _upg_all.bind(true)], ["모두 0", _upg_all.bind(false)]])
+	_box.add_child(_lbl("찍은 휘장 강화", 12, Color(1, 0.85, 0.45)))
+	_upg_have = _rich()
+	_box.add_child(_upg_have)
+
+	_tab("전투")
 	_head("아이템")
 	_row([["아이템·강화 전부 빼기", _items_clear]])
 
@@ -151,12 +274,14 @@ func _build() -> void:
 	_box.add_child(er)
 	_row([["1마리 (마우스)", _spawn.bind(1)], ["5마리 (마우스)", _spawn.bind(5)]])
 
+	_tab("이동")
 	_head("게임 속도")
 	_row([["0.5배", _speed.bind(0.5)], ["1배", _speed.bind(1.0)], ["2배", _speed.bind(2.0)], ["3배", _speed.bind(3.0)]])
 
 	_head("초기화")
 	_row([["처음 상태로 (첫 마을)", _reset]])
 	_row([["영웅·난이도 다시 고르기", _rehero]])
+	_tab_go(Practice.tab if _tabs.has(Practice.tab) else "이동")
 	_show(Practice.shown)
 
 
@@ -283,6 +408,8 @@ func _process(_dt: float) -> void:
 	if p == null or not _panel.visible:
 		return
 	_aug_list_show()
+	_salt_list_show()
+	_meta_list_show()
 	var where := "마을" if world.in_town else str(DB.acts[world.act_i].n)
 	_info.text = "%s · %s · %s · Lv %d · %d G · 증강 %d · 축복 %d · 아이템 %d · 속도 %.1f배" % [
 		DB.heroes[Game.hero].name, DB.diff[Game.diff].n, where, p.lv, p.gold, Game.augs.size(), Game.boons.size(), Game.inv.size(), Engine.time_scale]
@@ -483,6 +610,231 @@ func _boon_add() -> void:
 		_p().pots[1] += 2
 	_p().calc()
 	_say("축복 %s (보유 %d)" % [_boon.get_item_text(_boon.selected).get_slice(" — ", 0), Game.boon_count(id)])
+
+
+## 스킬 강화 제단: 실제 제단 창 (무작위 효과 · 마법의 돌로 다시 뽑기)
+func _salt_open() -> void:
+	if world.hud.salt_open():
+		return
+	world._use_salt({"pos": _p().position, "kind": "salt", "used": false}, true)
+
+
+## 고른 효과를 고른 수치만큼 바로 넣어요 (실제 제단처럼 여러 번 쌓여요)
+func _salt_add() -> void:
+	var k: Array = SALT_K[_salt.selected]
+	var v := float(_salt_v.value) if k[0] == "buff" else float(_salt_v.value) / 100.0
+	if Game.salt.is_empty():
+		Game.salt = Game.salt_blank()
+	if k[0] == "sk":
+		Game.salt.sk[k[1]] = float(Game.salt.sk[k[1]]) + v
+	else:
+		Game.salt[k[0]] = float(Game.salt.get(k[0], 0.0)) + v
+	_p().calc()
+	var r := {"k": k[0], "i": k[1] if k.size() > 1 else 0, "v": v}
+	var warn := ""
+	if k[0] == "mcd" and not [0, 1, 2, 3].any(func(i): return Game.is_move_sk(i)):
+		warn = " (이 영웅·빌드는 이동기가 없어 효과 없음)"
+	elif k[0] == "pas" and not _p().pas in ["blood", "range", "rapid"]:
+		warn = " (이 패시브에는 효과 없음)"
+	_say("스킬 강화 제단: " + world.salt_txt(r)[1] + warn, Color(0.56, 0.89, 1) if warn == "" else Color(1, 0.7, 0.45))
+
+
+func _salt_clear() -> void:
+	Game.salt = Game.salt_blank()
+	_p().calc()
+	_say("스킬 강화 제단 효과를 모두 뺐어요")
+
+
+## 가진 제단 효과 (바뀔 때만 다시 써요)
+func _salt_list_show() -> void:
+	var key := str(Game.salt)
+	if key == _salt_key:
+		return
+	_salt_key = key
+	var lines := []
+	if not Game.salt.is_empty():
+		for i in 4:
+			if float(Game.salt.sk[i]) > 0:
+				lines.append(world.salt_txt({"k": "sk", "i": i, "v": float(Game.salt.sk[i])})[1])
+		for k in ["atk", "heal", "mcd", "buff", "pas"]:
+			if Game.sv(k) > 0:
+				lines.append(world.salt_txt({"k": k, "v": Game.sv(k)})[1])
+	_salt_have.text = "\n".join(lines) if lines.size() > 0 else "(없음)"
+
+
+# ------------------------------------------------------------------ 룬 · 휘장 강화 (테스트 서버는 저장하지 않아요)
+## 원정을 시작할 때만 읽는 휘장 강화 (시작 골드·물약·마법의 돌·증강 고르기 수·새로고침) → '처음 상태로' 를 눌러야 들어가요
+const UPG_START := ["fate", "fore", "gold", "gold2", "vault", "pot", "reroll"]
+
+
+func _rune_sel() -> void:
+	var id: String = _rune_ids[_rune.selected]
+	_rune_lv.max_value = Meta.r_max(id)
+	_rune_lv.value = Meta.rune_lv(id) if Meta.rune_lv(id) > 0 else Meta.r_max(id)
+	_rune_show()
+
+
+func _rune_show() -> void:
+	var id: String = _rune_ids[_rune.selected]
+	var r := Meta.rune_def(id)
+	var on := (str(Meta.data.get("core", "")) == id) if Meta.is_core(id) else Meta.equipped().has(id)
+	_rune_desc.text = "[b]%s[/b]  ·  %s\nLv %d: %s" % [r.n, ("낀 상태 Lv %d" % Meta.rune_lv(id)) if on else "안 낌", int(_rune_lv.value), Meta.rune_txt(id, int(_rune_lv.value))]
+	if Meta.is_core(id):
+		_rune_desc.text += "\n[color=#bfa8ff]핵심 룬은 하나만 낄 수 있어요 (끼면 다른 핵심 룬은 빠져요)[/color]"
+
+
+## 룬 끼기: 일반 룬은 칸이 모자라면 칸을 늘려서 다 끼워요 (테스트용)
+func _rune_on() -> void:
+	var id: String = _rune_ids[_rune.selected]
+	var lv := int(_rune_lv.value)
+	var d: Dictionary = Meta.data
+	if not d.has("runes"):
+		d["runes"] = {}
+	d.runes[id] = lv
+	if Meta.is_core(id):
+		d["core"] = id
+	else:
+		var req: Array = d.get("req", [])
+		if not id in req:
+			req.append(id)
+		d["req"] = req
+		d["slots"] = maxi(int(d.get("slots", 0)), req.size() - 2)
+	_p().calc()
+	_say("룬 끼움: %s Lv %d" % [Meta.rune_def(id).n, lv], Color(0.85, 0.7, 1))
+	_rune_show()
+
+
+func _rune_off() -> void:
+	var id: String = _rune_ids[_rune.selected]
+	var d: Dictionary = Meta.data
+	if Meta.is_core(id):
+		if str(d.get("core", "")) == id:
+			d["core"] = ""
+	else:
+		d["req"] = (d.get("req", []) as Array).filter(func(x): return str(x) != id)
+	_p().calc()
+	_say("룬 뺌: %s" % Meta.rune_def(id).n)
+	_rune_show()
+
+
+func _rune_clear() -> void:
+	Meta.data["req"] = []
+	Meta.data["core"] = ""
+	Meta.data["slots"] = 0
+	_p().calc()
+	_say("룬을 모두 뺐어요")
+	_rune_show()
+
+
+func _upg_show() -> void:
+	var u: Dictionary = DB.upg[_upg.selected]
+	var lv := Meta.up_r(str(u.id))
+	_upg_desc.text = "[b]%s[/b]  ·  %d / %d 단계\n%s (단계마다)" % [u.n, lv, u.c.size(), u.d]
+	if str(u.id) in UPG_START:
+		_upg_desc.text += "\n[color=#ffb070]원정을 시작할 때 들어가는 강화예요 → 바꾼 뒤 '처음 상태로' 를 눌러야 적용돼요[/color]"
+
+
+func _upg_step(n: int) -> void:
+	var u: Dictionary = DB.upg[_upg.selected]
+	var up: Dictionary = Meta.data.get("up", {})
+	var lv := clampi(Meta.up_r(str(u.id)) + n, 0, u.c.size())
+	if lv > 0:
+		up[u.id] = lv
+	else:
+		up.erase(u.id)
+	Meta.data["up"] = up
+	_p().calc()
+	_say("휘장 강화: %s %d단계" % [u.n, lv], Color(1, 0.85, 0.45))
+	_upg_show()
+
+
+func _upg_all(full: bool) -> void:
+	var up := {}
+	if full:
+		for u in DB.upg:
+			up[u.id] = u.c.size()
+	Meta.data["up"] = up
+	_p().calc()
+	_say("휘장 강화를 모두 %s 했어요 (시작 골드·물약 등은 '처음 상태로' 후 적용)" % ("최대로" if full else "0으로"), Color(1, 0.85, 0.45))
+	_upg_show()
+
+
+## 낀 룬·찍은 휘장 강화 목록 (바뀔 때만 다시 써요)
+func _meta_list_show() -> void:
+	var key := str([Meta.data.get("runes"), Meta.data.get("req"), Meta.data.get("core"), Meta.data.get("up")])
+	if key == _meta_key:
+		return
+	_meta_key = key
+	var lines := []
+	var core := str(Meta.data.get("core", ""))
+	if core != "" and Meta.rune_lv(core) > 0:
+		lines.append("[b][핵심] %s Lv %d[/b] — %s" % [Meta.rune_def(core).n, Meta.rune_lv(core), Meta.rune_txt(core, Meta.rune_lv(core))])
+	for id in Meta.equipped():
+		lines.append("[b]%s Lv %d[/b] — %s" % [Meta.rune_def(str(id)).n, Meta.rune_lv(str(id)), Meta.rune_txt(str(id), Meta.rune_lv(str(id)))])
+	_rune_have.text = "\n".join(lines) if lines.size() > 0 else "(없음)"
+	lines = []
+	for u in DB.upg:
+		var lv := Meta.up_r(str(u.id))
+		if lv > 0:
+			lines.append("[b]%s %d/%d[/b] — %s" % [u.n, lv, u.c.size(), u.d])
+	_upg_have.text = "\n".join(lines) if lines.size() > 0 else "(없음)"
+
+
+# ------------------------------------------------------------------ 탭
+## 탭 만들기·고르기: 이름이 같은 탭이 있으면 그 탭에 이어서 넣어요
+## 스펠 바꾸기: D·F 칸에 고른 스펠을 넣고 재사용 대기를 0으로
+func _spl_set() -> void:
+	var ks: Array = Player.SPELL_DEF.keys()
+	var d := str(ks[_spl_d.selected])
+	var f := str(ks[_spl_f.selected])
+	if d == f:
+		_say("D 와 F 에 같은 스펠은 넣을 수 없어요", Color(1, 0.6, 0.45))
+		return
+	Meta.data["spl"] = [d, f]
+	var p := _p()
+	p.SPELLS = Player.spell_list()
+	p.cd[4] = 0.0
+	p.cd[5] = 0.0
+	world.hud._icons = []   # 아래 칸 아이콘 다시 읽기
+	_say("스펠: D %s · F %s" % [p.SPELLS[0].n, p.SPELLS[1].n], GOLD)
+	_spl_show()
+
+
+func _spl_show() -> void:
+	var lines := []
+	for i in 2:
+		var sp: Dictionary = _p().SPELLS[i]
+		lines.append("[b]%s %s[/b] (재사용 %d초) — %s" % [["D", "F"][i], sp.n, int(sp.cd), sp.d])
+	_spl_desc.text = "\n".join(lines)
+
+
+func _tab(nm: String) -> void:
+	if not _tabs.has(nm):
+		var v := VBoxContainer.new()
+		v.custom_minimum_size = Vector2(290, 0)
+		v.add_theme_constant_override("separation", 4)
+		_pages.add_child(v)
+		_tabs[nm] = v
+		var b := Button.new()
+		b.text = nm
+		b.toggle_mode = true
+		b.focus_mode = Control.FOCUS_NONE
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.add_theme_font_override("font", font)
+		b.add_theme_font_size_override("font_size", 11)
+		b.add_theme_color_override("font_pressed_color", GOLD)
+		b.pressed.connect(_tab_go.bind(nm))
+		_tabbar.add_child(b)
+	_box = _tabs[nm]
+
+
+func _tab_go(nm: String) -> void:
+	Practice.tab = nm
+	for k in _tabs:
+		_tabs[k].visible = k == nm
+	for b in _tabbar.get_children():
+		b.button_pressed = b.text == nm
+	_scroll.scroll_vertical = 0
 
 
 func _boon_clear() -> void:

@@ -60,6 +60,17 @@ var hud: Node
 var cam: Camera2D
 
 var _hold := 0.0
+var veil_t := 0.0              # 진화 카심: 모래 장막 (내 주변 말고 어두워져요)
+var ecl_t := 0.0               # 진화 네페르칸: 일식 (어두워지고 남은 시간 표시)
+var flash_t := 0.0             # 진화 네페르칸: 일식 끝 섬광
+var _plight: PointLight2D = null
+var _cm: CanvasModulate = null
+var _cm0 := Color.WHITE
+var _evo_ui: CanvasLayer = null
+var _evo_flash: ColorRect = null
+var _evo_lbl: Label = null
+var _amove := false            # A 를 눌러 공격 이동 클릭을 기다리는 중 (마우스 조작)
+var _no_hold := false          # 공격 이동 클릭 뒤: 버튼을 뗄 때까지 누르고 있기 이동 안 함
 var _keys_msg_t := 0.0   # 방향키 조작 중 클릭 안내 (너무 자주 안 뜨게)
 var _shake := 0.0
 var _seen_t := 0.0
@@ -153,7 +164,7 @@ func _ready() -> void:
 		hud.banner(str(act_def.n), "다음 목적지: %s" % DB.acts[Game.act].n)
 		log_msg("북문 포털로 %s에 들어가세요." % DB.acts[Game.act].n, Color(1, 0.84, 0.63))
 		if Game.act == 0:
-			log_msg("왼쪽 클릭으로 이동·공격, QWER 스킬, D 회복 · F 점멸, 1·2 물약", Color(0.7, 0.75, 0.85))
+			log_msg("왼쪽 클릭으로 이동·공격, A+클릭 공격 이동, QWER 스킬, D 회복 · F 점멸, 1·2 물약", Color(0.7, 0.75, 0.85))
 			log_msg("훈련장 짚인형으로 스킬을 시험해 볼 수 있어요.", Color(0.85, 0.78, 0.6))
 	elif Game.tut:
 		tut = preload("res://scripts/tutorial.gd").new()
@@ -277,6 +288,9 @@ func _build_light() -> void:
 	light.texture = gt
 	light.texture_scale = 3.6
 	light.energy = 0.1 if in_town else 1.15     # 마을은 낮이라 플레이어 빛을 거의 끔
+	_plight = light
+	_cm = cm
+	_cm0 = cm.color
 	player.add_child(light)
 
 
@@ -1301,7 +1315,7 @@ func near_interact() -> Dictionary:
 	var best: Dictionary = {}
 	var bd := 110.0
 	for a in interacts:
-		if a.used:
+		if a.used or a.get("spent", false) or a.get("lock", false):   # 다 탄 모닥불·잠긴 모닥불은 못 켜요
 			continue
 		var d: float = player.position.distance_to(a.pos)
 		if d < bd:
@@ -1875,7 +1889,49 @@ func shake(v: float) -> void:
 	_shake = maxf(_shake, v)
 
 
+## 진화 보스 화면 효과: 모래 장막(빛이 좁아짐) · 일식(어두워짐 + 남은 시간) · 섬광
+func _evo_screen(dt: float) -> void:
+	if veil_t <= 0 and ecl_t <= 0 and flash_t <= 0 and _evo_ui == null:
+		return
+	veil_t = maxf(0.0, veil_t - dt)
+	ecl_t = maxf(0.0, ecl_t - dt)
+	flash_t = maxf(0.0, flash_t - dt)
+	if _evo_ui == null:
+		_evo_ui = CanvasLayer.new()
+		_evo_ui.layer = 5
+		add_child(_evo_ui)
+		_evo_flash = ColorRect.new()
+		_evo_flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_evo_flash.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_evo_ui.add_child(_evo_flash)
+		_evo_lbl = Label.new()
+		_evo_lbl.add_theme_font_override("font", hud.font)
+		_evo_lbl.add_theme_font_size_override("font_size", 22)
+		_evo_lbl.add_theme_color_override("font_color", Color(1, 0.89, 0.48))
+		_evo_lbl.add_theme_color_override("font_outline_color", Color.BLACK)
+		_evo_lbl.add_theme_constant_override("outline_size", 6)
+		_evo_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		_evo_lbl.position = Vector2(0, 120)
+		_evo_lbl.size = Vector2(1280, 40)
+		_evo_ui.add_child(_evo_lbl)
+	if flash_t > 0:
+		_evo_flash.color = Color(1, 0.96, 0.82, minf(1.0, flash_t * 1.6))
+	elif ecl_t > 0:
+		_evo_flash.color = Color(0.016, 0.008, 0.04, minf(0.82, (4.0 - ecl_t) * 0.4 + 0.2))
+	else:
+		_evo_flash.color = Color(0, 0, 0, 0)
+	_evo_lbl.text = ("일식 — 석관 뒤에 숨으세요! %d" % ceili(ecl_t)) if ecl_t > 0 else ""
+	if _plight:   # 모래 장막: 내 빛이 좁아지고 바깥이 어두워져요
+		_plight.texture_scale = lerpf(_plight.texture_scale, 1.5 if veil_t > 0 else 3.6, minf(1.0, dt * 3.0))
+	if _cm:
+		_cm.color = _cm.color.lerp(_cm0 * (0.45 if veil_t > 0 else 1.0), minf(1.0, dt * 3.0))
+	if veil_t <= 0 and ecl_t <= 0 and flash_t <= 0 and _plight and absf(_plight.texture_scale - 3.6) < 0.01:
+		_evo_ui.queue_free()
+		_evo_ui = null
+
+
 func _process(dt: float) -> void:
+	_evo_screen(dt)
 	if chest_fx != null and is_instance_valid(chest_fx) and not player.dead:   # 상자 열기 연출을 보는 동안 무적
 		player.buff["inv"] = maxf(float(player.buff.get("inv", 0.0)), 0.5)
 	if not player.dead:
@@ -1899,7 +1955,7 @@ func _process(dt: float) -> void:
 		cam.offset = Vector2.ZERO
 	# 왼쪽 버튼을 누르고 있으면 계속 그쪽으로 이동
 	_keys_msg_t -= dt
-	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not hud.blocking() and not hud.touch_ui.owns(_ptr) and not keys_only():
+	if Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT) and not hud.blocking() and not hud.touch_ui.owns(_ptr) and not keys_only() and not _no_hold:
 		_hold -= dt
 		if _hold <= 0:
 			_hold = 0.15
@@ -2009,6 +2065,16 @@ func _unhandled_input(ev: InputEvent) -> void:
 		return
 	if ev is InputEventMouseButton and hud.touch_ui.owns(ev.position):   # 휴대폰: 조이스틱·버튼을 누른 손가락 (마우스 흉내 클릭은 무시)
 		return
+	if ev is InputEventMouseButton and not ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+		_no_hold = false
+	if ev.is_action_pressed("attack_move") and Game.ctrl == "mouse" and not Game.touch:   # A: 다음 왼쪽 클릭은 공격 이동
+		_amove_set(true)
+	if ev is InputEventMouseButton and ev.pressed and _amove:
+		_amove_set(false)
+		if ev.button_index == MOUSE_BUTTON_LEFT:
+			_no_hold = true
+			_attack_click(_ptr_world())
+			return
 	if ev is InputEventMouseButton and ev.pressed and (ev.button_index == MOUSE_BUTTON_LEFT or ev.button_index == MOUSE_BUTTON_RIGHT):
 		if keys_only():   # 방향키 조작: 마우스 클릭으로는 움직이지 않아요
 			if _keys_msg_t <= 0:
@@ -2070,6 +2136,42 @@ func _unhandled_input(ev: InputEvent) -> void:
 		hud.info.toggle("bag")
 	if ev.is_action_pressed("pause"):
 		hud.toggle_pause()
+
+
+## 공격 이동 기다리기 켜고 끄기 (켜져 있으면 마우스 커서가 십자 모양)
+func _amove_set(v: bool) -> void:
+	_amove = v
+	Input.set_default_cursor_shape(Input.CURSOR_CROSS if v else Input.CURSOR_ARROW)
+
+
+## A 클릭 (공격 이동): ① 찍은 곳 근처(250) 적 중 찍은 곳에서 가장 가까운 적 ② 없으면 내 사거리 근처(+300) 가장 가까운 적
+## ③ 그래도 없으면 찍은 곳으로 걸어가다가 사거리에 적이 들어오면 멈추고 쳐요
+const AMOVE_R := 250.0
+func _attack_click(p: Vector2) -> void:
+	var near_p: Enemy = null
+	var near_me: Enemy = null
+	var bp := INF
+	var bm := INF
+	var me := float(player.stats.rng) + 300.0
+	for e in _enemy_list:
+		if e.dead or e.untargetable():
+			continue
+		var dp: float = e.position.distance_to(p)
+		if dp < AMOVE_R + e.radius and dp < bp:
+			bp = dp
+			near_p = e
+		var dm: float = e.position.distance_to(player.position)
+		if dm < me + e.radius and dm < bm and dungeon.line_clear(player.position, e.position):
+			bm = dm
+			near_me = e
+	FX.ring(fx_layer, p, 34, Color(1, 0.35, 0.3), 0.3)
+	var t: Enemy = near_p if near_p else near_me
+	if t:
+		player.order_attack(t)
+		return
+	if player.buff.has("confuse"):
+		p = player.position * 2.0 - p
+	player.order_amove(p)
 
 
 const NOAIM := ["trk_roll", "gun_roll", "dual_evade"]   # 피해 없는 구르기류
@@ -2699,8 +2801,12 @@ func _draw_haz() -> void:
 ## 추위: 1초에 1씩 차오르고, 맞으면 +10 (같은 적은 0.5초에 한 번), 눈보라 안에서 +5/초.
 ## 100이 되면 0.7초 얼어붙어요 (기절). 켜진 모닥불 200 안에서는 1초에 25씩 내려가요.
 ## 모닥불: 시작 방 + 무작위 방 4곳 + 보스 방 양쪽 2곳. 꺼진 불 앞에서 G로 피워요.
+## 한 번 켜면 30초(보스 방은 15초) 동안 타고 꺼져요. 모닥불 하나는 한 번만 켤 수 있어요 (spent).
+## 진화 엘퀴네스의 '마지막 불씨'(ember)만 여러 번 켤 수 있어요.
 ## 5막에서는 이동 속도 15% 감소.
 const HEARTH_R := 200.0
+const HEARTH_T := 30.0
+const HEARTH_T_BOSS := 15.0
 var hearths: Array = []      # interacts 안의 모닥불 (kind "hearth", used = 켜졌는지)
 var _hearth_fx: Node2D = null
 
@@ -2730,11 +2836,13 @@ func _build_hearths() -> void:
 			p = dungeon.fpos(Vector2(rm.cx, rm.cy))
 		spots.append(p)
 	var br = field.br
+	var nb := spots.size()
 	if br != null and not br.is_empty():
 		for sx in [-1.0, 1.0]:
 			spots.append(dungeon.fpos(Vector2(float(br.cx) + sx * float(br.R) * 0.55, float(br.cy) + float(br.R) * 0.25)))
-	for p in spots:
-		var h := {"kind": "hearth", "pos": p, "used": false}
+	for i in spots.size():
+		var p: Vector2 = spots[i]
+		var h := {"kind": "hearth", "pos": p, "used": false, "spent": false, "t": 0.0, "boss": i >= nb}
 		interacts.append(h)
 		hearths.append(h)
 	_hearth_fx = Node2D.new()
@@ -2745,10 +2853,13 @@ func _build_hearths() -> void:
 
 func _light_hearth(h: Dictionary) -> void:
 	h.used = true
+	h["t"] = HEARTH_T_BOSS if (h.get("boss", false) or h.get("ember", false)) else HEARTH_T
+	if not h.get("ember", false):
+		h["spent"] = true   # 한 번만 켤 수 있어요
 	Net.wev("hlit", [hearths.find(h)])
 	FX.burst(fx_layer, h.pos + Vector2(0, -10), Color(1, 0.7, 0.28), 30, 220)
 	FX.ring(fx_layer, h.pos, HEARTH_R, Color(1, 0.81, 0.54), 0.6)
-	log_msg("모닥불을 피웠습니다. 곁에 있으면 추위가 가십니다.", Color(1, 0.81, 0.42))
+	log_msg("모닥불을 피웠습니다. %d초 동안 곁에 있으면 추위가 가십니다. (다시 켤 수 없어요)" % int(h.t) if not h.get("ember", false) else "마지막 불씨를 피웠습니다! (%d초)" % int(h.t), Color(1, 0.81, 0.42))
 
 
 ## 엘퀴네스 체력 50%: 모든 모닥불이 꺼져요 (다시 피울 수 있어요)
@@ -2776,6 +2887,14 @@ func _cold_tick(dt: float) -> void:
 		return
 	if _hearth_fx:
 		_hearth_fx.queue_redraw()
+	for h in hearths:   # 켜진 모닥불: 시간이 다 되면 꺼져요
+		if h.used:
+			h.t = float(h.get("t", 0.0)) - dt
+			if h.t <= 0.0:
+				h.used = false
+				FX.burst(fx_layer, h.pos + Vector2(0, -10), Color(0.6, 0.6, 0.65), 14, 120)
+				if player.position.distance_to(h.pos) < HEARTH_R * 1.5:
+					log_msg("모닥불이 다 타서 꺼졌습니다.", Color(0.7, 0.75, 0.85))
 	player.cold = maxf(0.0, player.cold + (-25.0 if warm_at(player.position) else 1.0) * dt)
 	if player.cold >= 100.0:
 		player.cold = 0.0
@@ -2794,15 +2913,20 @@ func _draw_hearths() -> void:
 		c.draw_set_transform(p, 0, Vector2(1, 0.5))
 		if h.used:
 			c.draw_circle(Vector2.ZERO, HEARTH_R, Color(1, 0.59, 0.24, 0.08))
-		else:
+			var mx: float = HEARTH_T_BOSS if (h.get("boss", false) or h.get("ember", false)) else HEARTH_T
+			c.draw_arc(Vector2.ZERO, 62, -PI / 2, -PI / 2 + TAU * clampf(float(h.get("t", 0.0)) / mx, 0.0, 1.0), 40, Color(1, 0.75, 0.35, 0.7), 4.0)   # 남은 시간
+		elif h.get("lock", false):
+			c.draw_arc(Vector2.ZERO, 62, 0, TAU, 40, Color(0.6, 0.85, 1, 0.5), 2.0)
+		elif not h.get("spent", false):
 			c.draw_arc(Vector2.ZERO, 62, 0, TAU, 40, Color(0.55, 0.86, 1, 0.25 + sin(time * 2.0) * 0.1), 3.0)
 		c.draw_circle(Vector2.ZERO, 40, Color(0, 0, 0, 0.3))
 		for k in 10:
 			var a := k * 0.628
 			c.draw_circle(Vector2(cos(a), sin(a)) * 44, 9, Color(0.48, 0.52, 0.58) if k % 2 else Color(0.37, 0.41, 0.47))
 		c.draw_set_transform(p)
-		c.draw_line(Vector2(-16, 2), Vector2(16, -4), Color(0.35, 0.23, 0.13), 6)
-		c.draw_line(Vector2(-16, -4), Vector2(16, 2), Color(0.3, 0.2, 0.12), 6)
+		var burnt: bool = h.get("spent", false) and not h.used   # 다 탄 장작: 검게
+		c.draw_line(Vector2(-16, 2), Vector2(16, -4), Color(0.12, 0.11, 0.11) if burnt else Color(0.35, 0.23, 0.13), 6)
+		c.draw_line(Vector2(-16, -4), Vector2(16, 2), Color(0.1, 0.1, 0.1) if burnt else Color(0.3, 0.2, 0.12), 6)
 		if h.used:
 			for i in 6:
 				var k2 := time * 6.0 + i * 1.7 + p.x

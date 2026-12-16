@@ -47,6 +47,7 @@ var axes: Array = []               # 떨어진 도끼 위치
 
 var target: Enemy = null
 var path := PackedVector2Array()
+var amove := false             # 공격 이동 (A 클릭): 가다가 사거리 안에 적이 보이면 멈추고 쳐요
 var atk_to: Enemy = null           # 지금 휘두르는/쏘는 기본 공격의 대상 (무빙샷이면 target 과 달라요)
 var _atk_cd := 0.0
 var _swing := 0.0          # 평타 휘두르는 중 (근접: 맞는 순간까지)
@@ -353,7 +354,14 @@ func order_move(p: Vector2) -> void:
 	if dead:
 		return
 	target = null
+	amove = false
 	path = world.dungeon.path(position, p)
+
+
+## 공격 이동: 그곳으로 가다가 적이 사거리에 들어오면 그 적을 쳐요
+func order_amove(p: Vector2) -> void:
+	order_move(p)
+	amove = true
 
 
 ## 무빙샷 대상: 지금 사거리 안, 보이는 가장 가까운 적
@@ -394,15 +402,21 @@ func order_attack(e: Enemy) -> void:
 	if dead:
 		return
 	target = e
+	amove = false
 	path = PackedVector2Array()
 
 
 var _safe := Vector2.INF   # 벽 속 막기: 마지막으로 바닥이었던 자리 (Dungeon.keep_out)
+var _firm := Vector2.INF   # 끼임 풀기: 마지막으로 확실한 바닥(벽 선 안쪽)이었던 자리
+var _stuck_t := 0.0        # 바닥 밖에서 움직이려는데 못 나아간 시간
+var _stuck_at := Vector2.INF   # 그 시간을 재기 시작한 자리
 
 
 func _physics_process(dt: float) -> void:
 	if world and world.dungeon:   # 쓰러져 있어도 (멀티는 그 자리에서 일어나요)
 		_safe = world.dungeon.keep_out(self, _safe)
+		if world.dungeon.walkable(position):
+			_firm = position
 	if dead:
 		return
 	Game.shield_tick(self, dt)
@@ -480,6 +494,7 @@ func _physics_process(dt: float) -> void:
 	if kv != Vector2.ZERO:
 		path = PackedVector2Array()
 		target = null
+		amove = false
 		velocity = kv * move_spd()
 		face = kv.angle()
 		move_a = kv.angle()
@@ -502,6 +517,11 @@ func _physics_process(dt: float) -> void:
 		target = null
 		if path.is_empty():   # 자동 공격: 멈춰 있으면 사거리 안의 가까운 적을 알아서 쳐요
 			target = auto_target()
+			amove = false
+		elif amove:   # 공격 이동 중: 사거리 안에 적이 보이면 멈추고 그 적을 쳐요
+			var am := auto_target()
+			if am:
+				order_attack(am)
 		moving = _follow_path()
 	# 무빙샷 (웹판 pShot): 움직이는 중에도 사거리 안의 보이는 적을 멈추지 않고 쳐요
 	if moving and _atk_cd <= 0 and _swing <= 0 and not buff.has("whirl"):
@@ -513,9 +533,35 @@ func _physics_process(dt: float) -> void:
 		_swing -= dt
 		if _swing <= 0:
 			_land_attack()
+	var want := velocity.length()
+	var was := position
 	move_and_slide()
+	_unstick(dt, want, was)
 	sprite.face = face
 	sprite.moving = moving and velocity.length() > 5
+
+
+## 끼임 풀기: 벽 선 바깥(바닥이 아닌 곳)에서 움직이려는데 0.5초 동안 24px 도 못 나아가면 마지막 바닥 자리로 돌아가요
+## (벽 테두리는 얇은 선이라, 빠르게 부딪히거나 돌진·밀려남으로 선을 넘으면 바깥쪽에 걸릴 수 있어요. 선을 따라 조금씩 미끄러지는 것도 끼인 걸로 봐요)
+func _unstick(dt: float, _want: float, _was: Vector2) -> void:
+	if _want < 5.0 or world == null or world.dungeon == null or world.dungeon.walkable(position):
+		_stuck_t = 0.0
+		_stuck_at = Vector2.INF
+		return
+	if _stuck_at == Vector2.INF or position.distance_to(_stuck_at) > 24.0:   # 잘 나아가고 있어요: 다시 재요
+		_stuck_at = position
+		_stuck_t = 0.0
+		return
+	_stuck_t += dt
+	if _stuck_t > 0.5 and _firm != Vector2.INF:
+		_stuck_t = 0.0
+		_stuck_at = Vector2.INF
+		position = _firm
+		_safe = _firm
+		velocity = Vector2.ZERO
+		reset_physics_interpolation()
+		if not path.is_empty():   # 가던 길은 새 자리에서 다시 찾아요
+			path = world.dungeon.path(position, path[path.size() - 1])
 
 
 func _follow_path() -> bool:

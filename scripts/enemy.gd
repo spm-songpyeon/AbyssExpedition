@@ -146,6 +146,10 @@ func setup(w: Node, k: String, ep: int, diff: int, act_i: int) -> void:
 func take_hit(raw: float, magic: bool, src: Node, crit_ok: bool = true, show_crit: bool = false, fixed: bool = false) -> float:
 	if dead or (_bai != null and _bai.hid > 0):
 		return 0.0
+	if _bai != null and _bai.evo != null:   # 진화 보스: 하늘에 떠 있음·분신 = 면역, 맹세한 기사 = 피해 -40%
+		raw = _bai.evo.guard(raw)
+		if raw <= 0.0:
+			return 0.0
 	if is_instance_valid(leader) and not leader.dead:   # 대장이 살아 있는 동안 무적
 		if randf() < 0.15:
 			FX.text_at(world.fx_layer, position + Vector2(0, -sprite.top() - 8), "무적", Color(0.8, 0.8, 0.8), 11)
@@ -289,6 +293,8 @@ func _die(src: Node) -> void:
 		FX.burst(world.fx_layer, position, Color(0.85, 0.78, 0.63), 14, 120)
 		return
 	dead = true
+	if _bai != null and _bai.evo != null:
+		_bai.evo.cleanup()
 	if not proxy and boss == "" and elite.is_empty() and not minion and not spawner and not def.has("prop") and xp > 0:
 		world.corpses.append({"k": key, "pos": position, "t": Time.get_ticks_msec() / 1000.0})   # 부활의 사제가 되살릴 수 있어요
 		if world.corpses.size() > 30:
@@ -609,7 +615,7 @@ func _strike(p: Node2D) -> void:
 
 ## 공격 대상으로 고를 수 없는지: 은신 중이거나, 대장이 살아 있는 무적 부하 (부하는 우리를 때리지만 우리는 안 때려요)
 func untargetable() -> bool:
-	return hide_t > 0 or guarded()
+	return hide_t > 0 or guarded() or (_bai != null and _bai.evo != null and _bai.evo.untargetable())
 
 
 ## 대장이 살아 있는 무적 부하: 우리 투사체·스킬이 그냥 지나가요 (대장 앞을 막지 못해요)
