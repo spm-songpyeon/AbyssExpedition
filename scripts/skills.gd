@@ -31,6 +31,7 @@ var thrust_re := 0.0            # 섬광 찌르기 한 번 더 쓸 수 있는 �
 var axe_boom_out := false
 var _faith_ms := 0
 var bone_left := 0.0            # 본 쉴드로 받은 보호막 중 남은 양
+var bone_fx: Node = null        # 본 쉴드 그림 (몸을 도는 뼈 방패)
 var thrust_n := 0               # 섬광 찌르기 연속 횟수
 var _bas_n := 0                 # 핵심 룬 연쇄 번개: 평타 횟수
 var _cur_i := -1                 # 지금 쓰는 스킬 칸 (직업 전용 핵심 룬)
@@ -83,6 +84,7 @@ func _physics_process(dt: float) -> void:
 			_scream = 10.0
 			for bs in banshees:   # 밴시마다 제자리에서 비명
 				FX.ring(w.fx_layer, bs.position, 200, Color(0.75, 0.85, 1), 0.5)
+				SheetFX.area(w.fx_layer, "nec_scream_burst", bs.position, 200.0, 0.6, true)
 				for e in _in(bs.position, 200):
 					e.stun = maxf(e.stun, 1.0)
 	pets = pets.filter(func(x): return is_instance_valid(x))
@@ -150,6 +152,15 @@ func hit(e: Enemy, d: float, magic: bool, crit_ok := false, crit_d := -1.0) -> f
 		if A("bh_edmg") > 0:
 			e.take_hit(_ap() * V("bh_edmg") / 100.0, true, p, false)
 	return e.take_hit(d, magic, p, false, crit)
+
+
+## 연쇄 번개 한 줄기: 번개 그림 + 맞은 자리 번쩍임 (그림이 없으면 원래 선)
+func _bolt(a: Vector2, b: Vector2) -> void:
+	if SheetFX.has("ele_chain_bolt"):
+		SheetFX.beam(w.fx_layer, "ele_chain_bolt", a, b + Vector2(0, -20), 0.3, 64.0, 1, 6)
+		SheetFX.area(w.fx_layer, "ele_chain_hit", b + Vector2(0, -20), 55.0, 0.4, false, 0.9)
+	else:
+		FX.line(w.fx_layer, a, b, Color(0.7, 0.85, 1), 3, 0.3, true)
 
 
 func aoe(c: Vector2, r: float, d: float, magic: bool, col: Color, crit_ok := false) -> Array:
@@ -293,8 +304,9 @@ func on_basic_hit(e: Enemy, d: float, a: float) -> void:
 				x.take_hit(d * 0.6, false, p, false)
 		FX.ring(w.fx_layer, c, 100, Color(1, 0.85, 0.6), 0.3)
 	if A("gl_wave") > 0 and randf() < V("gl_wave") / 100.0:
-		var pr := shoot(a, d * 0.8, false, "", 900, 500, 99, 18)
+		var pr := shoot(a, d * 0.8, false, "glad_wave" if SheetFX.has("glad_wave_proj") else "", 900, 500, 99, 18)
 		pr.col = Color(0.9, 0.95, 1)
+		pr.scale_k = 0.95   # 초승달 칼날은 조금 크게
 	if A("du_twin") > 0 and randf() < V("du_twin") / 100.0 and not e.dead:
 		later(0.1, func():
 			if is_instance_valid(e) and not e.dead:
@@ -415,7 +427,9 @@ func cast(i: int, aim: Vector2) -> void:
 					return
 				var keep := _mul
 				_mul = m
-				var got := aoe(p.position, 120.0 * (1.0 + V("gl_qr") / 100.0), d, false, Color(1, 0.84, 0.63))
+				var qr := 120.0 * (1.0 + V("gl_qr") / 100.0)
+				SheetFX.area(w.fx_layer, "glad_spin", p.position, qr, 0.4, true, 0.9)
+				var got := aoe(p.position, qr, d, false, Color(1, 0.84, 0.63))
 				if A("gl_qls") > 0 and got.size() > 0:
 					heal(d * _mul * got.size() * V("gl_qls") / 100.0 / p.res_mul())
 				_mul = keep
@@ -425,10 +439,14 @@ func cast(i: int, aim: Vector2) -> void:
 		"glad_iron":
 			p.buff["iron"] = 3.0 + V("gl_wd")
 			FX.ring(w.fx_layer, p.position, 50, Color(0.75, 0.8, 0.9), 0.5)
+			SheetFX.attach(p, "glad_iron", 150.0, 3.0 + V("gl_wd"), Vector2(0, -20), 0.75)   # 몸을 두른 방패 고리
 			say("강철 의지", Color(0.8, 0.85, 1))
 		"glad_charge":
 			var er := 130.0 * (1.0 + V("gl_ea") / 100.0)
-			dash(dir, 230.0 * (1.3 if A("gl_er") > 0 else 1.0), 900, d, {"stun": 0.0, "end": func():
+			var cdist := 230.0 * (1.3 if A("gl_er") > 0 else 1.0)
+			SheetFX.beam(w.fx_layer, "glad_charge_dash", p.position + Vector2(0, -30), p.position + dir.normalized() * cdist + Vector2(0, -30), 0.35, 80.0)
+			dash(dir, cdist, 900, d, {"stun": 0.0, "end": func():
+				SheetFX.area(w.fx_layer, "glad_charge_land", p.position, er, 0.45, true, 0.9)
 				for e in aoe(p.position, er, d, false, Color(1, 0.8, 0.5)):
 					if A("gl_es") > 0:
 						e.stun = maxf(e.stun, 1.0)})
@@ -436,6 +454,7 @@ func cast(i: int, aim: Vector2) -> void:
 			var wind := 0.45 * (1.0 - V("gl_rw") / 100.0)
 			FX.ring(w.fx_layer, p.position, 320, Color(1, 0.6, 0.3, 0.5), wind)
 			later(wind, func():
+				SheetFX.area(w.fx_layer, "glad_slam", p.position, 320.0, 0.6, true, 0.85)
 				for e in aoe(p.position, 320, d, false, Color(1, 0.6, 0.3)):
 					e.stun = maxf(e.stun, 1.0)
 				FX.burst(w.fx_layer, p.position, Color(0.6, 0.45, 0.3), 30, 260)
@@ -446,6 +465,7 @@ func cast(i: int, aim: Vector2) -> void:
 			thrust_re = 0.0
 			thrust_n = thrust_n + 1 if again else 0
 			var max_re := (2 if A("du_q2") > 0 else 1) + _glad_more()   # 핵심 룬 투기장의 함성: 다시 쓸 수 있는 횟수 +
+			SheetFX.beam(w.fx_layer, "dual_thrust", p.position + Vector2(0, -30), p.position + dir.normalized() * 250.0 + Vector2(0, -30), 0.3, 70.0)
 			dash(dir, 250, 1300, d, {"end": func():
 				if thrust_n < max_re and p._dash_hits > 0:
 					p.cd[0] = 0.0
@@ -672,8 +692,10 @@ func cast(i: int, aim: Vector2) -> void:
 			var e0 := nearest(aim, 300)
 			if e0 == null:
 				e0 = nearest(p.position, 500)
-			var pr := shoot(a if e0 == null else (e0.position - p.position).angle(), d * 0.2, true, "dorb", 520, 700, 0, 12)
+			var pr := shoot(a if e0 == null else (e0.position - p.position).angle(), d * 0.2, true, "nec_breath" if SheetFX.has("nec_breath_proj") else "dorb", 520, 700, 0, 12)
 			pr.home = e0
+			pr.hit_fx = "nec_breath_hit"
+			pr.hit_fx_r = 48.0
 			var tick := d * 0.1 * _mul
 			pr.on_hit = func(e):
 				var cur := [e]
@@ -695,7 +717,7 @@ func cast(i: int, aim: Vector2) -> void:
 						t.take_hit(tick, true, p, false)
 		"nec_rot":
 			for s in ([-0.12, 0.12] if A("nm_two") > 0 else [0.0]):
-				var pr := shoot(a + s, d, true, "spore", 800, 650, 99, 12)
+				var pr := shoot(a + s, d, true, "nec_rot" if SheetFX.has("nec_rot_proj") else "spore", 800, 650, 99, 12)
 				pr.col = Color(0.6, 0.9, 0.4)
 				if A("nm_wshred") > 0:
 					pr.on_hit = func(e): e.shred(V("nm_wshred"), 4.0)
@@ -704,15 +726,21 @@ func cast(i: int, aim: Vector2) -> void:
 			Game.shield_add(p, v, 3.0)   # 본 쉴드: 3초
 			bone_left = v
 			p.buff["bone"] = 3.0
+			if is_instance_valid(bone_fx):
+				bone_fx.queue_free()
+			bone_fx = SheetFX.attach(p, "nec_bone_shield", 150.0, 3.0, Vector2(0, -16))   # 허리 아래를 돌아요
 			say("본 쉴드", Color(0.92, 0.9, 0.8))
 			later(3.0, func():
 				bone_left = 0.0)
 		"nec_lances":
 			var hits := int(V("nm_storm")) if A("nm_storm") > 0 else int(k.get("hits", 7))
+			SheetFX.play(w.fx_layer, "nec_spear_cast", p.position + dir * 80 + Vector2(0, -30), 220.0, 0.35, a)   # 시전 순간 부채꼴 뼈창
 			for n in hits:
 				var aa := a + deg_to_rad(-30.0 + 60.0 * n / maxf(1, hits - 1))
-				var pr := shoot(aa, d, true, "", 900, 600, 99, 10)
+				var pr := shoot(aa, d, true, "nec_spear" if SheetFX.has("nec_spear_proj") else "", 900, 600, 99, 10)
 				pr.col = Color(0.92, 0.9, 0.8)
+				pr.hit_fx = "nec_spear_hit"
+				pr.hit_fx_r = 38.0
 				if A("nm_rhome") > 0:
 					pr.home = nearest(p.position + Vector2.from_angle(aa) * 250, 200)
 					pr.turn = 2.0
@@ -726,7 +754,8 @@ func cast(i: int, aim: Vector2) -> void:
 			s.rng = 300
 			s.rate = 1.0
 			s.col = Color(0.9, 0.85, 0.6)
-			s.spr = "arrow"
+			s.spr = "nec_arrow" if SheetFX.has("nec_arrow_proj") else "arrow"
+			SheetFX.area(w.fx_layer, "nec_skel_summon", s.position, 55.0, 0.8, false, 0.95, 1)   # 해골 손이 올라오는 마법진
 			s.magic = false   # 해골 화살은 물리 피해 (세기는 주문력)
 			s.dmg_fn = func(): return 0.45 * _ap() * pet_mul()
 			s.rate = 1.0 + V("ns_quick") / 100.0
@@ -752,6 +781,9 @@ func cast(i: int, aim: Vector2) -> void:
 				FX.ring(w.fx_layer, s.position, 30, Color(0.6, 0.3, 0.8), 0.5)
 			heal(p.stats.hp * 0.2)
 			FX.ring(w.fx_layer, p.position, 120, Color(0.6, 0.3, 0.8), 0.6)
+			SheetFX.area(w.fx_layer, "nec_rite", p.position, 70.0, 0.8, false, 0.9, 1)   # 초록 나선 빛기둥
+			for s in rl:
+				SheetFX.area(w.fx_layer, "nec_rite", s.position, 45.0, 0.8, false, 0.85, 1)
 		"nec_banshee":
 			banshees = banshees.filter(func(x): return is_instance_valid(x))
 			while banshees.size() >= pet_cap():   # 가득 차 있으면 가장 오래된 밴시가 사라져요
@@ -759,6 +791,7 @@ func cast(i: int, aim: Vector2) -> void:
 				banshees.remove_at(0)
 			var banshee := _summon("banshee", p.position)
 			banshee.orbit = 70
+			SheetFX.area(w.fx_layer, "nec_banshee_summon", p.position + Vector2(0, -30), 90.0, 1.0, false, 0.85, 0)   # 도는 유령들
 			banshees.append(banshee)
 			for j in banshees.size():   # 둘레에 같은 간격으로 벌려 세워요
 				banshees[j]._ang = banshees[0]._ang + TAU * j / banshees.size()
@@ -774,11 +807,14 @@ func cast(i: int, aim: Vector2) -> void:
 				hell.queue_free()
 			hell = _summon("hell", p.position + Vector2(30, 20))
 			hell.life = -1.0   # 죽을 때까지 계속
+			SheetFX.area(w.fx_layer, "nec_hell_summon", hell.position, 80.0, 0.8, false, 0.95, 1)
 			hell.rng = 220
 			hell.rate = 1.0
 			hell.col = Color(1, 0.5, 0.15)
 			hell.spr = "fireball"
 			hell.aura_r = 110.0 * (1.0 + V("ns_aura") / 100.0)
+			if SheetFX.has("nec_hell_aura"):   # 정령 주변을 태우는 불 고리 (계속): 고리 폭 = 오라 지름
+				SheetFX.attach(hell, "nec_hell_aura", hell.aura_r * 2.0 / SheetFX.fill("nec_hell_aura"), -1.0, Vector2(0, 0), 0.8, true, 10.0)
 			hell.free_ai = true
 			hell.set_hp_k(HELL_HP, HELL_HP0)
 			hell.speed = 170
@@ -1065,22 +1101,26 @@ func cast(i: int, aim: Vector2) -> void:
 						FX.ring(w.fx_layer, p.position, 320, Color(0.85, 0.6, 1), 0.4)))
 		# ------------------------------------------------ 원소술사 · 원소
 		"ele_fire":
-			var pr := shoot(a, 0.0, true, "fireball", 750, 600, 0, 12)
+			var pr := shoot(a, 0.0, true, "ele_fire" if SheetFX.has("ele_fire_proj") else "fireball", 750, 600, 0, 12)
 			var m := _mul
 			pr.hit_fn = func(e):
 				var keep := _mul
 				_mul = m
 				var c: Vector2 = e.position
-				aoe(c, 95.0 * (1.0 + V("ee_big") / 100.0), d, true, Color(1, 0.55, 0.2))
+				var fr := 95.0 * (1.0 + V("ee_big") / 100.0)
+				aoe(c, fr, d, true, Color(1, 0.55, 0.2))
+				SheetFX.area(w.fx_layer, "ele_fire_hit", c, fr, 0.5)
 				if A("ee_split") > 0:   # 분열 화염구: 불씨 3개
 					for s in 3:
 						var p2 := _shoot_from(c, randf() * TAU, d * 0.3 * m, true, 160)
-						p2.spr = "fireball"
+						p2.spr = "ele_fire" if SheetFX.has("ele_fire_proj") else "fireball"
 						p2.scale_k = 0.4
 				_mul = keep
 				return 0.0
 		"ele_frost":
-			for e in aoe(p.position, 170.0 * (1.0 + V("ee_wr") / 100.0), d, true, Color(0.6, 0.85, 1)):
+			var frr := 170.0 * (1.0 + V("ee_wr") / 100.0)
+			SheetFX.area(w.fx_layer, "ele_frost_burst", p.position, frr, 0.7, true, 0.85)
+			for e in aoe(p.position, frr, d, true, Color(0.6, 0.85, 1)):
 				if A("ee_ice") > 0:
 					e.stun = maxf(e.stun, 1.0)
 				else:
@@ -1090,7 +1130,7 @@ func cast(i: int, aim: Vector2) -> void:
 			if e0 == null:
 				e0 = nearest(p.position, 520)
 			if e0:
-				FX.line(w.fx_layer, p.position + Vector2(0, -30), e0.position, Color(0.7, 0.85, 1), 3, 0.3, true)
+				_bolt(p.position + Vector2(0, -30), e0.position)
 				var done: Array = [e0]
 				var dm := d
 				hit(e0, dm, true)
@@ -1101,7 +1141,7 @@ func cast(i: int, aim: Vector2) -> void:
 					if nx == null:
 						break
 					dm *= fall
-					FX.line(w.fx_layer, cur.position, nx.position, Color(0.7, 0.85, 1), 3, 0.3, true)
+					_bolt(cur.position, nx.position)
 					hit(nx, dm, true)
 					done.append(nx)
 					cur = nx
@@ -1109,14 +1149,24 @@ func cast(i: int, aim: Vector2) -> void:
 			var c := clamp_to(p.position, aim, 600)
 			var mr := 190.0 * (1.3 if A("ee_huge") > 0 else 1.0)
 			FX.ring(w.fx_layer, c, mr, Color(1, 0.4, 0.2, 0.6), 0.85)
+			SheetFX.area(w.fx_layer, "ele_meteor_area", c, mr, 0.85 + (1.0 if A("ee_twin") > 0 else 0.0), false, 0.75, 1)   # 떨어질 자리: 달아오르는 용암 바닥
 			var m := _mul
 			for n in (2 if A("ee_twin") > 0 else 1):
+				if SheetFX.has("ele_meteor_fall"):   # 하늘에서 비스듬히 떨어지는 운석: 0.85초 뒤 바위가 가운데에 닿아요
+					var mw := 220.0 * (1.3 if A("ee_huge") > 0 else 1.0)
+					var land := c - Vector2(0.163, 0.2) * mw + Vector2(0, -10)   # 그림 속 바위가 칸 가운데보다 오른쪽 아래에 있어요
+					var go := func(): SheetFX.fly(w.fx_layer, "ele_meteor_fall", land - Vector2(0.7, 1.0).normalized() * 560.0, land, 0.85, mw)
+					if n == 0:
+						go.call()
+					else:
+						later(n * 1.0, go)
 				later(0.85 + n * 1.0, func():
 					var keep := _mul
 					_mul = m * (1.0 if n == 0 else 0.5)
 					aoe(c, mr, d, true, Color(1, 0.5, 0.2))
 					_mul = keep
 					FX.burst(w.fx_layer, c, Color(1, 0.5, 0.2), 30, 260)
+					SheetFX.area(w.fx_layer, "ele_meteor_hit", c, mr, 0.6, true)
 					w.shake(9))
 		# ------------------------------------------------ 원소술사 · 비전
 		"arc_missile":
@@ -1130,13 +1180,16 @@ func cast(i: int, aim: Vector2) -> void:
 		"arc_shield":
 			add_shield(V("ea_wsh") if A("ea_wsh") > 0 else 20.0, 2.0)   # 비전 보호막: 2초
 			p.buff["arcsh"] = 2.0
+			SheetFX.attach(p, "arc_shield", 125.0, 2.0, Vector2(0, -26), 0.7)   # 수정 구체
 			if A("ea_mirror") > 0:   # 마나 거울: 끝날 때 마력 폭발
 				later(2.0, func():
+					SheetFX.area(w.fx_layer, "arc_mirror_burst", p.position, 140.0, 0.45, true, 0.9)
 					aoe(p.position, 140, 1 + 0.5 * _ap(), true, Color(0.7, 0.6, 1)))
 		"arc_crush":
 			var cr := 200.0 * (1.0 + V("ea_er") / 100.0)
 			var got := _in(p.position, cr)
 			FX.ring(w.fx_layer, p.position, cr, Color(0.7, 0.6, 1), 0.4)
+			SheetFX.area(w.fx_layer, "arc_crush", p.position, cr, 0.5, true, 0.9)   # 마나의 검이 휘돌며 벰
 			FX.slash(w.fx_layer, p.position, a, 150, Color(0.75, 0.65, 1))
 			var d2 := 2 + 0.8 * _ad() + 2 + 0.8 * _ap()
 			for e in got:
@@ -1145,6 +1198,7 @@ func cast(i: int, aim: Vector2) -> void:
 			var burst: Array = []
 			for e in got:
 				FX.ring(w.fx_layer, e.position, 80, Color(0.6, 0.5, 1), 0.3)
+				later(0.15, func(): SheetFX.area(w.fx_layer, "arc_mana_hit", e.position + Vector2(0, -20), 80.0, 0.4, false, 0.85, 0))   # 마나 폭발
 				for e2 in _in(e.position, 80):
 					if not e2 in burst:
 						burst.append(e2)
@@ -1161,6 +1215,7 @@ func cast(i: int, aim: Vector2) -> void:
 			p.overflow_k = 0.3 + 0.1 * lvl
 			p.calc()
 			FX.ring(w.fx_layer, p.position, 110, Color(0.7, 0.6, 1), 0.7)
+			SheetFX.attach(p, "arc_overflow", 140.0, 10.0 + lvl + V("ea_flow"), Vector2(0, -12), 0.75, true)   # 몸에 두르는 푸른 불꽃
 			say("오버플로우", Color(0.8, 0.7, 1))
 			later(10.0 + lvl + V("ea_flow"), func(): p.calc())
 	# 빌드 패시브: 스킬을 쓸 때마다
@@ -1403,6 +1458,12 @@ func _dance(n: int, gap: float, r: float, d: float, splash := 0.0) -> void:
 			else:
 				hit(e, d, false)
 			_mul = keep
+			if splash > 0:   # 천검난무: 얽힌 칼날
+				SheetFX.play(w.fx_layer, "dual_storm", e.position + Vector2(0, -24), 2.0 * (splash + 30.0) / SheetFX.fill("dual_storm"), 0.35, 0.0, 1.0, 0.95, 5, 7, false)   # 흩어지는 칼날 잔상(6~8칸)만
+			elif s == n - 1:   # 칼춤 마지막 일격: X자 내려찍기
+				SheetFX.area(w.fx_layer, "dual_dance_last", e.position + Vector2(0, -20), 70.0, 0.4, false, 0.9, 0)
+			else:
+				SheetFX.area(w.fx_layer, "dual_dance_hit", e.position + Vector2(0, -20), 55.0, 0.3, false, 0.9, 0)
 			FX.slash(w.fx_layer, e.position + Vector2(0, -14), randf() * TAU, 30 + splash * 0.5, Color(0.9, 0.95, 1)))
 
 
@@ -1497,8 +1558,10 @@ func _missile(aim: Vector2, d: float, crit_d: float, true_dmg: bool) -> void:
 	if e0 == null:
 		e0 = nearest(p.position, 450)
 	var a := (aim - p.position).angle() if e0 == null else (e0.position - p.position).angle()
-	var pr: Projectile = p._shoot(a, d, true, "eorb", 820)
+	var pr: Projectile = p._shoot(a, d, true, "arc_missile" if SheetFX.has("arc_missile_proj") else "eorb", 820)
 	pr.max_dist = 470
+	pr.hit_fx = "arc_mana_hit"
+	pr.hit_fx_r = 34.0
 	pr.home = e0
 	pr.col = Color(0.7, 0.6, 1)
 	pr.hit_fn = func(e):

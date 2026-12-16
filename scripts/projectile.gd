@@ -27,11 +27,15 @@ var burn := false            # 몬스터 탄: 맞거나 떨어진 자리에 불�
 var slow_t := 0.0           # 몬스터 탄: 맞으면 이만큼 둔화 (보스 거미줄·모래 탄)
 var debuff := ""            # 몬스터 탄: 맞으면 상태 이상 (poison 독 · curse 회복 감소 · burn 화상 · blind 실명 · cold 추위)
 var debuff_v := 0.0
+var hit_fx := ""           # 맞을 때 터지는 그림 (art/fx/<이름>.png) · hit_fx_r: 그 크기 (반경)
+var hit_fx_r := 40.0
 var tag := ""              # 피해 집계 꼬리표 (만들 때의 world.dmg_tag: Q·W·E·R, 비면 기본 공격)
 
 var _dist := 0.0
 var _hit: Array = []
 var _fx: Texture2D
+var _sheet: Texture2D      # 8칸 그림 이펙트 (art/fx/<spr>_proj.png 가 있으면)
+var _age := 0.0
 
 
 func _ready() -> void:
@@ -41,6 +45,7 @@ func _ready() -> void:
 		Net.proj(self)
 	if spr != "":
 		_fx = DB.tex("res://art/heroes/fx.png")
+		_sheet = DB.tex("res://art/fx/%s_proj.png" % spr)
 
 
 func _physics_process(dt: float) -> void:
@@ -55,6 +60,7 @@ func _physics_process(dt: float) -> void:
 		var want := (home.position - position).angle()
 		var cur := vel.angle()
 		vel = Vector2.from_angle(rotate_toward(cur, want, turn * dt)) * vel.length()
+	_age += dt
 	var step := vel * dt
 	position += step
 	_dist += step.length()
@@ -94,6 +100,8 @@ func _physics_process(dt: float) -> void:
 					world.player.lifesteal(got)
 				if on_hit.is_valid():
 					on_hit.call(e)
+				if hit_fx != "":
+					SheetFX.area(world.fx_layer, hit_fx, e.position + Vector2(0, -24), hit_fx_r, 0.4, false, 0.9, 0)
 				if pierce <= 0:
 					queue_free()
 					return
@@ -120,13 +128,21 @@ func _physics_process(dt: float) -> void:
 
 func _draw() -> void:
 	draw_set_transform(Vector2(0, -16), vel.angle(), Vector2.ONE)   # 땅 위치는 그대로, 그림만 띄워요
-	if _fx and DB.fx_frames.has(spr):
+	if not from_player:   # 적 투사체: 어두운 받침 + 붉은 테두리 (밝은 바닥·눈 위에서도 잘 보이게)
+		var br := maxf(radius, 7.0) + 5.0
+		draw_circle(Vector2.ZERO, br + 3.0, Color(0, 0, 0, 0.45))
+		draw_circle(Vector2.ZERO, br, Color(0.08, 0.03, 0.05, 0.55))
+		draw_arc(Vector2.ZERO, br, 0, TAU, 20, Color(1, 0.32, 0.25, 0.95), 2.0, true)
+		draw_line(Vector2(-br - 2.0, 0), Vector2(-br - 14.0, 0), Color(1, 0.32, 0.25, 0.5), 3.0)   # 날아오는 방향 꼬리
+	if _sheet:   # 그림 이펙트: 3~8번째 칸을 반복 (앞 두 칸은 작아서)
+		SheetFX.draw_loop(self, _sheet, _age, 14.0, 92.0 * scale_k / 0.7, 2)
+	elif _fx and DB.fx_frames.has(spr):
 		var f: Array = DB.fx_frames[spr]
 		var k := scale_k
 		draw_texture_rect_region(_fx, Rect2(-f[2] * k / 2, -f[3] * k / 2, f[2] * k, f[3] * k), Rect2(f[0], f[1], f[2], f[3]))
 	else:
 		draw_circle(Vector2.ZERO, radius, Color(col, 0.35))
-		draw_circle(Vector2.ZERO, radius * 0.55, col)
+		draw_circle(Vector2.ZERO, radius * (0.7 if not from_player else 0.55), col)
 
 
 ## 불꽃 술사 탄: 떨어진 자리에 2.5초 불길 (0.5초마다 탄 피해의 20%)

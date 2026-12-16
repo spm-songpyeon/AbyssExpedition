@@ -331,6 +331,9 @@ func _attack(e: Node2D) -> void:
 	pr.magic = magic
 	pr.spr = spr
 	pr.col = col
+	if spr == "nec_arrow":   # 해골 궁수 화살: 맞으면 뼛조각이 튀어요
+		pr.hit_fx = "nec_arrow_hit"
+		pr.hit_fx_r = 34.0
 	pr.crit_ok = false
 	var sv := _src()
 	var dm: float = pr.dmg

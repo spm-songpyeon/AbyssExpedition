@@ -1,0 +1,172 @@
+class_name SheetFX
+extends Node2D
+## 그림 이펙트: 가로 8칸 그림(art/fx/*.png)을 한 번 재생하고 사라져요.
+## 스킬 이펙트 그림 (docs/스킬이펙트_요청문.md). 그림이 없으면 아무것도 안 해요 (원래 고리·파편 효과는 그대로).
+
+const N := 8
+const PATH := "res://art/fx/%s.png"
+
+var tex: Texture2D
+var life := 0.5
+var t := 0.0
+var wpx := 100.0      # 한 칸을 그릴 가로 크기 (px)
+var f0 := 0           # 재생할 칸 범위 (기본: 8칸 전부)
+var f1 := N - 1
+var loop_fps := 0.0     # > 0 이면 반복 재생 (몸에 붙는 방패·오라). life < 0 이면 지울 때까지
+var mv_a := Vector2.INF  # 날아가는 그림: a 에서 b 로 (life 동안)
+var mv_b := Vector2.ZERO
+
+
+static var _fill := {}   # 그림 이름 → 가장 크게 퍼진 칸에서 내용이 차지하는 가로 비율 (칸 폭 = 1)
+
+
+## 가장 크게 퍼진 칸의 내용 폭 / 칸 폭 (투명 여백 제외). 범위와 그림 크기를 맞출 때 써요
+static func fill(id: String) -> float:
+	if _fill.has(id):
+		return _fill[id]
+	var tx := DB.tex(PATH % id)
+	var best := 1.0
+	if tx:
+		var im := tx.get_image()
+		if im:
+			if im.is_compressed():
+				im.decompress()
+			var fw := im.get_width() / N
+			var mx := 0
+			var my := 0
+			var by := 0
+			for i in N:
+				var r := im.get_region(Rect2i(i * fw, 0, fw, im.get_height())).get_used_rect()
+				if r.size.x > mx:
+					mx = r.size.x
+					my = r.size.y
+					by = r.end.y
+			if mx > 0:
+				best = float(mx) / fw
+				_fill[id + ":h"] = float(my) / fw   # 같은 칸의 내용 높이 (칸 폭 = 1)
+				_fill[id + ":b"] = (float(by) - im.get_height() / 2.0) / fw   # 내용 아래 끝 (칸 가운데 기준)
+	_fill[id] = best
+	return best
+
+
+static func has(id: String) -> bool:
+	return DB.tex(PATH % id) != null
+
+
+## 범위 반경 r 에 딱 맞게: 가장 크게 퍼진 순간의 그림 폭 = 지름 2r
+## flat: 바닥에 깔리는 고리 — 원래 범위 고리(FX.ring)처럼 위아래 0.62 로 눌린 모양에 맞춰요
+## alpha: 불투명도 (보스 경고 장판이 비쳐 보이게 1 보다 작게)
+## ground: 바닥에 깔리는 그림 — 캐릭터·몬스터 아래에 그려요 (기본: flat 이면 바닥)
+static func area(parent: Node, id: String, p: Vector2, r: float, life_s: float = 0.5, flat: bool = false, alpha: float = 0.8, ground: int = -1) -> void:
+	var w := r * 2.0 / fill(id)
+	var sy := 1.0
+	var hh: float = float(_fill.get(id + ":h", 0.0)) * w
+	if flat and hh > 0.0:
+		sy = r * 2.0 * 0.62 / hh
+	var at := p
+	if ground == 1 and not flat and _fill.has(id + ":b"):   # 위에 불꽃이 붙은 바닥 그림: 아래 끝을 범위 고리 아래 끝(0.62r)에 맞춰요
+		at.y += r * 0.62 - float(_fill[id + ":b"]) * w
+	play(parent, id, at, w, life_s, 0.0, sy, alpha, 0, N - 1, (ground == 1) or (ground == -1 and flat))
+
+
+## id: 그림 이름 (예: ele_fire_hit) · p: 가운데 · w: 한 칸을 그릴 가로 크기 · life_s: 재생 시간
+## 몸에 붙어 반복 재생 (방패·오라·불 고리): node 를 따라다녀요. life_s < 0 이면 node 가 사라지거나 직접 지울 때까지
+## off: 발밑 기준 위치 · w: 칸 가로 크기 · behind: 몸 뒤(아래)에 그리기
+## 멀티: 붙는 그림은 각자 화면에서만 그려요 (상대 몸에 붙이려면 따로 동기화가 필요해요)
+static func attach(node: Node2D, id: String, w: float, life_s: float, off := Vector2(0, -40), alpha := 0.85, behind := false, fps := 12.0, sy := 1.0) -> SheetFX:
+	var tx := DB.tex(PATH % id)
+	if tx == null or not is_instance_valid(node):
+		return null
+	var f := SheetFX.new()
+	f.tex = tx
+	f.position = off
+	f.wpx = w
+	f.life = life_s
+	f.loop_fps = fps
+	f.modulate.a = alpha
+	f.scale.y = sy
+	f.z_index = -1 if behind else 1
+	node.add_child(f)
+	return f
+
+
+## 떨어지는 그림 (운석): life 동안 a → b 로 움직이며 8칸 재생. a·b 는 그림 가운데 자리
+static func fly(parent: Node, id: String, a: Vector2, b: Vector2, life_s: float, w: float) -> void:
+	var tx := DB.tex(PATH % id)
+	if tx == null:
+		return
+	if Net.send_ok():
+		Net.fx("sheetfly", [id, a, b, life_s, w])
+	var f := SheetFX.new()
+	f.tex = tx
+	f.position = a
+	f.mv_a = a
+	f.mv_b = b
+	f.wpx = w
+	f.life = life_s
+	f.z_index = 6   # 하늘에서 떨어져요: 캐릭터·경고 장판 위
+	parent.add_child(f)
+
+
+## 두 점을 잇는 줄기 (연쇄 번개): 그림 머리가 b 쪽. thick = 그릴 굵기(px) · 칸 a0~a1 만 재생
+static func beam(parent: Node, id: String, a: Vector2, b: Vector2, life_s: float = 0.3, thick: float = 70.0, a0: int = 0, a1: int = N - 1) -> void:
+	var tx := DB.tex(PATH % id)
+	if tx == null:
+		return
+	var w := a.distance_to(b) / fill(id)
+	var h := w * tx.get_height() / (tx.get_width() / float(N))
+	play(parent, id, (a + b) / 2.0, w, life_s, (b - a).angle(), thick / maxf(1.0, h), 1.0, a0, a1)
+
+
+static func play(parent: Node, id: String, p: Vector2, w: float, life_s: float = 0.5, rot: float = 0.0, sy: float = 1.0, alpha: float = 1.0, a0: int = 0, a1: int = N - 1, low: bool = false) -> SheetFX:
+	var tx := DB.tex(PATH % id)
+	if tx == null:
+		return null
+	if Net.send_ok():   # 멀티: 다른 사람 화면에도 같은 그림
+		Net.fx("sheet", [id, p, w, life_s, rot, sy, alpha, a0, a1, low])
+	var f := SheetFX.new()
+	f.tex = tx
+	f.position = p
+	f.rotation = rot
+	f.scale.y = sy
+	f.modulate.a = alpha
+	f.wpx = w
+	f.f0 = a0
+	f.f1 = a1
+	f.life = life_s
+	f.z_index = -24 if low else -5   # 효과 층(20) 안: 바닥 그림은 캐릭터(0) 아래 · 나머지도 보스 경고 장판(-4)보다 아래
+	parent.add_child(f)
+	return f
+
+
+## 반복 재생 한 칸 그리기 (투사체용): from 칸부터 N-1 칸까지 돌아요
+static func draw_loop(c: CanvasItem, tx: Texture2D, time_s: float, fps: float, w: float, from: int = 0) -> void:
+	var fw := tx.get_width() / float(N)
+	var fh := float(tx.get_height())
+	var i := from + int(time_s * fps) % (N - from)
+	var h := w * fh / fw
+	c.draw_texture_rect_region(tx, Rect2(-w / 2, -h / 2, w, h), Rect2(i * fw, 0, fw, fh))
+
+
+func _process(dt: float) -> void:
+	t += dt
+	if loop_fps > 0:
+		if life >= 0 and t >= life:
+			queue_free()
+			return
+		queue_redraw()
+		return
+	if mv_a != Vector2.INF:
+		position = mv_a.lerp(mv_b, minf(1.0, t / life))
+	if t >= life:
+		queue_free()
+		return
+	queue_redraw()
+
+
+func _draw() -> void:
+	var fw := tex.get_width() / float(N)
+	var fh := float(tex.get_height())
+	var i := (int(t * loop_fps) % N) if loop_fps > 0 else mini(f1, f0 + int(t / life * (f1 - f0 + 1)))
+	var h := wpx * fh / fw
+	draw_texture_rect_region(tex, Rect2(-wpx / 2, -h / 2, wpx, h), Rect2(i * fw, 0, fw, fh))

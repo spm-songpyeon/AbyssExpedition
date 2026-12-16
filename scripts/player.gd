@@ -953,6 +953,9 @@ func take_hit(raw: float, magic: bool, src: Node) -> void:
 			skills.bone_left = maxf(0.0, skills.bone_left - ab)
 			if skills.bone_left <= 0 and buff.has("bone"):
 				buff.erase("bone")   # 본 쉴드가 깨지면 뼛조각이 주변에 피해
+				if is_instance_valid(skills.bone_fx):
+					skills.bone_fx.queue_free()
+				SheetFX.area(world.fx_layer, "nec_bone_break", position, 130.0, 0.5, true, 0.9)
 				for e in skills._in(position, 130):
 					e.take_hit(2 + 0.4 * float(stats.ap), true, self, false)
 					if Game.al("nm_bjail") > 0:
