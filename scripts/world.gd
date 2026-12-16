@@ -132,7 +132,9 @@ func _ready() -> void:
 		if not Game.tut:
 			_build_salt_altar()
 		_build_hearths()
-		if not Game.tut:
+		if Game.tut:
+			_tut_chest()
+		else:
 			_build_chests()
 			_build_haz()
 			_build_gate()
@@ -2275,13 +2277,30 @@ func _build_chests() -> void:
 		if interacts.any(func(q): return q.pos.distance_to(p) < 130):
 			continue
 		placed.append(p)
-		var nd := Node2D.new()
-		nd.position = p
-		nd.process_mode = Node.PROCESS_MODE_ALWAYS
-		ent_layer.add_child(nd)
-		var a := {"pos": p, "kind": "chest", "used": false, "roll": roll, "g": g, "st": 0, "t0": 0, "node": nd, "label": "보물상자"}
-		nd.draw.connect(_draw_chest.bind(a))
-		interacts.append(a)
+		_make_chest(p, roll, g)
+
+
+func _make_chest(p: Vector2, roll: float, g: int) -> Dictionary:
+	var nd := Node2D.new()
+	nd.position = p
+	nd.process_mode = Node.PROCESS_MODE_ALWAYS
+	ent_layer.add_child(nd)
+	var a := {"pos": p, "kind": "chest", "used": false, "roll": roll, "g": g, "st": 0, "t0": 0, "node": nd, "label": "보물상자"}
+	nd.draw.connect(_draw_chest.bind(a))
+	interacts.append(a)
+	return a
+
+
+## 튜토리얼: 축복의 제단 옆에 보물상자 1개 (미믹 없이 골드)
+func _tut_chest() -> void:
+	for a in interacts.duplicate():
+		if a.kind != "altar":
+			continue
+		for o in [Vector2(190, 30), Vector2(-190, 30), Vector2(0, 170), Vector2(150, 140), Vector2(-150, 140)]:
+			var p: Vector2 = a.pos + o
+			if _open_spot(p, 34):
+				_make_chest(p, 0.2, 100)
+				return
 
 
 func _open_spot(p: Vector2, r: float) -> bool:

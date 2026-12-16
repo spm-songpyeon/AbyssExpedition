@@ -1,6 +1,6 @@
 extends Node
 ## 튜토리얼 (검투사 · 1분): 한 줄 길을 따라가며 해 보면서 배워요
-## 스킬 증강 고르기 → 이동 → 거미 3마리(Q) → 축복의 제단(G) → 필드 상점 → 거미 떼(E·R) → (다 잡으면 자동으로) 보스 앞 모닥불 → 보스(체력 1/10)
+## 스킬 증강 고르기 → 이동 → 거미 3마리(Q) → 축복의 제단(G) → 보물상자(G) → 필드 상점 → 거미 떼(E·R) → (다 잡으면 자동으로) 보스 앞 모닥불 → 보스(체력 1/10)
 ## 쓰러지지 않고(player.gd), 저장하지 않고(meta.gd), 끝나면 Game.tut_next 로 (캐릭터 선택 / 슬롯)
 ## 조작은 쓰는 대로 알아채요: 방향키를 누르면 방향키 조작, 땅을 클릭하면 마우스 조작으로 바꾸고 알려 줘요
 
@@ -16,6 +16,7 @@ var _mobs2: Array = []
 var _r1 := Vector2.ZERO
 var _r2 := Vector2.ZERO
 var _altar: Dictionary = {}
+var _chest: Dictionary = {}
 var _shop_seen := false
 var _notice := ["", "", 0.0]   # 큰 알림 [제목, 설명, 남은 시간]
 
@@ -27,7 +28,7 @@ var _mark: Node2D
 var _font: Font
 var _font_r: Font
 
-const N := 8
+const N := 9
 const GOLD := Color(1, 0.84, 0.42)
 
 
@@ -49,6 +50,8 @@ func _ready() -> void:
 	for a in world.interacts:
 		if a.kind == "altar":
 			_altar = a
+		elif a.kind == "chest":
+			_chest = a
 	var b = world.boss_ref
 	if b:   # 보스: 체력 1/10, 공격도 절반
 		b.mhp *= 0.1
@@ -129,10 +132,11 @@ func _hint() -> Array:
 		0: return ["앞으로 걸어가요", "왼쪽 조이스틱으로 움직여요" if tc else ("방향키로 걸어가요 · 땅을 클릭해도 돼요" if keys else "땅을 클릭하면 걸어가요 · 방향키도 돼요")]
 		1: return ["거미 3마리를 잡아요", "공격 버튼 · Q 버튼 (회전 베기)" if tc else ("Q 회전 베기 · 스킬은 가까운 몹을 알아서 노려요" if keys else "몹을 클릭하면 공격 · Q 회전 베기")]
 		2: return ["축복의 제단", "가까이 가서 G 버튼 → 축복 하나 고르기" if tc else "가까이 가서 G → 축복 하나 고르기"]
-		4: return ["거미 떼!", "E 돌진 · R 대지 분쇄 버튼으로 한꺼번에" if tc else ("E 돌진 · R 대지 분쇄 (가까운 몹 쪽으로)" if keys else "E 돌진은 커서 쪽으로 · R 대지 분쇄로 한꺼번에")]
-		3: return ["필드 상점 (대장간)", ("가까이 가서 상점 버튼" if tc else "가까이 가서 S") + "으로 열어 보세요 · 다 보면 Esc로 닫기"]
-		5: return ["보스 앞 모닥불", "몹을 다 잡으면 여기로 자동 이동 · G: 체력·마나 회복 · 찾아 두면 B로 순간이동"]
-		6:
+		5: return ["거미 떼!", "E 돌진 · R 대지 분쇄 버튼으로 한꺼번에" if tc else ("E 돌진 · R 대지 분쇄 (가까운 몹 쪽으로)" if keys else "E 돌진은 커서 쪽으로 · R 대지 분쇄로 한꺼번에")]
+		3: return ["보물상자", "가까이 가서 G 버튼으로 열기 · 골드·물약·마법의 돌이 나와요 (가끔 미믹!)" if tc else "가까이 가서 G로 열기 · 골드·물약·마법의 돌이 나와요 (가끔 미믹!)"]
+		4: return ["필드 상점 (대장간)", ("가까이 가서 상점 버튼" if tc else "가까이 가서 S") + "으로 열어 보세요 · 다 보면 Esc로 닫기"]
+		6: return ["보스 앞 모닥불", "몹을 다 잡으면 여기로 자동 이동 · G: 체력·마나 회복 · 찾아 두면 B로 순간이동"]
+		7:
 			var sp: Array = world.player.SPELLS   # 내가 고른 스펠 그대로 (처음엔 회복·점멸)
 			return ["보스 실케라", "바닥에 패턴이 보여요! 피하세요! · D %s · F %s" % [sp[0].n, sp[1].n]]
 	return ["준비 끝!", ""]
@@ -148,14 +152,15 @@ func _target() -> Vector2:
 					return e.position
 			return _r1
 		2: return _altar.get("pos", _r1)
-		4:
+		3: return _chest.get("pos", Vector2.INF)
+		5:
 			for e in _mobs2:
 				if is_instance_valid(e) and not e.dead:
 					return e.position
 			return _r2
-		3: return world.town_npc
-		5: return world.camp_fire
-		6:
+		4: return world.town_npc
+		6: return world.camp_fire
+		7:
 			var b = world.boss_ref
 			return b.position if b and is_instance_valid(b) else Vector2.INF
 	return Vector2.INF
@@ -184,13 +189,14 @@ func _process(dt: float) -> void:
 		0: next = p.position.distance_to(_r1) < 520
 		1: next = not _alive(_mobs1)
 		2: next = (_altar.is_empty() or _altar.used) and not hud.boons_open()
-		4: next = not _alive(_mobs2)
-		3:
+		3: next = _chest.is_empty() or (_chest.used and world.chest_fx == null)
+		5: next = not _alive(_mobs2)
+		4:
 			if hud.shop.visible:
 				_shop_seen = true
 			var np: Vector2 = world.town_npc
 			next = not hud.shop.visible and (np == Vector2.INF or _shop_seen or world.shop_uses > 0)
-		5:
+		6:
 			var cf: Vector2 = world.camp_fire
 			next = t > 3.0 and (cf == Vector2.INF or p.position.distance_to(cf) < 260 or p.position.x > cf.x + 200)
 	if next:
