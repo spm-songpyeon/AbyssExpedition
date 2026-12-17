@@ -57,6 +57,13 @@ static func has(id: String) -> bool:
 ## flat: 바닥에 깔리는 고리 — 원래 범위 고리(FX.ring)처럼 위아래 0.62 로 눌린 모양에 맞춰요
 ## alpha: 불투명도 (보스 경고 장판이 비쳐 보이게 1 보다 작게)
 ## ground: 바닥에 깔리는 그림 — 캐릭터·몬스터 아래에 그려요 (기본: flat 이면 바닥)
+## 가벼운 모드: 이 그림을 내 화면에서 건너뛸지 (남에게 보내는 건 그대로 보내요)
+## 1 = 다른 사람 효과(받은 것)만 건너뜀 · 2 = 모두 건너뜀. 스킬 효과 그림만 해당 (몬스터·보스 경고 표시는 그대로)
+static func skip() -> bool:
+	var lv: int = Game.lite_level()
+	return lv >= 2 or (lv == 1 and Net.mute > 0)
+
+
 static func area(parent: Node, id: String, p: Vector2, r: float, life_s: float = 0.5, flat: bool = false, alpha: float = 0.8, ground: int = -1) -> void:
 	var w := r * 2.0 / fill(id)
 	var sy := 1.0
@@ -75,7 +82,7 @@ static func area(parent: Node, id: String, p: Vector2, r: float, life_s: float =
 ## 멀티: 붙는 그림은 각자 화면에서만 그려요 (상대 몸에 붙이려면 따로 동기화가 필요해요)
 static func attach(node: Node2D, id: String, w: float, life_s: float, off := Vector2(0, -40), alpha := 0.85, behind := false, fps := 12.0, sy := 1.0) -> SheetFX:
 	var tx := DB.tex(PATH % id)
-	if tx == null or not is_instance_valid(node):
+	if tx == null or not is_instance_valid(node) or skip():
 		return null
 	var f := SheetFX.new()
 	f.tex = tx
@@ -97,6 +104,8 @@ static func fly(parent: Node, id: String, a: Vector2, b: Vector2, life_s: float,
 		return
 	if Net.send_ok():
 		Net.fx("sheetfly", [id, a, b, life_s, w])
+	if skip():
+		return
 	var f := SheetFX.new()
 	f.tex = tx
 	f.position = a
@@ -124,6 +133,8 @@ static func play(parent: Node, id: String, p: Vector2, w: float, life_s: float =
 		return null
 	if Net.send_ok():   # 멀티: 다른 사람 화면에도 같은 그림
 		Net.fx("sheet", [id, p, w, life_s, rot, sy, alpha, a0, a1, low])
+	if skip():
+		return null
 	var f := SheetFX.new()
 	f.tex = tx
 	f.position = p

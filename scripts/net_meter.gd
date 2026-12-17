@@ -68,6 +68,7 @@ func _text() -> String:
 		s += " · 되감기 " + _c(float(st.get("rew", 0)), 0, 2, str(int(st.get("rew", 0))))
 		if int(st.get("fail", 0)) > 0:
 			s += " · [color=#ff6a5a]실패 %d[/color]" % int(st.get("fail", 0))
+	s += " · 효과 " + ["모두 보기", "남의 것 줄임", "모두 줄임"][Game.lite_level()]
 	if _small:
 		return s + "  [color=#9c958a](눌러서 펼치기)[/color]"
 	var peers: Dictionary = st.get("peers", {})

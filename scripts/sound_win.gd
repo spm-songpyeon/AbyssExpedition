@@ -10,6 +10,14 @@ var font: Font
 var font_r: Font
 var sliders := {}
 var scr_btns := {}
+const LITE_ROWS := [[-1, "자동"], [0, "모두 보기"], [1, "남의 것 줄이기"], [2, "모두 줄이기"]]
+const LITE_TIPS := [
+	"자동: 웹판으로 여럿이 할 때만 다른 사람 스킬 효과를 줄여요. 혼자 할 땐 모두 보여요.",
+	"모두 보기: 모든 스킬 효과를 보여요.",
+	"남의 것 줄이기: 내 스킬 효과는 보이고, 다른 사람 스킬 효과 그림은 그리지 않아요.",
+	"모두 줄이기: 스킬 효과 그림을 그리지 않아요 (가장 가벼워요). 몬스터·보스 경고 표시는 그대로예요.",
+]
+var _lite_tip: Label
 const SCREEN_ROWS := [["window", "창모드"], ["borderless", "전체창모드"], ["full", "전체화면"]]
 
 
@@ -51,6 +59,16 @@ func _ready() -> void:
 	v.add_child(t)
 	v.add_child(_head("화면"))
 	v.add_child(_screen_row())
+	v.add_child(_head("그래픽 · 스킬 효과 (렉이 심하면 줄여 보세요)"))
+	v.add_child(_lite_row())
+	_lite_tip = Label.new()
+	_lite_tip.add_theme_font_override("font", font_r)
+	_lite_tip.add_theme_font_size_override("font_size", 13)
+	_lite_tip.add_theme_color_override("font_color", Color(0.7, 0.66, 0.6))
+	_lite_tip.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_lite_tip.custom_minimum_size = Vector2(430, 0)
+	v.add_child(_lite_tip)
+	_lite_tip.text = LITE_TIPS[Game.lite + 1]
 	v.add_child(_head("소리"))
 	for r in ROWS:
 		v.add_child(_row(str(r[0]), str(r[1])))
@@ -128,6 +146,32 @@ func _screen_row() -> Control:
 		b.add_theme_color_override("font_hover_pressed_color", GOLD)
 		b.pressed.connect(func(): Music.set_screen(key))
 		scr_btns[key] = b
+		h.add_child(b)
+	return h
+
+
+## 가벼운 모드: 네 버튼 중 하나 (누르면 바로 적용·저장)
+func _lite_row() -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 6)
+	var grp := ButtonGroup.new()
+	for r in LITE_ROWS:
+		var lv := int(r[0])
+		var b := Button.new()
+		b.text = str(r[1])
+		b.toggle_mode = true
+		b.button_group = grp
+		b.button_pressed = Game.lite == lv
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 38)
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_override("font", font)
+		b.add_theme_font_size_override("font_size", 15)
+		b.add_theme_color_override("font_pressed_color", GOLD)
+		b.add_theme_color_override("font_hover_pressed_color", GOLD)
+		b.pressed.connect(func():
+			Game.set_lite(lv)
+			_lite_tip.text = LITE_TIPS[lv + 1])
 		h.add_child(b)
 	return h
 

@@ -67,7 +67,32 @@ var touch := false
 const SETTINGS := "user://settings.cfg"
 
 
+## 가벼운 모드 (설정 창 · 그래픽): 스킬 효과 그림을 줄여 렉을 덜어요
+## -1 자동 (웹판 멀티면 남의 효과만 줄임) · 0 모두 보기 · 1 남의 효과 줄이기 · 2 모두 줄이기
+var lite := -1
+const LITE_FILE := "user://settings.cfg"
+
+
+func lite_level() -> int:
+	if lite >= 0:
+		return lite
+	return 1 if (Web.on and Net.online) else 0
+
+
+func set_lite(v: int) -> void:
+	lite = clampi(v, -1, 2)
+	if Meta.slot < 0 and OS.has_environment("AE_TEST"):   # 시험 중엔 저장하지 않아요
+		return
+	var cf := ConfigFile.new()
+	cf.load(LITE_FILE)
+	cf.set_value("gfx", "lite", lite)
+	cf.save(LITE_FILE)
+
+
 func _ready() -> void:
+	var lcf := ConfigFile.new()
+	if lcf.load(LITE_FILE) == OK:
+		lite = int(lcf.get_value("gfx", "lite", -1))
 	_setup_input()
 	touch = OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
 	var tf := Node.new()   # 터치 도우미: 두 번 톡 = 더블클릭, 손가락으로 목록 끌어 스크롤
