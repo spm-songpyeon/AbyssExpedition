@@ -468,3 +468,43 @@ window.abyssNet = (function () {
 	}
 	if (document.body) make(); else window.addEventListener('DOMContentLoaded', make);
 })();
+
+// ======================================================================
+// 키 넘겨주기: 게임(Godot)은 키를 게임 화면 칸(canvas)에서만 받아요.
+// 일반 브라우저로 claude.ai 에서 열면, 클릭해도 그 칸으로 입력 위치가 안 옮겨져서 키가 사라질 때가 있어요.
+// 그래서 키가 페이지 다른 곳으로 들어오면 잡아서 게임 화면 칸으로 넘겨주고, 클릭할 때마다 입력 위치를 게임 쪽으로 당겨요.
+// (글 쓰는 칸·한글 조합 칸으로 가는 키는 건드리지 않아요)
+// ======================================================================
+(function () {
+	'use strict';
+	function cv() { return document.getElementById('canvas'); }
+	function typing(t) {
+		if (!t || t.nodeType !== 1) return false;
+		const tag = t.tagName;
+		return tag === 'INPUT' || tag === 'TEXTAREA' || t.isContentEditable || !!(t.closest && t.closest('.ime'));
+	}
+	function grab() {
+		try { window.focus(); } catch (_) {}
+		const c = cv();
+		if (c && document.activeElement !== c && !typing(document.activeElement)) {
+			try { c.focus({ preventScroll: true }); } catch (_) {}
+		}
+	}
+	['keydown', 'keyup'].forEach(function (type) {
+		window.addEventListener(type, function (ev) {
+			if (ev.__abyss) return;
+			const c = cv();
+			if (!c || ev.target === c || typing(ev.target)) return;
+			const e2 = new KeyboardEvent(type, {
+				key: ev.key, code: ev.code, location: ev.location, repeat: ev.repeat,
+				ctrlKey: ev.ctrlKey, shiftKey: ev.shiftKey, altKey: ev.altKey, metaKey: ev.metaKey,
+				bubbles: true, cancelable: true,
+			});
+			e2.__abyss = true;
+			c.dispatchEvent(e2);
+			if (e2.defaultPrevented) ev.preventDefault();
+			grab();
+		}, true);
+	});
+	window.addEventListener('pointerdown', grab, true);
+})();
