@@ -129,3 +129,11 @@ func mail_send(d: Dictionary) -> void:
 func mail_delete(id: String) -> void:
 	if on:
 		_net.mailDelete(id)
+
+
+## 렉 측정기용 통신 수치 (브라우저가 1초마다 셈). 웹판이 아니면 빈 것
+func stats() -> Dictionary:
+	if not on or _net == null:
+		return {}
+	var d = JSON.parse_string(str(_net.stats()))
+	return d if d is Dictionary else {}

@@ -45,8 +45,12 @@ func feed(e: Dictionary) -> void:
 					return
 				_peers[id] = true
 				if not _host and id == 1 and _status == MultiplayerPeer.CONNECTION_CONNECTING:
+					# 방장을 찾았어요: 먼저 본 다른 참가자들까지 한꺼번에 알려요
+					# (방장보다 먼저 보인 사람을 빠뜨리면 그 사람과 서로 안 보였어요)
 					_status = MultiplayerPeer.CONNECTION_CONNECTED
-				if _status == MultiplayerPeer.CONNECTION_CONNECTED:
+					for pid in _peers:
+						peer_connected.emit(pid)
+				elif _status == MultiplayerPeer.CONNECTION_CONNECTED:
 					peer_connected.emit(id)
 			elif _peers.has(id):
 				_peers.erase(id)

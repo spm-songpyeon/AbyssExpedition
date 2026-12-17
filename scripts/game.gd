@@ -73,6 +73,9 @@ func _ready() -> void:
 	var tf := Node.new()   # 터치 도우미: 두 번 톡 = 더블클릭, 손가락으로 목록 끌어 스크롤
 	tf.set_script(load("res://scripts/touch_fix.gd"))
 	add_child(tf)
+	var nm := CanvasLayer.new()   # 멀티 렉 측정기 (멀티로 원정 중일 때만 보여요)
+	nm.set_script(load("res://scripts/net_meter.gd"))
+	add_child(nm)
 	var rot := CanvasLayer.new()   # 휴대폰을 세로로 들면 "가로로 돌려 주세요"
 	rot.layer = 300
 	rot.set_script(load("res://scripts/rotate_hint.gd"))

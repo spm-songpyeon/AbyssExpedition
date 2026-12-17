@@ -106,6 +106,8 @@ window.abyssNet = (function () {
 	const RTO = 900;
 	let sent = 0, progAt = 0, lastMin = -1;
 	let dirty = false;
+	// 렉 측정기 (게임 화면 구석): 1초마다 새로 세요
+	const M = { pres: 0, presFail: 0, bytes: 0, rew: 0, sentAt: {}, rtt: {}, hz: {}, cnt: {}, t0: Date.now(), out: null };
 
 	function reset() {
 		sent = 0; progAt = 0; lastMin = -1;
@@ -195,7 +197,7 @@ window.abyssNet = (function () {
 		state = {};
 		const r = [];
 		const now = Date.now();
-		if (outbox.length && (sent < outbox[0][0] - 1 || (sent >= outbox[0][0] && now - progAt > RTO))) { sent = outbox[0][0] - 1; progAt = now; }   // 되감기: 안 받은 것부터 다시
+		if (outbox.length && (sent < outbox[0][0] - 1 || (sent >= outbox[0][0] && now - progAt > RTO))) { if (sent >= outbox[0][0]) M.rew++; sent = outbox[0][0] - 1; progAt = now; }   // 되감기: 안 받은 것부터 다시
 		for (const e of outbox) { if (e[0] <= sent) continue; const l = e[2].length + 32; if (used + l > LIMIT) break; r.push(e); used += l; }
 		if (r.length) sent = r[r.length - 1][0];
 		if (outbox.length && outbox[outbox.length - 1][0] > sent) dirty = true;   // 더 보낼 게 남았어요
@@ -208,7 +210,10 @@ window.abyssNet = (function () {
 			u.push(...fx);
 		}
 		if (u.length) pr.u = [++uc, u];
-		R.presence(pr).catch(() => { dirty = true; });
+		M.pres++;
+		if (r.length) M.sentAt[r[r.length - 1][0]] = now;
+		try { M.bytes += JSON.stringify(pr).length; } catch (e) { }
+		R.presence(pr).catch(() => { dirty = true; M.presFail++; });
 	}
 
 	function deliver(pid, d) { ev({ t: 'pkt', f: pid, d }); }
@@ -224,6 +229,7 @@ window.abyssNet = (function () {
 			alive.add(pid);
 			if (seenPr[pid] === pr) continue;
 			seenPr[pid] = pr;
+			M.cnt[pid] = (M.cnt[pid] || 0) + 1;
 			const r = Array.isArray(pr.r) ? pr.r : [];
 			if (!known.has(pid)) {
 				known.add(pid);
@@ -247,7 +253,7 @@ window.abyssNet = (function () {
 				lastU[pid] = pr.u[0];
 				for (const e of pr.u[1] || []) if (e[0] === 0 || e[0] === myId) deliver(pid, e[1]);
 			}
-			for (const x of pr.a || []) if (x[0] === myId) { const v = x[1] | 0; if (v !== ackOf[pid]) ackAt[pid] = Date.now(); ackOf[pid] = v; }
+			for (const x of pr.a || []) if (x[0] === myId) { const v = x[1] | 0; if (v !== ackOf[pid]) { ackAt[pid] = Date.now(); if (M.sentAt[v]) M.rtt[pid] = Date.now() - M.sentAt[v]; } ackOf[pid] = v; }
 		}
 		for (const pid of [...known]) {
 			if (alive.has(pid)) continue;
@@ -402,10 +408,24 @@ window.abyssNet = (function () {
 		db.doc('mail/' + id).delete().then(() => ev({ t: 'mailmsg', ok: true, m: '우편을 회수했어요.' })).catch(() => ev({ t: 'mailmsg', ok: false, m: '회수 실패' }));
 	}
 
+	// 렉 측정기: 1초 동안 센 것 (게임이 0.5초마다 물어봐요)
+	function netStats() {
+		const now = Date.now(), dt = (now - M.t0) / 1000;
+		if (dt >= 1 || !M.out) {
+			const peers = {};
+			for (const pid of known) peers[pid] = { hz: Math.round((M.cnt[pid] || 0) / Math.max(dt, 0.001)), rtt: M.rtt[pid] | 0, behind: Math.max(0, seq - (ackOf[pid] | 0)) };
+			M.out = { up: Math.round(M.pres / Math.max(dt, 0.001)), fail: M.presFail, kb: Math.round(M.bytes / Math.max(dt, 0.001) / 102.4) / 10, rew: M.rew, ob: outbox.length, peers };
+			M.pres = 0; M.presFail = 0; M.bytes = 0; M.rew = 0; M.cnt = {}; M.t0 = now;
+			for (const k in M.sentAt) if (+k <= seq - 3000) delete M.sentAt[k];
+		}
+		return JSON.stringify(M.out);
+	}
+
 	return {
 		join: (code, id, name) => { join(String(code), id | 0, String(name)); },
 		leave: () => { leave(); },
 		send: (to, rel, d, ch) => send(to, !!rel, String(d), ch | 0),
+		stats: () => netStats(),
 		dbg: () => JSON.stringify({ ob: outbox.length, seq, ackOf, known: [...known], hidden: document.hidden, q: Q.length }),
 		poll: () => { pump(); if (!Q.length) return ''; const s = JSON.stringify(Q); Q.length = 0; return s; },
 		lobbyWatch: (on) => lobbyWatch(!!on), lobbySet: (c, j) => lobbySet(String(c), String(j)), lobbyClose: (c) => lobbyClose(String(c)),
