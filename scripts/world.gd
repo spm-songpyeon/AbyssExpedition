@@ -1582,7 +1582,7 @@ func net_pstate(peer: int, d: Array) -> void:
 	if g == null:
 		var info: Dictionary = Net.roster.get(peer, {})
 		g = Ghost.new()
-		g.setup(self, peer, str(info.get("h", "glad")), str(info.get("n", "동료")))
+		g.setup(self, peer, str(info.get("h", "glad")), str(info.get("n", "동료")), str(info.get("b", "")))
 		g.position = Vector2(d[0], d[1])
 		ent_layer.add_child(g)
 		others[peer] = g

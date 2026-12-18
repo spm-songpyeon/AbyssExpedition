@@ -25,13 +25,13 @@ var _pets: Array = []         # 소환수 그림자 (Summon.puppet)
 var ice: IceBox = null        # 얼어붙은 모습
 
 
-func setup(w: Node, id: int, h: String, name_s: String) -> void:
+func setup(w: Node, id: int, h: String, name_s: String, b := "") -> void:
 	world = w
 	peer = id
 	hero = h
 	nm = name_s
 	sprite = HeroSprite.new()
-	sprite.setup(h)
+	sprite.setup(h, b)
 	add_child(sprite)
 	ice = IceBox.new()
 	add_child(ice)

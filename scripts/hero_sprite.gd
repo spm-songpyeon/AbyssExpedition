@@ -61,11 +61,16 @@ func _enter_tree() -> void:
 	material = outline_mat()
 
 
-func setup(h: String) -> void:
+## 빌드마다 다른 새 SD 그림: 영웅 → {빌드: data/h2meta.json 의 이름} (없는 빌드는 영웅 기본 v2)
+const V2_BUILD := {"glad": {"great": "gladg"}}
+var _v2: Dictionary = {}
+func setup(h: String, b := "") -> void:
 	hero = h
 	_meta = DB.h2meta.get(h, {})
 	_tex = DB.tex("res://art/heroes/%s.png" % h) if _meta.has("a") else null   # 예전 그림 (새 SD 그림만 있는 영웅은 없어요)
-	_v2_tex = DB.tex("res://art/heroes/%s.png" % _meta.v2.tex) if _meta.has("v2") else null
+	var key: String = (V2_BUILD.get(h, {}) as Dictionary).get(b, h)
+	_v2 = (DB.h2meta.get(key, {}) as Dictionary).get("v2", _meta.get("v2", {}))
+	_v2_tex = DB.tex("res://art/heroes/%s.png" % _v2.tex) if not _v2.is_empty() else null
 
 
 func play_attack(dur: float) -> void:
@@ -190,7 +195,7 @@ func _draw() -> void:
 ## 새 SD 그림: 8방향 걷기 (8프레임, 10장/초) · 8방향 대기 (천천히 숨쉬기)
 ## 공격·스킬 그림은 아직 없어서, 그동안은 대기 그림이 살짝 커졌다 돌아와요
 func _draw_v2(d: int) -> void:
-	var V: Dictionary = _meta.v2
+	var V: Dictionary = _v2
 	var fr: Array
 	var sc := 1.0
 	if moving:

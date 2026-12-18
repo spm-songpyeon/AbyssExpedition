@@ -110,7 +110,7 @@ func setup(w: Node, h: String) -> void:
 	cs.shape = sh
 	add_child(cs)
 	sprite = HeroSprite.new()
-	sprite.setup(h)
+	sprite.setup(h, nbr)
 	sprite.nbr = nbr
 	add_child(sprite)
 	ice = IceBox.new()   # 얼어붙은 모습 (5막 추위)
@@ -133,6 +133,8 @@ func calc() -> void:
 		"gm": 0.0, "khB": 0.0, "km": 0.0,
 		"bas": 0.0, "skd": 0.0, "kh": 0.0, "healp": 0.0, "buffp": 0.0, "shp": 0.0, "xpm": 0.0,
 	}
+	if pas == "axes":   # 투척 도끼: 기본 공격이 도끼 던지기 (중거리)
+		s.rng = AXE_RNG
 	var asb := 0.0   # 공격 속도 보너스 (웹판 s.as)
 	# 대장간 아이템 (웹판 calc: for id of P.inv)
 	for id in Game.inv:
@@ -277,8 +279,9 @@ func calc() -> void:
 	stats = s
 
 
+const AXE_RNG := 260.0
 func is_melee() -> bool:
-	return int(def.get("melee", 0)) == 1
+	return int(def.get("melee", 0)) == 1 and pas != "axes"   # 투척 도끼 바바리안은 도끼를 던져요
 
 
 func skill_def(i: int) -> Dictionary:
@@ -705,11 +708,11 @@ func _land_attack() -> void:
 			for e in skills._in(c, 80):
 				e.take_hit(wd, true, self, false)
 			FX.ring(world.fx_layer, c, 80, Color(1, 0.95, 0.6), 0.35)
-		if pas == "axes" and atk_n % (3 if Game.al("ba_wrist") > 0 else 4) == 0:
-			_throw_axe(a)
 	else:
 		var magic := float(stats.ap) > float(stats.ad) and hero in ["nec", "ele", "pri", "bard"]
-		var spr: String = {"trk": "arrow", "sni": "bullet", "ele": "eorb", "nec": "spore", "gun": "bullet"}.get(hero, "")
+		var spr: String = {"trk": "arrow", "sni": "bullet", "ele": "eorb", "nec": "spore", "gun": "bullet", "barb": "axe"}.get(hero, "")
+		if hero == "barb" and SheetFX.has("barb_axe_proj"):   # 투척 도끼: 도는 손도끼 그림
+			spr = "barb_axe"
 		if hero in ["trk", "sni", "pri"] and SheetFX.has(hero + "_basic_proj"):   # 그림 이펙트가 있으면 그걸로
 			spr = hero + "_basic"
 		if magic:
@@ -736,6 +739,8 @@ func _land_attack() -> void:
 				get_tree().create_timer(0.05 * (n + 1)).timeout.connect(func():
 					if not dead and is_instance_valid(atk_to) and not atk_to.dead:
 						_basic_shot((atk_to.position - position).angle(), dmg * 0.6, magic, spr, crit_ok, shown))
+		if pas == "axes" and atk_n % (3 if Game.al("ba_wrist") > 0 else 4) == 0:   # 도끼 사냥꾼: 4번째마다 꿰뚫는 큰 도끼
+			_throw_axe(a)
 		# 다발 사격: 집중 사격 중 화살 추가
 		if buff.has("volley") and Game.al("tr_rm") > 0:
 			for n in int(Game.av("tr_rm", 0)):
@@ -746,9 +751,12 @@ func _basic_shot(a: float, dmg: float, magic: bool, spr: String, crit_ok: bool, 
 	var pr := _shoot(a, dmg, magic, spr, 620.0)
 	pr.max_dist = stats.rng + 120
 	pr.basic = true
-	if spr.ends_with("_basic") or spr == "trk_roll":
+	if spr.ends_with("_basic") or spr == "trk_roll" or spr == "barb_axe":
 		pr.hit_fx = spr + "_hit"
 		pr.hit_fx_r = 30.0
+	elif hero == "nec" and SheetFX.has("nec_basic_hit"):   # 강령술사 평타: 보라 폭발
+		pr.hit_fx = "nec_basic_hit"
+		pr.hit_fx_r = 28.0
 	pr.crit_ok = crit_ok
 	if Game.al("tr_home") > 0:
 		pr.home = atk_to
@@ -802,7 +810,7 @@ func _basic_shot(a: float, dmg: float, magic: bool, spr: String, crit_ok: bool, 
 
 ## 도끼 사냥꾼: 꿰뚫는 도끼를 던지고, 끝난 자리에 도끼가 떨어져요 (주우면 공속 +20%)
 func _throw_axe(a: float) -> void:
-	var pr := _shoot(a, (2 + float(stats.ad)) * (1.0 + Game.av("ba_heavy") / 100.0), false, "", 700.0)
+	var pr := _shoot(a, (2 + float(stats.ad)) * (1.0 + Game.av("ba_heavy") / 100.0), false, "barb_bigaxe" if SheetFX.has("barb_bigaxe_proj") else "axe", 700.0)
 	pr.max_dist = 400
 	pr.pierce = 99
 	pr.radius = 14
@@ -810,11 +818,14 @@ func _throw_axe(a: float) -> void:
 	pr.col = Color(0.85, 0.85, 0.9)
 	pr.on_hit = func(e): e.slow = maxf(e.slow, 1.0)
 	pr.on_end = func(at: Vector2): axes.append([at, 6.0])
+	if SheetFX.has("barb_axe_hit"):
+		pr.hit_fx = "barb_axe_hit"
+		pr.hit_fx_r = 40.0
 
 
 ## 무기 끝 (투사체가 나가는 곳): [앞으로 거리, 땅에서 높이] — 활·총구·지팡이 끝·손끝
 const MUZZLE := {"trk": [26.0, 30.0], "sni": [56.0, 30.0], "gun": [30.0, 28.0], "pri": [18.0, 52.0], "nec": [18.0, 52.0],
-	"ele": [24.0, 34.0], "bard": [20.0, 30.0], "pal": [20.0, 34.0]}
+	"ele": [24.0, 34.0], "bard": [20.0, 30.0], "pal": [20.0, 34.0], "barb": [20.0, 30.0]}
 func _shoot(a: float, dmg: float, magic: bool, spr: String, speed: float) -> Projectile:
 	var pr := Projectile.new()
 	pr.world = world

@@ -776,6 +776,9 @@ func cast(i: int, aim: Vector2) -> void:
 			for s in ([-0.12, 0.12] if A("nm_two") > 0 else [0.0]):
 				var pr := shoot(a + s, d, true, "nec_rot" if SheetFX.has("nec_rot_proj") else "spore", 800, 650, 99, 12)
 				pr.col = Color(0.6, 0.9, 0.4)
+				if SheetFX.has("nec_rot_hit"):
+					pr.hit_fx = "nec_rot_hit"
+					pr.hit_fx_r = 34.0
 				if A("nm_wshred") > 0:
 					pr.on_hit = func(e): e.shred(V("nm_wshred"), 4.0)
 		"nec_bone":
@@ -868,7 +871,7 @@ func cast(i: int, aim: Vector2) -> void:
 			hell.rng = 220
 			hell.rate = 1.0
 			hell.col = Color(1, 0.5, 0.15)
-			hell.spr = "fireball"
+			hell.spr = "nec_fire" if SheetFX.has("nec_fire_proj") else "fireball"   # 해골 불덩이
 			hell.aura_r = 110.0 * (1.0 + V("ns_aura") / 100.0)
 			if SheetFX.has("nec_hell_aura"):   # 정령 주변을 태우는 불 고리 (계속): 고리 폭 = 오라 지름
 				SheetFX.attach(hell, "nec_hell_aura", hell.aura_r * 2.0 / SheetFX.fill("nec_hell_aura"), -1.0, Vector2(0, 0), 0.8, true, 10.0)
@@ -891,6 +894,11 @@ func cast(i: int, aim: Vector2) -> void:
 		# ------------------------------------------------ 바바리안
 		"barb_cleave":
 			var got: Array = aoe(p.position, 170, d, false, Color(1, 0.6, 0.4)) if A("br_q360") > 0 else _cone(a, 170, deg_to_rad(55), d, false, Color(1, 0.6, 0.4))
+			if SheetFX.has("barb_cleave"):   # 내리쪼개는 붉은 초승달 + 갈라진 땅
+				if A("br_q360") > 0:
+					SheetFX.area(w.fx_layer, "barb_cleave", p.position + Vector2(0, -20), 170, 0.45)
+				else:
+					SheetFX.play(w.fx_layer, "barb_cleave", p.position + Vector2.from_angle(a) * 90 + Vector2(0, -30), 190, 0.45, 0.0, 1.0, 1.0, 0, 7, false)
 			if A("br_qls") > 0 and got.size() > 0:
 				heal(d * _mul * got.size() * V("br_qls") / 100.0 / p.res_mul())
 			if A("br_qst") > 0:
@@ -899,7 +907,10 @@ func cast(i: int, aim: Vector2) -> void:
 		"barb_thirst":
 			var td := 5.0 + V("br_wd")
 			p.buff["thirst"] = td
-			FX.ring(w.fx_layer, p.position, 60, Color(1, 0.3, 0.3), 0.5)
+			if SheetFX.has("barb_thirst"):   # 몸을 감싸는 붉은 불꽃 (지속 시간 동안)
+				SheetFX.attach(p, "barb_thirst", 96.0, td, Vector2(0, -34), 0.8)
+			else:
+				FX.ring(w.fx_layer, p.position, 60, Color(1, 0.3, 0.3), 0.5)
 			if A("br_waoe") > 0:   # 피의 폭풍: 1초마다 주변 공격력 피해, 피흡
 				var rr := V("br_waoe", 0)
 				var kk := V("br_waoe", 1) / 100.0
@@ -917,6 +928,9 @@ func cast(i: int, aim: Vector2) -> void:
 			p.buff["inv"] = 0.35
 			later(0.3, func():
 				teleport(c)
+				if SheetFX.has("barb_leap_hit"):   # 착지: 갈라진 땅 + 붉은 폭발
+					SheetFX.area(w.fx_layer, "barb_leap_crack", c, lr, 1.0, true, 0.9, 1)
+					SheetFX.area(w.fx_layer, "barb_leap_hit", c, lr, 0.5)
 				for e in aoe(c, lr, d, false, Color(1, 0.7, 0.4)):
 					if A("br_est") > 0:
 						e.stun = maxf(e.stun, 0.5)
@@ -931,6 +945,9 @@ func cast(i: int, aim: Vector2) -> void:
 			var wdur := 4.0 + V("br_rd")
 			var gap := 0.3 if A("br_rt") > 0 else 0.4
 			p.buff["whirl"] = wdur
+			var wsheet := SheetFX.has("barb_whirl")
+			if wsheet:   # 몸 둘레를 도는 붉은 회오리 (반경 150)
+				SheetFX.attach(p, "barb_whirl", 300.0 / SheetFX.fill("barb_whirl"), wdur, Vector2(0, -8), 0.8, true)
 			for n in int(wdur / gap):
 				later(gap * n, func():
 					var got := _in(p.position, 150)
@@ -940,7 +957,8 @@ func cast(i: int, aim: Vector2) -> void:
 						sum += hit(e, d * m, false)
 					if A("br_rls") > 0 and sum > 0:
 						heal(sum * 0.1 / p.res_mul())
-					FX.slash(w.fx_layer, p.position, randf() * TAU, 120, Color(1, 0.8, 0.6)))
+					if not wsheet:
+						FX.slash(w.fx_layer, p.position, randf() * TAU, 120, Color(1, 0.8, 0.6)))
 		"axe_boom":
 			if A("ba_twin") > 0:
 				_boomerang(a - 0.25, d)
@@ -954,9 +972,12 @@ func cast(i: int, aim: Vector2) -> void:
 					var e := nearest(p.position, 350)
 					if e == null:
 						return
-					var pr := shoot((e.position - p.position).angle(), d, false, "", 800, 400, 0, 12)
+					var pr := shoot((e.position - p.position).angle(), d, false, "barb_axe" if SheetFX.has("barb_axe_proj") else "axe", 800, 400, 0, 12)
 					pr.home = e
 					pr.col = Color(0.85, 0.85, 0.9)
+					if SheetFX.has("barb_axe_hit"):
+						pr.hit_fx = "barb_axe_hit"
+						pr.hit_fx_r = 30.0
 					if A("ba_rls") > 0:
 						var m := _mul
 						pr.hit_fn = func(x):
@@ -1701,6 +1722,11 @@ class Boom extends Node2D:
 		queue_redraw()
 
 	func _draw() -> void:
+		var tx := DB.tex("res://art/fx/barb_axe_proj.png")
+		if tx:   # 회전 도끼: 도는 손도끼 그림 (조금 크게)
+			draw_set_transform(Vector2(0, -18), 0.0, Vector2.ONE)
+			SheetFX.draw_loop(self, tx, t, 14.0, 78.0, 2)
+			return
 		draw_set_transform(Vector2(0, -18), t * 18.0, Vector2.ONE)
 		draw_line(Vector2(-12, 0), Vector2(12, 0), Color(0.5, 0.35, 0.2), 4)
 		draw_colored_polygon(PackedVector2Array([Vector2(6, -4), Vector2(16, -10), Vector2(16, 6), Vector2(6, 3)]), Color(0.85, 0.85, 0.9))

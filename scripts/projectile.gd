@@ -141,6 +141,15 @@ func _draw() -> void:
 			SheetFX.draw_loop(self, _sheet, _age, 14.0, 56.0, 2, 0.6)
 		else:
 			SheetFX.draw_loop(self, _sheet, _age, 14.0, 92.0 * scale_k / 0.7, 2)
+	elif spr == "axe":   # 던진 도끼: 빙글빙글 도는 손도끼 (큰 도끼는 radius 가 커요)
+		var k := maxf(radius, 6.0) / 6.0
+		draw_set_transform(Vector2(0, -ly), _age * 22.0, Vector2(k, k))
+		draw_line(Vector2(-9, 0), Vector2(9, 0), Color(0.15, 0.08, 0.04), 4.5)
+		draw_line(Vector2(-9, 0), Vector2(9, 0), Color(0.55, 0.33, 0.16), 2.5)
+		var head := PackedVector2Array([Vector2(4, -2), Vector2(12, -9), Vector2(15, 0), Vector2(12, 9), Vector2(4, 2)])
+		draw_colored_polygon(head, Color(0.78, 0.8, 0.86))
+		draw_polyline(head + PackedVector2Array([head[0]]), Color(0.2, 0.2, 0.25), 1.2)
+		draw_line(Vector2(12, -8), Vector2(14.5, 0), Color(1, 1, 1, 0.9), 1.5)
 	elif _fx and DB.fx_frames.has(spr):
 		var f: Array = DB.fx_frames[spr]
 		var k := scale_k

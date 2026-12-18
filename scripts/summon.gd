@@ -334,6 +334,13 @@ func _attack(e: Node2D) -> void:
 	if spr == "nec_arrow":   # 해골 궁수 화살: 맞으면 뼛조각이 튀어요
 		pr.hit_fx = "nec_arrow_hit"
 		pr.hit_fx_r = 34.0
+	elif spr == "nec_fire":   # 지옥불 정령: 보라·초록 불꽃이 터져요
+		pr.hit_fx = "nec_fire_hit"
+		pr.hit_fx_r = 38.0
+		pr.scale_k = 0.42   # 작은 해골 불덩이
+	elif kind == "banshee" and SheetFX.has("nec_banshee_hit"):   # 밴시: 유령이 퍼져요
+		pr.hit_fx = "nec_banshee_hit"
+		pr.hit_fx_r = 36.0
 	pr.crit_ok = false
 	var sv := _src()
 	var dm: float = pr.dmg

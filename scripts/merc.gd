@@ -78,7 +78,8 @@ func setup(w: Node, hero: String, build_i: int, i: int) -> void:
 	cs.shape = sh
 	add_child(cs)
 	sprite = HeroSprite.new()
-	sprite.setup(h)
+	var bl: Array = DB.builds.get(h, [])
+	sprite.setup(h, str(bl[bi].id) if bi < bl.size() else "")
 	sprite.scale_k = 0.92
 	add_child(sprite)
 	calc()
