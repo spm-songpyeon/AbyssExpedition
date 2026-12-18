@@ -689,7 +689,11 @@ func _land_attack() -> void:
 		var magic := pas == "weight"
 		if magic:
 			dmg = (float(stats.ap) * 0.6 + float(stats.ad)) * (1.0 + basic_bonus())
-		FX.slash(world.fx_layer, position + Vector2(cos(a), sin(a)) * 26 + Vector2(0, -14), a, 26, Color(1, 0.9, 0.7))
+		var cone := ("glad_great_basic_cone" if Game.build == "great" else "glad_dual_basic") if hero == "glad" else ""
+		if cone != "" and SheetFX.has(cone):
+			SheetFX.play(world.fx_layer, cone, position + Vector2(cos(a), sin(a)) * 40 + Vector2(0, -20), 90.0 if Game.build == "great" else 80.0, 0.25, a, 1.0, 0.95)
+		else:
+			FX.slash(world.fx_layer, position + Vector2(cos(a), sin(a)) * 26 + Vector2(0, -14), a, 26, Color(1, 0.9, 0.7))
 		var tg: Enemy = atk_to
 		lifesteal(tg.take_hit(dmg, magic, self, crit_ok, shown))
 		if buff.has("slowsong"):
@@ -706,6 +710,8 @@ func _land_attack() -> void:
 	else:
 		var magic := float(stats.ap) > float(stats.ad) and hero in ["nec", "ele", "pri", "bard"]
 		var spr: String = {"trk": "arrow", "sni": "bullet", "ele": "eorb", "nec": "spore", "gun": "bullet"}.get(hero, "")
+		if hero in ["trk", "sni", "pri"] and SheetFX.has(hero + "_basic_proj"):   # 그림 이펙트가 있으면 그걸로
+			spr = hero + "_basic"
 		if magic:
 			dmg = float(stats.ap) * 0.6 + dmg
 		dmg *= range_mul(atk_to)
@@ -718,12 +724,13 @@ func _land_attack() -> void:
 				extra_k = Game.av("tr_wd") / 100.0
 		for n in shots:
 			var d2 := dmg if n == 0 else dmg * extra_k
+			var spr2 := "trk_roll" if n > 0 and hero == "trk" and SheetFX.has("trk_roll_proj") else spr
 			if pas == "twin":
 				var tk := Game.av("gt_hit") / 100.0 if Game.al("gt_hit") > 0 else 0.6
 				for t in 2:
 					_basic_shot(a + (t - 0.5) * 0.06, d2 * tk, magic, spr, crit_ok, shown)
 			else:
-				_basic_shot(a + n * 0.08, d2, magic, spr, crit_ok, shown)
+				_basic_shot(a + n * 0.08, d2, magic, spr2, crit_ok, shown)
 		if hero == "gun" and atk_n % 5 == 0:   # 핵심 룬 총잡이의 리듬: 5번째마다 추가 탄환 (60%)
 			for n in int(Meta.core_v("c_gun")):
 				get_tree().create_timer(0.05 * (n + 1)).timeout.connect(func():
@@ -739,6 +746,9 @@ func _basic_shot(a: float, dmg: float, magic: bool, spr: String, crit_ok: bool, 
 	var pr := _shoot(a, dmg, magic, spr, 620.0)
 	pr.max_dist = stats.rng + 120
 	pr.basic = true
+	if spr.ends_with("_basic") or spr == "trk_roll":
+		pr.hit_fx = spr + "_hit"
+		pr.hit_fx_r = 30.0
 	pr.crit_ok = crit_ok
 	if Game.al("tr_home") > 0:
 		pr.home = atk_to
@@ -784,7 +794,10 @@ func _basic_shot(a: float, dmg: float, magic: bool, spr: String, crit_ok: bool, 
 			var bk := 1.0 + (Game.av("sn_rp") / 100.0 if buff.has("bomb") else 0.0)   # 전술 지휘: 전략 폭격 중 과충전 폭발 피해 +
 			for x in skills._in(e.position, boom_r):
 				x.take_hit((4 + 0.8 * float(stats.ap)) * bk, true, self, false)
-			FX.ring(world.fx_layer, e.position, boom_r, Color(0.5, 0.85, 1), 0.4)
+			if SheetFX.has("sni_overcharge_hit"):
+				SheetFX.area(world.fx_layer, "sni_overcharge_hit", e.position, boom_r, 0.45)
+			else:
+				FX.ring(world.fx_layer, e.position, boom_r, Color(0.5, 0.85, 1), 0.4)
 
 
 ## 도끼 사냥꾼: 꿰뚫는 도끼를 던지고, 끝난 자리에 도끼가 떨어져요 (주우면 공속 +20%)
@@ -799,10 +812,15 @@ func _throw_axe(a: float) -> void:
 	pr.on_end = func(at: Vector2): axes.append([at, 6.0])
 
 
+## 무기 끝 (투사체가 나가는 곳): [앞으로 거리, 땅에서 높이] — 활·총구·지팡이 끝·손끝
+const MUZZLE := {"trk": [26.0, 30.0], "sni": [56.0, 30.0], "gun": [30.0, 28.0], "pri": [18.0, 52.0], "nec": [18.0, 52.0],
+	"ele": [24.0, 34.0], "bard": [20.0, 30.0], "pal": [20.0, 34.0]}
 func _shoot(a: float, dmg: float, magic: bool, spr: String, speed: float) -> Projectile:
 	var pr := Projectile.new()
 	pr.world = world
-	pr.position = position + Vector2(cos(a), sin(a)) * 10
+	var mz: Array = MUZZLE.get(hero, [10.0, 16.0])
+	pr.position = position + Vector2(cos(a), sin(a)) * float(mz[0])
+	pr.lift = float(mz[1])
 	pr.vel = Vector2(cos(a), sin(a)) * speed
 	pr.dmg = dmg
 	pr.magic = magic

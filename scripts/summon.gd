@@ -365,6 +365,9 @@ func _draw() -> void:
 	var c := col.lightened(0.4) if _flash > 0 else col
 	if _hurt > 0:
 		c = Color(1, 0.35, 0.3)
+	if kind == "turret" and _draw_turret(a):
+		_draw_bars()
+		return
 	match kind:
 		"turret":
 			draw_rect(Rect2(-12, -14, 24, 14), Color(0.3, 0.3, 0.36, a))
@@ -388,6 +391,30 @@ func _draw() -> void:
 			draw_circle(Vector2(2, -32), 1.5, Color(c, a))
 			draw_line(Vector2(6, -28), Vector2(9, -12), Color(0.5, 0.35, 0.2, a), 2)
 	_draw_bars()
+
+
+## 포탑 그림 (art/fx/mag_turret_summon.png 8칸): 1~3칸 설치 · 8칸 서 있는 몸 · 쏠 때 4~6칸 · 끝날 때 7칸 연기
+## 그림 속 포탑은 오른쪽을 봐요 → 왼쪽 적을 쏘면 좌우를 뒤집어요. 칸마다 포탑 크기가 달라서 칸별로 그릴 폭을 맞춰요
+const TURRET_W := [353.0, 240.0, 231.0, 205.0, 205.0, 205.0, 236.0, 238.0]   # 포탑 몸이 늘 60px 쯤 되게 (칸마다 몸 크기가 달라요)
+func _draw_turret(a: float) -> bool:
+	var tx := DB.tex("res://art/fx/mag_turret_summon.png")
+	if tx == null:
+		return false
+	var i := 7
+	if _t < 0.36:
+		i = mini(2, int(_t / 0.12))
+	elif life > 0 and life - _t < 0.35:
+		i = 6
+	elif _t - _fT < 0.24:
+		i = 3 + mini(2, int((_t - _fT) / 0.08))
+	var fw := tx.get_width() / 8.0
+	var fh := float(tx.get_height())
+	var w: float = TURRET_W[i]
+	var h := w * fh / fw
+	draw_set_transform(Vector2(0, -14), 0, Vector2(-1 if cos(face) < 0 else 1, 1))
+	draw_texture_rect_region(tx, Rect2(-w / 2, -h / 2, w, h), Rect2(i * fw, 0, fw, fh), Color(1, 1, 1, a))
+	draw_set_transform(Vector2.ZERO)
+	return true
 
 
 ## 다쳤으면 작은 체력 막대 (머리 위)

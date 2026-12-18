@@ -36,6 +36,7 @@ var _hit: Array = []
 var _fx: Texture2D
 var _sheet: Texture2D      # 8칸 그림 이펙트 (art/fx/<spr>_proj.png 가 있으면)
 var _age := 0.0
+var lift := 16.0           # 그림을 땅에서 띄우는 높이. 영웅이 쏘면 무기 끝 높이에서 시작해 0.18초 동안 16 으로 내려와요
 
 
 func _ready() -> void:
@@ -127,7 +128,8 @@ func _physics_process(dt: float) -> void:
 
 
 func _draw() -> void:
-	draw_set_transform(Vector2(0, -16), vel.angle(), Vector2.ONE)   # 땅 위치는 그대로, 그림만 띄워요
+	var ly := lerpf(lift, 16.0, clampf(_age / 0.18, 0.0, 1.0))
+	draw_set_transform(Vector2(0, -ly), vel.angle(), Vector2.ONE)   # 땅 위치는 그대로, 그림만 띄워요
 	if not from_player:   # 적 투사체: 어두운 받침 + 붉은 테두리 (밝은 바닥·눈 위에서도 잘 보이게)
 		var br := maxf(radius, 7.0) + 5.0
 		draw_circle(Vector2.ZERO, br + 3.0, Color(0, 0, 0, 0.45))
@@ -135,7 +137,10 @@ func _draw() -> void:
 		draw_arc(Vector2.ZERO, br, 0, TAU, 20, Color(1, 0.32, 0.25, 0.95), 2.0, true)
 		draw_line(Vector2(-br - 2.0, 0), Vector2(-br - 14.0, 0), Color(1, 0.32, 0.25, 0.5), 3.0)   # 날아오는 방향 꼬리
 	if _sheet:   # 그림 이펙트: 3~8번째 칸을 반복 (앞 두 칸은 작아서)
-		SheetFX.draw_loop(self, _sheet, _age, 14.0, 92.0 * scale_k / 0.7, 2)
+		if basic:   # 평타 화살·총알: 작고 얇게
+			SheetFX.draw_loop(self, _sheet, _age, 14.0, 56.0, 2, 0.6)
+		else:
+			SheetFX.draw_loop(self, _sheet, _age, 14.0, 92.0 * scale_k / 0.7, 2)
 	elif _fx and DB.fx_frames.has(spr):
 		var f: Array = DB.fx_frames[spr]
 		var k := scale_k

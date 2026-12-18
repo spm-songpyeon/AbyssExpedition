@@ -579,7 +579,7 @@ func _fx(key: String, fn: String, args: Array) -> void:
 		"slash": FX.slash(L, args[0], args[1], args[2], args[3])
 		"line": FX.line(L, args[0], args[1], args[2], args[3], args[4], args[5])
 		"beam": FX.beam(L, args[0], args[1], args[2])
-		"sheetfly": SheetFX.fly(L, args[0], args[1], args[2], args[3], args[4])
+		"sheetfly": SheetFX.fly(L, args[0], args[1], args[2], args[3], args[4], float(args[5]) if args.size() > 5 else 0.0)
 		"sheet": SheetFX.play(L, args[0], args[1], args[2], args[3], args[4], args[5], args[6], args[7], args[8], args[9])
 	mute -= 1
 

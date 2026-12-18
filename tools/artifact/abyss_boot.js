@@ -334,7 +334,7 @@ window.abyssNet = (function () {
 	}
 	const num = (v) => Math.max(0, Math.min(1e6, +v || 0) | 0);
 	function mailPush() {
-		const box = MAIL.list.filter((d) => mine(d.m)).map((d) => ({
+		const box = MAIL.list.filter((d) => mine(d.m) && !(d.m.ch && MAIL.claim[d.id])).map((d) => ({
 			id: d.id, title: String(d.m.title || '운영자 우편').slice(0, 60), body: String(d.m.body || '').slice(0, 400),
 			b: num(d.m.badges), sh: num(d.m.shards), cs: num(d.m.cshards), t: +(d.m.at || d.m.t) || 0, exp: +d.m.exp || 0, got: MAIL.claim[d.id] || null,
 		})).sort((x, y) => y.t - x.t);
@@ -381,6 +381,8 @@ window.abyssNet = (function () {
 	async function mailCode(text) {
 		const h = await hash(text);
 		const hit = h && MAIL.list.find((d) => d.m.ch === h && live(d.m));
+		const used = h && MAIL.list.find((d) => d.m.ch === h && MAIL.claim[d.id]);
+		if (used) { ev({ t: 'mailmsg', ok: false, m: '이미 사용한 쿠폰입니다.' }); return; }
 		if (!hit) { ev({ t: 'mailmsg', ok: false, m: '올바르지 않거나 기한이 지난 쿠폰 코드예요.' }); return; }
 		if (!MAIL.codes.includes(h)) { MAIL.codes.push(h); lset('abyss-mailcode', JSON.stringify(MAIL.codes)); }
 		ev({ t: 'mailmsg', ok: true, m: '쿠폰이 등록됐어요. 우편을 확인하세요.' });

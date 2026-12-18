@@ -98,12 +98,12 @@ static func attach(node: Node2D, id: String, w: float, life_s: float, off := Vec
 
 
 ## 떨어지는 그림 (운석): life 동안 a → b 로 움직이며 8칸 재생. a·b 는 그림 가운데 자리
-static func fly(parent: Node, id: String, a: Vector2, b: Vector2, life_s: float, w: float) -> void:
+static func fly(parent: Node, id: String, a: Vector2, b: Vector2, life_s: float, w: float, rot := 0.0) -> void:
 	var tx := DB.tex(PATH % id)
 	if tx == null:
 		return
 	if Net.send_ok():
-		Net.fx("sheetfly", [id, a, b, life_s, w])
+		Net.fx("sheetfly", [id, a, b, life_s, w, rot])
 	if skip():
 		return
 	var f := SheetFX.new()
@@ -113,6 +113,7 @@ static func fly(parent: Node, id: String, a: Vector2, b: Vector2, life_s: float,
 	f.mv_b = b
 	f.wpx = w
 	f.life = life_s
+	f.rotation = rot
 	f.z_index = 6   # 하늘에서 떨어져요: 캐릭터·경고 장판 위
 	parent.add_child(f)
 
@@ -151,11 +152,11 @@ static func play(parent: Node, id: String, p: Vector2, w: float, life_s: float =
 
 
 ## 반복 재생 한 칸 그리기 (투사체용): from 칸부터 N-1 칸까지 돌아요
-static func draw_loop(c: CanvasItem, tx: Texture2D, time_s: float, fps: float, w: float, from: int = 0) -> void:
+static func draw_loop(c: CanvasItem, tx: Texture2D, time_s: float, fps: float, w: float, from: int = 0, hk := 1.0) -> void:
 	var fw := tx.get_width() / float(N)
 	var fh := float(tx.get_height())
 	var i := from + int(time_s * fps) % (N - from)
-	var h := w * fh / fw
+	var h := w * fh / fw * hk
 	c.draw_texture_rect_region(tx, Rect2(-w / 2, -h / 2, w, h), Rect2(i * fw, 0, fw, fh))
 
 
