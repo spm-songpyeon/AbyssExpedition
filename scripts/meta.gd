@@ -390,3 +390,47 @@ func settle(win: bool) -> Dictionary:
 		save()
 		clear_run()
 	return {"got": got, "total": badges()}
+
+
+# ------------------------------------------------------------------ 저장 코드 (exe ↔ 웹 옮기기)
+## 슬롯 하나를 글자 한 줄로: "AE1-" + 검사 8자리 + "-" + base64(gzip(JSON)). 손으로 고치면 검사가 틀려 거절돼요.
+const CODE_SALT := "abyss-save:"
+
+
+func export_code(i: int) -> String:
+	var d = peek(i)
+	if d == null:
+		return ""
+	var r = d.get("run")
+	d.erase("run")
+	var raw := JSON.stringify({"v": 1, "m": d, "r": r}).to_utf8_buffer()
+	var b := Marshalls.raw_to_base64(raw.compress(FileAccess.COMPRESSION_GZIP))
+	return "AE1-%s-%s" % [(CODE_SALT + b).sha256_text().substr(0, 8), b]
+
+
+## 코드를 그 슬롯에 덮어써요. 잘 되면 "", 안 되면 이유를 돌려줘요.
+func import_code(i: int, t: String) -> String:
+	var s := ""
+	for ch in t:
+		if ch not in " \t\r\n":
+			s += ch
+	if not s.begins_with("AE1-") or s.length() < 14 or s[12] != "-":
+		return "저장 코드가 아니에요. AE1- 로 시작하는 코드를 통째로 붙여 넣어 주세요."
+	var b := s.substr(13)
+	if (CODE_SALT + b).sha256_text().substr(0, 8) != s.substr(4, 8):
+		return "코드가 잘렸거나 바뀌었어요. 다시 복사해 주세요."
+	var z := Marshalls.base64_to_raw(b)
+	var raw := z.decompress_dynamic(4 << 20, FileAccess.COMPRESSION_GZIP) if z.size() > 0 else PackedByteArray()
+	var v = JSON.parse_string(raw.get_string_from_utf8()) if raw.size() > 0 else null
+	if not (v is Dictionary) or not (v.get("m") is Dictionary) or not v.m.has("badges"):
+		return "코드를 읽지 못했어요. 다시 복사해 주세요."
+	var m: Dictionary = _fix(v.m)
+	_write(_path(i), m)
+	var rp := _rpath(i)
+	if v.get("r") is Dictionary:
+		_write(rp, _fix(v.r))
+	elif FileAccess.file_exists(rp):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(rp))
+	if i == slot:
+		use_slot(i)
+	return ""

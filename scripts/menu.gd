@@ -775,6 +775,10 @@ func _slot_card(i: int) -> Control:
 				get_tree().change_scene_to_file("res://scenes/world.tscn")
 			else:
 				get_tree().change_scene_to_file("res://scenes/title.tscn"), true))
+		var im := _small_btn("저장 코드로 불러오기", func(): _code_dlg(i, false))
+		im.add_theme_font_size_override("font_size", 13)
+		im.custom_minimum_size = Vector2(0, 30)
+		v.add_child(im)
 		return p
 	var bd := HBoxContainer.new()
 	bd.add_theme_constant_override("separation", 6)
@@ -835,6 +839,15 @@ func _slot_card(i: int) -> Control:
 		v.add_child(_wide_btn("원정 준비", func():
 			Meta.use_slot(i)
 			get_tree().change_scene_to_file("res://scenes/title.tscn"), true))
+	var cr := HBoxContainer.new()
+	cr.add_theme_constant_override("separation", 6)
+	for it in [["저장 코드 복사", true], ["코드로 덮어쓰기", false]]:
+		var cb := _small_btn(it[0], func(): _code_dlg(i, it[1]))
+		cb.add_theme_font_size_override("font_size", 13)
+		cb.custom_minimum_size = Vector2(0, 30)
+		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		cr.add_child(cb)
+	v.add_child(cr)
 	var dk := "del%d" % i
 	var del := _small_btn("정말 지울까요? 되돌릴 수 없어요" if _arm == dk else "슬롯 지우기", func():
 		if _arm != dk:
@@ -859,3 +872,90 @@ func _wide_btn(t: String, cb: Callable, main := false) -> Button:
 	if main:
 		b.add_theme_color_override("font_color", GOLD)
 	return b
+
+
+# ------------------------------------------------------------------ 저장 코드 창 (exe ↔ 웹 옮기기)
+var _cdlg: Control = null
+
+
+func _code_dlg(i: int, out: bool) -> void:
+	if _cdlg:
+		_cdlg.queue_free()
+	_cdlg = Control.new()
+	_cdlg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_cdlg.mouse_filter = Control.MOUSE_FILTER_STOP
+	_slots.add_child(_cdlg)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.6)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_cdlg.add_child(dim)
+	var root := _panel_root(Vector2(820, 400), "슬롯 %d · %s" % [i + 1, "저장 코드 복사" if out else "저장 코드 불러오기"])
+	remove_child(root)
+	_cdlg.add_child(root)
+	var psb: StyleBoxFlat = root.get_child(0).get_theme_stylebox("panel").duplicate()
+	psb.bg_color = Color(0.09, 0.075, 0.06)
+	root.get_child(0).add_theme_stylebox_override("panel", psb)
+	var body: VBoxContainer = root.get_meta("body")
+	body.add_child(_label("이 코드를 복사해서 다른 곳(exe ↔ 웹판)의 저장 슬롯 화면에서 '저장 코드로 불러오기'에 붙여 넣으면 이 슬롯이 그대로 옮겨져요." if out
+		else "다른 곳에서 복사한 저장 코드를 아래 칸에 붙여 넣어 주세요 (Ctrl+V). 불러오면 이 슬롯의 기록은 코드 내용으로 바뀌어요.", 14, DIM, false, font_r))
+	body.get_child(-1).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var te := TextEdit.new()
+	te.custom_minimum_size = Vector2(780, 170)
+	te.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	te.add_theme_font_size_override("font_size", 13)
+	te.add_theme_font_override("font", font_r)
+	var tsb := StyleBoxFlat.new()
+	tsb.bg_color = Color(0.04, 0.035, 0.03)
+	tsb.border_color = EDGE
+	tsb.set_border_width_all(1)
+	tsb.set_content_margin_all(8)
+	te.add_theme_stylebox_override("normal", tsb)
+	te.add_theme_stylebox_override("read_only", tsb)
+	te.add_theme_stylebox_override("focus", tsb)
+	body.add_child(te)
+	var msg := _label("", 15, GOLD, false)
+	body.add_child(msg)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	body.add_child(row)
+	if out:
+		te.text = Meta.export_code(i)
+		te.editable = false
+		row.add_child(_small_btn("복사하기", func():
+			te.select_all()
+			_clip_set(te.text)
+			msg.text = "복사했어요. 안 되면 칸을 눌러 Ctrl+A, Ctrl+C 로 복사해 주세요."))
+	else:
+		te.placeholder_text = "AE1- 로 시작하는 저장 코드를 여기에 붙여 넣어요"
+		if not OS.has_feature("web"):
+			row.add_child(_small_btn("클립보드에서 붙여넣기", func(): te.text = DisplayServer.clipboard_get()))
+		var armed := [false]
+		var go := _small_btn("이 슬롯에 불러오기", func(): pass)
+		go.add_theme_color_override("font_color", GOLD)
+		go.pressed.connect(func():
+			if Meta.peek(i) != null and not armed[0]:
+				armed[0] = true
+				go.text = "지금 기록을 덮어써요. 한 번 더 누르면 불러와요"
+				return
+			var err := Meta.import_code(i, te.text)
+			if err != "":
+				msg.text = err
+				armed[0] = false
+				go.text = "이 슬롯에 불러오기"
+				return
+			_cdlg.queue_free()
+			_cdlg = null
+			_slot_msg.text = "슬롯 %d에 저장 코드를 불러왔어요" % (i + 1)
+			_fill_slots())
+		row.add_child(go)
+		te.grab_focus.call_deferred()
+	row.add_child(_small_btn("닫기", func():
+		_cdlg.queue_free()
+		_cdlg = null))
+
+
+## 웹판은 iframe 안이라 막힐 수 있어서 옛 방식(execCommand)도 같이 써요
+func _clip_set(t: String) -> void:
+	DisplayServer.clipboard_set(t)
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("(function(t){try{var a=document.createElement('textarea');a.value=t;a.style.position='fixed';a.style.opacity='0';document.body.appendChild(a);a.select();document.execCommand('copy');a.remove();}catch(e){}})(%s)" % JSON.stringify(t), true)
