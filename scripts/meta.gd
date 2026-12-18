@@ -85,12 +85,52 @@ func use_slot(i: int) -> void:
 	data = d if d != null else _blank()
 	run = data.get("run")
 	data.erase("run")
+	if str(data.get("name", "")) == "":   # 예전 슬롯: 이 기기의 멀티 이름(없으면 원정대장)을 원정대 이름으로
+		data.name = old_name()
+		d = null
 	if d == null:
 		save()
+	if prefix != "user://":   # 시험 도구: 진짜 설정(최근 슬롯)은 건드리지 않아요
+		return
 	var cf := ConfigFile.new()
 	cf.load(LAST)
 	cf.set_value("meta", "slot", i)
 	cf.save(LAST)
+
+
+## 원정대 이름 (원정대장 이름): 슬롯마다 따로. 멀티에서도 이 이름으로 보여요
+const NAME_MAX := 12
+func team_name() -> String:
+	var n := str(data.get("name", "")).strip_edges()
+	return n if n != "" else old_name()
+
+
+func slot_name(i: int) -> String:
+	var v = _read(_path(i))
+	var n := str(v.get("name", "")).strip_edges() if v is Dictionary else ""
+	return n if n != "" else old_name()
+
+
+func set_slot_name(i: int, n: String) -> void:
+	n = n.strip_edges().left(NAME_MAX)
+	if n == "":
+		return
+	if i == slot:
+		data.name = n
+		save()
+		return
+	var v = _read(_path(i))
+	if v is Dictionary:
+		v.name = n
+		_write(_path(i), v)
+
+
+## 슬롯에 이름이 없을 때: 예전에 멀티에서 쓰던 이름 (없으면 원정대장)
+func old_name() -> String:
+	var cf := ConfigFile.new()
+	cf.load(LAST)
+	var n := str(cf.get_value("net", "name", "")).strip_edges()
+	return n if n != "" else "원정대장"
 
 
 ## 우편함 보상: 그 슬롯에 휘장·룬 파편·핵심 룬 파편을 더해요 (지금 쓰는 슬롯이면 바로, 아니면 파일에)

@@ -878,14 +878,7 @@ func _build_pause() -> void:
 	l.add_theme_font_size_override("font_size", 30)
 	v.add_child(l)
 	v.add_child(_btn("계속하기", toggle_pause))
-	var cb := _btn("조작: " + Game.ctrl_name(), Callable())
-	cb.custom_minimum_size = Vector2(340, 44)
-	cb.add_theme_font_size_override("font_size", 15)
-	cb.pressed.connect(func():
-		Game.set_ctrl("keys" if Game.ctrl == "mouse" else "mouse")
-		cb.text = "조작: " + Game.ctrl_name())
-	v.add_child(cb)
-	v.add_child(_btn("설정", func(): SoundWin.open(self)))
+	v.add_child(_btn("설정 (조작·화면·소리)", func(): SoundWin.open(self)))
 	if Net.online:
 		v.add_child(_btn("방 나가기", _to_title))
 	elif Game.tut:
@@ -1360,7 +1353,7 @@ func _to_title() -> void:
 		Net.leave()
 		get_tree().change_scene_to_file("res://scenes/menu.tscn")
 		return
-	Meta.menu_to = "slots"
+	Meta.menu_to = "main"
 	get_tree().change_scene_to_file("res://scenes/menu.tscn")
 
 

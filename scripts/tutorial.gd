@@ -21,6 +21,7 @@ var _shop_seen := false
 var _notice := ["", "", 0.0]   # 큰 알림 [제목, 설명, 남은 시간]
 
 var _ui: CanvasLayer
+var _box: PanelContainer
 var _title: Label
 var _text: Label
 var _draw: Control
@@ -84,6 +85,7 @@ func _build_ui() -> void:
 	box.set_anchors_preset(Control.PRESET_CENTER_TOP)
 	box.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	box.position.y = 12
+	_box = box
 	box.custom_minimum_size = Vector2(560, 0)
 	box.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_ui.add_child(box)
@@ -181,6 +183,7 @@ func _process(dt: float) -> void:
 	if step > 0:
 		Game.aug_pick = 0   # 첫 증강 다음부터는 증강 창을 띄우지 않아요 (1분 안에 끝나게)
 	_notice[2] = maxf(0.0, _notice[2] - dt)
+	_box_y()
 	var p: Player = world.player
 	var hud = world.hud
 	var next := false
@@ -212,6 +215,17 @@ func _process(dt: float) -> void:
 
 
 ## 조작 알아채기: 방향키 → 방향키 조작 / 땅 클릭 → 마우스 조작
+## 보스 체력바(위쪽 가운데, 아래 끝 36)가 보이면 설명창을 그 아래로 내려요
+func _box_y() -> void:
+	if _box == null:
+		return
+	var down := false
+	for c in [world.mid_ref, world.boss_ref]:
+		if c != null and is_instance_valid(c) and not c.dead and c.aggro:
+			down = true
+	_box.position.y = 46.0 if down else 12.0
+
+
 func _unhandled_input(ev: InputEvent) -> void:
 	if done or Game.touch:
 		return
@@ -288,5 +302,5 @@ func _leave() -> void:
 	if Game.tut_next == "title" and Meta.slot >= 0:
 		get_tree().change_scene_to_file("res://scenes/title.tscn")
 	else:
-		Meta.menu_to = "slots"
+		Meta.menu_to = "main"
 		get_tree().change_scene_to_file("res://scenes/menu.tscn")

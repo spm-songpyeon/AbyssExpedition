@@ -140,6 +140,8 @@ func _ready() -> void:
 	_build_floor()
 	_build_walls()
 	_spawn_player()
+	if not in_town:
+		SheetFX.warm(Game.hero)
 	spawn_mercs()
 	if in_town:
 		_build_town()

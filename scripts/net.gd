@@ -311,7 +311,7 @@ func _on_peer_disconnected(id: int) -> void:
 	if is_host:
 		roster.erase(id)
 		_push_roster()
-	_chat_local("— %s 님이 나갔어요" % nm)
+	_chat_local("— %s님이 방에서 나갔습니다" % nm)
 	var w := world()
 	if w:
 		w.net_peer_left(id)
@@ -329,7 +329,7 @@ func _hello(nm: String, e: int) -> void:
 		_kick.rpc_id(id, "방이 꽉 찼어요 (최대 %d명)." % MAXP)
 		return
 	roster[id] = {"n": nm, "h": "glad", "b": "", "r": false, "e": e}
-	_chat_all("— %s 님이 들어왔어요" % nm)
+	_chat_all("— %s님이 방에 들어왔습니다" % nm)
 	_fit_ep()
 	_push_roster()
 

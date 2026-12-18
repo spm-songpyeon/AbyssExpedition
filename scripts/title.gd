@@ -109,7 +109,7 @@ func _ready() -> void:
 		if Practice.on():
 			get_tree().quit()
 			return
-		Meta.menu_to = "slots"
+		Meta.menu_to = "main"
 		get_tree().change_scene_to_file("res://scenes/menu.tscn"))
 	add_child(back)
 	# 휘장 강화 (오른쪽 위)
@@ -147,7 +147,7 @@ func _ready() -> void:
 	_spell_btn.add_theme_color_override("font_color", Color(0.56, 0.89, 1))
 	_spell_btn.pressed.connect(open_spells)
 	add_child(_spell_btn)
-	var sl := _label("슬롯 %d" % (Meta.slot + 1) if Meta.slot >= 0 else "", 14, Color(0.8, 0.75, 0.65))
+	var sl := _label("%s · 슬롯 %d" % [Meta.team_name(), Meta.slot + 1] if Meta.slot >= 0 else "", 14, Color(0.8, 0.75, 0.65))
 	sl.position = Vector2(24, 64)
 	add_child(sl)
 	_refresh()

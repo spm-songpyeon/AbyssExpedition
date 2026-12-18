@@ -59,6 +59,8 @@ func _ready() -> void:
 	v.add_child(t)
 	v.add_child(_head("화면"))
 	v.add_child(_screen_row())
+	v.add_child(_head("조작"))
+	v.add_child(_ctrl_row())
 	v.add_child(_head("그래픽 · 스킬 효과 (렉이 심하면 줄여 보세요)"))
 	v.add_child(_lite_row())
 	_lite_tip = Label.new()
@@ -146,6 +148,30 @@ func _screen_row() -> Control:
 		b.add_theme_color_override("font_hover_pressed_color", GOLD)
 		b.pressed.connect(func(): Music.set_screen(key))
 		scr_btns[key] = b
+		h.add_child(b)
+	return h
+
+
+## 조작: 방향키 / 마우스 (누르면 바로 저장)
+func _ctrl_row() -> Control:
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 8)
+	var grp := ButtonGroup.new()
+	for r in [["keys", "방향키 + QWER\n(자동 조준)"], ["mouse", "마우스 + QWER\n(커서 조준)"]]:
+		var key := str(r[0])
+		var b := Button.new()
+		b.text = str(r[1])
+		b.toggle_mode = true
+		b.button_group = grp
+		b.button_pressed = Game.ctrl == key
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		b.custom_minimum_size = Vector2(0, 52)
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_override("font", font)
+		b.add_theme_font_size_override("font_size", 15)
+		b.add_theme_color_override("font_pressed_color", GOLD)
+		b.add_theme_color_override("font_hover_pressed_color", GOLD)
+		b.pressed.connect(func(): Game.set_ctrl(key))
 		h.add_child(b)
 	return h
 

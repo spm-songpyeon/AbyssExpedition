@@ -49,6 +49,21 @@ static func fill(id: String) -> float:
 	return best
 
 
+## 렉 줄이기: 내 영웅 스킬 그림을 막이 시작할 때 미리 읽어 둬요 (처음 쓸 때 멈칫하지 않게)
+## 새 그림도 이름이 영웅 앞글자로 시작하면 (예: trk_새스킬.png) 자동으로 미리 읽어요
+const WARM := {"glad": ["glad_", "dual_"], "trk": ["trk_"], "sni": ["sni_", "mag_"], "pri": ["pri_", "jdg_"],
+	"nec": ["nec_"], "ele": ["ele_", "arc_"], "gun": ["gun_"], "pal": ["pal_"], "bard": ["bard_"], "barb": ["barb_"]}
+static func warm(hero: String) -> void:
+	var pre: Array = WARM.get(hero, [hero + "_"])
+	for f in ResourceLoader.list_directory("res://art/fx/"):
+		if not f.ends_with(".png"):
+			continue
+		for p in pre:
+			if f.begins_with(p):
+				fill(f.get_basename())   # 그림 읽기 + 크기 재기 (둘 다 처음에 무거워요)
+				break
+
+
 static func has(id: String) -> bool:
 	return DB.tex(PATH % id) != null
 
@@ -106,16 +121,7 @@ static func fly(parent: Node, id: String, a: Vector2, b: Vector2, life_s: float,
 		Net.fx("sheetfly", [id, a, b, life_s, w, rot])
 	if skip():
 		return
-	var f := SheetFX.new()
-	f.tex = tx
-	f.position = a
-	f.mv_a = a
-	f.mv_b = b
-	f.wpx = w
-	f.life = life_s
-	f.rotation = rot
-	f.z_index = 6   # 하늘에서 떨어져요: 캐릭터·경고 장판 위
-	parent.add_child(f)
+	SheetBatch.on(parent, 6).add(tx, a, w, life_s, rot, 1.0, 1.0, 0, N - 1, a, b)   # 하늘에서 떨어져요: 캐릭터·경고 장판 위
 
 
 ## 두 점을 잇는 줄기 (연쇄 번개): 그림 머리가 b 쪽. thick = 그릴 굵기(px) · 칸 a0~a1 만 재생
@@ -128,27 +134,17 @@ static func beam(parent: Node, id: String, a: Vector2, b: Vector2, life_s: float
 	play(parent, id, (a + b) / 2.0, w, life_s, (b - a).angle(), thick / maxf(1.0, h), 1.0, a0, a1)
 
 
-static func play(parent: Node, id: String, p: Vector2, w: float, life_s: float = 0.5, rot: float = 0.0, sy: float = 1.0, alpha: float = 1.0, a0: int = 0, a1: int = N - 1, low: bool = false) -> SheetFX:
+## 한 번 재생하는 그림은 SheetBatch 가 한꺼번에 그려요 (렉 줄이기: 노드를 따로 만들지 않아요)
+static func play(parent: Node, id: String, p: Vector2, w: float, life_s: float = 0.5, rot: float = 0.0, sy: float = 1.0, alpha: float = 1.0, a0: int = 0, a1: int = N - 1, low: bool = false) -> void:
 	var tx := DB.tex(PATH % id)
 	if tx == null:
-		return null
+		return
 	if Net.send_ok():   # 멀티: 다른 사람 화면에도 같은 그림
 		Net.fx("sheet", [id, p, w, life_s, rot, sy, alpha, a0, a1, low])
 	if skip():
-		return null
-	var f := SheetFX.new()
-	f.tex = tx
-	f.position = p
-	f.rotation = rot
-	f.scale.y = sy
-	f.modulate.a = alpha
-	f.wpx = w
-	f.f0 = a0
-	f.f1 = a1
-	f.life = life_s
-	f.z_index = -24 if low else -5   # 효과 층(20) 안: 바닥 그림은 캐릭터(0) 아래 · 나머지도 보스 경고 장판(-4)보다 아래
-	parent.add_child(f)
-	return f
+		return
+	# 효과 층(20) 안: 바닥 그림은 캐릭터(0) 아래 · 나머지도 보스 경고 장판(-4)보다 아래
+	SheetBatch.on(parent, -24 if low else -5).add(tx, p, w, life_s, rot, sy, alpha, a0, a1)
 
 
 ## 반복 재생 한 칸 그리기 (투사체용): from 칸부터 N-1 칸까지 돌아요
