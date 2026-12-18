@@ -1,7 +1,9 @@
 class_name MailWin
 extends ColorRect
-## 우편함 (웹판 전용, Claude 아티팩트의 db). 메인 화면에서 열어요.
-## - 받은 우편: 휘장·룬 파편 보상. 고른 저장 슬롯에 들어가요 (계정마다 우편 하나는 한 번만)
+## 우편함 (PC판·웹판). 메인 화면에서 열어요.
+## - GitHub 우편 (scripts/gh_mail.gd): update 브랜치의 mail.json. PC판·웹판 모두
+## - 웹판(Claude 아티팩트) 우편: 아티팩트의 db
+## - 받은 우편: 휘장·룬 파편·핵심 룬 파편 보상. 고른 저장 슬롯에 들어가요 (계정마다 우편 하나는 한 번만)
 ## - 쿠폰 코드 등록
 ## - 운영자(아티팩트 주인): 보내기 (전체·이름·쿠폰) / 보낸 우편 · 받은 인원 · 회수
 ## 실제 주고받기는 Web 오토로드 → tools/artifact/abyss_boot.js (abyssNet.mail*)
@@ -21,6 +23,10 @@ var _code: LineEdit
 var _all_btn: Button
 var _admin: VBoxContainer
 var _box: Array = []
+var _wbox: Array = []   # 웹판(아티팩트) 우편
+var _gbox: Array = []   # GitHub 우편
+var _gh: Node
+var _cs: SpinBox
 var _all: Array = []
 var _owner := false
 var _arm := ""
@@ -63,7 +69,7 @@ func _ready() -> void:
 	v.add_theme_constant_override("separation", 10)
 	pc.add_child(v)
 	v.add_child(_lbl("우편함", 26, GOLD, font))
-	v.add_child(_lbl("보상은 고른 저장 슬롯에 들어가요. 우편 하나는 계정마다 한 번만 받을 수 있어요.", 13, DIM, font_r))
+	v.add_child(_lbl("보상은 고른 저장 슬롯에 들어가요. 우편 하나는 한 번만 받을 수 있어요.", 13, DIM, font_r))
 	var sr := HBoxContainer.new()
 	sr.add_theme_constant_override("separation", 8)
 	sr.add_child(_lbl("받을 슬롯", 15, Color.WHITE, font))
@@ -104,7 +110,7 @@ func _ready() -> void:
 	_code.custom_minimum_size = Vector2(200, 36)
 	_code.add_theme_font_override("font", font_r)
 	cr.add_child(_code)
-	cr.add_child(_btn("코드 등록", func(): if _code.text.strip_edges() != "": Web.mail_code(_code.text)))
+	cr.add_child(_btn("코드 등록", _reg_code))
 	v.add_child(cr)
 	_admin = VBoxContainer.new()
 	_admin.add_theme_constant_override("separation", 6)
@@ -116,11 +122,15 @@ func _ready() -> void:
 	var close := _btn("닫기", queue_free)
 	close.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	v.add_child(close)
-	Web.mail.connect(_on_mail)
-	Web.mail_off.connect(func(t): _clear(); _list.add_child(_lbl(t, 14, BAD, font_r)))
-	Web.mail_msg.connect(_on_msg)
-	Web.claimed.connect(_on_claimed)
-	Web.mail_init()
+	_gh = load("res://scripts/gh_mail.gd").new()
+	add_child(_gh)
+	_gh.loaded.connect(func(b): _gbox = b; _merge())
+	if Web.on:
+		Web.mail.connect(_on_mail)
+		Web.mail_off.connect(func(_t): _merge())   # 아티팩트 밖(PC판·GitHub 웹판): GitHub 우편만
+		Web.mail_msg.connect(_on_msg)
+		Web.claimed.connect(_on_claimed)
+		Web.mail_init()
 
 
 func _exit_tree() -> void:
@@ -139,15 +149,23 @@ func _unhandled_input(ev: InputEvent) -> void:
 
 # ------------------------------------------------------------------ 받은 우편
 func _on_mail(d: Dictionary) -> void:
-	_box = d.get("box", [])
+	_wbox = d.get("box", [])
 	_all = d.get("all", [])
 	var was := _owner
 	_owner = bool(d.get("owner", false))
-	_draw_list()
+	_merge()
 	if _owner and not was:
 		_build_admin()
 	if _owner:
 		_draw_sent()
+
+
+## 웹판 우편 + GitHub 우편을 합쳐서 새로 그려요 (최근 것이 위)
+func _merge() -> void:
+	_box = _wbox + _gbox
+	_box.sort_custom(func(x, y): return float(x.get("t", 0)) > float(y.get("t", 0)))
+	if _gh.ready_ or not _wbox.is_empty():
+		_draw_list()
 
 
 func _clear() -> void:
@@ -176,14 +194,14 @@ func _draw_list() -> void:
 			b.custom_minimum_size = Vector2(620, 0)
 			cv.add_child(b)
 		var rr := HBoxContainer.new()
-		var rw := _lbl("보상: " + _rew(int(m.b), int(m.sh)), 14, OKC, font)
+		var rw := _lbl("보상: " + _rew(int(m.b), int(m.sh), int(m.get("cs", 0))), 14, OKC, font)
 		rw.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		rr.add_child(rw)
 		if got != null:
 			rr.add_child(_lbl("슬롯 %d에서 받음" % (int(got.get("s", 0)) + 1), 13, DIM, font_r))
 		else:
 			var id := str(m.id)
-			rr.add_child(_btn("받기", func(): Web.mail_claim([id], _slot)))
+			rr.add_child(_btn("받기", func(): _claim([id])))
 		cv.add_child(rr)
 		_list.add_child(card)
 	if _box.is_empty():
@@ -197,7 +215,37 @@ func _claim_all() -> void:
 	for m in _box:
 		if m.get("got") == null:
 			ids.append(str(m.id))
-	Web.mail_claim(ids, _slot)
+	_claim(ids)
+
+
+## 받기: GitHub 우편은 여기서 바로, 웹판 우편은 아티팩트에 물어봐요
+func _claim(ids: Array) -> void:
+	if Meta.peek(_slot) == null:
+		_say(false, "고른 슬롯이 비어 있어요.")
+		return
+	var gids := ids.filter(func(i): return str(i).begins_with("gh:"))
+	var wids := ids.filter(func(i): return not str(i).begins_with("gh:"))
+	if not gids.is_empty():
+		_on_claimed(_gh.claim(gids, _slot))
+		_gbox = _gh.box()
+		_merge()
+	if not wids.is_empty():
+		Web.mail_claim(wids, _slot)
+
+
+## 쿠폰 코드: GitHub 쿠폰을 먼저 보고, 없으면 웹판(아티팩트) 쿠폰
+func _reg_code() -> void:
+	var t := _code.text.strip_edges()
+	if t == "":
+		return
+	if _gh.code(t):
+		_on_msg(true, "쿠폰이 등록됐어요. 우편을 확인하세요.", false)
+		_gbox = _gh.box()
+		_merge()
+	elif Web.on:
+		Web.mail_code(t)
+	else:
+		_say(false, "올바르지 않거나 기한이 지난 쿠폰 코드예요." if _gh.ready_ else "우편을 불러오는 중이에요. 잠시 뒤 다시 눌러 주세요.")
 
 
 func _on_claimed(got: Array) -> void:
@@ -206,15 +254,17 @@ func _on_claimed(got: Array) -> void:
 		return
 	var b := 0
 	var sh := 0
+	var cs := 0
 	for g in got:
 		b += int(g.b)
 		sh += int(g.sh)
+		cs += int(g.get("cs", 0))
 	if Meta.peek(_slot) == null:
 		_say(false, "고른 슬롯이 비어 있어요.")
 		return
-	Meta.add_reward(_slot, b, sh)
+	Meta.add_reward(_slot, b, sh, cs)
 	_slot_opt.set_item_text(_slot, "슬롯 %d · 휘장 %d" % [_slot + 1, int(Meta.peek(_slot).badges)])
-	_say(true, "우편 %d통을 받았어요: %s (슬롯 %d)" % [got.size(), _rew(b, sh), _slot + 1])
+	_say(true, "우편 %d통을 받았어요: %s (슬롯 %d)" % [got.size(), _rew(b, sh, cs), _slot + 1])
 
 
 func _on_msg(ok: bool, t: String, sent: bool) -> void:
@@ -278,6 +328,9 @@ func _build_admin() -> void:
 	r2.add_child(_lbl("룬 파편", 14, Color.WHITE, font))
 	_sh = _spin()
 	r2.add_child(_sh)
+	r2.add_child(_lbl("핵심 룬 파편", 14, Color.WHITE, font))
+	_cs = _spin()
+	r2.add_child(_cs)
 	r2.add_child(_btn("보내기", _send))
 	_admin.add_child(r2)
 	var sent := VBoxContainer.new()
@@ -288,7 +341,7 @@ func _build_admin() -> void:
 
 func _send() -> void:
 	var to: String = ["*", "nm", "code"][_to.selected]
-	Web.mail_send({"title": _tt.text, "body": _bd.text, "b": int(_bg.value), "sh": int(_sh.value),
+	Web.mail_send({"title": _tt.text, "body": _bd.text, "b": int(_bg.value), "sh": int(_sh.value), "cs": int(_cs.value),
 		"days": [7, 14, 30, 0][_exp.selected], "to": to, "v": _tov.text})
 
 
@@ -304,7 +357,7 @@ func _draw_sent() -> void:
 	for m in _all.slice(0, 6):
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 8)
-		var t := _lbl("%s · %s · %s · %s · 받은 사람 %d명" % [str(m.title), str(m.to), _rew(int(m.b), int(m.sh)), _left(float(m.exp)), int(m.got)], 13, Color.WHITE, font_r)
+		var t := _lbl("%s · %s · %s · %s · 받은 사람 %d명" % [str(m.title), str(m.to), _rew(int(m.b), int(m.sh), int(m.get("cs", 0))), _left(float(m.exp)), int(m.got)], 13, Color.WHITE, font_r)
 		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		t.clip_text = true
 		h.add_child(t)
@@ -320,12 +373,14 @@ func _draw_sent() -> void:
 
 
 # ------------------------------------------------------------------ 도구
-func _rew(b: int, sh: int) -> String:
+func _rew(b: int, sh: int, cs := 0) -> String:
 	var r: Array = []
 	if b > 0:
 		r.append("휘장 %d" % b)
 	if sh > 0:
 		r.append("룬 파편 %d" % sh)
+	if cs > 0:
+		r.append("핵심 룬 파편 %d" % cs)
 	return " · ".join(r) if not r.is_empty() else "보상 없음"
 
 

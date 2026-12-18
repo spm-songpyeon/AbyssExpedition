@@ -73,6 +73,7 @@ var _sup_t := -1.0             # 사제 치유·무녀 보호막 간격
 var _hatch := 8.0              # 거미 알: 부화까지 남은 시간
 var hide_t := 0.0              # 그림자 암살자: 은신 남은 시간 (기본 공격 대상이 안 돼요)
 var leader: Enemy = null       # 거미 무리 대장의 무적 부하: 대장이 죽으면 사라져요
+var from_nest := false        # 소환 건물(둥지·무덤 …)에서 나온 몬스터: 엘리트여도 휘장을 주지 않아요
 var minion := false            # 대장의 부하인지 (대장이 사라지면 leader 가 비어 보여서 따로 둬요)
 var _packed := false           # 무리·부하를 이미 불렀는지
 var _fuse := -1.0              # 폭탄 거미: 터지기까지 남은 시간
@@ -319,6 +320,7 @@ func _die(src: Node) -> void:
 
 
 var _safe := Vector2.INF   # 벽 속 막기: 마지막으로 바닥이었던 자리 (Dungeon.keep_out)
+var _off_t := 0.0          # 끼임 풀기: 바닥 밖(벽 가장자리)에 머문 시간
 
 
 func _physics_process(dt: float) -> void:
@@ -326,6 +328,18 @@ func _physics_process(dt: float) -> void:
 		return
 	if not proxy and world and world.dungeon and spd > 0:
 		_safe = world.dungeon.keep_out(self, _safe)
+		# 끼임 풀기: 벽 가장자리(바닥 밖)에 1초 넘게 있으면 가장 가까운 바닥으로 옮겨요
+		if world.dungeon.walkable(position):
+			_off_t = 0.0
+		else:
+			_off_t += dt
+			if _off_t > 1.0:
+				_off_t = 0.0
+				var q: Vector2 = world.dungeon.near_walkable(position)
+				if q != Vector2.INF:
+					position = q
+					_safe = q
+					reset_physics_interpolation()
 	ar_down_t = maxf(0.0, ar_down_t - dt)
 	if bleed_t > 0:
 		bleed_t -= dt
@@ -809,6 +823,7 @@ func _spawner_tick(dt: float, dist: float) -> void:
 		var e: Enemy = world.spawn_enemy(kid_k, position + Vector2(randf_range(-40, 40), radius + 24))
 		if e:
 			e.aggro = true
+			e.from_nest = true
 			e.xp *= 0.35
 			e.gold *= 0.35
 			if randf() < float(world.elite_cfg(false).kid):

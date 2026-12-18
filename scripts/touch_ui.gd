@@ -19,7 +19,7 @@ const BTN := {
 	"p1": ["potion_hp", 28.0, 6, "1"], "p2": ["potion_mp", 28.0, 7, "2"],
 	"g": ["interact", 40.0, -1, "G"],
 	"menu": ["pause", 24.0, -1, "Ⅱ"], "bag": ["bag", 24.0, -1, "가방"], "chat": ["", 24.0, -1, "채팅"],
-	"shop": ["shop", 24.0, -1, "상점"], "map": ["", 24.0, -1, "지도"],
+	"shop": ["shop", 24.0, -1, "상점"], "map": ["", 24.0, -1, "지도"], "camp": ["camp_tp", 24.0, -1, "모닥불"],
 }
 
 
@@ -41,17 +41,22 @@ func _layout() -> Dictionary:
 	out.e = R + Vector2(-14, -122)
 	out.d = R + Vector2(-226, 70)
 	out.f = R + Vector2(-216, -12)
-	out.p1 = Vector2(262, s.y - 168)
-	out.p2 = Vector2(262, s.y - 236)
+	# 물약: 스펠(D·F) 위쪽 (엄지가 스킬 쪽에 있을 때 바로 누르게)
+	out.p1 = R + Vector2(-246, -92)
+	out.p2 = R + Vector2(-182, -140)
 	if hud.world.g_hint() != "":
-		out.g = R + Vector2(-236, -112)
-	out.menu = Vector2(s.x - 34, 236)
-	out.bag = Vector2(s.x - 34, 296)
+		out.g = R + Vector2(-330, 20)
+	out.menu = Vector2(s.x - 34, 230)
+	out.bag = Vector2(s.x - 34, 284)
 	# 상점 버튼: 마을에서, 또는 필드 던전에서는 상점(대장간) 가까이(160) 갔을 때만
 	var w: Node = hud.world
-	if w.in_town or (w.town_npc != Vector2.INF and w.player.position.distance_to(w.town_npc) < 160):
-		out.shop = Vector2(s.x - 34, 356)
-	out.map = Vector2(s.x - 34, 416)
+	# 중간 보스를 잡고 상점·모닥불을 찾았으면: 어디서든 그곳으로 가는 포탈 버튼 (PC 의 S · B)
+	var tk: String = w.tp_keys()
+	if w.in_town or (w.town_npc != Vector2.INF and w.player.position.distance_to(w.town_npc) < 160) or tk.contains("S "):
+		out.shop = Vector2(s.x - 34, 338)
+	out.map = Vector2(s.x - 34, 392)
+	if tk.contains("B "):
+		out.camp = Vector2(s.x - 34, 446)
 	if Net.online:
 		out.chat = Vector2(40, 300)
 	return out
@@ -97,8 +102,8 @@ func _input(ev: InputEvent) -> void:
 					return
 			if _joy_zone().has_point(p) and not _touch.values().has("joy"):
 				_touch[ev.index] = "joy"
-				_joy_c = p
-				_joy_v = Vector2.ZERO
+				_joy_c = _joy_home()   # 조이스틱은 늘 같은 자리 (손가락을 따라 움직이지 않아요)
+				_joy_to(p)
 				get_viewport().set_input_as_handled()
 		else:
 			var k = _touch.get(ev.index)
@@ -110,15 +115,23 @@ func _input(ev: InputEvent) -> void:
 				get_viewport().set_input_as_handled()
 	elif ev is InputEventScreenDrag:
 		if _touch.get(ev.index) == "joy":
-			var d: Vector2 = ev.position - _joy_c
-			if d.length() > JOY_R:   # 손가락을 멀리 끌면 조이스틱이 따라와요
-				_joy_c = ev.position - d.normalized() * JOY_R
-				d = ev.position - _joy_c
-			_joy_v = d / JOY_R
-			if _joy_v.length() < 0.18:
-				_joy_v = Vector2.ZERO
-			_apply_joy()
+			_joy_to(ev.position)
 			get_viewport().set_input_as_handled()
+
+
+## 조이스틱 자리 (고정)
+func _joy_home() -> Vector2:
+	return Vector2(140, size.y - 210)
+
+
+## 손가락 자리 → 방향. 가운데에서 조금만 벗어나도 늘 최고 속도로 걸어요 (점점 느려지지 않게)
+func _joy_to(p: Vector2) -> void:
+	var d: Vector2 = p - _joy_c
+	if d.length() < JOY_R * 0.18:
+		_joy_v = Vector2.ZERO
+	else:
+		_joy_v = d.normalized()   # 세기는 늘 1
+	_apply_joy()
 
 
 func _apply_joy() -> void:
@@ -175,7 +188,7 @@ func _draw() -> void:
 		return
 	var p: Player = hud.world.player
 	# 조이스틱: 누르지 않으면 흐릿한 자리 표시
-	var jc := _joy_c if _touch.values().has("joy") else Vector2(140, size.y - 210)
+	var jc := _joy_home()
 	var on := _touch.values().has("joy")
 	draw_circle(jc, JOY_R, Color(0, 0, 0, 0.28 if on else 0.16))
 	draw_arc(jc, JOY_R, 0, TAU, 48, Color(1, 1, 1, 0.35 if on else 0.18), 2.5, true)

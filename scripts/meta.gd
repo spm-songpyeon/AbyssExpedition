@@ -93,11 +93,12 @@ func use_slot(i: int) -> void:
 	cf.save(LAST)
 
 
-## 우편함 보상: 그 슬롯에 휘장·룬 파편을 더해요 (지금 쓰는 슬롯이면 바로, 아니면 파일에)
-func add_reward(i: int, b: int, sh: int) -> void:
+## 우편함 보상: 그 슬롯에 휘장·룬 파편·핵심 룬 파편을 더해요 (지금 쓰는 슬롯이면 바로, 아니면 파일에)
+func add_reward(i: int, b: int, sh: int, cs := 0) -> void:
 	if i == slot:
 		data.badges = badges() + b
 		data.shards = int(data.get("shards", 0)) + sh
+		data.cshards = int(data.get("cshards", 0)) + cs
 		save()
 		return
 	var v = _read(_path(i))
@@ -105,6 +106,7 @@ func add_reward(i: int, b: int, sh: int) -> void:
 		return
 	v.badges = int(v.get("badges", 0)) + b
 	v.shards = int(v.get("shards", 0)) + sh
+	v.cshards = int(v.get("cshards", 0)) + cs
 	_write(_path(i), v)
 
 

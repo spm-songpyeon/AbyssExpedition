@@ -349,6 +349,12 @@ func _on_draw() -> void:
 	elif world.cleared:
 		hint = "포털을 타고 마을로" if world.portal_pos != Vector2.INF else "임무 완수!"
 	_txt(Vector2(26, 74), hint, 12, Color(0.7, 0.68, 0.62), font_r)
+	var tk: String = world.tp_keys()
+	if tk != "" and not Game.touch:   # 포탈 키 안내 (휴대폰은 오른쪽 버튼으로)
+		var kw := font_r.get_string_size("포탈  " + tk, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 24
+		_panel(Rect2(14, 86, maxf(240.0, kw), 26))
+		_txt(Vector2(26, 104), "포탈", 13, Color(0.6, 0.85, 1), font_r)
+		_txt(Vector2(62, 104), tk, 13, Color(0.92, 0.9, 0.85), font_r)
 	# 오른쪽 위: 마법의 돌·골드·시간
 	var tt := int(Game.run_time)   # 원정 전체 시간 (막을 옮겨도 이어져요)
 	_pill(Vector2(s.x - 358, 14), "마법의 돌 %d" % p.stones, Color(0.56, 0.89, 1), 136)

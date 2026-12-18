@@ -1383,6 +1383,14 @@ func _meteor(to_ally := true, nth := 0) -> void:
 			if is_instance_valid(m):
 				shield_ally(m, 3 + 0.6 * _ap()))
 		return
+	if to_ally and Net.online:   # 멀티: 적에게 떨어지지 않아요 (혼자일 때만). 대신 체력 비율이 가장 낮은 동료에게 보호막
+		var a := lowest_ally(false)
+		if a != null:
+			FX.beam(w.fx_layer, a.position, Color(0.75, 0.7, 1), 20)
+			later(0.15, func():
+				if is_instance_valid(a):
+					shield_ally(a, 3 + 0.6 * _ap()))
+		return
 	# 유성우: 여러 개면 서로 다른 적에게
 	var near: Array = _in(p.position, 500)
 	near.sort_custom(func(a, b): return a.position.distance_to(p.position) < b.position.distance_to(p.position))

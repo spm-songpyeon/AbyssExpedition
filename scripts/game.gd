@@ -191,6 +191,22 @@ func _threads() -> bool:
 func _process(_dt: float) -> void:
 	if _pre_f != null and _pre_task == -1 and not _pre_f.done():
 		_pre_f.step(PRE_BOOST if pre_boost else PRE_BUDGET)
+	_ime_guard()
+
+
+## 웹판: 글 입력 칸(방 코드·채팅·쿠폰 …)에서 빠져나오면 브라우저 글자 입력(IME)을 꼭 꺼요.
+## 켜진 채로 남으면 키가 게임 화면 대신 숨은 입력 칸으로 가서, 한글 자판일 때는 Q·W·E·R 이 글자 조합으로 먹혀요
+## (두 번째 판부터 키가 안 먹던 문제). 입력 칸이 사라지거나(장면 바뀜) 초점이 빠질 때 한 번 꺼요.
+var _was_text := true   # 처음 한 번은 꺼 두게 true 로 시작
+func _ime_guard() -> void:
+	if not OS.has_feature("web"):
+		return
+	var vp := get_viewport()
+	var f := vp.gui_get_focus_owner() if vp else null
+	var txt := f != null and (f is LineEdit or f is TextEdit)
+	if _was_text and not txt:
+		DisplayServer.window_set_ime_active(false)
+	_was_text = txt
 
 
 func _wait_preload() -> void:

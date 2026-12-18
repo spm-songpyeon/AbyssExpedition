@@ -45,6 +45,7 @@ func _process(dt: float) -> void:
 	_box.visible = w != null
 	if not _box.visible:
 		return
+	_box.position.y = 118.0 if (w.has_method("tp_keys") and w.tp_keys() != "" and not Game.touch) else 90.0   # 포탈 키 안내 줄 밑으로
 	_t -= dt
 	if _t > 0.0:
 		return

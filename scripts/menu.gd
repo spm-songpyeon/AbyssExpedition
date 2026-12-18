@@ -88,8 +88,7 @@ func _build_main() -> Control:
 		Game.start_tutorial("slots")
 		get_tree().change_scene_to_file("res://scenes/world.tscn")))
 	box.add_child(_big_btn("멀티플레이", ("방 코드로 친구와 함께 (최대 4명)" if Web.on else "IP로 친구와 함께 (최대 4명)"), func(): show_screen("multi")))
-	if Web.on:
-		box.add_child(_small_btn("우편함", func(): MailWin.open(self)))
+	box.add_child(_small_btn("우편함", func(): MailWin.open(self)))   # PC판도: GitHub 우편·쿠폰
 	var cb := _small_btn("조작: " + Game.ctrl_name(), Callable())
 	cb.pressed.connect(func():
 		Game.set_ctrl("keys" if Game.ctrl == "mouse" else "mouse")

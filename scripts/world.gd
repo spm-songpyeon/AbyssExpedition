@@ -45,7 +45,10 @@ var mid_dead := false            # 중간 보스를 잡았는지 → 찾은 곳�
 var _tp_t := -1.0                # 포탈 여는 중: 남은 시간
 var _tp_to := Vector2.INF
 var _tp_name := ""
-var _all_clear := false          # 모든 적을 잡아서 모닥불로 옮겼는지
+var _all_clear := false          # 모든 적을 잡았는지
+var camp_offer := false          # 모든 적을 잡음 → G로 보스 앞 모닥불로 갈 수 있어요
+var _town_ready: Dictionary = {}  # 멀티(방장): 막 돌파 축복을 다 고른 사람
+var _town_wait := -1.0           # 멀티(방장): 동료를 기다리는 남은 시간 (다 되면 모두 마을로)
 var _labels: Node2D             # 글씨(대장간·북문·훈련장·DPS) 그리는 층
 var _shadows: Node2D           # 4막 소품 그림자
 var _decor: Node2D              # 목책·울타리·모닥불 그리는 층
@@ -940,9 +943,10 @@ func on_enemy_dead(e: Enemy) -> void:
 	player.gain_xp(e.xp * DB.XPM * rn)
 	if g >= 1:
 		FX.text_at(fx_layer, e.position + Vector2(0, -20), "+%dG" % g, Color(1, 0.84, 0.35), 13)
-	if not e.elite.is_empty():   # 엘리트: 휘장 +0.3, 정산 줄, 마법의 돌 7%
+	if not e.elite.is_empty():   # 엘리트: 휘장 +0.3, 정산 줄, 마법의 돌 7% (소환 건물에서 나온 엘리트는 휘장 없음)
 		act_elites += 1
-		Game.badge += 0.3
+		if not e.from_nest:
+			Game.badge += 0.3
 		log_msg("엘리트 %s을(를) 처치하였습니다. +%dG" % [e.display_name, g], Color(1, 0.85, 0.42))
 		FX.ring(fx_layer, e.position, e.radius + 30, Color(0.95, 0.76, 0.31), 0.5)
 		if randf() < 0.07:
@@ -1158,8 +1162,12 @@ func _dungeon_tick(dt: float) -> void:
 		if left == 0:
 			_all_clear = true
 			found_camp = true
-			hud.banner("모든 적을 물리쳤습니다", "보스 앞 모닥불로 이동합니다")
-			_teleport(camp_fire + Vector2(0, 70))
+			if player.position.distance_to(camp_fire) > 450:
+				camp_offer = true
+				hud.banner("모든 적을 물리쳤습니다", "G를 누르면 보스 앞 모닥불로 이동해요")
+				log_msg("모든 적을 물리쳤습니다. 보스 앞 모닥불로 이동하시겠습니까? (G)", Color(1, 0.85, 0.45))
+	if camp_offer and camp_fire != Vector2.INF and player.position.distance_to(camp_fire) < 450:
+		camp_offer = false
 
 
 ## 이 자리가 들어 있는 방 번호 (field.rooms), 방 밖(통로)이나 방이 없는 곳이면 -1
@@ -1173,6 +1181,18 @@ func room_of(pos: Vector2) -> int:
 		if pos.distance_to(dungeon.fpos(Vector2(rm.cx, rm.cy))) <= float(rm.get("R", 600)):
 			return i
 	return -1
+
+
+## 지금 쓸 수 있는 포탈 키 안내 (화면 왼쪽 위 목표 밑에 계속 보여요)
+func tp_keys() -> String:
+	if in_town or cleared or not mid_dead:
+		return ""
+	var out: Array = []
+	if found_shop and town_npc != Vector2.INF:
+		out.append("S 상점으로")
+	if found_camp and camp_fire != Vector2.INF:
+		out.append("B 보스 앞 모닥불로")
+	return "  ·  ".join(out)
 
 
 ## 포탈 키 안내 (중간 보스를 잡고, 그곳을 찾았을 때)
@@ -1341,6 +1361,8 @@ func near_interact() -> Dictionary:
 func g_hint() -> String:
 	var a := near_interact()
 	if a.is_empty():
+		if camp_offer and _tp_t < 0:
+			return "보스 앞 모닥불로 이동하시겠습니까?"
 		return ""
 	match str(a.kind):
 		"orb": return "축복의 정수 흡수"
@@ -1386,7 +1408,7 @@ func _act_short() -> String:
 ## 정산 창: 완수 보상금, 생존 보상금(체력 50% 이상), 마법의 돌 +1
 ## (엘리트·칭호 줄은 그 기능이 생기면 추가. 혼자 할 때 보상 배율은 1)
 func _settle(last: bool) -> void:
-	if player.dead:
+	if player.dead and not Net.online:
 		return
 	var rows: Array = [["완수 보상금", int(act_def.get("reward", 0))]]
 	if player.hp >= player.stats.hp * 0.5:
@@ -1401,6 +1423,12 @@ func _settle(last: bool) -> void:
 	player.stones += 1
 	var parts := str(act_def.n).split(" · ")
 	var sub: String = parts[1] if parts.size() > 1 else ""
+	if not last:   # 마지막 막이 아니면: 정산 창 없이 바로 축복 → 다 고르면 마을로 (포털도 열어 둬요)
+		log_msg("%s 임무 완수! 보상 %dG · 마법의 돌 +1" % [_act_short(), tot], Color(1, 0.89, 0.64))
+		log_msg("막 돌파 보상: 아이템 칸이 1칸 늘었습니다! (%d칸)" % Game.inv_cap(), Color(0.95, 0.76, 0.31))
+		_open_town_portal()
+		hud.show_boons("막을 돌파한 보상", _boons_done)
+		return
 	hud.show_settle(_act_short() + " 임무 완수!", sub, rows, tot, int(floor(Game.badge * Game.badge_mul())), _after_settle.bind(last))
 	if not last:
 		log_msg("막 돌파 보상: 아이템 칸이 1칸 늘었습니다! (%d칸)" % Game.inv_cap(), Color(0.95, 0.76, 0.31))
@@ -1418,6 +1446,38 @@ func _after_settle(last: bool) -> void:
 			hud.show_runes(got, fin)
 		return
 	hud.show_boons("막을 돌파한 보상", _open_town_portal)
+
+
+## 막 돌파 축복을 다 고름 → 혼자면 바로 마을로. 멀티면 방장이 모두 고를 때까지 (최대 20초) 기다렸다가 다 함께
+func _boons_done() -> void:
+	if not Net.online:
+		_go_town()
+		return
+	if Net.is_host:
+		_town_ready[Net.me] = true
+		_town_wait = 20.0
+		log_msg("동료들이 축복을 다 고르면 마을로 이동해요", Color(0.6, 0.85, 1))
+		_town_check()
+	else:
+		Net.wev("tready", [], 1)
+		log_msg("모두 축복을 고르면 마을로 이동해요", Color(0.6, 0.85, 1))
+
+
+func _town_check() -> void:
+	if not Net.is_host or not _town_ready.has(Net.me) or _leaving:
+		return
+	for pid in others.keys():
+		if not _town_ready.has(pid):
+			return
+	_go_town()
+
+
+func _go_town() -> void:
+	if _leaving:
+		return
+	_town_wait = -1.0
+	portal_to = "town"
+	_use_portal()
 
 
 func _open_town_portal() -> void:
@@ -1488,6 +1548,10 @@ var _aug_t := 0.0
 
 func _net_tick(dt: float) -> void:
 	_portal_msg_t -= dt
+	if _town_wait > 0:
+		_town_wait -= dt
+		if _town_wait <= 0:
+			_go_town()
 	if _revive_t > 0:
 		_revive_t -= dt
 		if _revive_t <= 0 and player.dead:
@@ -1630,10 +1694,11 @@ func net_edie(nid: int) -> void:
 	e.queue_free()
 
 
-func net_espawn(nid: int, k: String, pos: Vector2, xp: float, gold: float, el: Array = []) -> void:
+func net_espawn(nid: int, k: String, pos: Vector2, xp: float, gold: float, el: Array = [], nest := false) -> void:
 	var e := spawn_enemy(k, pos)
 	if e == null:
 		return
+	e.from_nest = nest
 	if not el.is_empty():   # 방장 쪽에서 엘리트가 된 몬스터 (둥지 새끼 등)
 		e.apply_elite(el)
 	eid.erase(e.nid)
@@ -2124,6 +2189,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 			_use_interact(a)
 		elif portal_pos != Vector2.INF and player.position.distance_to(portal_pos) < 160:
 			_use_portal()
+		elif camp_offer:
+			_open_tp(camp_fire + Vector2(0, 70), "보스 앞 모닥불")
 		elif Game.aug_pick > 0:
 			hud.show_augs()
 	if ev.is_action_pressed("camp_tp") and not in_town:
@@ -2952,7 +3019,7 @@ func _draw_hearths() -> void:
 # ------------------------------------------------------------------ 멀티: 장면 안 사건 (Net.wev)
 ## hlit 모닥불 켜짐 · hout 모닥불 모두 꺼짐 · chest 상자 열림 · ez 보스 경고 장판(그림)
 ## st 상태 이상 (방장 몬스터가 내 캐릭터에게: slow·stun·poison·cold) · jail 얼음 감옥에 갇힘
-func net_wev(kind: String, a: Array, _peer: int) -> void:
+func net_wev(kind: String, a: Array, peer: int) -> void:
 	match kind:
 		"hlit":
 			var i := int(a[0])
@@ -2977,6 +3044,9 @@ func net_wev(kind: String, a: Array, _peer: int) -> void:
 				_use_salt(interacts[i], true)
 		"st":
 			status_on(player, str(a[0]), float(a[1]))
+		"tready":   # 동료가 막 돌파 축복을 다 고름 (방장이 받아요)
+			_town_ready[peer] = true
+			_town_check()
 		"seal":   # 다른 사람이 보스·중간보스 방에 들어가 닫힘 → 나도 데려가요
 			if seal.is_empty():
 				_seal_close(str(a[0]), false)

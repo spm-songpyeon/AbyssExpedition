@@ -234,6 +234,8 @@ func walkable_loose(p: Vector2) -> bool:
 func keep_out(b: Node2D, safe: Vector2) -> Vector2:
 	if walkable_loose(b.position):
 		return b.position
+	if safe == Vector2.INF:   # 처음부터 벽 속에서 태어났어요 (둥지 새끼 등): 가장 가까운 바닥으로
+		safe = near_walkable(b.position)
 	if safe != Vector2.INF:
 		b.position = safe
 		if b is CharacterBody2D:
@@ -278,6 +280,18 @@ func _clear_wide(a: Vector2, b: Vector2) -> bool:
 		return false
 	var nrm := (b - a).orthogonal().normalized() * 14.0
 	return line_clear(a + nrm, b + nrm) and line_clear(a - nrm, b - nrm)
+
+
+## 이 자리에서 가장 가까운 바닥 점 (빙 둘러 넓혀 가며 찾아요). 400px 안에 없으면 INF
+func near_walkable(p: Vector2) -> Vector2:
+	if walkable(p):
+		return p
+	for r in range(16, 416, 16):
+		for i in 24:
+			var q := p + Vector2.from_angle(TAU * i / 24.0) * r
+			if walkable(q) and walkable(q + Vector2(10, 0)) and walkable(q - Vector2(10, 0)) and walkable(q + Vector2(0, 10)) and walkable(q - Vector2(0, 10)):
+				return q
+	return Vector2.INF
 
 
 func nearest_floor(c: Vector2i) -> Vector2i:
