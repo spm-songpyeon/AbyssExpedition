@@ -19,14 +19,17 @@
 		return u;
 	}
 
-	const manifest = realFetch('data/manifest.json').then((r) => (r.ok ? r.json() : null)).catch(() => null);
+	// 새 버전을 올리면 조각 이름은 같고 내용만 바뀌어요. 브라우저가 예전 조각을 기억해 섞어 쓰면 풀리지 않아서,
+	// 늘 서버에 바뀌었는지 물어봐요 (안 바뀌었으면 기억한 것을 그대로 써서 빨라요)
+	const FRESH = { cache: 'no-cache' };
+	const manifest = realFetch('data/manifest.json', FRESH).then((r) => (r.ok ? r.json() : null)).catch(() => null);
 
 	// data/<이름>.<번호>.txt 조각을 모두 받아 이어 붙이고 풀어요
 	async function loadPacked(name) {
 		const mf = await manifest;
 		const n = mf && mf[name];
 		if (!n) return null;
-		const parts = await Promise.all(Array.from({ length: n.parts }, (_, i) => realFetch('data/' + name + '.' + i + '.txt').then((r) => { if (!r.ok) throw new Error(r.status); return r.text(); })));
+		const parts = await Promise.all(Array.from({ length: n.parts }, (_, i) => realFetch('data/' + name + '.' + i + '.txt', FRESH).then((r) => { if (!r.ok) throw new Error(r.status); return r.text(); })));
 		const bytes = parts.map(b64bytes);
 		const all = new Uint8Array(bytes.reduce((a, b) => a + b.length, 0));
 		let o = 0;
@@ -50,7 +53,7 @@
 	window.abyssFetchB64 = function (url, cb) {
 		const txt = url.replace(/\.mp3$/, '.txt');   // 음악은 이미 base64 글자로 올려 두었어요
 		if (txt !== url) {
-			realFetch(txt).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.text(); })
+			realFetch(txt, FRESH).then((r) => { if (!r.ok) throw new Error(String(r.status)); return r.text(); })
 				.then((s) => cb(url, s.replace(/\s+/g, ''))).catch(() => cb(url, ''));
 			return;
 		}
