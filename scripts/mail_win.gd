@@ -238,7 +238,9 @@ func _reg_code() -> void:
 	var t := _code.text.strip_edges()
 	if t == "":
 		return
-	if _gh.code(t):
+	if _gh.used(t):
+		_say(false, "이미 사용한 쿠폰입니다.")
+	elif _gh.code(t):
 		_on_msg(true, "쿠폰이 등록됐어요. 우편을 확인하세요.", false)
 		_gbox = _gh.box()
 		_merge()

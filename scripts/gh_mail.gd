@@ -92,6 +92,8 @@ func box() -> Array:
 			continue
 		var id := str(m.id)
 		var g = _got_of(id)
+		if g != null and str(m.get("code", "")) != "":   # 받은 쿠폰은 목록에서 숨겨요
+			continue
 		out.append({"id": "gh:" + id, "title": str(m.get("title", "운영자 우편")).substr(0, 60), "body": str(m.get("body", "")).substr(0, 400),
 			"b": maxi(0, int(m.get("b", 0))), "sh": maxi(0, int(m.get("sh", 0))), "cs": maxi(0, int(m.get("cs", 0))),
 			"t": _day_ms(str(m.get("at", ""))), "exp": _day_ms(str(m.get("exp", ""))) + (86399000.0 if str(m.get("exp", "")) != "" else 0.0),
@@ -112,6 +114,15 @@ func claim(ids: Array, slot: int) -> Array:
 	if not got.is_empty():
 		_save()
 	return got
+
+
+## 이 기기에서 이미 받은 쿠폰 코드인지
+func used(t: String) -> bool:
+	var h := hash_code(t)
+	for m in items:
+		if str(m.get("code", "")) == h and _got_of(str(m.id)) != null:
+			return true
+	return false
 
 
 ## 쿠폰 코드 등록: 맞는 쿠폰이 있으면 true
