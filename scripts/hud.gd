@@ -866,11 +866,23 @@ func _overlay() -> Control:
 
 func _build_pause() -> void:
 	_pause = _overlay()
+	# 화면 한가운데: 안에 든 버튼 폭이 바뀌어도 늘 가운데에 와요
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_pause.add_child(cc)
+	var pc := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.09, 0.075, 0.065, 0.94)
+	sb.border_color = EDGE
+	sb.set_border_width_all(2)
+	sb.set_corner_radius_all(6)
+	sb.set_content_margin_all(24)
+	pc.add_theme_stylebox_override("panel", sb)
+	cc.add_child(pc)
 	var v := VBoxContainer.new()
-	v.set_anchors_preset(Control.PRESET_CENTER)
-	v.position = Vector2(-170, -110)
+	v.custom_minimum_size = Vector2(300, 0)
 	v.add_theme_constant_override("separation", 12)
-	_pause.add_child(v)
+	pc.add_child(v)
 	var l := Label.new()
 	l.text = "일시정지"
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
