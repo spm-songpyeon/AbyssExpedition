@@ -721,13 +721,15 @@ func _land_attack() -> void:
 		var magic := pas == "weight"
 		if magic:
 			dmg = (float(stats.ap) * 0.6 + float(stats.ad)) * (1.0 + basic_bonus())
-		var cone := ("glad_great_basic_cone" if Game.build == "great" else "glad_dual_basic") if hero == "glad" else ""
+		var cone := ("glad_great_basic_cone" if Game.build == "great" else "glad_dual_basic") if hero == "glad" else ("pal_swing" if hero == "pal" else "")
 		if cone != "" and SheetFX.has(cone):
 			SheetFX.play(world.fx_layer, cone, position + Vector2(cos(a), sin(a)) * 40 + Vector2(0, -20), 90.0 if Game.build == "great" else 80.0, 0.25, a, 1.0, 0.95)
 		else:
 			FX.slash(world.fx_layer, position + Vector2(cos(a), sin(a)) * 26 + Vector2(0, -14), a, 26, Color(1, 0.9, 0.7))
 		var tg: Enemy = atk_to
 		lifesteal(tg.take_hit(dmg, magic, self, crit_ok, shown))
+		if hero == "pal" and SheetFX.has("pal_basic_hit"):   # 성기사 평타: 빛 별 터짐
+			SheetFX.area(world.fx_layer, "pal_basic_hit", tg.position + Vector2(0, -24), 26, 0.35, false, 0.9, 0)
 		if buff.has("slowsong"):
 			tg.slow = maxf(tg.slow, 1.5 if Game.al("bh_eslow") > 0 else 1.0)
 		skills.on_basic_hit(tg, dmg, a)
@@ -736,12 +738,17 @@ func _land_attack() -> void:
 			var wd := (1 + 0.4 * float(stats.ap)) * (1.0 + Game.av("pm_wd") / 100.0)
 			for e in skills._in(c, 80):
 				e.take_hit(wd, true, self, false)
-			FX.ring(world.fx_layer, c, 80, Color(1, 0.95, 0.6), 0.35)
+			if SheetFX.has("pal_weight"):   # 신성한 무게: 빛 고리 터짐
+				SheetFX.area(world.fx_layer, "pal_weight", c + Vector2(0, -10), 80, 0.4)
+			else:
+				FX.ring(world.fx_layer, c, 80, Color(1, 0.95, 0.6), 0.35)
 	else:
 		var magic := float(stats.ap) > float(stats.ad) and hero in ["nec", "ele", "pri", "bard"]
 		var spr: String = {"trk": "arrow", "sni": "bullet", "ele": "eorb", "nec": "spore", "gun": "bullet", "barb": "axe"}.get(hero, "")
 		if hero == "barb" and SheetFX.has("barb_axe_proj"):   # 투척 도끼: 도는 손도끼 그림
 			spr = "barb_axe"
+		if hero == "bard" and SheetFX.has("bard_note_proj"):   # 바드 평타: 날아가는 음표
+			spr = "bard_note"
 		if hero in ["trk", "sni", "pri"] and SheetFX.has(hero + "_basic_proj"):   # 그림 이펙트가 있으면 그걸로
 			spr = hero + "_basic"
 		if magic:
@@ -780,7 +787,7 @@ func _basic_shot(a: float, dmg: float, magic: bool, spr: String, crit_ok: bool, 
 	var pr := _shoot(a, dmg, magic, spr, 620.0)
 	pr.max_dist = stats.rng + 120
 	pr.basic = true
-	if spr.ends_with("_basic") or spr == "trk_roll" or spr == "barb_axe":
+	if spr.ends_with("_basic") or spr in ["trk_roll", "barb_axe", "bard_note"]:
 		pr.hit_fx = spr + "_hit"
 		pr.hit_fx_r = 30.0
 	elif hero == "nec" and SheetFX.has("nec_basic_hit"):   # 강령술사 평타: 보라 폭발
@@ -818,7 +825,10 @@ func _basic_shot(a: float, dmg: float, magic: bool, spr: String, crit_ok: bool, 
 			for x in skills._in(e.position, ex_r):
 				if x != e:
 					x.take_hit(dmg * 0.35, false, self, false)
-			FX.ring(world.fx_layer, e.position, ex_r, Color(1, 0.7, 0.3), 0.25)
+			if SheetFX.has("gun_cannon_hit"):   # 핸드 캐논: 맞은 자리 폭발
+				SheetFX.area(world.fx_layer, "gun_cannon_hit", e.position + Vector2(0, -16), ex_r, 0.4)
+			else:
+				FX.ring(world.fx_layer, e.position, ex_r, Color(1, 0.7, 0.3), 0.25)
 		if rx:   # 폭발 화살: 가까울수록 40~80%
 			for x in skills._in(e.position, 70):
 				if x != e:
