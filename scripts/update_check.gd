@@ -8,7 +8,7 @@ extends Node
 const URL := "https://raw.githubusercontent.com/spm-songpyeon/AbyssExpedition/update/version.json"
 const GOLD := Color(0.95, 0.76, 0.31)
 ## 공지사항: 최신 버전이면 켤 때 한 번 띄워요. version.json 의 "notice" 가 있으면 그 글, 못 읽으면(인터넷 없음·웹) 이 글
-const NOTICE := "지금 스킬 이펙트와 캐릭터 걷는 모션을 계속 추가하고 있어요.\n영웅마다 조금씩 새 그림이 들어가니 기대해 주세요!"
+const NOTICE := "0.1.3 패치노트\n· 맵이 판마다 다른 모양으로 나와요 (ㄱ·ㄴ·ㄹ·일자·T 등)\n· 1막은 방이 30% 작아져서 덜 걸어요 (보스방은 그대로)\n· 몹이 3~6마리씩 무리 지어 더 많이 나와요 (한 마리 보상은 줄었어요)\n· 에피소드·난이도가 높을수록 몹이 더 빽빽해져요\n· 미니맵 개편: 맵 전체 모양, 가 본 곳 표시, 누르면 그쪽으로 이동\n· 멀리 있는 몹은 쉬게 해서 렉이 크게 줄었어요\n· 웹: 채팅 한글·띄어쓰기·뒤로 가기 개선, 전체화면에서도 한글 입력\n· 렉 표시를 끌어서 옮길 수 있고, 폰 조이스틱 자리를 오른쪽으로 옮겼어요"
 
 static var done := false        # 한 번 켤 때 한 번만 확인 (메인 화면으로 돌아와도 다시 안 물어봐요)
 
@@ -93,6 +93,7 @@ func _notice(txt: String) -> void:
 	v.add_child(_label("공지사항", 28, GOLD, font))
 	var n := _label(txt, 17, Color(0.9, 0.86, 0.78), font_r)
 	n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	n.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT   # 패치노트 목록이 들쭉날쭉하지 않게
 	v.add_child(n)
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
