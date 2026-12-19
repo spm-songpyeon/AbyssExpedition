@@ -1,7 +1,7 @@
 extends RefCounted
 ## 신화 아이템 고유 효과 (data/it.json 의 t4 아이템, 설명은 각 아이템 "my")
 ## 플레이어가 하나 들고 있어요 (player.gd mf). 신화는 원정당 1개라 Game.myth 하나만 봐요.
-## 지금은 테스트 서버에서만 살 수 있어요 (shop.gd TAB_MYTH)
+## 대장간 "신화" 탭에서 사요 (원정당 1개)
 
 var p: Node                 # Player
 var t := {}                 # 남은 시간 (이름 → 초)

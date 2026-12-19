@@ -16,8 +16,7 @@ const TAB_HELP := {
 	"skill": "골드와 마법의 돌로 스킬 재사용 대기시간 줄이기 (연마)",
 	"merc": "용병 고용 (최대 3명, 마을에서만) · 멀티플레이에서는 쓸 수 없어요",
 }
-const TABS := [["t1", "일반"], ["t2", "레어"], ["t3", "전설"], ["util", "유틸"], ["skill", "스킬"], ["merc", "용병"]]
-const TAB_MYTH := ["t4", "신화"]   # 신화: 지금은 테스트 서버에서만 보여요 (Practice.on())
+const TABS := [["t1", "일반"], ["t2", "레어"], ["t3", "전설"], ["t4", "신화"], ["util", "유틸"], ["skill", "스킬"], ["merc", "용병"]]
 const TIER_N := ["", "일반", "레어", "전설", "신화"]
 const TIER_C := [Color.WHITE, Color(0.78, 0.68, 0.55), Color(0.8, 0.85, 0.92), Color(1, 0.82, 0.35), Color(1, 0.55, 0.25)]
 const STAT_N := {
@@ -185,12 +184,7 @@ func refresh() -> void:
 		_money.text = "%s 용병 %d G  ·  나 %d G    " % [DB.heroes[Game.mercs[who].h].name, _mgold(who), p.gold]
 	for c in _tabs.get_children():
 		c.queue_free()
-	var tabs: Array = TABS.duplicate()
-	if Practice.on():
-		tabs.insert(3, TAB_MYTH)
-	elif tab == "t4":
-		tab = "t1"
-	for t in tabs:
+	for t in TABS:
 		var b := Button.new()
 		b.text = "  %s  " % t[1]
 		b.toggle_mode = true
@@ -440,7 +434,7 @@ func _detail(gold: int, stones: int) -> Control:
 	# 이걸로 만들 수 있는 아이템
 	var ups: Array = []
 	for k in DB.items:
-		if Game.recipe(k).has(sel) and (int(DB.items[k].t) < 4 or Practice.on()):   # 신화는 테스트 서버에서만
+		if Game.recipe(k).has(sel):
 			ups.append(k)
 	if not ups.is_empty():
 		v.add_child(_lbl("이걸로 만들 수 있는 아이템", 14, Color(0.8, 0.74, 0.62), font))
