@@ -36,6 +36,7 @@ var _pois_a := 0.0
 var move_a := 0.0                  # 방향키로 마지막에 나아가던 방향 (구르기류 스킬)
 var pas := ""                      # 빌드 패시브 id
 var skills: Skills
+var mf = null                      # 신화 아이템 고유 효과 (scripts/myth.gd)
 var crit_n := 0                    # 잔상 회피: 확정 치명타 남은 평타 수
 var gale_n := 0                    # 칼바람 쌓인 수
 var charge_n := 0                  # 과충전: 스킬 쓴 수
@@ -90,6 +91,7 @@ static func spell_list() -> Array:
 
 func setup(w: Node, h: String) -> void:
 	world = w
+	mf = preload("res://scripts/myth.gd").new(self)
 	hero = h
 	def = DB.heroes[h]
 	var bl: Array = DB.builds.get(h, [])
@@ -252,6 +254,11 @@ func calc() -> void:
 	s.healp += hv
 	s.buffp += hv
 	s.shp += hv
+	if mf:   # 신화: 잠깐 붙는 버프·스택
+		var mo: Dictionary = mf.stat_pre(s)
+		adp += float(mo.adp)
+		app += float(mo.app)
+		asb += float(mo.asb)
 	s.hp *= 1.0 + hpp
 	s.ad *= 1.0 + adp
 	if pas == "lore":
@@ -259,6 +266,9 @@ func calc() -> void:
 	if pas == "resonance":
 		s.ap += s.ad * 0.5 + maxf(0.0, s.mp - base_mp) / 20.0
 	s.ap *= 1.0 + app
+	if mf:   # 신화: 다른 능력치로 바꾸는 효과 (추가 체력 → 공격력 등)
+		mf.stat_post(s, {"hp": float(def.hp) + float(def.hpL) * L, "mp": base_mp, "ad": float(def.ad) + float(def.adL) * L,
+			"ap": float(def.ap) + float(def.apL) * L, "ar": float(def.ar) + float(def.arL) * L})
 	s.cs = minf(0.6, s.cs)
 	# 묵직한 한방 (속사 궁수): 추가 공격 속도의 80%를 치명타 피해로, 공격 속도는 초당 1.5회까지
 	if Game.al("tr_heavy") > 0 and asb > 0:
@@ -447,6 +457,8 @@ func _physics_process(dt: float) -> void:
 	if dead:
 		return
 	Game.shield_tick(self, dt)
+	if mf:
+		mf.tick(dt)
 	if _push.length_squared() > 0.25:   # 맞아서 살짝 밀림 (조금씩 나눠서, 벽 앞에서 멈춰요)
 		var st := _push * minf(1.0, dt * 20.0)
 		_push -= st
@@ -952,8 +964,12 @@ func cast(i: int, aim: Vector2) -> void:
 		Net.anim(1, i)
 	world.dmg_tag = "QWER"[i] if i < 4 else ""
 	var b0 := buff.duplicate()
+	skills.casting = true
 	skills.cast(i, aim)
+	skills.casting = false
 	world.dmg_tag = ""
+	if mf:
+		mf.on_cast(i, cost, aim)
 	if Game.sv("buff") > 0.0:   # 스킬 강화 제단: 이 스킬로 새로 걸리거나 늘어난 버프 지속 +초
 		for bk in buff.keys():
 			if bk != "inv" and bk != "stealth" and float(buff[bk]) > float(b0.get(bk, 0.0)) + 0.05:
@@ -1104,6 +1120,8 @@ func take_hit(raw: float, magic: bool, src: Node) -> void:
 						e.stun = maxf(e.stun, 0.8)
 				FX.burst(world.fx_layer, position, Color(0.92, 0.9, 0.8), 20, 220)
 	hp -= d
+	if mf:   # 신화: 맞으면 회복·끈기, 쓰러질 피해 버티기
+		mf.on_hurt(d)
 	if d > 0:
 		_calm = 0.0
 	if d > 0 and src is Enemy and not src.elite.is_empty() and not src.dead:   # 엘리트 접두어: 흡혈·냉기

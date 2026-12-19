@@ -41,6 +41,8 @@ var _ovl_t := -99.0             # 핵심 룬 과부하: 다음에 쓸 수 있는
 var _aeg_t := -99.0             # 핵심 룬 수호 보호막
 var cmd_target: Enemy = null    # 지휘 증강: 소환수가 먼저 노릴 적
 var turrets: Array = []         # 쌍둥이 포탑
+var shadow := false             # 신화 그림자 세계수: 그림자가 한 번 더 쓰는 중 (피해·회복 40%)
+var casting := false            # 스킬을 쓰는 중 (신화 요정 여왕의 지팡이: 범위 +40%)
 var roll_ch := 0                # 연속 구르기 남은 횟수
 
 
@@ -105,6 +107,8 @@ func later(t: float, f: Callable) -> void:
 
 # ================================================================ 공통 도구
 func _in(c: Vector2, r: float) -> Array:
+	if casting and p.mf:
+		r *= p.mf.range_k()
 	var out: Array = []
 	for e in w.enemies():
 		if not e.dead and e.position.distance_to(c) < r + e.radius:
@@ -140,6 +144,10 @@ func hit(e: Enemy, d: float, magic: bool, crit_ok := false, crit_d := -1.0) -> f
 		d = (crit_d * _mul) if crit_d > 0 else d * (1.5 + float(p.stats.cdm))
 		if p.pas == "resonate":
 			p.mp = minf(p.stats.mp, p.mp + (V("ea_mana") if A("ea_mana") > 0 else 3.0))
+	if p.mf:   # 신화: 학살 스택·확정 치명타
+		var sm: Array = p.mf.skill_mod(d, crit)
+		d = sm[0]
+		crit = sm[1]
 	_cast_hit = true
 	# 신앙의 불꽃: 스킬이 적을 맞히면 1스택 (한 번 시전에 여러 번 쌓이지 않게 0.4초에 1번)
 	if p.pas == "faith" and p.faith < 5 and Time.get_ticks_msec() - _faith_ms > 400:
@@ -151,7 +159,10 @@ func hit(e: Enemy, d: float, magic: bool, crit_ok := false, crit_d := -1.0) -> f
 		e.slow = maxf(e.slow, 1.5 if A("bh_eslow") > 0 else 1.0)
 		if A("bh_edmg") > 0:
 			e.take_hit(_ap() * V("bh_edmg") / 100.0, true, p, false)
-	return e.take_hit(d, magic, p, false, crit)
+	var got := e.take_hit(d, magic, p, false, crit)
+	if p.mf:
+		p.mf.on_skill_hit(e, got, magic)
+	return got
 
 
 ## 연쇄 번개 한 줄기: 번개 그림 + 맞은 자리 번쩍임 (그림이 없으면 원래 선)
@@ -218,6 +229,10 @@ func teleport(to: Vector2) -> void:
 
 func heal(v: float) -> void:
 	v *= p.res_mul() * (1.0 + float(p.stats.get("healp", 0.0)))   # 룬 치유의 손길
+	if shadow:
+		v *= 0.4
+	if p.mf:
+		p.mf.on_healed()
 	if p.buff.has("curse"):   # 회복 감소 (저주술사)
 		v *= 0.5
 	p.hp = minf(p.stats.hp, p.hp + v)
@@ -226,6 +241,8 @@ func heal(v: float) -> void:
 
 func add_shield(v: float, dur: float = Game.SH_DUR) -> void:
 	v *= p.res_mul() * (1.0 + float(p.stats.get("shp", 0.0)))   # 룬 수호의 손길
+	if shadow:
+		v *= 0.4
 	Game.shield_add(p, v, dur)
 	FX.ring(w.fx_layer, p.position, 46, Color(0.7, 0.85, 1), 0.5)
 	FX.text_at(w.fx_layer, p.position + Vector2(0, -62), "보호막 %d" % int(v), Color(0.7, 0.85, 1), 13)
@@ -268,6 +285,10 @@ func heal_ally(a: Node2D, v: float) -> void:
 	if a == p:
 		heal(v)
 	else:
+		if shadow:
+			v *= 0.4
+		if p.mf:
+			p.mf.on_support(a)
 		a.heal_by(v * p.res_mul() * (1.0 + float(p.stats.get("healp", 0.0))))
 
 
@@ -275,6 +296,10 @@ func shield_ally(a: Node2D, v: float) -> void:
 	if a == p:
 		add_shield(v)
 	else:
+		if shadow:
+			v *= 0.4
+		if p.mf:
+			p.mf.on_support(a)
 		a.add_shield(v * p.res_mul() * (1.0 + float(p.stats.get("shp", 0.0))))
 
 
@@ -293,6 +318,8 @@ func V(id: String, i := 0) -> float:
 
 ## 평타가 적을 맞힐 때 (근접은 바로, 원거리는 투사체가 닿을 때) — 평타 증강
 func on_basic_hit(e: Enemy, d: float, a: float) -> void:
+	if p.mf:
+		p.mf.on_basic(e)
 	if e == null or not is_instance_valid(e):
 		return
 	var c := e.position

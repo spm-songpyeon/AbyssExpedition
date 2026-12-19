@@ -668,6 +668,8 @@ func shield_add(n: Node, v: float, dur: float = SH_DUR) -> void:
 	if v <= 0.0:
 		return
 	shield_tick(n, 0.0)
+	if n.get("mf") != null:   # 신화 수호기사의 칠흑갑옷: 보호막을 받으면
+		n.mf.on_shielded()
 	n.sh_layers.append([v, v / dur, dur])
 	n.shield += v
 

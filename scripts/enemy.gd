@@ -173,6 +173,8 @@ func take_hit(raw: float, magic: bool, src: Node, crit_ok: bool = true, show_cri
 		raw *= 1.0 + Meta.core_v("c_rage")
 	if src is Player and src.buff.has("dance"):   # 스펠 검무: 주는 피해 +20%
 		raw *= 1.2
+	if src is Player and src.mf:   # 신화: 주는 피해 증가 (수호기사·생명수·마력과다)
+		raw *= src.mf.out_mul()
 	if src and boss != "" and float(src.stats.get("bd", 0.0)) > 0:
 		raw *= 1.0 + float(src.stats.bd)          # 엘리트·보스에게 주는 피해
 	var d := raw * DB.armor_mul(maxf(0.0, ar - (ar_down if ar_down_t > 0 else 0.0)), magic)

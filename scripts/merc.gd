@@ -253,7 +253,7 @@ func _physics_process(dt: float) -> void:
 			face = (e.position - position).angle()
 			sprite.face = face
 			if _acd <= 0:
-				_acd = 1.0 / (float(stats["as"]) * (1.6 if buff.has("haste") else 1.0) * (1.25 if p.buff.has("vigor") and position.distance_to(p.position) < 400 else 1.0))
+				_acd = 1.0 / (float(stats["as"]) * (1.6 if buff.has("haste") else 1.0) * (1.15 if buff.has("m_p8") else 1.0) * (1.25 if p.buff.has("vigor") and position.distance_to(p.position) < 400 else 1.0))
 				_basic(e)
 	else:
 		_follow(p, spd)
