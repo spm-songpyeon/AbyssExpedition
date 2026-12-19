@@ -32,6 +32,19 @@ var opts := {"ep": 0, "diff": 0}
 var mute := 0                        # 받은 메시지를 처리하는 중이면 다시 보내지 않아요
 var _send_t := 0.0
 var _snap_t := 0.0
+## 상황별 보내기 간격 (중계 서버 무료 한도 아끼기): 싸우는 중 0.05초 · 움직이는 중 0.1초 · 가만히 0.2초
+## 받는 쪽은 받는 간격만큼 늦춰서 그려요 (clock_in 의 gap) → 간격이 길어져도 끊겨 보이지 않아요
+const GAP_FIGHT := 0.05
+const GAP_MOVE := 0.1
+const GAP_IDLE := 0.2
+var _fight_t := 0.0           # 이 시간 동안은 싸우는 중으로 봐요
+var _move_t := 0.0
+var _chk_t := 0.0
+var _last_pos := Vector2.INF
+var _last_atk := -1
+var _last_cd := 0.0
+var _last_sig := ""           # 가만히 있을 때: 지난번에 보낸 내 상태 (바뀐 게 없으면 안 보내요)
+var _hb_t := 0.0              # 가만히 있어도 1초마다 한 번은 보내요 (아직 있다는 신호)
 ## 멀티 시계 맞추기: 사람마다 (내 시계 - 그 사람 시계) 값을 모아 가장 작은 값(가장 빨리 온 것)을 기준으로 삼고,
 ## 들쭉날쭉한 정도(늦게 온 정도의 90%)만큼 늦춰서 그려요. 그래야 받는 간격이 고르지 않아도 고르게 보여요.
 var _clk: Dictionary = {}     # 번호 → {offs: [], off, delay, n}
@@ -70,6 +83,14 @@ func clock_in(peer: int, sent: float) -> void:
 	if c.is_empty():
 		c = {"offs": [], "off": o, "delay": 0.15, "n": 0}
 		_clk[peer] = c
+	if c.has("ls") and sent - float(c.ls) > 0.005 and sent - float(c.ls) < 0.3:   # 받는 간격 (최근 8개, 가만히 있다 보낸 긴 틈은 빼요): 천천히 보내면 그만큼 더 늦춰 그려요
+		var gp: Array = c.get("gaps", [])
+		gp.append(minf(0.5, sent - float(c.ls)))
+		if gp.size() > 8:
+			gp.pop_front()
+		c.gaps = gp
+	if not c.has("ls") or sent > float(c.ls):
+		c.ls = sent
 	var offs: Array = c.offs
 	offs.append(o)
 	if offs.size() > 100:
@@ -81,7 +102,9 @@ func clock_in(peer: int, sent: float) -> void:
 		var js: Array = offs.map(func(x): return float(x) - mn)
 		js.sort()
 		var p90: float = js[int((js.size() - 1) * 0.9)]
-		c.delay = lerpf(float(c.delay), clampf(p90 + 0.05, 0.08, 0.6), 0.3)
+		var gp: Array = c.get("gaps", [])
+		var gmax: float = gp.max() if not gp.is_empty() else 0.05
+		c.delay = lerpf(float(c.delay), clampf(maxf(p90 + 0.05, gmax + 0.04), 0.08, 0.6), 0.3)
 
 
 ## 그 사람 것을 그릴 시각 (그 사람 시계 기준). 아직 모르면 -1
@@ -538,15 +561,61 @@ func _physics_process(dt: float) -> void:
 	if _pet_t <= 0 and not _pet_buf.is_empty():
 		_pet_t = 0.1
 		_pet_flush()
-	_send_t -= dt
+	var gap := _gap(w, dt)
+	_send_t = minf(_send_t - dt, gap)   # 더 바빠지면 바로 보내요
+	_hb_t -= dt
 	if _send_t <= 0:
-		_send_t = 0.05
-		_pstate.rpc(scene_key(w), w.net_my_state())
+		_send_t = gap
+		var st: Array = w.net_my_state()
+		var sig := _sig(st) if gap >= GAP_IDLE else ""
+		if gap < GAP_IDLE or sig != _last_sig or _hb_t <= 0.0:   # 가만히: 바뀐 게 있거나(상점에서 산 아이템 등) 1초 지났을 때만
+			_last_sig = sig
+			_hb_t = 1.0
+			_pstate.rpc(scene_key(w), st)
 	if is_host and not w.in_town:
-		_snap_t -= dt
+		var sg := GAP_FIGHT if _fight_t > 0.0 else GAP_IDLE   # 몬스터: 싸움이 없으면 천천히
+		_snap_t = minf(_snap_t - dt, sg)
 		if _snap_t <= 0:
-			_snap_t = 0.05
+			_snap_t = sg
 			_esnap.rpc(scene_key(w), w.net_enemy_snap())
+
+
+## 내 상태에서 보낸 시각을 빼고 반올림한 글 (바뀌었는지 비교용)
+func _sig(st: Array) -> String:
+	var pets: Array = []
+	for q in st[10]:
+		pets.append([q[0], roundi(q[1]), roundi(q[2]), roundi(q[6])])
+	var bf: Array = []   # 버프는 종류만 (남은 시간은 계속 줄어서 빼요)
+	for q in st[12]:
+		bf.append([q[0], q[2]])
+	return var_to_str([roundi(st[0]), roundi(st[1]), snappedf(st[2], 0.1), st[3], roundi(st[4]), st[5], st[6], st[7], st[8], roundi(st[9]), pets, st[11] > 0.0, bf, roundi(st[14]), st[15]])
+
+
+## 지금 보낼 간격: 싸우는 중(내가 치거나 스킬을 썼거나, 어그로 끈 몬스터가 가까이·방장은 어디든) · 움직이는 중 · 가만히
+func _gap(w: Node, dt: float) -> float:
+	var p = w.player
+	_fight_t -= dt
+	_move_t -= dt
+	if _last_pos != Vector2.INF and p.position.distance_squared_to(_last_pos) > 0.25:
+		_move_t = 0.4
+	_last_pos = p.position
+	var cds := 0.0
+	for c in p.cd:
+		cds += float(c)
+	if int(p.atk_n) != _last_atk or cds > _last_cd + 0.1:   # 평타·스킬
+		_fight_t = 1.5
+	_last_atk = int(p.atk_n)
+	_last_cd = cds
+	_chk_t -= dt
+	if _chk_t <= 0.0 and not w.in_town:   # 어그로 몬스터 확인은 0.25초마다
+		_chk_t = 0.25
+		for e in w.enemies():
+			if not e.dead and e.aggro and (is_host or e.position.distance_squared_to(p.position) < 1100.0 * 1100.0):
+				_fight_t = maxf(_fight_t, 1.0)
+				break
+	if _fight_t > 0.0:
+		return GAP_FIGHT
+	return GAP_MOVE if _move_t > 0.0 else GAP_IDLE
 
 
 @rpc("any_peer", "unreliable_ordered", "call_remote", 1)   # 채널 1: 내 상태 (최신 것만)
