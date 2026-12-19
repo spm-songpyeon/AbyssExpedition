@@ -147,6 +147,39 @@ static func play(parent: Node, id: String, p: Vector2, w: float, life_s: float =
 	SheetBatch.on(parent, -24 if low else -5).add(tx, p, w, life_s, rot, sy, alpha, a0, a1)
 
 
+## 상태이상 표시: 몬스터·영웅 그림이 매 프레임 불러요 (켜진 것만). 반복 그림을 발밑·몸·머리 위에 그려요
+## feet: 발 위치(y) · top: 머리 높이 · r: 몸 반지름 · st: {burn, poison, ice, shock, stun, discord} 중 켜진 것 true
+const ST_FOOT := [["burn", "st_burn", 3.0], ["poison", "st_poison", 3.0], ["ice", "st_ice", 2.8]]
+static func status_draw(c: CanvasItem, t: float, feet: float, top: float, r: float, st: Dictionary) -> void:
+	for f in ST_FOOT:   # 발밑: 불길·독 웅덩이·얼음 (아래 끝을 발에 맞춰요)
+		if st.get(f[0], false):
+			var tx := DB.tex(PATH % f[1])
+			if tx:
+				var w: float = r * float(f[2])
+				var h := w * tx.get_height() / (tx.get_width() / float(N))
+				c.draw_set_transform(Vector2(0, feet - h * 0.42))
+				draw_loop(c, tx, t, 10.0, w)
+	if st.get("shock", false):   # 감전: 몸을 감싸는 번개
+		var tx := DB.tex(PATH % "st_shock")
+		if tx:
+			c.draw_set_transform(Vector2(0, feet - top * 0.5))
+			draw_loop(c, tx, t, 14.0, r * 3.4)
+	var hy := feet - top - 6.0
+	if st.get("stun", false):   # 기절: 머리 위 도는 별
+		var tx := DB.tex(PATH % "st_stun")
+		if tx:
+			var w := clampf(r * 2.6, 40.0, 110.0)
+			c.draw_set_transform(Vector2(0, hy))
+			draw_loop(c, tx, t, 10.0, w)
+			hy -= w * 0.3
+	if st.get("discord", false):   # 바드 불협 스택: 머리 위 일그러진 음표
+		var tx := DB.tex(PATH % "st_discord")
+		if tx:
+			c.draw_set_transform(Vector2(0, hy - 14.0))
+			draw_loop(c, tx, t, 10.0, 34.0)
+	c.draw_set_transform(Vector2.ZERO)
+
+
 ## 반복 재생 한 칸 그리기 (투사체용): from 칸부터 N-1 칸까지 돌아요
 static func draw_loop(c: CanvasItem, tx: Texture2D, time_s: float, fps: float, w: float, from: int = 0, hk := 1.0) -> void:
 	var fw := tx.get_width() / float(N)

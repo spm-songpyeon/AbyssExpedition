@@ -45,6 +45,20 @@ func _process(dt: float) -> void:
 
 
 func _draw() -> void:
+	_draw_main()
+	var e := get_parent()
+	if e is Enemy and not e.dead and kind != "dummy":   # 상태이상 표시 (sheet_fx.gd status_draw)
+		var st := {}
+		if e.stun > 0.0: st["stun"] = true
+		if e.slow > 0.0: st["ice"] = true
+		if e.bleed_t > 0.0: st["burn"] = true
+		if e.dis > 0: st["discord"] = true
+		if int(e.get_meta("shock_ms", 0)) > Time.get_ticks_msec(): st["shock"] = true
+		if not st.is_empty():
+			SheetFX.status_draw(self, _t, radius * 0.55, top(), radius, st)
+
+
+func _draw_main() -> void:
 	var feet := radius * 0.55
 	if kind == "dummy":
 		_draw_dummy(feet)

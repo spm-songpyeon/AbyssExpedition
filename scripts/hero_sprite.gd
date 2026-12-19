@@ -112,6 +112,19 @@ func _skill_anim(k: String) -> String:
 
 
 func _draw() -> void:
+	_draw_main()
+	var o := get_parent()
+	var bf = o.get("buff") if o != null else null
+	if bf is Dictionary and not bool(o.get("dead")):   # 상태이상 표시 (sheet_fx.gd status_draw)
+		var st := {}
+		if bf.has("stun"): st["stun"] = true
+		if bf.has("chill") or bf.has("hazslow"): st["ice"] = true
+		if float(o.get("pois_t") if o.get("pois_t") != null else 0.0) > 0.0: st["poison"] = true
+		if not st.is_empty():
+			SheetFX.status_draw(self, _t, 16.0 * scale_k, 66.0 * scale_k, 18.0 * scale_k, st)
+
+
+func _draw_main() -> void:
 	# 그림자
 	var v2p := pop and _v2_tex != null
 	draw_set_transform(Vector2(0, 14), 0, Vector2(1, 0.36))

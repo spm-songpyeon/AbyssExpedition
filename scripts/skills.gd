@@ -159,6 +159,8 @@ func _bolt(a: Vector2, b: Vector2) -> void:
 	if SheetFX.has("ele_chain_bolt"):
 		SheetFX.beam(w.fx_layer, "ele_chain_bolt", a, b + Vector2(0, -20), 0.3, 64.0, 1, 6)
 		SheetFX.area(w.fx_layer, "ele_chain_hit", b + Vector2(0, -20), 55.0, 0.4, false, 0.9)
+		for e in _in(b, 24):   # 감전 표시 0.8초 (enemy_sprite.gd)
+			e.set_meta("shock_ms", Time.get_ticks_msec() + 800)
 	else:
 		FX.line(w.fx_layer, a, b, Color(0.7, 0.85, 1), 3, 0.3, true)
 
@@ -1159,19 +1161,30 @@ func cast(i: int, aim: Vector2) -> void:
 			p.buff["vigor"] = vd
 			for m in allies(400, false):
 				m.buff["haste"] = vd
-			FX.ring(w.fx_layer, p.position, 90, Color(1, 0.85, 0.4), 0.5)
+			if SheetFX.has("bard_vigor"):   # 높은음자리 빛 터짐 + 나·용병 발밑에 도는 악보 고리 (지속 동안)
+				SheetFX.area(w.fx_layer, "bard_vigor", p.position + Vector2(0, -30), 90, 0.5)
+				for al in allies(400):
+					SheetFX.attach(al, "bard_vigor_aura", 84.0, vd, Vector2(0, -4), 0.7, true)
+			else:
+				FX.ring(w.fx_layer, p.position, 90, Color(1, 0.85, 0.4), 0.5)
 			say("활력의 선율", Color(1, 0.9, 0.5))
 		"bard_chord":
 			for al in allies(400):
 				shield_ally(al, (al.stats.hp * 0.12 + _ap() * 0.8) * (1.0 + V("bh_wsh") / 100.0))
+				if SheetFX.has("bard_chord_shield"):   # 음표가 도는 물방울 보호막 (3초)
+					SheetFX.attach(al, "bard_chord_shield", 96.0, 3.0, Vector2(0, -34), 0.6)
 				if A("bh_wheal") > 0:
 					heal_ally(al, al.stats.hp * V("bh_wheal") / 100.0)
 		"bard_slow":
 			p.buff["slowsong"] = 6.0
+			if SheetFX.has("bard_slow"):   # 발밑에 피어오르는 높은음자리 마법진
+				SheetFX.area(w.fx_layer, "bard_slow", p.position, 110, 0.8, true, 0.85, 1)
 			say("느림의 선율", Color(0.6, 0.8, 1))
 		"bard_choir":
 			var half := V("bh_rfull") / 100.0 if A("bh_rfull") > 0 else 0.5
 			var gap := 2.0 * (1.0 - Meta.core_v("c_bard"))   # 핵심 룬 앙코르: 간격 2초 → 최대 50% 짧게
+			if SheetFX.has("bard_choir"):   # 날개 달린 분홍 마법진
+				SheetFX.area(w.fx_layer, "bard_choir", p.position, 170, 1.0, true, 0.85, 1)
 			for n in (4 if A("bh_r4") > 0 else 3):
 				later(gap * n, func():
 					p.buff["vigor"] = 3.0
@@ -1182,11 +1195,14 @@ func cast(i: int, aim: Vector2) -> void:
 					var e := nearest(p.position, 500)
 					if e:
 						_sonic((e.position - p.position).angle(), (4 + 0.7 * _ap()) * half)
-					FX.ring(w.fx_layer, p.position, 120, Color(1, 0.85, 0.4), 0.5))
+					if SheetFX.has("bard_vigor"):
+						SheetFX.area(w.fx_layer, "bard_vigor", p.position + Vector2(0, -30), 120, 0.5)
+					else:
+						FX.ring(w.fx_layer, p.position, 120, Color(1, 0.85, 0.4), 0.5))
 		"bard_sonic":
-			_sonic(a, d)
+			_sonic(a, d, "bard_sonic")
 			if A("bd_e2") > 0:   # 메아리
-				later(0.4, func(): _sonic(a, d * 0.5))
+				later(0.4, func(): _sonic(a, d * 0.5, "bard_sonic"))
 		"dis_tune":
 			var tick := d * _mul
 			var z := _zone(p.position, 260.0 * (1.0 + V("bd_qr") / 100.0), 4.0, 0.5, Color(0.8, 0.6, 1), func(hs):
@@ -1201,7 +1217,7 @@ func cast(i: int, aim: Vector2) -> void:
 		"dis_chord":
 			var nc := int(V("bd_w4")) if A("bd_w4") > 0 else int(k.get("hits", 3))
 			for n in nc:
-				_sonic(a + deg_to_rad(-15.0 * (nc - 1) / 2.0 + 15.0 * n), d)
+				_sonic(a + deg_to_rad(-15.0 * (nc - 1) / 2.0 + 15.0 * n), d, "bard_chord")
 		"dis_finale":
 			FX.ring(w.fx_layer, p.position, 320, Color(0.85, 0.6, 1, 0.5), 1.5)
 			var per := V("bd_rst") / 100.0 if A("bd_rst") > 0 else 0.2
@@ -1648,8 +1664,11 @@ func _mine(c: Vector2, d: float) -> void:
 	mines.append(z)
 
 
-func _sonic(a: float, d: float) -> void:
-	var pr := shoot(a, d, true, "bard_wave" if SheetFX.has("bard_wave_proj") else "", 760, 520, 99, 16)   # 퍼져 나가는 음파 그림
+## spr: 음파 그림 (E 음파 = bard_sonic, W 날카로운 화음 = bard_chord, 대합창 = bard_wave). 없으면 bard_wave → 원래 원
+func _sonic(a: float, d: float, spr := "bard_wave") -> void:
+	if not SheetFX.has(spr + "_proj"):
+		spr = "bard_wave" if SheetFX.has("bard_wave_proj") else ""
+	var pr := shoot(a, d, true, spr, 760, 520, 99, 16)   # 퍼져 나가는 음파 그림
 	pr.col = Color(0.8, 0.65, 1)
 	var sl := V("bd_eslow") if A("bd_eslow") > 0 else 1.5
 	pr.on_hit = func(e):
@@ -1669,8 +1688,8 @@ func add_dis(e: Enemy) -> void:
 		var bd := (2 + 0.6 * _ap()) * (1.0 + V("bd_big") / 100.0)
 		for x in _in(c, 120):
 			x.take_hit(bd, true, p, false)
-		if SheetFX.has("bard_note_hit"):   # 불협 터짐: 분홍 음표 폭발
-			SheetFX.area(w.fx_layer, "bard_note_hit", c + Vector2(0, -20), 120, 0.4)
+		if SheetFX.has("bard_dis_burst"):   # 불협 터짐: 빨강·파랑 일그러진 폭발
+			SheetFX.area(w.fx_layer, "bard_dis_burst", c + Vector2(0, -20), 120, 0.4)
 		else:
 			FX.ring(w.fx_layer, c, 120, Color(0.85, 0.6, 1), 0.35)
 
