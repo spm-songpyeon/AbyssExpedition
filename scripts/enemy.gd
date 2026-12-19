@@ -225,6 +225,8 @@ func _take(d: float, magic: bool, src: Node, crit: bool, fixed: bool) -> float:
 		Net.edmg(nid, d)
 	hp -= d
 	sprite.hurt = 0.12
+	if src is Node2D and is_instance_valid(src) and not proxy and not dummy and d > 0.0:
+		_hit_push(position - (src as Node2D).position, crit)
 	if src != null:   # 피격음 (피해를 준 쪽이 없는 독·불 틱은 소리 없이): 치명타 / 큰 몹·보스 / 보통
 		Sfx.play("hit_crit" if crit else ("hit_big" if boss != "" or radius >= 40.0 else "hit"), position)
 	aggro = true
@@ -254,6 +256,18 @@ func net_hit(d: float) -> void:
 	sprite.hurt = 0.12
 	if hp <= 0:
 		_die(null)
+
+
+## 맞으면 움찔: 0.08초 걸음 멈춤 + 맞은 반대쪽으로 몇 픽셀 밀림. 공격 준비 동작은 안 끊어요 (계속 묶이지 않게)
+## 보스·큰 몹(반지름 40 이상)은 흔들리기만 해요 (그림 흔들림은 enemy_sprite.gd 의 hurt)
+var _flinch := 0.0
+var _push := Vector2.ZERO
+func _hit_push(dir: Vector2, crit: bool) -> void:
+	if boss != "" or radius >= 40.0 or def.has("prop"):
+		return
+	_flinch = 0.08
+	var k := clampf(18.0 / maxf(radius, 1.0), 0.5, 1.0) * (1.5 if crit else 1.0)
+	_push = (_push + dir.normalized() * 6.0 * k).limit_length(14.0)
 
 
 ## 밀쳐내기 (속도, 점점 줄어요)
@@ -378,6 +392,12 @@ func _physics_process(dt: float) -> void:
 				_die(null)
 		return
 	taunt_t = maxf(0.0, taunt_t - dt)
+	_flinch = maxf(0.0, _flinch - dt)
+	if _push.length_squared() > 0.25:   # 맞아서 밀림 (조금씩 나눠서, 벽 앞에서 멈춰요)
+		var st := _push * minf(1.0, dt * 20.0)
+		_push -= st
+		if move_and_collide(st) != null:
+			_push = Vector2.ZERO
 	var p := _target(dt)
 	if p == null:   # 노릴 사람이 없어요 (모두 쓰러짐)
 		velocity = Vector2.ZERO
@@ -466,6 +486,8 @@ func _physics_process(dt: float) -> void:
 		if _path.size() > 0:
 			dir = (_path[0] - position).normalized()
 	var s := spd * (0.6 if slow > 0 else 1.0)
+	if _flinch > 0.0:   # 맞아서 움찔하는 동안 걸음 멈춤
+		s = 0.0
 	velocity = dir * s
 	move_and_slide()
 	sprite.moving = true

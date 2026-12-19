@@ -83,7 +83,13 @@ func _draw() -> void:
 	if attacking:
 		sx += 0.06
 		sy += 0.05
-	draw_set_transform(Vector2(0, feet), 0, Vector2(sx, sy))
+	var jx := 0.0
+	if hurt > 0.0:   # 맞으면 움찔: 좌우로 흔들리고 살짝 눌려요 (모든 사람 화면에서)
+		var hk := minf(1.0, hurt / 0.12)
+		jx = sin(_t * 70.0) * 2.5 * hk
+		sx += 0.07 * hk
+		sy -= 0.07 * hk
+	draw_set_transform(Vector2(jx, feet), 0, Vector2(sx, sy))
 	var mod := Color.WHITE
 	if hurt > 0.04:
 		mod = Color(2, 2, 2)   # 테두리 표시(4 이상)와 겹치지 않게 4 아래로

@@ -447,6 +447,14 @@ func _physics_process(dt: float) -> void:
 	if dead:
 		return
 	Game.shield_tick(self, dt)
+	if _push.length_squared() > 0.25:   # 맞아서 살짝 밀림 (조금씩 나눠서, 벽 앞에서 멈춰요)
+		var st := _push * minf(1.0, dt * 20.0)
+		_push -= st
+		if move_and_collide(st) != null:
+			_push = Vector2.ZERO
+	if _hurt_a > 0.0:
+		_hurt_a = maxf(0.0, _hurt_a - dt * 2.0)
+		_hurt_fx()
 	if ice:
 		ice.set_t(frz)
 	if pois_t > 0:
@@ -538,7 +546,7 @@ func _physics_process(dt: float) -> void:
 		moving = true
 	elif target and is_instance_valid(target) and not target.dead:
 		var d := position.distance_to(target.position)
-		var reach: float = stats.rng + target.radius + 4
+		var reach: float = stats.rng + target.radius + (18 if is_melee() else 4)   # 근접: 몬스터(여유 +14)보다 조금 길게 → 다가오는 적을 먼저 한 대 때려요
 		var see: bool = world.dungeon.line_clear(position, target.position)
 		if d > reach or (not is_melee() and not see):
 			if path.is_empty() or path[path.size() - 1].distance_to(target.position) > 40:
@@ -1107,6 +1115,11 @@ func take_hit(raw: float, magic: bool, src: Node) -> void:
 	if thf > 0 and src is Enemy and not src.dead and src.position.distance_to(position) < 220:
 		src.take_hit(thf, false, null, false, false, true)
 	sprite.hurt = 0.15
+	if d > 0.0:   # 타격감: 맞은 반대쪽으로 몇 픽셀 밀림 (경직은 없어요) + 화면 가장자리 붉게
+		if src is Node2D and is_instance_valid(src):
+			_push = (_push + (position - (src as Node2D).position).normalized() * 5.0).limit_length(10.0)
+		_hurt_a = maxf(_hurt_a, clampf(d / float(stats.hp) * 4.0, 0.18, 0.5))
+		_hurt_fx()
 	Sfx.play("player_hurt", position)
 	FX.text_at(world.fx_layer, position + Vector2(0, -50), ("%.1f" % d) if d < 10 else str(int(d)), Color(1, 0.42, 0.36), 15)
 	if hp <= 0 and Game.tut:   # 튜토리얼: 쓰러지지 않아요
@@ -1124,6 +1137,38 @@ func take_hit(raw: float, magic: bool, src: Node) -> void:
 		dead = true
 		sprite.modulate = Color(0.5, 0.5, 0.5, 0.7)
 		died.emit()
+
+
+## 맞을 때 화면 가장자리 붉은 번쩍임 (가운데는 투명)
+var _push := Vector2.ZERO
+var _hurt_a := 0.0
+var _hurt_rect: TextureRect
+func _hurt_fx() -> void:
+	if _hurt_rect == null or not is_instance_valid(_hurt_rect):
+		var cl := CanvasLayer.new()
+		cl.layer = 5
+		add_child(cl)
+		var g := Gradient.new()
+		g.set_offset(0, 0.55)
+		g.set_color(0, Color(0.85, 0.05, 0.05, 0.0))
+		g.set_offset(1, 1.0)
+		g.set_color(1, Color(0.85, 0.05, 0.05, 0.85))
+		var gt := GradientTexture2D.new()
+		gt.gradient = g
+		gt.fill = GradientTexture2D.FILL_RADIAL
+		gt.fill_from = Vector2(0.5, 0.5)
+		gt.fill_to = Vector2(1.0, 1.0)
+		gt.width = 128
+		gt.height = 128
+		_hurt_rect = TextureRect.new()
+		_hurt_rect.texture = gt
+		_hurt_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		_hurt_rect.stretch_mode = TextureRect.STRETCH_SCALE
+		_hurt_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_hurt_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cl.add_child(_hurt_rect)
+	_hurt_rect.modulate.a = _hurt_a
+	_hurt_rect.visible = _hurt_a > 0.01
 
 
 func cloaked() -> bool:
