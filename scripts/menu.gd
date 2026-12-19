@@ -41,7 +41,10 @@ func _ready() -> void:
 	_multi = _build_multi()
 	_room = _build_room()
 	_slots = _build_slots()
-	add_child(UpdateCheck.new(font, font_r))   # 새 버전 알림 (켤 때 한 번)
+	# PC판 자동 업데이트(바뀐 묶음만 받기) → 끝나면 새 버전 알림·공지 (켤 때 한 번)
+	var upd := Updater.new(font, font_r)
+	upd.finished.connect(func(): add_child(UpdateCheck.new(font, font_r)), CONNECT_ONE_SHOT)
+	add_child(upd)
 	if Meta.menu_to != "":
 		show_screen(Meta.menu_to)
 		Meta.menu_to = ""
