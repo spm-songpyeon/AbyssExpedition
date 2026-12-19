@@ -83,6 +83,13 @@ func set_screen(m: String) -> void:
 func _apply_screen() -> void:
 	if DisplayServer.get_name() == "headless":
 		return
+	# 웹판: 게임 화면 칸(canvas)만 전체화면으로 하면 한글 조합칸·채팅 글칸이 밖에 남아 영어만 쳐져요 → 페이지 전체를 전체화면으로
+	if OS.has_feature("web"):
+		if screen in ["full", "borderless"]:
+			JavaScriptBridge.eval("(function(){var d=document.documentElement;if(!document.fullscreenElement&&!document.webkitFullscreenElement){var r=d.requestFullscreen||d.webkitRequestFullscreen;if(r){var p=r.call(d);if(p&&p.catch)p.catch(function(){});}}})()", true)
+		else:
+			JavaScriptBridge.eval("(function(){if(document.fullscreenElement||document.webkitFullscreenElement){var x=document.exitFullscreen||document.webkitExitFullscreen;if(x){var p=x.call(document);if(p&&p.catch)p.catch(function(){});}}})()", true)
+		return
 	var w := get_window()
 	match screen:
 		"full":

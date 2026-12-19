@@ -10,6 +10,10 @@ var _box: PanelContainer
 var _lbl: RichTextLabel
 var _t := 0.0
 var _small := false
+var _drag := false          # 끌어서 옮기는 중
+var _moved := false         # 누른 뒤 움직였는지 (안 움직였으면 접기·펴기)
+var _grab := Vector2.ZERO
+static var _pos := Vector2.INF   # 사용자가 옮긴 자리 (이번 실행 동안 기억)
 
 
 func _ready() -> void:
@@ -23,10 +27,29 @@ func _ready() -> void:
 	_box.add_theme_stylebox_override("panel", sb)
 	_box.position = Vector2(12, 90)
 	_box.mouse_filter = Control.MOUSE_FILTER_STOP
+	# 누르고 끌면 옮겨요 · 그냥 누르면 접었다 펴요 (손가락도 똑같이)
 	_box.gui_input.connect(func(ev: InputEvent):
-		if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
-			_small = not _small
-			_t = 0.0
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT:
+			var wd = Net.world() if Net.online else null   # 끄는 동안 캐릭터가 따라 걷지 않게
+			if wd != null and "_no_hold" in wd:
+				wd._no_hold = ev.pressed
+			if ev.pressed:
+				_drag = true
+				_moved = false
+				_grab = ev.global_position - _box.position
+			else:
+				_drag = false
+				if not _moved:
+					_small = not _small
+					_t = 0.0
+			_box.accept_event()
+		elif ev is InputEventMouseMotion and _drag:
+			var np: Vector2 = ev.global_position - _grab
+			if np.distance_to(_box.position) > 4.0 or _moved:
+				_moved = true
+				var vs := _box.get_viewport_rect().size
+				_pos = np.clamp(Vector2.ZERO, vs - _box.size)
+				_box.position = _pos
 			_box.accept_event())
 	add_child(_box)
 	_lbl = RichTextLabel.new()
@@ -45,7 +68,10 @@ func _process(dt: float) -> void:
 	_box.visible = w != null
 	if not _box.visible:
 		return
-	_box.position.y = 118.0 if (w.has_method("tp_keys") and w.tp_keys() != "" and not Game.touch) else 90.0   # 포탈 키 안내 줄 밑으로
+	if _pos != Vector2.INF:   # 사용자가 옮겨 둔 자리
+		_box.position = _pos
+	else:
+		_box.position.y = 118.0 if (w.has_method("tp_keys") and w.tp_keys() != "" and not Game.touch) else 90.0   # 포탈 키 안내 줄 밑으로
 	_t -= dt
 	if _t > 0.0:
 		return

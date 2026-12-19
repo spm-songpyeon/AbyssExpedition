@@ -5,8 +5,13 @@ extends RefCounted
 ## 좌표 단위는 웹판 월드 픽셀. 마스크는 8px 칸(FC), 1 = 걸을 수 있는 바닥.
 ## 게임 연결: world.gd 가 FIELD_DECORS 막에서 이 맵을 쓰고, 바닥은 shaders/field.gdshader 가 그려요.
 
-const OCS := 1500
-const OHF := 750
+## 방 한 칸의 크기 배율: 1막만 0.7 (가로·세로 30% 작게 → 걷는 거리 30% 줄이기), 다른 막은 1.0 (한 칸 1500).
+## 방 안 크기(R)·구멍·통로 폭·벽 두께·벽 휘어짐도 같은 비율로 줄여요. 몹 수는 방마다 그대로라 1막은 그만큼 빽빽해져요.
+## 보스·중간 보스 싸움터는 1막도 줄이지 않아요. _gen_rooms 가 막에 맞춰 정해요
+const A1_S := 0.7
+var S := 1.0
+var OCS := 1500.0
+var OHF := 750.0
 const FC := 8
 const FWH := 64
 
@@ -208,34 +213,56 @@ func _over(t0: int, b: int) -> bool:
 	return b > 0 and Time.get_ticks_usec() - t0 > b
 
 
+## 몹 밀도 배율: 기본 MOB_K × 에피소드(0~4)마다 +12% × 난이도 쉬움 1.0 · 보통 1.2 · 어려움 1.45
+const MOB_K := 1.5   # 모든 판 몹 수 기본 배율 (더 빽빽하게). 한 마리 보상은 DB.MOB_XP · MOB_G 로 그만큼 깎아요
+static func density(_ai: int, diff: int, ep: int) -> float:
+	return MOB_K * [1.0, 1.2, 1.45][clampi(diff, 0, 2)] * (1.0 + 0.12 * clampi(ep, 0, 4))
+
+
 func _gen_rooms(ai: int, act: Dictionary, diff: int, ep: int) -> void:
+	S = A1_S if ai == 0 else 1.0
+	OCS = 1500.0 * S
+	OHF = OCS / 2.0
 	if tut:
 		_tut_rooms(act)
 		return
-	var K := maxi(4, mini(14, 6 + diff + ep + (1 if ai >= 2 else 0) + _ri(3) - 1))
+	# 맵 크기: 막마다 거의 같아요 (에피소드·난이도는 넓이가 아니라 몹 밀도로 어려워져요). 1막은 방 하나하나가 30% 작아요 (S)
+	var total := 18 + (1 if ai >= 2 else 0) + _ri(3) - 1   # 전체 방 수 (야영지·보스방·채움 방 포함)
+	var K := 11 + _ri(3) - 1                                # 길(나무 모양) 방 수
+	# 길이 곧게 뻗는 정도: 판마다 무작위 → 일자에 가까운 맵부터 이리저리 갈라지는 맵까지 (ㄱ·ㄴ·ㄹ·T 모양)
+	var straight := 0.2 + _rnd() * 0.65
 	var D4 := [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]
 	var cells: Array[Vector2i] = [Vector2i.ZERO]
 	var idx := {_k(0, 0): 0}
 	var adj: Array = [[]]
 	var guard := 0
+	var last := 0
+	var last_d: Vector2i = D4[_ri(4)]
 	while cells.size() < K and guard < 2000:
 		guard += 1
 		var c := _ri(cells.size())
+		var dd := Vector2i.ZERO
+		if _rnd() < straight and not idx.has(_k(cells[last].x + last_d.x, cells[last].y + last_d.y)):
+			c = last   # 방금 만든 방에서 같은 쪽으로 이어 가요
+			dd = last_d
 		var cc := cells[c]
-		if adj[c].size() >= 3 and _rnd() < 0.8:
-			continue
-		var ds: Array = []
-		for d in D4:
-			if not idx.has(_k(cc.x + d.x, cc.y + d.y)):
-				ds.append(d)
-		if ds.is_empty():
-			continue
-		var dd: Vector2i = ds[_ri(ds.size())]
+		if dd == Vector2i.ZERO:
+			if adj[c].size() >= 3 and _rnd() < 0.8:
+				continue
+			var ds: Array = []
+			for d in D4:
+				if not idx.has(_k(cc.x + d.x, cc.y + d.y)):
+					ds.append(d)
+			if ds.is_empty():
+				continue
+			dd = ds[_ri(ds.size())]
 		var n := cells.size()
 		cells.append(cc + dd)
 		idx[_k(cc.x + dd.x, cc.y + dd.y)] = n
 		adj.append([c])
 		adj[c].append(n)
+		last = n
+		last_d = dd
 	var leaves: Array = []
 	for i in cells.size():
 		if adj[i].size() == 1:
@@ -326,6 +353,7 @@ func _gen_rooms(ai: int, act: Dictionary, diff: int, ep: int) -> void:
 	edges.append([ci, bi, false])
 	# 몬스터 예산 (스냅샷에는 안 쓰지만 순서를 맞추려고 난수를 똑같이 써요)
 	var pool: Array = act.get("pool", [])
+	var dens := density(ai, diff, ep)
 	for i in rooms.size():
 		var rm: Dictionary = rooms[i]
 		if rm.get("safe", false) or rm.get("boss", false):
@@ -335,7 +363,7 @@ func _gen_rooms(ai: int, act: Dictionary, diff: int, ep: int) -> void:
 			sp[str(act.get("mid", ""))] = 1
 			rm["sp"] = sp
 			continue
-		var bud: float = 5 + rm.dd * 7 + ai * 2.5
+		var bud: float = (5 + rm.dd * 7 + ai * 2.5) * dens
 		if rm.dd > 0.45 and _rnd() < 0.55:
 			sp[str(act.get("spawner", ""))] = 1 + (1 if _rnd() < 0.35 else 0)
 			bud -= 3 * sp[str(act.get("spawner", ""))]
@@ -379,12 +407,35 @@ func _gen_rooms(ai: int, act: Dictionary, diff: int, ep: int) -> void:
 		gy1 = maxi(gy1, g.y)
 	var fill: Array = []
 	var fill_pos: Array = []
-	for gy in range(gy0, gy1 + 1):
-		for gx in range(gx0, gx1 + 1):
-			if occ.has(_k(gx, gy)):
-				continue
+	var near_boss := {}
+	for d in D4:
+		near_boss[_k(boss.x + d.x, boss.y + d.y)] = true
+	var nfill := maxi(0, total - gpos.size())
+	var tries := 0
+	while fill.size() < nfill and tries < 400:
+		tries += 1
+		# 길 옆 빈칸 (보스방 바로 옆은 빼요: 보스방은 야영지로만 들어가요)
+		var cand: Array = []
+		# 이어질 수 있는 방 옆에만 (중간 보스·보스방은 채움 방과 이어지지 않아서, 그 옆에만 붙으면 외딴 방이 돼요)
+		var srcs: Array = fill_pos.duplicate()
+		for k3 in gpos.size():
+			if not rooms[k3].get("midb", false) and not rooms[k3].get("boss", false):
+				srcs.append(gpos[k3])
+		for g in srcs:
+			for d in D4:
+				var n3: Vector2i = g + d
+				var kk3 := _k(n3.x, n3.y)
+				if not occ.has(kk3) and not near_boss.has(kk3) and not cand.has(n3):
+					cand.append(n3)
+		if cand.is_empty():
+			break
+		var pick: Vector2i = cand[_ri(cand.size())]
+		var gx: int = pick.x
+		var gy: int = pick.y
+		occ[_k(gx, gy)] = -1
+		if true:
 			var types := _shuffle(pool).slice(0, 2)
-			var bud := 3 + ai * 1.5 + _rnd() * 3
+			var bud := (3 + ai * 1.5 + _rnd() * 3) * dens
 			var sp := {}
 			while bud > 0 and types.size() > 0:
 				var tc: Array = types[_ri(types.size())]
@@ -461,7 +512,8 @@ func _open_shapes(seed_v: int) -> void:
 		cell[_k(rm.gx, rm.gy)] = rm
 		var is_b: bool = rm.get("boss", false)
 		var is_m: bool = rm.get("midb", false)
-		rm["R"] = 540 if is_b else (430 if is_m else 600)
+		# 보스·중간 보스 싸움터는 줄이지 않아요 (예전 크기 그대로). 칸보다 조금 커도 _cell 이 원/네모 안을 먼저 바닥으로 해요
+		rm["R"] = 540 if is_b else (430 if is_m else 600 * S)
 		rm["sq"] = false
 		if (is_b or is_m) and (decor == "castle" or decor == "ice"):
 			rm["sq"] = true
@@ -475,10 +527,10 @@ func _open_shapes(seed_v: int) -> void:
 			var n := 3 + int(_rnd() * 3)
 			for k in n:
 				var hor := _rnd() < 0.5
-				var L := 360 + _rnd() * 380
-				var Tk := 100 + _rnd() * 50
-				var off := (-1.0 if _rnd() < 0.5 else 1.0) * (240 + _rnd() * 260)
-				var al := (_rnd() - 0.5) * 500
+				var L := (360 + _rnd() * 380) * S
+				var Tk := (100 + _rnd() * 50) * S
+				var off := (-1.0 if _rnd() < 0.5 else 1.0) * (240 + _rnd() * 260) * S
+				var al := (_rnd() - 0.5) * 500 * S
 				holes.append({"rect": true, "x": rm.cx + al - L / 2 if hor else rm.cx + off - Tk / 2,
 					"y": rm.cy + off - Tk / 2 if hor else rm.cy + al - L / 2, "w": L if hor else Tk, "h": Tk if hor else L})
 		elif not rm.safe and not is_b and not is_m and not rm.get("shop", false):
@@ -486,11 +538,11 @@ func _open_shapes(seed_v: int) -> void:
 			var n := (1 if hl else 2) + int(_rnd() * 3)
 			for k in n:
 				var ang := _rnd() * 6.28
-				var d := 220 + _rnd() * 330
-				holes.append({"x": rm.cx + cos(ang) * d, "y": rm.cy + sin(ang) * d, "r": (90.0 if hl else 60.0) + _rnd() * (130.0 if hl else 90.0)})
+				var d := (220 + _rnd() * 330) * S
+				holes.append({"x": rm.cx + cos(ang) * d, "y": rm.cy + sin(ang) * d, "r": ((90.0 if hl else 60.0) + _rnd() * (130.0 if hl else 90.0)) * S})
 		elif rm.safe and not rm.get("camp", false):
 			var ang := _rnd() * 6.28
-			holes.append({"x": rm.cx + cos(ang) * 480, "y": rm.cy + sin(ang) * 480, "r": 90.0})
+			holes.append({"x": rm.cx + cos(ang) * 480 * S, "y": rm.cy + sin(ang) * 480 * S, "r": 90.0 * S})
 		rm["holes"] = holes
 	var hl := decor == "hell"
 	var ds := decor == "desert"
@@ -517,6 +569,8 @@ func _open_shapes(seed_v: int) -> void:
 		if decor == "ice" and not ar:
 			o["w"] = 620 + _rnd() * 200 if wide else 360 + _rnd() * 160
 			o["c"] = (_rnd() - 0.5) * 600
+		o["w"] = float(o.w) * S   # 통로 폭·치우침도 방 크기에 맞춰 줄여요
+		o["c"] = float(o.c) * S
 		ops[_k(ra.gx, ra.gy) + "|" + _k(rb.gx, rb.gy)] = o
 		ops[_k(rb.gx, rb.gy) + "|" + _k(ra.gx, ra.gy)] = o
 		for rm in [ra, rb]:
@@ -549,7 +603,12 @@ func _mask_setup() -> void:
 	a = PackedByteArray()
 	a.resize(cw * ch)
 	var ice := decor == "ice"
-	_m = {"TW": 230.0 if decor == "hell" else 120.0, "WA": 60.0 if ice else 360.0, "WB": 10.0 if ice else 70.0}
+	_m = {"TW": (230.0 if decor == "hell" else 120.0) * S, "WA": (60.0 if ice else 360.0) * S, "WB": (10.0 if ice else 70.0) * S}
+	var arenas: Array = []
+	for r3 in rooms:
+		if r3.get("boss", false) or r3.get("midb", false):
+			arenas.append(r3)
+	_m.arenas = arenas
 	# 빠르게: 휘어짐(warp)은 4칸(32px)마다 계산해 사이를 직선 보간, 방/통로 찾기는 정수 키
 	var cellv := {}
 	for k in cell:
@@ -633,6 +692,13 @@ func _cell(i: int, j: int, G: int, gw: int, TW: float, WXg: PackedFloat32Array, 
 	var k00 := gj * gw + gi
 	var dxw := lerpf(lerpf(WXg[k00], WXg[k00 + 1], tx), lerpf(WXg[k00 + gw], WXg[k00 + gw + 1], tx), ty)
 	var dyw := lerpf(lerpf(WYg[k00], WYg[k00 + 1], tx), lerpf(WYg[k00 + gw], WYg[k00 + gw + 1], tx), ty)
+	# 보스·중간 보스 싸움터: 칸 벽과 상관없이 원(성·얼음은 네모) 안은 늘 바닥 (방을 줄여도 싸움터는 예전 크기)
+	for ar in _m.arenas:
+		var ad: float = maxf(absf(x - ar.cx), absf(y - ar.cy)) if ar.sq else Vector2(x - ar.cx, y - ar.cy).length()
+		var arr: float = ar.R if ar.sq else ar.R * (0.98 + 0.04 * fvn(x, y, 40))
+		if ad <= arr:
+			a[j * cw + i] = 1
+			return
 	var wx := x + dxw
 	var wy := y + dyw
 	var gx := roundi(wx / OCS)

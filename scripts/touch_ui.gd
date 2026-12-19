@@ -82,7 +82,7 @@ func owns(p: Vector2) -> bool:
 
 
 func _joy_zone() -> Rect2:
-	return Rect2(0, size.y * 0.42, size.x * 0.28, size.y * 0.58 - 100)
+	return Rect2(0, size.y * 0.42, size.x * 0.33, size.y * 0.58 - 100)
 
 
 func _input(ev: InputEvent) -> void:
@@ -121,7 +121,7 @@ func _input(ev: InputEvent) -> void:
 
 ## 조이스틱 자리 (고정)
 func _joy_home() -> Vector2:
-	return Vector2(140, size.y - 210)
+	return Vector2(200, size.y - 210)   # 화면 왼쪽 끝에서 조금 띄워요 (왼쪽으로 밀 때 손가락이 화면 밖으로 안 나가게)
 
 
 ## 손가락 자리 → 방향. 가운데에서 조금만 벗어나도 늘 최고 속도로 걸어요 (점점 느려지지 않게)

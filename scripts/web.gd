@@ -11,6 +11,7 @@ signal mail(d: Dictionary)              # {box:[...], owner, all:[...]}
 signal mail_off(text: String)
 signal mail_msg(ok: bool, text: String, sent: bool)
 signal claimed(got: Array)              # [{id, b 휘장, sh 룬 파편}]
+signal text_ev(k: String, id: String, v: String)   # 브라우저 글칸: send(Enter) · esc · back(폰 뒤로 가기)
 
 var on := false                          # 웹판인지 (window.abyssNet 이 있는지)
 var is_ready := false
@@ -29,12 +30,41 @@ func _ready() -> void:
 		return
 	_net = win.abyssNet
 	on = _net != null
+	_txt = win.abyssText
 
 
 ## 매 프레임: 브라우저에 쌓인 일을 가져와 나눠 줘요
 func _process(_dt: float) -> void:
 	if on:
 		pump()
+	if _txt != null:
+		var s = _txt.poll()
+		if s != null and str(s) != "":
+			var list = JSON.parse_string(str(s))
+			if list is Array:
+				for e in list:
+					if e is Dictionary:
+						text_ev.emit(str(e.get("k", "")), str(e.get("id", "")), str(e.get("v", "")))
+
+
+# ------------------------------------------------------------------ 글칸 (채팅)
+var _txt = null                          # window.abyssText
+
+
+## 브라우저 글칸 쓸 수 있나 (웹판)
+func text_ok() -> bool:
+	return _txt != null
+
+
+## 게임 화면의 r 자리(화면 크기 vp 기준)에 글칸을 띄워요. 이미 열려 있으면 자리만 옮겨요
+func text_open(id: String, r: Rect2, vp: Vector2, ph: String, focus: bool) -> void:
+	if _txt != null:
+		_txt.open(id, r.position.x / vp.x, r.position.y / vp.y, r.size.x / vp.x, r.size.y / vp.y, ph, focus)
+
+
+func text_close(id: String) -> void:
+	if _txt != null:
+		_txt.close(id)
 
 
 func pump() -> void:

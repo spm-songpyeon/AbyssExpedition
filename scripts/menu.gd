@@ -24,6 +24,8 @@ func _ready() -> void:
 	font = load("res://fonts/Pretendard-Bold.otf")
 	font_r = load("res://fonts/Pretendard-Regular.otf")
 	set_anchors_preset(Control.PRESET_FULL_RECT)
+	Web.text_ev.connect(_on_web_text)
+	tree_exiting.connect(func(): Web.text_close("lobby"))
 	var bg := TextureRect.new()
 	bg.texture = DB.tex("res://art/lobby_bg.jpg")
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -54,6 +56,8 @@ func show_screen(n: String) -> void:
 	_multi.visible = n == "multi"
 	_room.visible = n == "room"
 	_slots.visible = n == "slots"
+	if n != "room":
+		_lobby_shown = false
 	Web.lobby_watch(n == "multi")
 	if n == "multi":
 		_nick_l.text = "%s(으)로 참가해요" % Meta.team_name()
@@ -498,12 +502,27 @@ func _refresh_room() -> void:
 	for t in _chat_lines:
 		_chat_box.add_child(_chat_label(t))
 	_chat_bottom()
+	# 대기실 채팅칸: 방 정보가 바뀌어 다시 그려도 쓰던 글·입력 상태를 이어 가요. 들어오면 바로 칠 수 있어요 (폰은 자판이 갑자기 뜨지 않게 눌러야)
+	var keep_t: String = _lobby_msg.text if is_instance_valid(_lobby_msg) else ""
+	var had_f: bool = is_instance_valid(_lobby_msg) and _lobby_msg.has_focus()
 	var msg := _field("", 370)
 	msg.placeholder_text = "메시지 입력 (Enter)"
 	msg.text_submitted.connect(func(t):
-		Net.say(t)
-		msg.text = "")
+		if str(t).strip_edges() != "":
+			Net.say(t)
+		msg.text = ""
+		msg.grab_focus.call_deferred())
 	cv.add_child(msg)
+	_lobby_msg = msg
+	if Web.text_ok():   # 웹판: 이 자리에 브라우저 글칸을 띄워요 (_process)
+		msg.editable = false
+		msg.placeholder_text = ""
+	else:
+		msg.text = keep_t
+		msg.caret_column = keep_t.length()
+		if had_f or (not _lobby_shown and not Game.touch):
+			msg.grab_focus.call_deferred()
+	_lobby_shown = true
 	# 아래 버튼
 	var btns := HBoxContainer.new()
 	btns.add_theme_constant_override("separation", 10)
@@ -524,6 +543,30 @@ func _refresh_room() -> void:
 			Net.set_pick(_my_h, _my_b, _my_ready)))
 
 
+var _lobby_msg: LineEdit = null
+var _lobby_shown := false   # 이번에 대기실에 들어와서 채팅칸을 한 번 보여 줬는지 (처음에만 바로 입력되게)
+var _meta_w: Control = null
+
+
+## 웹판 대기실 채팅: 브라우저 글칸을 채팅칸 자리에 계속 띄워 둬요 (방 정보가 바뀌어도 그대로라 끊기지 않아요)
+func _process(_dt: float) -> void:
+	if not Web.text_ok():
+		return
+	var want: bool = _room.visible and is_instance_valid(_lobby_msg) and _lobby_msg.is_visible_in_tree() and not (is_instance_valid(_meta_w) and _meta_w.is_visible_in_tree())
+	if want:
+		Web.text_open("lobby", _lobby_msg.get_global_rect(), get_viewport_rect().size, "메시지 입력 (Enter)", not _web_lobby and not Game.touch)
+		_web_lobby = true
+	elif _web_lobby:
+		Web.text_close("lobby")
+		_web_lobby = false
+var _web_lobby := false
+
+
+func _on_web_text(k: String, id: String, v: String) -> void:
+	if id == "lobby" and k == "send" and v.strip_edges() != "":
+		Net.say(v)
+
+
 ## 대기실: 룬·스펠·휘장 강화 창 (싱글 영웅 고르기 화면과 같은 창). 닫으면 바뀐 핵심 룬을 모두에게 알려요
 func _open_meta_win(kind: String) -> void:
 	if Meta.slot < 0:
@@ -537,6 +580,7 @@ func _open_meta_win(kind: String) -> void:
 		Net.set_pick(_my_h, _my_b, _my_ready)
 		_refresh_room()
 	add_child(w)
+	_meta_w = w
 
 
 ## 원정대 칸 아랫줄: 슬롯 · 핵심 룬

@@ -43,6 +43,8 @@ const GOLD := Color(0.95, 0.76, 0.31)
 func _ready() -> void:
 	layer = 10
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	Web.text_ev.connect(_on_web_text)
+	tree_exiting.connect(func(): Web.text_close("game"))
 	font = load("res://fonts/Pretendard-Bold.otf")
 	font_r = load("res://fonts/Pretendard-Regular.otf")
 	canvas = Control.new()
@@ -101,8 +103,31 @@ func _build_chat() -> void:
 	add_child(_chat_in)
 
 
+var _web_chat := false   # 웹판: 브라우저 글칸으로 채팅 중
+
+
 func chat_open() -> bool:
-	return _chat_in.visible
+	return _chat_in.visible or _web_chat
+
+
+## 웹판 브라우저 글칸에서 온 것: Enter 보내기 · Esc 닫기 · 폰 뒤로 가기 (채팅 닫기 → 아니면 일시정지)
+func _on_web_text(k: String, id: String, v: String) -> void:
+	if k == "back":
+		if chat_open():
+			close_chat()
+		elif map_open:
+			map_open = false
+		else:
+			toggle_pause()
+		return
+	if id != "game":
+		return
+	if k == "send":
+		if v.strip_edges() != "":
+			Net.say(v)
+		close_chat()
+	elif k == "esc":
+		close_chat()
 
 
 func open_chat() -> void:
@@ -111,6 +136,10 @@ func open_chat() -> void:
 	var s := canvas.size
 	_chat_in.position = Vector2(14, _chat_y())
 	_chat_in.size = Vector2(420, 32)
+	if Web.text_ok():   # 웹판: 브라우저 글칸 (한글·띄어쓰기·전체화면·폰 자판이 제대로 돼요)
+		_web_chat = true
+		Web.text_open("game", Rect2(_chat_in.position, _chat_in.size), canvas.size, "메시지 입력 (Enter 보내기 · Esc 닫기)", true)
+		return
 	_chat_in.visible = true
 	_chat_in.text = ""
 	_chat_in.grab_focus()
@@ -124,6 +153,9 @@ func _chat_y() -> float:
 
 
 func close_chat() -> void:
+	if _web_chat:
+		_web_chat = false
+		Web.text_close("game")
 	_chat_in.text = ""
 	_chat_in.release_focus()
 	_chat_in.visible = false
@@ -131,7 +163,7 @@ func close_chat() -> void:
 
 ## 채팅이 열려 있으면 최근 대화를 입력칸 위에 (닫혀 있으면 아래 기록 줄에 잠깐 떠요)
 func _chat_panel() -> void:
-	if not _chat_in.visible:
+	if not chat_open():
 		return
 	_chat_in.position.y = _chat_y()   # 버프가 생기거나 사라지면 따라 움직여요
 	var n := mini(chat_hist.size(), 8)
@@ -162,7 +194,10 @@ func _input(ev: InputEvent) -> void:
 			map_open = false
 			get_viewport().set_input_as_handled()
 		elif free_screen() and not chat_open() and _mini_rect().has_point(ev.position):
-			map_open = true
+			if Game.ctrl == "mouse" and not Game.touch and not world.keys_only():
+				world._click(mm_world(ev.position), true)   # 스타크래프트처럼: 미니맵을 누른 곳으로 걸어가요
+			else:
+				map_open = true
 			get_viewport().set_input_as_handled()
 
 
@@ -379,7 +414,7 @@ func _on_draw() -> void:
 	var y := s.y - (160.0 if _buff_good > 0 else 112.0)   # 체력바 위에 버프가 있으면 그 위로
 	if Game.touch:   # 휴대폰: 조이스틱·물약 버튼 위로
 		y = s.y - 312.0
-	for i in range(_logs.size() - 1 if not _chat_in.visible else -1, -1, -1):   # 채팅 창이 열리면 기록 대신 대화
+	for i in range(_logs.size() - 1 if not chat_open() else -1, -1, -1):   # 채팅 창이 열리면 기록 대신 대화
 		var l: Array = _logs[i]
 		var c: Color = l[1]
 		c.a = clampf(l[2] / 1.5, 0, 1)
@@ -400,28 +435,71 @@ func _pill(pos: Vector2, s: String, c: Color, w := 96.0) -> void:
 	_txt_c(Vector2(r.get_center().x, pos.y + 22), s, 15, c)
 
 
+var _mm_tex: ImageTexture = null
+var _mm_t := 0.0
+var _mm_o := Vector2.ZERO    # 미니맵 그림 왼쪽 위 (화면)
+var _mm_k := 1.0             # 한 칸 = 몇 픽셀
+var _mm_c0 := Vector2.ZERO   # 보여 주는 첫 칸
+
+
+## 월드 위치 → 미니맵 위치
+func _mm(p: Vector2) -> Vector2:
+	return _mm_o + (p / Dungeon.TILE - _mm_c0) * _mm_k
+
+
+## 미니맵 위치 → 월드 위치
+func mm_world(q: Vector2) -> Vector2:
+	return ((q - _mm_o) / _mm_k + _mm_c0) * Dungeon.TILE
+
+
+## 미니맵 (스타크래프트처럼): 맵 전체 모양 · 가 본 곳은 밝게 · 지금 화면 범위 흰 네모 · 본 곳의 몹(빨강)·엘리트(주황)·보스
+## 누르면 그곳으로 걸어가요 (방향키 조작·휴대폰은 큰 지도가 열려요)
 func _minimap() -> void:
 	var r := _mini_rect()
 	_panel(r)
 	var d: Dungeon = world.dungeon
-	var k := minf((r.size.x - 10) / d.w, (r.size.y - 10) / d.h)
-	var o := r.position + (r.size - Vector2(d.w, d.h) * k) / 2
-	for y in d.h:
-		for x in d.w:
-			var i := y * d.w + x
-			if world.seen[i] == 1 and d.grid[i] == 1:
-				canvas.draw_rect(Rect2(o + Vector2(x, y) * k, Vector2(k, k)), Color(0.55, 0.5, 0.45, 0.75))
-	var pc: Vector2 = o + world.player.position / Dungeon.TILE * k
+	if world.mm_img == null:
+		world.mm_build()
+	_mm_t -= get_process_delta_time()
+	if world.mm_dirty and (_mm_tex == null or _mm_t <= 0):
+		_mm_t = 0.25
+		world.mm_dirty = false
+		if _mm_tex == null:
+			_mm_tex = ImageTexture.create_from_image(world.mm_img)
+		else:
+			_mm_tex.update(world.mm_img)
+	var box: Rect2i = world.mm_box
+	var inner := r.grow(-5)
+	_mm_k = minf(inner.size.x / box.size.x, inner.size.y / box.size.y)
+	_mm_c0 = Vector2(box.position)
+	_mm_o = inner.position + (inner.size - Vector2(box.size) * _mm_k) / 2
+	if _mm_tex:
+		canvas.draw_texture_rect_region(_mm_tex, Rect2(_mm_o, Vector2(box.size) * _mm_k), Rect2(box), Color(1, 1, 1, 0.92))
+	var seen_at := func(pos: Vector2) -> bool:
+		var c := d.cell_of(pos)
+		return c.x >= 0 and c.y >= 0 and c.x < d.w and c.y < d.h and world.seen[c.y * d.w + c.x] == 1
+	# 몹: 가 본 곳에 있는 것만 (안 가 본 곳은 모양만 보여요)
 	for e in world.enemies():
-		var c := d.cell_of(e.position)
-		if world.seen[c.y * d.w + c.x] == 1 and e.aggro and not e.dummy:
-			canvas.draw_circle(o + e.position / Dungeon.TILE * k, 1.6 if e.boss == "" else 3.0, Color(1, 0.35, 0.3) if e.boss == "" else Color(1, 0.6, 0.2))
+		if e.dead or e.dummy or not e.visible or not seen_at.call(e.position):
+			continue
+		var q := _mm(e.position)
+		if e.boss != "":
+			canvas.draw_circle(q, 3.6, Color(0.1, 0.02, 0.02))
+			canvas.draw_circle(q, 2.8, Color(1, 0.55, 0.15))
+		elif not e.elite.is_empty():
+			canvas.draw_rect(Rect2(q - Vector2(1.8, 1.8), Vector2(3.6, 3.6)), Color(1, 0.72, 0.2))
+		else:
+			canvas.draw_rect(Rect2(q - Vector2(1.2, 1.2), Vector2(2.4, 2.4)), Color(1, 0.25, 0.22))
 	if world.portal_pos != Vector2.INF:
-		canvas.draw_circle(o + world.portal_pos / Dungeon.TILE * k, 3, Color(0.6, 0.9, 1))
+		canvas.draw_circle(_mm(world.portal_pos), 3, Color(0.6, 0.9, 1))
+	if world.camp_fire != Vector2.INF and seen_at.call(world.camp_fire):
+		canvas.draw_circle(_mm(world.camp_fire), 2.6, Color(1, 0.55, 0.2))
+	if world.town_npc != Vector2.INF and seen_at.call(world.town_npc):
+		canvas.draw_rect(Rect2(_mm(world.town_npc) - Vector2(2.5, 2.5), Vector2(5, 5)), GOLD)
 	# 중간 보스를 잡아 길이 열리면: 보스방 자리에 깜빡이는 보스 표시 (보스를 잡을 때까지)
 	var bp: Vector2 = world.boss_mark()
 	if bp != Vector2.INF:
-		var q := o + bp / Dungeon.TILE * k
+		var q := _mm(bp)
 		var a := 0.55 + 0.45 * sin(world.time * 5.0)
 		canvas.draw_circle(q, 7.0, Color(1, 0.25, 0.2, 0.25 * a))
 		canvas.draw_circle(q, 4.5, Color(0.1, 0.02, 0.02, 0.9))
@@ -430,24 +508,29 @@ func _minimap() -> void:
 		canvas.draw_line(q + Vector2(2.2, -2.2), q + Vector2(-2.2, 2.2), Color(1, 0.85, 0.7, a), 1.4)
 	# 제단·보물상자 (본 곳만, 아직 안 쓴 것만): 축복 = 금색 마름모 · 스킬 강화 = 파란 마름모 · 상자 = 노란 네모
 	for it in world.interacts:
-		if it.used or not str(it.kind) in ["altar", "salt", "chest"]:
+		if it.used or not str(it.kind) in ["altar", "salt", "chest"] or not seen_at.call(it.pos):
 			continue
-		var ic := d.cell_of(it.pos)
-		if world.seen[ic.y * d.w + ic.x] != 1:
-			continue
-		var q2: Vector2 = o + it.pos / Dungeon.TILE * k
+		var q2: Vector2 = _mm(it.pos)
 		if str(it.kind) == "chest":
 			canvas.draw_rect(Rect2(q2 - Vector2(2.5, 2), Vector2(5, 4)), Color(0.95, 0.75, 0.3))
 		else:
 			var cc := Color(1, 0.85, 0.4) if str(it.kind) == "altar" else Color(0.5, 0.85, 1)
 			canvas.draw_colored_polygon(PackedVector2Array([q2 + Vector2(0, -3.5), q2 + Vector2(3, 0), q2 + Vector2(0, 3.5), q2 + Vector2(-3, 0)]), cc)
-	# 파티원 (멀티): 하늘색 점 + 테두리
+	# 지금 화면에 보이는 범위: 흰 네모 (미니맵 밖으로 나가는 부분은 잘라요)
+	var vp := world.get_viewport()
+	var view: Rect2 = vp.get_canvas_transform().affine_inverse() * Rect2(Vector2.ZERO, vp.get_visible_rect().size)
+	var vr := Rect2(_mm(view.position), view.size / Dungeon.TILE * _mm_k).intersection(inner)
+	if vr.size.x > 1 and vr.size.y > 1:
+		canvas.draw_rect(vr, Color(1, 1, 1, 0.85), false, 1.2)
+	# 파티원 (멀티): 초록 점 + 테두리
 	for g in world.others.values():
 		if is_instance_valid(g) and g.visible:
-			var gq: Vector2 = o + g.position / Dungeon.TILE * k
-			canvas.draw_circle(gq, 3.4, Color(0.05, 0.1, 0.2))
-			canvas.draw_circle(gq, 2.6, Color(0.45, 0.8, 1) if not g.dead else Color(0.5, 0.5, 0.55))
-	canvas.draw_circle(pc, 2.8, Color(1, 0.95, 0.6))
+			var gq: Vector2 = _mm(g.position)
+			canvas.draw_circle(gq, 3.4, Color(0.05, 0.15, 0.05))
+			canvas.draw_circle(gq, 2.6, Color(0.4, 1, 0.45) if not g.dead else Color(0.5, 0.5, 0.55))
+	var pc := _mm(world.player.position)
+	canvas.draw_circle(pc, 3.6, Color(0, 0, 0, 0.8))
+	canvas.draw_circle(pc, 2.8, Color(1, 1, 1))
 
 
 ## 피해 집계 표 (웹판 #meter): 용병 목록 아래. 출처마다 막대·이름·피해·비율, 위에 최근 5초 초당 피해

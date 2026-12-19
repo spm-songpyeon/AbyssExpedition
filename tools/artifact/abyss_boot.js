@@ -513,3 +513,87 @@ window.abyssNet = (function () {
 	});
 	window.addEventListener('pointerdown', grab, true);
 })();
+
+// ======================================================================
+// 글 쓰는 칸 (채팅): 게임 안 글칸 대신 브라우저의 진짜 글칸을 게임 위에 띄워요.
+// - 한글 조합·띄어쓰기가 폰·전체화면에서도 그대로 돼요 (게임 글칸은 폰에서 띄어쓰기가 안 되고, 전체화면에서 한글이 안 됐어요)
+// - 닫으면 글칸에서 손을 떼서 폰 자판도 바로 내려가요
+// - 폰 '뒤로 가기': 게임에서 나가지 않고, 게임에 알려요 (채팅 닫기 · 일시정지)
+// 게임(scripts/web.gd)이 abyssText.open/close 를 부르고, poll 로 Enter·Esc·뒤로 가기를 가져가요.
+// ======================================================================
+(function () {
+	'use strict';
+	let el = null, cur = '', q = [];
+	function rect() {
+		const c = document.getElementById('canvas');
+		return c ? c.getBoundingClientRect() : { left: 0, top: 0, width: innerWidth, height: innerHeight };
+	}
+	function make() {
+		if (el) return el;
+		el = document.createElement('input');
+		el.type = 'text';
+		el.maxLength = 120;
+		el.autocomplete = 'off';
+		el.setAttribute('enterkeyhint', 'send');
+		el.style.cssText = 'position:fixed;z-index:10000;display:none;box-sizing:border-box;margin:0;padding:4px 8px;' +
+			'font:16px sans-serif;color:#f2ede4;background:rgba(13,11,15,.94);border:1px solid rgba(153,204,255,.85);border-radius:4px;outline:none';
+		el.addEventListener('keydown', function (e) {
+			e.stopPropagation();
+			if (e.isComposing || e.keyCode === 229) return;   // 한글 조합 중인 Enter 는 글자 확정용
+			if (e.key === 'Enter') {
+				e.preventDefault();
+				q.push({ k: 'send', id: cur, v: el.value });
+				el.value = '';
+			} else if (e.key === 'Escape') {
+				e.preventDefault();
+				q.push({ k: 'esc', id: cur });
+			}
+		});
+		el.addEventListener('keyup', function (e) { e.stopPropagation(); });
+		document.body.appendChild(el);
+		return el;
+	}
+	function place(fx, fy, fw, fh) {
+		const r = rect();
+		el.style.left = (r.left + fx * r.width) + 'px';
+		el.style.top = (r.top + fy * r.height) + 'px';
+		el.style.width = Math.max(120, fw * r.width) + 'px';
+		el.style.height = Math.max(30, fh * r.height) + 'px';
+	}
+	window.abyssText = {
+		// 이미 같은 칸이 열려 있으면 자리만 옮겨요 (focus 는 처음 열 때만)
+		open: function (id, fx, fy, fw, fh, ph, focus) {
+			make();
+			const again = cur === id && el.style.display !== 'none';
+			cur = id;
+			place(fx, fy, fw, fh);
+			if (!again) {
+				el.placeholder = ph || '';
+				el.value = '';
+				el.style.display = 'block';
+				if (focus) setTimeout(function () { try { el.focus({ preventScroll: true }); } catch (_) {} }, 0);
+			}
+		},
+		close: function (id) {
+			if (!el || (id && id !== cur)) return;
+			el.blur();
+			el.value = '';
+			el.style.display = 'none';
+			cur = '';
+		},
+		poll: function () {
+			if (!q.length) return '';
+			const s = JSON.stringify(q);
+			q = [];
+			return s;
+		},
+	};
+	// 뒤로 가기: 페이지를 떠나지 않게 기록을 하나 더 쌓아 두고, 눌리면 게임에 알려요
+	try {
+		history.pushState({ abyss: 1 }, '');
+		window.addEventListener('popstate', function () {
+			history.pushState({ abyss: 1 }, '');
+			q.push({ k: 'back', id: cur });
+		});
+	} catch (_) {}
+})();

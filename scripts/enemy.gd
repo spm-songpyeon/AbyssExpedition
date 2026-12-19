@@ -52,6 +52,7 @@ var _prev: Dictionary = {}     # 그림자: 지난번 상태 값 (새로 걸린 
 const NET_ST := ["stun", "slow", "vuln_t", "mvuln_t", "marked", "ar_down_t"]
 
 var aggro := false
+var asleep := false            # 렉 줄이기: 파티원 모두에게서 멀면 재워요 (안 그리고 안 생각해요). world._sleep_tick 이 정해요
 var elite: Array = []   # 엘리트 접두어 id (berserk·vamp·split·iron·volatile·frost)
 var calm_t := 0.0   # 야영지 모닥불: 이 시간 동안은 눈으로 보고 쫓아오지 않아요
 var face := PI / 2
@@ -119,6 +120,9 @@ func setup(w: Node, k: String, ep: int, diff: int, act_i: int) -> void:
 		gold *= 2.8 if (ep == 0 and diff == 0) else 2.5
 		if not spawner:
 			xp /= DB.A1_MOB
+	if boss == "":   # 몹이 많아진 만큼 한 마리 보상은 깎아요 (DB.MOB_XP · MOB_G)
+		xp *= DB.MOB_XP
+		gold *= DB.MOB_G
 	if def.has("dummy"):
 		dummy = true
 		mhp = float(def.get("hp", 10000))
@@ -638,6 +642,19 @@ func guarded() -> bool:
 
 
 ## 이 몬스터가 해칠 수 있는 쪽: 플레이어 · 용병 · 다른 사람 그림자
+## 재우기·깨우기: 자는 동안은 안 보이고, 생각·움직임도 멈춰요 (멀티 그림자 몹은 안 보이게만)
+func set_asleep(v: bool) -> void:
+	if asleep == v:
+		return
+	asleep = v
+	visible = not v
+	if not proxy:
+		set_physics_process(not v)
+		if not v:
+			velocity = Vector2.ZERO
+			reset_physics_interpolation()
+
+
 func _foes() -> Array:
 	var ts: Array = [world.player]
 	var ms = world.get("mercs")

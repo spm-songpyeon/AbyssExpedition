@@ -553,8 +553,22 @@ func _populate_field() -> void:
 		var c := dungeon.fpos(Vector2(rm.cx, rm.cy))
 		var sp: Dictionary = rm.get("sp", {})
 		var mobs: Array = []
+		# 일반 몹은 3~6마리씩 무리지어 서 있어요 (흩어져 있으면 하나씩 잡혀서 위험한 느낌이 안 나요)
+		var pack_c := c
+		var pack_n := 0
 		for key in sp:
 			for q in int(sp[key]):
+				if not rm.get("boss", false) and not rm.get("midb", false):
+					if pack_n <= 0:
+						pack_c = dungeon.random_floor_near(c, float(rm.R) * 0.75)
+						pack_n = 3 + dungeon.rng.randi_range(0, 3)
+					pack_n -= 1
+					if pack_c.distance_to(c) > float(rm.R) * 1.2:   # 바닥이 없는 방 (못 찾으면 시작 자리로 가요): 몹을 두지 않아요
+						continue
+					var pe := spawn_enemy(key, dungeon.random_floor_near(pack_c, 90.0))
+					if pe:
+						mobs.append(pe)
+					continue
 				if rm.get("boss", false) and key == str(act_def.boss):
 					boss_ref = spawn_enemy(key, c)
 				elif rm.get("midb", false):
@@ -922,6 +936,44 @@ func spawn_enemy(k: String, pos: Vector2) -> Enemy:
 
 func enemies() -> Array:
 	return _enemy_list
+
+
+# ------------------------------------------------------------------ 렉 줄이기: 멀리 있는 몹 재우기
+## 맵 전체 몹을 매 프레임 그리고 생각시키면 몹이 많을수록 크게 느려져요 (478마리 판: 15 → 60프레임).
+## 0.2초마다: 파티원(나·용병·다른 사람) 누구에게서든 화면 + 여유 안에 있으면 깨우고, 아니면 재워요.
+## 이미 싸우던 몹(aggro)은 조금 더 멀어도 따라오고, 보스는 늘 깨어 있어요.
+var _sleep_t := 0.0
+
+
+func _sleep_tick(dt: float) -> void:
+	_sleep_t -= dt
+	if _sleep_t > 0.0:
+		return
+	_sleep_t = 0.2
+	var vs: Vector2 = get_viewport().get_visible_rect().size / (cam.zoom if cam else Vector2.ONE)
+	var wake: float = maxf(1100.0, vs.length() * 0.5 + 450.0)   # 화면 가장자리보다 450 더 바깥까지
+	var chase: float = wake + 700.0
+	var ps: Array[Vector2] = []
+	if player:
+		ps.append(player.position)
+	for m in mercs:
+		if is_instance_valid(m) and not m.dead:
+			ps.append(m.position)
+	for o in others.values():
+		if is_instance_valid(o):
+			ps.append(o.position)
+	var w2 := wake * wake
+	var c2 := chase * chase
+	for e in _enemy_list:
+		if not is_instance_valid(e) or e.dead:
+			continue
+		if e.boss != "":
+			e.set_asleep(false)
+			continue
+		var d2 := INF
+		for q in ps:
+			d2 = minf(d2, e.position.distance_squared_to(q))
+		e.set_asleep(not (d2 < w2 or (e.aggro and d2 < c2)))
 
 
 func on_enemy_dead(e: Enemy) -> void:
@@ -2013,6 +2065,7 @@ func _evo_screen(dt: float) -> void:
 
 func _process(dt: float) -> void:
 	_evo_screen(dt)
+	_sleep_tick(dt)
 	if chest_fx != null and is_instance_valid(chest_fx) and not player.dead:   # 상자 열기 연출을 보는 동안 무적
 		player.buff["inv"] = maxf(float(player.buff.get("inv", 0.0)), 0.5)
 	if not player.dead:
@@ -2070,7 +2123,43 @@ func _reveal_at(pos: Vector2) -> void:
 		for ox in range(-9, 10):
 			var q := c + Vector2i(ox, oy)
 			if q.x >= 0 and q.y >= 0 and q.x < dungeon.w and q.y < dungeon.h:
-				seen[q.y * dungeon.w + q.x] = 1
+				var i := q.y * dungeon.w + q.x
+				if seen[i] == 0:
+					seen[i] = 1
+					if mm_img and dungeon.grid[i] == 1:
+						mm_img.set_pixel(q.x, q.y, MM_SEEN)
+						mm_dirty = true
+
+
+## 미니맵 그림 (스타크래프트처럼 맵 전체 모양이 처음부터 보여요): 안 가 본 바닥은 어둡게, 가 본 바닥은 밝게, 벽 가장자리는 진하게
+const MM_DARK := Color(0.24, 0.22, 0.23, 1)
+const MM_SEEN := Color(0.66, 0.6, 0.5, 1)
+const MM_EDGE := Color(0.09, 0.08, 0.09, 1)
+var mm_img: Image = null
+var mm_dirty := false
+var mm_box := Rect2i()   # 바닥이 있는 칸 범위 (미니맵은 이 부분만 크게 보여 줘요)
+
+
+func mm_build() -> void:
+	var d := dungeon
+	mm_img = Image.create(d.w, d.h, false, Image.FORMAT_RGBA8)
+	var x0 := d.w
+	var y0 := d.h
+	var x1 := 0
+	var y1 := 0
+	for y in d.h:
+		for x in d.w:
+			var i := y * d.w + x
+			if d.grid[i] == 1:
+				mm_img.set_pixel(x, y, MM_SEEN if seen[i] == 1 else MM_DARK)
+				x0 = mini(x0, x)
+				y0 = mini(y0, y)
+				x1 = maxi(x1, x)
+				y1 = maxi(y1, y)
+			elif (x > 0 and d.grid[i - 1] == 1) or (x < d.w - 1 and d.grid[i + 1] == 1) or (y > 0 and d.grid[i - d.w] == 1) or (y < d.h - 1 and d.grid[i + d.w] == 1):
+				mm_img.set_pixel(x, y, MM_EDGE)
+	mm_box = Rect2i(x0 - 1, y0 - 1, x1 - x0 + 3, y1 - y0 + 3) if x1 >= x0 else Rect2i(0, 0, d.w, d.h)
+	mm_dirty = true
 
 
 func _portal_color() -> Color:
