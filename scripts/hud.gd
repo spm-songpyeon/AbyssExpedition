@@ -326,7 +326,8 @@ func mouse_on_ui() -> bool:
 
 func _bar_rect() -> Rect2:
 	var s := canvas.size
-	return Rect2(s.x / 2 - 505, s.y - 96, 1010, 88)   # 오른쪽 끝: 장비 칸
+	var bw := 1010 if Player.SPELLS_ON else 886   # 스펠 칸 2개(124)만큼 좁게
+	return Rect2(s.x / 2 - bw / 2, s.y - 96, bw, 88)   # 오른쪽 끝: 장비 칸
 
 
 func _mini_rect() -> Rect2:
@@ -729,6 +730,8 @@ func _bottom_bar(p: Player) -> void:
 		_load_icons(p)
 	var sx := bx + 206
 	for i in 8:
+		if not Player.SPELLS_ON and (i == 4 or i == 5):
+			continue
 		var cr := _slot_rect(i)
 		canvas.draw_rect(cr, Color(0.13, 0.11, 0.1))
 		var nm := ""
@@ -747,7 +750,7 @@ func _bottom_bar(p: Player) -> void:
 				extra = "이동"
 			if locked:
 				extra = "Lv%d" % int(DB.unl[i])
-			elif p.mp < float(k.get("mp", 0)):
+			elif p.mp < float(k.get("mp", 0)) and not (i == 0 and p.skills and p.skills.thrust_re > 0.0):   # 한 번 더 찌르기는 마나 없이
 				canvas.draw_rect(cr, Color(0.1, 0.2, 0.6, 0.35))
 		elif i < 6:
 			nm = p.SPELLS[i - 4].n
@@ -756,6 +759,8 @@ func _bottom_bar(p: Player) -> void:
 		else:
 			nm = "체력 물약" if i == 6 else "마나 물약"
 			extra = "×%d" % p.pots[i - 6]
+			cdv = p.pot_cd[i - 6]
+			cdmax = p.POT_CD
 		var ic: Texture2D = _icons[i]
 		if ic:
 			var dim: bool = locked or (i >= 6 and p.pots[i - 6] <= 0)
@@ -778,7 +783,7 @@ func _bottom_bar(p: Player) -> void:
 const INV_COLS := 6
 func _inv_rect(k: int) -> Rect2:
 	var r := _bar_rect()
-	var x0 := r.position.x + 92 + 206 + 8 * 62 + 4
+	var x0 := r.position.x + 92 + 206 + (8 if Player.SPELLS_ON else 6) * 62 + 4
 	return Rect2(x0 + (k % INV_COLS) * 33, r.position.y + 12 + (k / INV_COLS) * 33, 30, 30)
 
 
@@ -805,6 +810,8 @@ func _inv_slots() -> void:
 ## 아래 스킬 칸 자리 (Q W E R D F 1 2)
 func _slot_rect(i: int) -> Rect2:
 	var r := _bar_rect()
+	if not Player.SPELLS_ON and i >= 4:   # 스펠 칸(D·F)을 빼서 물약이 그 자리로 와요
+		i = maxi(4, i - 2)
 	return Rect2(r.position.x + 92 + 206 + i * 62, r.position.y + 12, 56, 64)
 
 
@@ -844,6 +851,8 @@ func _tip_tick() -> void:
 	var hit := -1
 	if p != null and free_screen():
 		for i in 8:
+			if not Player.SPELLS_ON and (i == 4 or i == 5):
+				continue
 			if _slot_rect(i).has_point(m):
 				hit = i
 				break

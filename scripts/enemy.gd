@@ -219,6 +219,8 @@ func _take(d: float, magic: bool, src: Node, crit: bool, fixed: bool) -> float:
 	world.meter_add(src, d if dummy else minf(d, maxf(0.0, hp)))   # 피해 집계
 	if src is Player and src.buff.has("clar") and str(world.get("dmg_tag")) in ["Q", "W", "E", "R"]:   # 스펠 총명: 스킬 피해 4% 마나 흡수
 		src.mp = minf(float(src.stats.mp), src.mp + d * 0.04)
+	if src is Player and d > 0.0 and str(world.get("dmg_tag")) in ["", "Q", "W", "E", "R"]:   # 바바리안 피의 본능 (기본 공격·스킬 적중)
+		src.barb_vamp()
 	if proxy:   # 멀티 그림자: 숫자는 바로 보이고, 실제 체력은 방장이 깎아요
 		Net.edmg(nid, d)
 	hp -= d

@@ -19,6 +19,8 @@ var dead := false
 var face := PI / 2
 var cd := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]   # Q W E R D F
 var pots := [2, 1]                         # 체력 물약, 마나 물약
+const POT_CD := 4.0
+var pot_cd := [0.0, 0.0]                   # 물약 재사용 대기 (체력, 마나 따로 4초)
 var buff: Dictionary = {}                  # 이름 -> 남은 시간
 var shield := 0.0
 var sh_layers: Array = []   # 보호막 겹 (Game.shield_tick)
@@ -65,6 +67,7 @@ const SPELL_DEF := {
 	"ghost": {"n": "유체화", "d": "8초 동안 이동 속도 +60%", "cd": 160.0},
 	"flash": {"n": "점멸", "d": "마우스 조작은 커서 쪽, 방향키 조작은 방향키 쪽으로 짧게 순간이동 (최대 230)", "cd": 150.0},
 }
+const SPELLS_ON := false   # 스펠(D·F)을 뺐어요. 다시 넣으려면 true
 var SPELLS: Array = spell_list()
 
 
@@ -181,9 +184,7 @@ func calc() -> void:
 			"kh": s.khB += 1.0
 			"km": s.km += 1.0
 			"bd": s.bd += 0.25
-			"mana":
-				s.mr *= 2.0
-				s.mp *= 1.2
+			"mana": s.mr += 1.2   # 샘솟는 마나: 마나 재생 +1.2 (예전: 재생 2배 + 최대 마나 20%)
 			"petd": s.pet += 0.2
 	# 스킬 증강 (능력치 쪽) — 모두 더해요
 	if Game.al("gl_p1") > 0:
@@ -401,6 +402,29 @@ func auto_target() -> Enemy:
 	return best
 
 
+## 기본 공격 키(Z · 휴대폰 공격 버튼): 그 자리에 멈춰서 공격해요. 대상은 자동 조준 (치던 적 → 가까운 보이는 적)
+var atk_lock := 0.0   # 이 시간 동안 방향키 이동을 막아요 (누르는 즉시 멈추게)
+func attack_now() -> void:
+	if dead:
+		return
+	atk_lock = 0.45
+	path = PackedVector2Array()
+	velocity = Vector2.ZERO
+	amove = false
+	if is_instance_valid(target) and target is Enemy and not target.dead and not target.untargetable() and position.distance_to(target.position) < 720.0:
+		return
+	var best: Enemy = null
+	var bd := 720.0
+	for e in world.enemies():
+		if e.dead or e.untargetable() or (e.dummy and not world.in_town):
+			continue
+		var d := position.distance_to(e.position)
+		if d < bd and world.dungeon.line_clear(position, e.position):
+			bd = d
+			best = e
+	target = best
+
+
 func order_attack(e: Enemy) -> void:
 	if dead:
 		return
@@ -435,6 +459,9 @@ func _physics_process(dt: float) -> void:
 				FX.text_at(world.fx_layer, position + Vector2(0, -30), ("%.1f" % pois_d) if pois_d < 10 else str(int(pois_d)), Color(0.61, 0.88, 0.36), 12)
 				if hp <= 0:
 					take_hit(0.1, true, null)
+	for i in 2:
+		pot_cd[i] = maxf(0.0, pot_cd[i] - dt)
+	_vamp_cd = maxf(0.0, _vamp_cd - dt)
 	for i in cd.size():
 		if i < 4 and skills and skills.cd_frozen(i):
 			continue
@@ -489,6 +516,13 @@ func _physics_process(dt: float) -> void:
 	if is_instance_valid(target) and target is Enemy and target.untargetable():   # 은신한 적·무적 부하: 놓쳐요
 		target = null
 	var kv := Input.get_vector("move_left", "move_right", "move_up", "move_down")
+	if Input.is_action_pressed("basic_attack") and not (world.hud and world.hud.chat_open()):   # Z 를 누르고 있으면 계속 멈춰서 공격
+		if atk_lock <= 0.05:
+			attack_now()
+		atk_lock = maxf(atk_lock, 0.1)
+	if atk_lock > 0.0:
+		atk_lock -= dt
+		kv = Vector2.ZERO
 	if world.hud and world.hud.chat_open():   # 채팅을 쓰는 중: 방향키는 글자 입력용
 		kv = Vector2.ZERO
 	if buff.has("confuse"):   # 혼란시키는 엘리트: 방향키가 반대
@@ -526,12 +560,7 @@ func _physics_process(dt: float) -> void:
 			if am:
 				order_attack(am)
 		moving = _follow_path()
-	# 무빙샷 (웹판 pShot): 움직이는 중에도 사거리 안의 보이는 적을 멈추지 않고 쳐요
-	if moving and _atk_cd <= 0 and _swing <= 0 and not buff.has("whirl"):
-		var me := _in_reach()
-		if me:
-			_start_attack(me)
-			face = (me.position - position).angle()
+	# (무빙샷은 뺐어요: 이동 중에는 공격하지 않고, 공격 키를 누르거나 멈춰 있을 때만 쳐요)
 	if _swing > 0:
 		_swing -= dt
 		if _swing <= 0:
@@ -845,6 +874,22 @@ func on_dealt(d: float) -> void:
 	dealt += d
 
 
+## 바바리안 공통 패시브 "피의 본능": 스킬·기본 공격이 적중하면 체력 10 + 최대 체력 3% 회복 (0.3초에 한 번 — 범위 공격으로 여러 명을 맞혀도 한 번)
+## 증강: 피의 굶주림(br_vamp) 3% → 4·5·6%, 광기의 피(br_vamp2) 체력 50% 이하일 때 회복량 ×1.3·1.6·2
+const VAMP_CD := 0.3
+var _vamp_cd := 0.0
+func barb_vamp() -> void:
+	if hero != "barb" or dead or _vamp_cd > 0.0 or skills == null:
+		return
+	_vamp_cd = VAMP_CD
+	var pct := Game.av("br_vamp") / 100.0 if Game.al("br_vamp") > 0 else 0.03
+	var v := 10.0 + float(stats.hp) * pct
+	if Game.al("br_vamp2") > 0 and hp <= float(stats.hp) * 0.5:
+		v *= Game.av("br_vamp2")
+	if hp < float(stats.hp):
+		skills.heal(v)
+
+
 ## 생명력 흡수: 평타로 준 피해 × ls (웹판: src 'atk'일 때만)
 func lifesteal(d: float) -> void:
 	var ls := float(stats.get("ls", 0.0)) + (0.15 if buff.has("thirst") else 0.0) + (0.1 * blood_k() * blood_mul() if pas == "blood" else 0.0)
@@ -860,7 +905,8 @@ func cast(i: int, aim: Vector2) -> void:
 		world.log_msg("침묵: 스킬을 쓸 수 없어요", Color(0.7, 0.7, 0.85))
 		return
 	if i >= 4:
-		_cast_spell(i, aim)
+		if SPELLS_ON:
+			_cast_spell(i, aim)
 		return
 	if not skill_unlocked(i):
 		world.log_msg("%s: Lv %d에 해금됩니다." % [skill_def(i).n, DB.unl[i]], Color(0.66, 0.6, 0.53))
@@ -873,6 +919,8 @@ func cast(i: int, aim: Vector2) -> void:
 	var cost: float = round(float(k.get("mp", 0)) * (1.0 - 0.03 * Meta.up_r("mana")))   # 휘장 강화 '마나 절약'
 	if buff.has("overflow") and Game.al("ea_rmis") > 0 and str(k.get("id", "")) == "arc_missile":
 		cost = 0.0   # 넘치는 마나 증강
+	if skills and skills.thrust_re > 0.0 and str(k.get("id", "")) == "dual_thrust":
+		cost = 0.0   # 쌍검 섬광 찌르기: 한 번 더 쓰는 찌르기는 마나 없이 (재사용 대기가 다시 돈 첫 찌르기만 마나를 써요)
 	if mp < cost:
 		FX.text_at(world.fx_layer, position + Vector2(0, -60), "마나 부족", Color(0.56, 0.7, 1), 14)
 		return
@@ -983,9 +1031,10 @@ func buff_list() -> Array:
 
 
 func drink(i: int) -> void:
-	if pots[i] <= 0 or dead:
+	if pots[i] <= 0 or dead or pot_cd[i] > 0.0:
 		return
 	pots[i] -= 1
+	pot_cd[i] = POT_CD
 	if i == 0:
 		hp = minf(stats.hp, hp + stats.hp * 0.4)
 		FX.text_at(world.fx_layer, position + Vector2(0, -60), "체력 물약", Color(1, 0.45, 0.45), 14)

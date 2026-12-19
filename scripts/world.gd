@@ -101,6 +101,9 @@ const OUTLINE := {
 
 
 func _ready() -> void:
+	# 새 장면은 절대 멈춘 채로 시작하지 않아요: 마을의 증강 창이 로딩 화면 뒤에서 게임을 멈춘 채로 넘어오면
+	# 막에서는 아무것도 움직이지 않고 창도 안 떠서 화면이 굳어 버렸어요 (0.1.3 웹판 버그)
+	get_tree().paused = false
 	in_town = Game.in_town
 	act_i = Game.act
 	var oc: Array = OUTLINE.get("town" if Game.in_town else str(DB.acts[Game.act].get("decor", "cave")), OUTLINE.cave)
@@ -169,7 +172,12 @@ func _ready() -> void:
 		hud.banner(str(act_def.n), "다음 목적지: %s" % DB.acts[Game.act].n)
 		log_msg("북문 포털로 %s에 들어가세요." % DB.acts[Game.act].n, Color(1, 0.84, 0.63))
 		if Game.act == 0:
-			log_msg("왼쪽 클릭으로 이동·공격, A+클릭 공격 이동, QWER 스킬, D 회복 · F 점멸, 1·2 물약", Color(0.7, 0.75, 0.85))
+			if Game.touch:
+				log_msg("조이스틱 이동 · 공격 버튼: 멈춰서 가까운 적 공격 · QWER 스킬 · 1·2 물약", Color(0.7, 0.75, 0.85))
+			elif Game.ctrl == "keys":
+				log_msg("방향키 이동 · Z 기본 공격 (멈춰서 가까운 적) · QWER 스킬 · 1·2 물약", Color(0.7, 0.75, 0.85))
+			else:
+				log_msg("클릭 이동·공격 (적을 누르면 그 적) · A+클릭 공격 이동 · Z 기본 공격 · QWER 스킬 · 1·2 물약", Color(0.7, 0.75, 0.85))
 			log_msg("훈련장 짚인형으로 스킬을 시험해 볼 수 있어요.", Color(0.85, 0.78, 0.6))
 	elif Game.tut:
 		tut = preload("res://scripts/tutorial.gd").new()
@@ -1803,7 +1811,7 @@ func net_portal() -> void:
 func _aug_check(dt: float) -> void:
 	aug_later -= dt
 	_aug_t -= dt
-	if Game.aug_pick <= 0 or aug_later > 0 or _aug_t > 0 or player.dead or not hud.free_screen():
+	if _leaving or Game.aug_pick <= 0 or aug_later > 0 or _aug_t > 0 or player.dead or not hud.free_screen():   # 포털로 떠나는 중에는 증강 창을 안 띄워요
 		return
 	_aug_t = 0.4
 	for e in _enemy_list:
@@ -2268,6 +2276,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 		player.cast(4, sp_aim)
 	if ev.is_action_pressed("spell_f"):
 		player.cast(5, sp_aim)
+	if ev.is_action_pressed("basic_attack"):
+		player.attack_now()
 	if ev.is_action_pressed("potion_hp"):
 		player.drink(0)
 	if ev.is_action_pressed("potion_mp"):
@@ -2407,6 +2417,9 @@ func _use_portal(forced := false) -> void:
 	if Net.online and Net.is_host:
 		Net.portal(self)
 	_leaving = true
+	if hud.augs_open():   # 열려 있던 증강 창은 닫고 (게임이 멈춘 채로 다음 장면에 가지 않게)
+		hud._aug.visible = false
+	get_tree().paused = false
 	save_mercs()
 	Game.carry = {"lv": player.lv, "xp": player.xp, "gold": player.gold, "pots": player.pots, "stones": player.stones}
 	Game.in_town = portal_to == "town"

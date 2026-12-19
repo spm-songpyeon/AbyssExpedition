@@ -604,11 +604,11 @@ func _mask_setup() -> void:
 	a.resize(cw * ch)
 	var ice := decor == "ice"
 	_m = {"TW": (230.0 if decor == "hell" else 120.0) * S, "WA": (60.0 if ice else 360.0) * S, "WB": (10.0 if ice else 70.0) * S}
-	var arenas: Array = []
+	var arv := PackedFloat32Array()   # 보스·중간 보스 싸움터: cx, cy, R, 네모(1/0) 를 4개씩
 	for r3 in rooms:
 		if r3.get("boss", false) or r3.get("midb", false):
-			arenas.append(r3)
-	_m.arenas = arenas
+			arv.append_array([float(r3.cx), float(r3.cy), float(r3.R), 1.0 if r3.sq else 0.0])
+	_m.arv = arv
 	# 빠르게: 휘어짐(warp)은 4칸(32px)마다 계산해 사이를 직선 보간, 방/통로 찾기는 정수 키
 	var cellv := {}
 	for k in cell:
@@ -693,10 +693,25 @@ func _cell(i: int, j: int, G: int, gw: int, TW: float, WXg: PackedFloat32Array, 
 	var dxw := lerpf(lerpf(WXg[k00], WXg[k00 + 1], tx), lerpf(WXg[k00 + gw], WXg[k00 + gw + 1], tx), ty)
 	var dyw := lerpf(lerpf(WYg[k00], WYg[k00 + 1], tx), lerpf(WYg[k00 + gw], WYg[k00 + gw + 1], tx), ty)
 	# 보스·중간 보스 싸움터: 칸 벽과 상관없이 원(성·얼음은 네모) 안은 늘 바닥 (방을 줄여도 싸움터는 예전 크기)
-	for ar in _m.arenas:
-		var ad: float = maxf(absf(x - ar.cx), absf(y - ar.cy)) if ar.sq else Vector2(x - ar.cx, y - ar.cy).length()
-		var arr: float = ar.R if ar.sq else ar.R * (0.98 + 0.04 * fvn(x, y, 40))
-		if ad <= arr:
+	# (빠르게: 싸움터 네모 밖은 바로 넘기고, 가장자리 근처에서만 울퉁불퉁 노이즈를 계산해요)
+	var arv: PackedFloat32Array = _m.arv
+	var ak := 0
+	while ak < arv.size():
+		var adx := absf(x - arv[ak])
+		var ady := absf(y - arv[ak + 1])
+		var aR: float = arv[ak + 2]
+		var sq: bool = arv[ak + 3] > 0.5
+		ak += 4
+		var lim: float = aR if sq else aR * 1.02
+		if adx > lim or ady > lim:
+			continue
+		if sq:
+			a[j * cw + i] = 1
+			return
+		var ad2 := adx * adx + ady * ady
+		if ad2 > lim * lim:
+			continue
+		if ad2 <= aR * aR * 0.9604 or sqrt(ad2) <= aR * (0.98 + 0.04 * fvn(x, y, 40)):
 			a[j * cw + i] = 1
 			return
 	var wx := x + dxw

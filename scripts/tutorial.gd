@@ -140,6 +140,8 @@ func _hint() -> Array:
 		6: return ["보스 앞 모닥불", "몹을 다 잡으면 여기로 자동 이동 · G: 체력·마나 회복 · 찾아 두면 B로 순간이동"]
 		7:
 			var sp: Array = world.player.SPELLS   # 내가 고른 스펠 그대로 (처음엔 회복·점멸)
+			if not Player.SPELLS_ON:
+				return ["보스 실케라", "바닥에 패턴이 보여요! 피하세요! · 1 체력 물약 · 2 마나 물약"]
 			return ["보스 실케라", "바닥에 패턴이 보여요! 피하세요! · D %s · F %s" % [sp[0].n, sp[1].n]]
 	return ["준비 끝!", ""]
 

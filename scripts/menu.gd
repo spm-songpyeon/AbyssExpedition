@@ -476,7 +476,7 @@ func _refresh_room() -> void:
 	right.add_child(_row2("원정대", _label("%s · 슬롯 %d · 휘장 %d" % [Meta.team_name(), Meta.slot + 1, Meta.badges()], 15, Color.WHITE, false)))
 	var mb := HBoxContainer.new()
 	mb.add_theme_constant_override("separation", 8)
-	for it in [["룬", "rune"], ["스펠", "spell"], ["휘장 강화", "upg"]]:
+	for it in ([["룬", "rune"], ["스펠", "spell"], ["휘장 강화", "upg"]] if Player.SPELLS_ON else [["룬", "rune"], ["휘장 강화", "upg"]]):
 		var kind: String = it[1]
 		var b := _small_btn(str(it[0]), func(): _open_meta_win(kind))
 		b.disabled = locked or Meta.slot < 0

@@ -17,6 +17,7 @@ const BTN := {
 	"q": ["skill_q", 42.0, 0, "Q"], "w": ["skill_w", 42.0, 1, "W"], "e": ["skill_e", 42.0, 2, "E"], "r": ["skill_r", 46.0, 3, "R"],
 	"d": ["spell_d", 32.0, 4, "D"], "f": ["spell_f", 32.0, 5, "F"],
 	"p1": ["potion_hp", 28.0, 6, "1"], "p2": ["potion_mp", 28.0, 7, "2"],
+	"atk": ["basic_attack", 40.0, -1, "공격"],
 	"g": ["interact", 40.0, -1, "G"],
 	"menu": ["pause", 24.0, -1, "Ⅱ"], "bag": ["bag", 24.0, -1, "가방"], "chat": ["", 24.0, -1, "채팅"],
 	"shop": ["shop", 24.0, -1, "상점"], "map": ["", 24.0, -1, "지도"], "camp": ["camp_tp", 24.0, -1, "모닥불"],
@@ -39,13 +40,18 @@ func _layout() -> Dictionary:
 	out.q = R + Vector2(-128, 40)
 	out.w = R + Vector2(-112, -74)
 	out.e = R + Vector2(-14, -122)
-	out.d = R + Vector2(-226, 70)
-	out.f = R + Vector2(-216, -12)
-	# 물약: 스펠(D·F) 위쪽 (엄지가 스킬 쪽에 있을 때 바로 누르게)
-	out.p1 = R + Vector2(-246, -92)
-	out.p2 = R + Vector2(-182, -140)
+	if Player.SPELLS_ON:
+		out.d = R + Vector2(-226, 70)
+		out.f = R + Vector2(-216, -12)
+		# 물약: 스펠(D·F) 위쪽 (엄지가 스킬 쪽에 있을 때 바로 누르게)
+		out.p1 = R + Vector2(-246, -92)
+		out.p2 = R + Vector2(-182, -140)
+	else:   # 스펠을 빼서 물약이 그 자리로
+		out.p1 = R + Vector2(-226, 70)
+		out.p2 = R + Vector2(-216, -12)
+	out.atk = R + Vector2(-318, 34)   # 기본 공격: 누르면 그 자리에 멈춰서 가까운 적을 쳐요
 	if hud.world.g_hint() != "":
-		out.g = R + Vector2(-330, 20)
+		out.g = R + Vector2(-306, -84)
 	out.menu = Vector2(s.x - 34, 230)
 	out.bag = Vector2(s.x - 34, 284)
 	# 상점 버튼: 마을에서, 또는 필드 던전에서는 상점(대장간) 가까이(160) 갔을 때만

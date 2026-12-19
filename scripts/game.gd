@@ -57,6 +57,7 @@ var _pre_key := ""
 var _pre_f: Field = null       # 미리 만드는 맵 (다 되면 done())
 var pre_boost := false         # 로딩 화면이 떠 있으면 크게 (한 화면에 40ms)
 const PRE_BUDGET := 3000       # 평소: 한 화면에 3ms만 (게임이 끊기지 않게)
+const PRE_BUDGET_WEB := 6000   # 웹판: 계산이 몇 배 느려서 마을에 있는 동안 조금 더 (포털 앞에서 덜 기다리게)
 const PRE_BOOST := 40000
 
 
@@ -190,7 +191,7 @@ func _threads() -> bool:
 
 func _process(_dt: float) -> void:
 	if _pre_f != null and _pre_task == -1 and not _pre_f.done():
-		_pre_f.step(PRE_BOOST if pre_boost else PRE_BUDGET)
+		_pre_f.step(PRE_BOOST if pre_boost else (PRE_BUDGET_WEB if OS.has_feature("web") else PRE_BUDGET))
 	_ime_guard()
 
 
@@ -438,6 +439,7 @@ func _setup_input() -> void:
 		"spell_d": [KEY_D], "spell_f": [KEY_F],
 		"potion_hp": [KEY_1], "potion_mp": [KEY_2],
 		"attack_move": [KEY_A],   # 마우스 조작: A 누르고 클릭 = 공격 이동
+		"basic_attack": [KEY_Z],   # 기본 공격: 누르면 그 자리에 멈춰서 가까운 적을 쳐요 (누르고 있으면 계속)
 		"interact": [KEY_G], "pause": [KEY_ESCAPE], "shop": [KEY_S], "camp_tp": [KEY_B], "char": [KEY_C], "skills": [KEY_K], "bag": [KEY_I],
 	}
 	for a in keys:
