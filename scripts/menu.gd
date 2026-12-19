@@ -58,7 +58,7 @@ func show_screen(n: String) -> void:
 	_slots.visible = n == "slots"
 	if n != "room":
 		_lobby_shown = false
-	Web.lobby_watch(n == "multi")
+	Web.lobby_watch(n == "multi" and Net.by_code())
 	if n == "multi":
 		_nick_l.text = "%s(으)로 참가해요" % Meta.team_name()
 	if n == "slots":
@@ -115,7 +115,7 @@ func _build_main() -> Control:
 			get_tree().change_scene_to_file("res://scenes/title.tscn"))
 	_single_sub = single.get_child(0).get_child(1)
 	box.add_child(single)
-	box.add_child(_big_btn("멀티플레이", ("방 코드로 친구와 함께 (최대 4명)" if Web.on else "IP로 친구와 함께 (최대 4명)"), func(): show_screen("multi")))
+	box.add_child(_big_btn("멀티플레이", "방 코드로 친구와 함께 (최대 4명)", func(): show_screen("multi")))
 	var low := HBoxContainer.new()   # 작은 버튼은 한 줄로 (조작은 설정 안에)
 	low.alignment = BoxContainer.ALIGNMENT_CENTER
 	low.add_theme_constant_override("separation", 10)
@@ -198,8 +198,17 @@ func _build_multi() -> Control:
 	body.add_child(cols)
 	if Web.on:
 		_build_multi_web(cols)
-	else:
-		_build_multi_ip(cols, cf)
+	else:   # PC판: 방 코드(중계 서버)가 기본, IP 직접 연결로 바꿀 수 있어요
+		Net.use_ip = bool(cf.get_value("net", "use_ip", false))
+		_cols_code = cols
+		_build_multi_web(cols)
+		_cols_ip = HBoxContainer.new()
+		_cols_ip.add_theme_constant_override("separation", 16)
+		body.add_child(_cols_ip)
+		_build_multi_ip(_cols_ip, cf)
+		_mode_btn = _small_btn("", _toggle_ip)
+		body.add_child(_mode_btn)
+		_apply_mode()
 	_status = _label(Net.last_error, 14, Color(1, 0.6, 0.5), true, font_r)
 	Net.last_error = ""
 	body.add_child(_status)
@@ -211,7 +220,31 @@ func _build_multi() -> Control:
 	return root
 
 
-## 웹판: 방 만들기 / 열린 방 목록 · 방 코드로 참가
+## PC판: 방 코드 ↔ IP 직접 연결 바꾸기
+var _cols_code: HBoxContainer
+var _cols_ip: HBoxContainer
+var _mode_btn: Button
+func _apply_mode() -> void:
+	if _cols_code == null:
+		return
+	_cols_code.visible = not Net.use_ip
+	_cols_ip.visible = Net.use_ip
+	_mode_btn.text = "방 코드로 연결하기 (인터넷)" if Net.use_ip else "IP로 직접 연결하기 (같은 와이파이 · 가상 랜)"
+
+
+func _toggle_ip() -> void:
+	if Net.online:
+		return
+	Net.use_ip = not Net.use_ip
+	var cf := ConfigFile.new()
+	cf.load(Game.SETTINGS)
+	cf.set_value("net", "use_ip", Net.use_ip)
+	cf.save(Game.SETTINGS)
+	_apply_mode()
+	Web.lobby_watch(_multi != null and _multi.visible and Net.by_code())
+
+
+## 방 코드: 방 만들기 / 열린 방 목록 · 방 코드로 참가 (웹판 · PC판)
 var _code: LineEdit
 var _lobby_box: VBoxContainer
 func _build_multi_web(cols: HBoxContainer) -> void:
@@ -375,7 +408,7 @@ func _on_host() -> void:
 		return
 	_my_ready = false
 	Net.set_pick(_my_h, _my_b, false)
-	_chat_lines = [("— 방을 만들었어요. 친구에게 방 코드 %s 를 알려 주세요 (열린 방 목록에도 보여요)" % Net.room_code) if Web.on else ("— 방을 만들었어요. 친구에게 IP %s 를 알려 주세요" % _local_ip())]
+	_chat_lines = [("— 방을 만들었어요. 친구에게 방 코드 %s 를 알려 주세요 (열린 방 목록에도 보여요)" % Net.room_code) if Net.by_code() else ("— 방을 만들었어요. 친구에게 IP %s 를 알려 주세요" % _local_ip())]
 	show_screen("room")
 	_refresh_room()
 
@@ -412,7 +445,7 @@ func _build_room() -> Control:
 func _refresh_room() -> void:
 	for c in _room.get_children():
 		c.queue_free()
-	var addr := ("방 코드 %s" % Net.room_code) if Web.on else (("%s:%d" % [_local_ip(), Net.PORT]) if Net.is_host else ("%s:%s" % [_ip.text.strip_edges(), _port.text]))
+	var addr := ("방 코드 %s" % Net.room_code) if Net.by_code() else (("%s:%d" % [_local_ip(), Net.PORT]) if Net.is_host else ("%s:%s" % [_ip.text.strip_edges(), _port.text]))
 	var panel := _panel_root(Vector2(980, 590), "대기실 · %s" % addr)
 	remove_child(panel)
 	_room.add_child(panel)
@@ -631,7 +664,7 @@ func _player_slot(pl: Array) -> Control:
 	h.add_theme_constant_override("separation", 12)
 	v.add_child(h)
 	if str(pl[0]) == "":
-		h.add_child(_label("빈 자리 — 방 코드를 알려 주면 들어와요" if Web.on else "빈 자리 — IP를 알려 주면 들어와요", 15, Color(0.55, 0.52, 0.48), false, font_r))
+		h.add_child(_label("빈 자리 — 방 코드를 알려 주면 들어와요" if Net.by_code() else "빈 자리 — IP를 알려 주면 들어와요", 15, Color(0.55, 0.52, 0.48), false, font_r))
 		return c
 	var port := DB.tex("res://art/portraits/%s.png" % pl[1])
 	var tr := TextureRect.new()

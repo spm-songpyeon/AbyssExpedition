@@ -1,6 +1,6 @@
 extends Node
 ## 멀티플레이 (최대 4명) — 오토로드 Net
-## - PC판: IP 직접 연결 (ENet)
+## - PC판: 방 코드로 Cloudflare 중계 서버에 모여요 (RoomPeer + RelayNet) · "IP로 직접 연결"을 고르면 ENet
 ## - 웹판(아티팩트): 방 코드로 Claude room 에 모여요 (RoomPeer). 방 목록은 db 에 적어요 (Web 오토로드).
 ##   아래 @rpc 코드는 두 방식 모두 똑같이 써요.
 ##
@@ -116,6 +116,7 @@ func their_now(peer: int) -> float:
 		return -1.0
 	return now_s() - float(c.off)
 var last_error := ""                 # 메인 화면으로 돌아왔을 때 보여 줄 말
+var use_ip := false                  # PC판: IP 직접 연결(같은 와이파이·가상 랜)을 골랐는지
 var room_code := ""                  # 웹판: 지금 방 코드
 var _lobby_t := 0.0
 var _lobby_open := false
@@ -133,9 +134,14 @@ func _ready() -> void:
 
 
 # ------------------------------------------------------------------ 연결
+## 방 코드로 모이는지 (웹판은 늘, PC판은 IP 직접 연결을 안 골랐으면)
+func by_code() -> bool:
+	return Web.on or (Web.rooms and not use_ip)
+
+
 func host(nm: String) -> String:
 	leave()
-	if Web.on:
+	if by_code():
 		return _host_room(nm)
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_server(PORT, MAXP - 1)
@@ -202,7 +208,7 @@ func join_room(code: String, nm: String) -> String:
 
 ## 방장: 방 목록(db)에 내 방을 적어요. 원정이 시작되면 목록에서 내려요
 func _lobby_push() -> void:
-	if not (Web.on and is_host and room_code != ""):
+	if not (by_code() and is_host and room_code != ""):
 		return
 	_lobby_t = 15.0
 	if _started():
@@ -255,7 +261,7 @@ func _watch_away() -> void:
 
 func leave() -> void:
 	away.clear()
-	if Web.on and is_host and room_code != "" and _lobby_open:
+	if Web.rooms and is_host and room_code != "" and _lobby_open:
 		Web.lobby_close(room_code)
 	_lobby_open = false
 	room_code = ""
@@ -285,7 +291,7 @@ func _on_failed() -> void:
 	leave()
 	if fm != "":
 		net_error.emit(fm)
-	elif Web.on:
+	elif by_code():
 		net_error.emit("방을 찾지 못했어요. 방 코드가 맞는지, 방장이 아직 방에 있는지 확인해 주세요.")
 	else:
 		net_error.emit("접속에 실패했어요. IP·포트와 방장의 방화벽을 확인해 주세요.")

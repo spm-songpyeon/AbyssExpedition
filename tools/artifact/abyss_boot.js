@@ -86,9 +86,18 @@ window.abyssNet = (function () {
 	const Q = [];                       // 게임이 poll() 로 가져갈 일들
 	const ev = (o) => Q.push(o);
 	const hasClaude = !!(window.claude && typeof window.claude.use === 'function');
+	// Claude 밖(GitHub Pages 등)에서는 Cloudflare 중계 서버로 모여요 (tools/relay). 주소 끝에 ?relay=주소 로 바꾸거나, ?local=1 이면 같은 브라우저 탭끼리 흉내
+	const RELAY = (() => {
+		let q = null;
+		try { const s = new URLSearchParams(location.search); if (s.get('local')) return ''; q = s.get('relay'); } catch (e) { }
+		if (q) return q.replace(/\/+$/, '');
+		if (typeof window.ABYSS_RELAY === 'string') return window.ABYSS_RELAY;
+		return 'https://abyss-relay.abyss-game.workers.dev';
+	})();
+	const RELAY_WS = RELAY.replace(/^http/, 'ws');
 	let rootRoom = null, db = null, user = null, me = null;
 	const ready = (async () => {
-		if (!hasClaude) { ev({ t: 'ready', room: true, db: false, local: true }); return; }
+		if (!hasClaude) { ev({ t: 'ready', room: true, db: false, local: !RELAY }); return; }
 		try { [rootRoom, db, user] = await Promise.all([window.claude.use('room'), window.claude.use('db'), window.claude.use('user')]); } catch (e) { }
 		try { if (user) me = await user.me(); } catch (e) { }
 		ev({ t: 'ready', room: !!rootRoom, db: !!db, local: false, owner: !!(me && me.isOwner) });
@@ -137,6 +146,38 @@ window.abyssNet = (function () {
 		};
 	}
 
+	// 중계 서버 방 (Cloudflare): 같은 방 코드의 사람들과 '내 상태 한 덩어리'를 주고받아요. Claude room 과 똑같이 presence · peers · leave 를 줘요
+	function relayRoom(name) {
+		return new Promise((resolve, reject) => {
+			let ws;
+			try { ws = new WebSocket(RELAY_WS + '/room/' + encodeURIComponent(name)); } catch (e) { reject({ code: 'connect' }); return; }
+			const others = {};
+			let mine = {}, snap = Object.freeze([]), done = false, beat = 0, sentAt = 0;
+			const rebuild = () => { snap = Object.freeze(Object.keys(others).map((k) => ({ peer: k, sameTab: false, isMe: false, presence: others[k] }))); };
+			const sendMine = () => { if (ws.readyState === 1) { try { ws.send(JSON.stringify(mine)); sentAt = Date.now(); } catch (e) { } } };
+			const api = {
+				presence(p) { mine = Object.freeze(Object.assign({}, mine, p)); sendMine(); return Promise.resolve(); },
+				peers() { return snap; },
+				leave() { clearInterval(beat); try { ws.close(1000); } catch (e) { } return Promise.resolve(); },
+			};
+			const fail = (c) => { if (done) return; done = true; clearTimeout(to); try { ws.close(); } catch (e) { } reject({ code: c }); };
+			const to = setTimeout(() => fail('timeout'), 8000);
+			ws.onmessage = (m) => {
+				let d;
+				try { d = JSON.parse(m.data); } catch (e) { return; }
+				if (d.err) { fail(d.err); return; }
+				if (d.hello) {
+					for (const e of d.all || []) others[e[0]] = e[1];
+					rebuild();
+					if (!done) { done = true; clearTimeout(to); beat = setInterval(() => { if (Date.now() - sentAt > 1500) sendMine(); }, 1000); resolve(api); }
+					return;
+				}
+				if (d.f) { if (d.bye) delete others[d.f]; else others[d.f] = d.p; rebuild(); }
+			};
+			ws.onclose = () => { clearInterval(beat); for (const k in others) delete others[k]; rebuild(); fail('connect'); };
+		});
+	}
+
 	async function join(code, id, name) {
 		await leave();
 		await ready;
@@ -145,10 +186,11 @@ window.abyssNet = (function () {
 		let why = '';
 		try {
 			// room 이름은 소문자·숫자·- _ . 만 돼요 (대문자를 넣으면 거절돼요)
-			R = hasClaude ? (rootRoom ? await rootRoom.join('abyss-' + String(code).toLowerCase()) : null) : localRoom(code);
+			R = hasClaude ? (rootRoom ? await rootRoom.join('abyss-' + String(code).toLowerCase()) : null) : (RELAY ? await relayRoom(code) : localRoom(code));
 		} catch (e) { R = null; why = (e && (e.code || e.message)) || ''; }
 		if (!R) {
-			const m = !rootRoom ? '방 기능을 쓸 수 없어요. Claude 에 로그인한 채로 아티팩트 페이지에서 열어 주세요.'
+			const m = !hasClaude ? (why === 'full' ? '방이 가득 찼어요.' : '게임 서버에 연결하지 못했어요 (' + (why || '연결') + '). 인터넷을 확인하고 잠시 뒤에 다시 해 주세요.')
+				: !rootRoom ? '방 기능을 쓸 수 없어요. Claude 에 로그인한 채로 아티팩트 페이지에서 열어 주세요.'
 				: why === 'not_permitted' ? '이 계정은 방에 들어갈 권한이 없어요. (아티팩트 주인에게 권한을 받아 주세요)'
 				: why === 'limit_reached' ? '지금은 방을 더 열 수 없어요. 잠시 뒤에 다시 해 주세요.'
 				: '방에 들어가지 못했어요' + (why ? ' (' + why + ')' : '') + '. 잠시 뒤에 다시 해 주세요.';
@@ -292,6 +334,10 @@ window.abyssNet = (function () {
 				lobbyUnsub = db.collection('lobby').onSnapshot((sn) => {
 					ev({ t: 'lobby', list: sn.docs.map((d) => Object.assign({ code: d.id }, d.data() || {})), now: Date.now() });
 				}, () => ev({ t: 'lobby', list: [], err: 1, now: Date.now() }));
+			} else if (!hasClaude && RELAY) {   // 중계 서버의 방 목록 (보고 있을 때만 4초마다)
+				const tick = () => fetch(RELAY + '/lobby', { cache: 'no-store' }).then((r) => r.json()).then((o) => ev({ t: 'lobby', list: Array.isArray(o.list) ? o.list : [], now: +o.now || Date.now() })).catch(() => ev({ t: 'lobby', list: [], err: 1, now: Date.now() }));
+				tick();
+				lobbyLocalT = setInterval(tick, 4000);
 			} else if (!hasClaude) {
 				const tick = () => { let o = {}; try { o = JSON.parse(localStorage.getItem('abyss-lobby') || '{}'); } catch (e) { } ev({ t: 'lobby', list: Object.keys(o).map((k) => Object.assign({ code: k }, o[k])), now: Date.now() }); };
 				tick();
@@ -305,12 +351,14 @@ window.abyssNet = (function () {
 		v.t = Date.now();
 		ready.then(() => {
 			if (db) db.doc('lobby/' + code).set(v).catch(() => { });
+			else if (!hasClaude && RELAY) fetch(RELAY + '/lobby/' + encodeURIComponent(code), { method: 'POST', body: JSON.stringify(v) }).catch(() => { });
 			else if (!hasClaude) { try { const o = JSON.parse(localStorage.getItem('abyss-lobby') || '{}'); o[code] = v; localStorage.setItem('abyss-lobby', JSON.stringify(o)); } catch (e) { } }
 		});
 	}
 	function lobbyClose(code) {
 		ready.then(() => {
 			if (db) db.doc('lobby/' + code).delete().catch(() => { });
+			else if (!hasClaude && RELAY) fetch(RELAY + '/lobby/' + encodeURIComponent(code), { method: 'DELETE', keepalive: true }).catch(() => { });
 			else if (!hasClaude) { try { const o = JSON.parse(localStorage.getItem('abyss-lobby') || '{}'); delete o[code]; localStorage.setItem('abyss-lobby', JSON.stringify(o)); } catch (e) { } }
 		});
 	}

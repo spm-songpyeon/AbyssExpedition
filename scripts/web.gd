@@ -4,7 +4,7 @@ extends Node
 ## - 멀티: RoomPeer 가 send / 받은 메시지를 써요 (IP 대신 Claude room)
 ## - 방 목록: db 의 lobby 문서
 ## - 우편함: db 의 mail · mailr
-## PC판에서는 아무것도 하지 않아요 (on = false).
+## PC판: 멀티(방 코드 · 방 목록)는 RelayNet 으로 Cloudflare 중계 서버에 모여요 (rooms = true). 우편함 등은 안 해요 (on = false).
 
 signal lobby(list: Array)               # [{code, n 방장 이름, c 인원, s 시작됨, ep, diff, t}]
 signal mail(d: Dictionary)              # {box:[...], owner, all:[...]}
@@ -14,6 +14,7 @@ signal claimed(got: Array)              # [{id, b 휘장, sh 룬 파편}]
 signal text_ev(k: String, id: String, v: String)   # 브라우저 글칸: send(Enter) · esc · back(폰 뒤로 가기)
 
 var on := false                          # 웹판인지 (window.abyssNet 이 있는지)
+var rooms := false                       # 방 코드 멀티를 쓸 수 있는지 (웹판 또는 PC판 중계 서버)
 var is_ready := false
 var has_db := false
 var is_owner := false
@@ -24,18 +25,23 @@ var peer = null                          # 지금 쓰는 RoomPeer (없으면 nul
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	if not OS.has_feature("web"):
+		_net = RelayNet.new()   # PC판: 중계 서버
+		add_child(_net)
+		rooms = true
+		is_ready = true
 		return
 	var win = JavaScriptBridge.get_interface("window")
 	if win == null:
 		return
 	_net = win.abyssNet
 	on = _net != null
+	rooms = on
 	_txt = win.abyssText
 
 
 ## 매 프레임: 브라우저에 쌓인 일을 가져와 나눠 줘요
 func _process(_dt: float) -> void:
-	if on:
+	if rooms:
 		pump()
 	if _txt != null:
 		var s = _txt.poll()
@@ -69,9 +75,12 @@ func text_close(id: String) -> void:
 
 func pump() -> void:
 	var s = _net.poll()
-	if s == null or str(s) == "":
+	if s is Array:   # PC판 중계 서버는 바로 목록을 줘요
+		if s.is_empty():
+			return
+	elif s == null or str(s) == "":
 		return
-	var list = JSON.parse_string(str(s))
+	var list = s if s is Array else JSON.parse_string(str(s))
 	if not list is Array:
 		return
 	for e in list:
@@ -104,18 +113,18 @@ func pump() -> void:
 
 # ------------------------------------------------------------------ 멀티
 func join(code: String, id: int, nm: String) -> void:
-	if on:
+	if rooms:
 		_net.join(code, id, nm)
 
 
 func leave() -> void:
-	if on:
+	if rooms:
 		_net.leave()
 
 
 ## ch: 1 이상이면 "가장 새 것만 중요한 상태" (위치·몬스터) — 브라우저 쪽이 채널마다 최신 하나만 먼저 실어요
 func send(to: int, reliable: bool, data: PackedByteArray, ch := 0) -> void:
-	if on:
+	if rooms:
 		_net.send(to, reliable, Marshalls.raw_to_base64(data), ch)
 
 
@@ -123,16 +132,22 @@ func send(to: int, reliable: bool, data: PackedByteArray, ch := 0) -> void:
 func lobby_watch(v: bool) -> void:
 	if on:
 		_net.lobbyWatch(v)
+	elif rooms:
+		_net.lobby_watch(v)
 
 
 func lobby_set(code: String, info: Dictionary) -> void:
 	if on:
 		_net.lobbySet(code, JSON.stringify(info))
+	elif rooms:
+		_net.lobby_set(code, JSON.stringify(info))
 
 
 func lobby_close(code: String) -> void:
 	if on:
 		_net.lobbyClose(code)
+	elif rooms:
+		_net.lobby_close(code)
 
 
 # ------------------------------------------------------------------ 우편함
@@ -163,7 +178,8 @@ func mail_delete(id: String) -> void:
 
 ## 렉 측정기용 통신 수치 (브라우저가 1초마다 셈). 웹판이 아니면 빈 것
 func stats() -> Dictionary:
-	if not on or _net == null:
+	if not rooms or _net == null:
 		return {}
-	var d = JSON.parse_string(str(_net.stats()))
+	var s = _net.stats()
+	var d = s if s is Dictionary else JSON.parse_string(str(s))
 	return d if d is Dictionary else {}
