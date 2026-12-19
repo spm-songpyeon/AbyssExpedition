@@ -19,6 +19,7 @@ const RTO := 900         # 답이 이만큼 안 늘면 안 받은 데부터 다�
 const FLUSH_MS := 50
 
 var url := DEFAULT_URL   # 환경 변수 AE_RELAY 로 바꿀 수 있어요 (시험용)
+var ns := ""             # 방 묶음 (Net.ns(): 버전 · 테스트서버). 묶음이 다르면 같은 방 코드라도 서로 안 만나요
 var _ws: WebSocketPeer = null
 var _joining := false
 var _joined := false
@@ -73,6 +74,16 @@ func _ready() -> void:
 		url = e.trim_suffix("/")
 
 
+## 방 묶음 이름: 버전 (테스트서버면 앞에 test-)
+static func make_ns() -> String:
+	var v := str(ProjectSettings.get_setting("application/config/version", "0"))
+	return ("test-" if Practice.on() else "") + v
+
+
+func _nsq() -> String:
+	return ("?ns=" + ns.uri_encode()) if ns != "" else ""
+
+
 func _ws_url() -> String:
 	return url.replace("https://", "wss://").replace("http://", "ws://")
 
@@ -114,7 +125,7 @@ func join(code: String, id: int, nm: String) -> void:
 	_ws = WebSocketPeer.new()
 	_ws.inbound_buffer_size = 1 << 20
 	_ws.outbound_buffer_size = 1 << 20
-	var err := _ws.connect_to_url(_ws_url() + "/room/" + code.uri_encode())
+	var err := _ws.connect_to_url(_ws_url() + "/room/" + code.uri_encode() + _nsq())
 	if err != OK:
 		_ws = null
 		_ev({"t": "joinfail", "m": "게임 서버에 연결하지 못했어요. 인터넷을 확인해 주세요."})
@@ -429,7 +440,7 @@ func _lobby_tick(dt: float) -> void:
 		return
 	_lobby_t = 4.0
 	_lobby_busy = true
-	_http("GET", "/lobby", "", func(ok: bool, body: String):
+	_http("GET", "/lobby" + _nsq(), "", func(ok: bool, body: String):
 		_lobby_busy = false
 		var o = JSON.parse_string(body) if ok else null
 		if o is Dictionary and o.get("list") is Array:
@@ -439,11 +450,11 @@ func _lobby_tick(dt: float) -> void:
 
 
 func lobby_set(code: String, json: String) -> void:
-	_http("POST", "/lobby/" + code.uri_encode(), json, Callable())
+	_http("POST", "/lobby/" + code.uri_encode() + _nsq(), json, Callable())
 
 
 func lobby_close(code: String) -> void:
-	_http("DELETE", "/lobby/" + code.uri_encode(), "", Callable())
+	_http("DELETE", "/lobby/" + code.uri_encode() + _nsq(), "", Callable())
 
 
 func _http(method: String, path: String, body: String, done: Callable) -> void:

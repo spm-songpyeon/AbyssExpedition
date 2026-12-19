@@ -26,6 +26,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	if not OS.has_feature("web"):
 		_net = RelayNet.new()   # PC판: 중계 서버
+		_net.ns = RelayNet.make_ns()
 		add_child(_net)
 		rooms = true
 		is_ready = true
@@ -36,6 +37,8 @@ func _ready() -> void:
 	_net = win.abyssNet
 	on = _net != null
 	rooms = on
+	if on and _net.setNs != null:   # 중계 서버 방 묶음 (버전 · 테스트서버)
+		_net.setNs(RelayNet.make_ns())
 	_txt = win.abyssText
 
 
@@ -63,9 +66,21 @@ func text_ok() -> bool:
 
 
 ## 게임 화면의 r 자리(화면 크기 vp 기준)에 글칸을 띄워요. 이미 열려 있으면 자리만 옮겨요
-func text_open(id: String, r: Rect2, vp: Vector2, ph: String, focus: bool) -> void:
-	if _txt != null:
+## val 을 주면 그 글자로 채워 두고 Enter 로 지우지 않아요 (바뀔 때마다 change 소식)
+func text_open(id: String, r: Rect2, vp: Vector2, ph: String, focus: bool, val = null) -> void:
+	if _txt == null:
+		return
+	if val == null:
 		_txt.open(id, r.position.x / vp.x, r.position.y / vp.y, r.size.x / vp.x, r.size.y / vp.y, ph, focus)
+	else:
+		_txt.open(id, r.position.x / vp.x, r.position.y / vp.y, r.size.x / vp.x, r.size.y / vp.y, ph, focus, str(val))
+
+
+## 브라우저 글칸에 지금 적힌 글자 (없으면 null)
+func text_get(id: String):
+	if _txt == null:
+		return null
+	return _txt.get(id)
 
 
 func text_close(id: String) -> void:

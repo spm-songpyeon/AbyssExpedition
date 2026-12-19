@@ -25,7 +25,7 @@ func _ready() -> void:
 	font_r = load("res://fonts/Pretendard-Regular.otf")
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	Web.text_ev.connect(_on_web_text)
-	tree_exiting.connect(func(): Web.text_close("lobby"))
+	tree_exiting.connect(func(): Web.text_close(""))   # 브라우저 글칸 모두 닫기
 	var bg := TextureRect.new()
 	bg.texture = DB.tex("res://art/lobby_bg.jpg")
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
@@ -247,38 +247,64 @@ func _toggle_ip() -> void:
 ## 방 코드: 방 만들기 / 열린 방 목록 · 방 코드로 참가 (웹판 · PC판)
 var _code: LineEdit
 var _lobby_box: VBoxContainer
+var _lobby_sc: ScrollContainer
+var _rname: LineEdit   # 방 이름 (방장)
+var _rpw: LineEdit     # 비밀번호 (방장, 비우면 누구나)
+var _jpw: LineEdit     # 참가할 때 넣는 비밀번호
 func _build_multi_web(cols: HBoxContainer) -> void:
-	var host := _card(330, 300)
+	var host := _card(330, 330)
 	cols.add_child(host)
 	var hv: VBoxContainer = host.get_meta("v")
 	hv.add_child(_label("방 만들기 (방장)", 20, GOLD, false))
-	hv.add_child(_label("방장의 화면이 몬스터를 움직여요.\n만든 방은 오른쪽 '열린 방'에 올라가고,\n친구는 거기서 고르거나 방 코드를 넣어요.", 14, DIM, false, font_r))
+	hv.add_child(_label("방장의 화면이 몬스터를 움직여요.\n만든 방은 오른쪽 '열린 방'에 올라가요.", 14, DIM, false, font_r))
+	hv.add_child(_label("방 이름", 15, Color.WHITE, false))
+	_rname = _field(_default_room_name(), 300)
+	_rname.max_length = 20
+	_rname.placeholder_text = _default_room_name()
+	hv.add_child(_rname)
+	hv.add_child(_label("비밀번호 (비우면 누구나 들어와요)", 15, Color.WHITE, false))
+	_rpw = _field("", 300)
+	_rpw.max_length = 12
+	_rpw.placeholder_text = "영문·숫자 (선택)"
+	hv.add_child(_rpw)
 	var sp := Control.new()
 	sp.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	hv.add_child(sp)
 	hv.add_child(_small_btn("방 만들기", _on_host))
-	var join := _card(490, 300)
+	var join := _card(490, 330)
 	cols.add_child(join)
 	var jv: VBoxContainer = join.get_meta("v")
 	jv.add_child(_label("열린 방", 20, GOLD, false))
-	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(0, 160)
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	jv.add_child(sc)
+	# 방이 많으면 위아래로 밀어서 봐요 (마우스 휠 · 휴대폰은 손가락으로 밀기)
+	_lobby_sc = ScrollContainer.new()
+	_lobby_sc.custom_minimum_size = Vector2(0, 190)
+	_lobby_sc.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_lobby_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_lobby_sc.scroll_deadzone = 10   # 살짝 떨린 손가락은 누르기로 봐요
+	jv.add_child(_lobby_sc)
 	_lobby_box = VBoxContainer.new()
 	_lobby_box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_lobby_box.add_theme_constant_override("separation", 6)
-	sc.add_child(_lobby_box)
+	_lobby_sc.add_child(_lobby_box)
 	_lobby_box.add_child(_label("방 목록을 불러오는 중…", 14, DIM, false, font_r))
 	var cr := HBoxContainer.new()
-	cr.add_theme_constant_override("separation", 8)
-	cr.add_child(_label("방 코드", 16, Color.WHITE, false))
-	_code = _field("", 120)
+	cr.add_theme_constant_override("separation", 6)
+	cr.add_child(_label("방 코드", 15, Color.WHITE, false))
+	_code = _field("", 80)
 	_code.max_length = 4
 	_code.placeholder_text = "ABCD"
 	cr.add_child(_code)
-	cr.add_child(_small_btn("참가", func(): _on_join_code(_code.text)))
+	cr.add_child(_label("비밀번호", 15, Color.WHITE, false))
+	_jpw = _field("", 110)
+	_jpw.max_length = 12
+	_jpw.placeholder_text = "잠긴 방만"
+	cr.add_child(_jpw)
+	cr.add_child(_small_btn("참가", func(): _on_join_code("", false)))   # 빈 코드 = 방 코드 칸 글자
 	jv.add_child(cr)
+
+
+func _default_room_name() -> String:
+	return ("%s의 방" % _my_name()).left(20)
 
 
 func _on_lobby(list: Array) -> void:
@@ -294,17 +320,51 @@ func _on_lobby(list: Array) -> void:
 		h.add_theme_constant_override("separation", 8)
 		var ep := clampi(int(r.get("ep", 0)), 0, DB.episodes.size() - 1)
 		var df := clampi(int(r.get("diff", 0)), 0, DB.diff.size() - 1)
-		var t := _label("%s · %s 님의 방 · %d/%d명 · %s %s" % [str(r.get("code", "")), str(r.get("n", "")).left(12), int(r.get("c", 1)), Net.MAXP, str(DB.episodes[ep].n), str(DB.diff[df].n)], 14, Color.WHITE, false, font_r)
-		t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var locked := bool(r.get("pw", false))
+		var rn := str(r.get("rn", "")).strip_edges()
+		if rn == "":
+			rn = "%s 님의 방" % str(r.get("n", "")).left(12)
+		var lk := _label("잠김" if locked else "공개", 13, Color(1, 0.72, 0.4) if locked else Color(0.6, 0.85, 0.6), false)
+		lk.custom_minimum_size.x = 30
+		h.add_child(lk)
+		var col := VBoxContainer.new()
+		col.add_theme_constant_override("separation", 0)
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var t := _label(rn, 15, Color.WHITE, false)
 		t.clip_text = true
-		h.add_child(t)
+		col.add_child(t)
+		var sub := _label("%s · 방장 %s · %d/%d명 · %s %s" % [str(r.get("code", "")), str(r.get("n", "")).left(12), int(r.get("c", 1)), Net.MAXP, str(DB.episodes[ep].n), str(DB.diff[df].n)], 12, DIM, false, font_r)
+		sub.clip_text = true
+		col.add_child(sub)
+		h.add_child(col)
 		var code := str(r.get("code", ""))
-		h.add_child(_small_btn("참가", func(): _on_join_code(code)))
+		var b := _small_btn("참가", func():
+			if is_instance_valid(_lobby_sc) and absi(_lobby_sc.scroll_vertical - _press_scroll) > 6:
+				return   # 목록을 밀다가 손을 뗀 거면 참가하지 않아요
+			_on_join_code(code, locked))
+		# 손가락으로 버튼 위를 밀어도 목록이 움직이게 (누른 건 버튼도 알아요)
+		b.mouse_filter = Control.MOUSE_FILTER_PASS
+		b.button_down.connect(func(): _press_scroll = _lobby_sc.scroll_vertical if is_instance_valid(_lobby_sc) else 0)
+		h.add_child(b)
 		_lobby_box.add_child(h)
 
 
-func _on_join_code(code: String) -> void:
+var _press_scroll := 0
+
+
+func _on_join_code(code: String, locked: bool) -> void:
+	_sync_web_fields()
+	if code == "" and is_instance_valid(_code):
+		code = _code.text
+	var pw := _jpw.text.strip_edges() if is_instance_valid(_jpw) else ""
+	if locked and pw == "":
+		_status.add_theme_color_override("font_color", Color(1, 0.75, 0.5))
+		_status.text = "잠긴 방이에요. 아래 '비밀번호' 칸에 넣고 다시 참가를 눌러 주세요."
+		if is_instance_valid(_jpw):
+			_jpw.grab_focus()
+		return
 	_save_net()
+	Net.join_pw = pw
 	var err := Net.join_room(code, _my_name())
 	_status.add_theme_color_override("font_color", Color(0.56, 0.89, 1))
 	_status.text = err if err != "" else "방 %s 에 들어가는 중…" % code.strip_edges().to_upper()
@@ -401,7 +461,16 @@ func _my_name() -> String:
 
 
 func _on_host() -> void:
+	_sync_web_fields()
 	_save_net()
+	if Net.by_code() and is_instance_valid(_rname):
+		Net.room_name = _rname.text.strip_edges().left(20)
+		if Net.room_name == "":
+			Net.room_name = _default_room_name()
+		Net.room_pw = _rpw.text.strip_edges()
+	else:
+		Net.room_name = ""
+		Net.room_pw = ""
 	var err := Net.host(_my_name())
 	if err != "":
 		_status.text = err
@@ -445,7 +514,8 @@ func _build_room() -> Control:
 func _refresh_room() -> void:
 	for c in _room.get_children():
 		c.queue_free()
-	var addr := ("방 코드 %s" % Net.room_code) if Net.by_code() else (("%s:%d" % [_local_ip(), Net.PORT]) if Net.is_host else ("%s:%s" % [_ip.text.strip_edges(), _port.text]))
+	var rn := str(Net.opts.get("rn", ""))
+	var addr := (("%s · 방 코드 %s" % [rn, Net.room_code]) if rn != "" else ("방 코드 %s" % Net.room_code)) if Net.by_code() else (("%s:%d" % [_local_ip(), Net.PORT]) if Net.is_host else ("%s:%s" % [_ip.text.strip_edges(), _port.text]))
 	var panel := _panel_root(Vector2(980, 590), "대기실 · %s" % addr)
 	remove_child(panel)
 	_room.add_child(panel)
@@ -585,6 +655,17 @@ var _meta_w: Control = null
 func _process(_dt: float) -> void:
 	if not Web.text_ok():
 		return
+	# 웹판 멀티 화면 칸들: 브라우저 글칸을 그 자리에 띄워요 (휴대폰 키보드가 뜨고 한글도 돼요)
+	var fs := _web_fields()
+	for id in fs:
+		var e: LineEdit = fs[id]
+		var want_f: bool = _multi != null and _multi.visible and is_instance_valid(e) and e.is_visible_in_tree()
+		if want_f:
+			Web.text_open(id, e.get_global_rect(), get_viewport_rect().size, e.placeholder_text, false, e.text)
+			_web_on[id] = true
+		elif _web_on.get(id, false):
+			Web.text_close(id)
+			_web_on[id] = false
 	var want: bool = _room.visible and is_instance_valid(_lobby_msg) and _lobby_msg.is_visible_in_tree() and not (is_instance_valid(_meta_w) and _meta_w.is_visible_in_tree())
 	if want:
 		Web.text_open("lobby", _lobby_msg.get_global_rect(), get_viewport_rect().size, "메시지 입력 (Enter)", not _web_lobby and not Game.touch)
@@ -593,9 +674,32 @@ func _process(_dt: float) -> void:
 		Web.text_close("lobby")
 		_web_lobby = false
 var _web_lobby := false
+var _web_on := {}
+
+
+func _web_fields() -> Dictionary:
+	return {"rname": _rname, "rpw": _rpw, "code": _code, "jpw": _jpw}
+
+
+## 웹판: 버튼을 누른 순간 브라우저 글칸 글자를 바로 가져와요 (치자마자 눌러도 빠지지 않게)
+func _sync_web_fields() -> void:
+	if not Web.text_ok():
+		return
+	var fs := _web_fields()
+	for id in fs:
+		var e = fs[id]
+		if e != null and is_instance_valid(e):
+			var v = Web.text_get(id)
+			if v != null:
+				(e as LineEdit).text = str(v).left((e as LineEdit).max_length)
 
 
 func _on_web_text(k: String, id: String, v: String) -> void:
+	var f = _web_fields().get(id)
+	if f != null and is_instance_valid(f) and (k == "change" or k == "send"):
+		(f as LineEdit).text = v.left((f as LineEdit).max_length)
+		if k == "send" and id in ["code", "jpw"] and _code.text.strip_edges().length() == 4:
+			_on_join_code(_code.text, false)   # 방 코드·비밀번호 칸에서 Enter 면 바로 참가
 	if id == "lobby" and k == "send" and v.strip_edges() != "":
 		Net.say(v)
 

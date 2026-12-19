@@ -32,6 +32,10 @@ const CORS = {
 	"Access-Control-Allow-Methods": "GET, POST, DELETE, OPTIONS",
 	"Access-Control-Allow-Headers": "Content-Type",
 };
+// 방 묶음(ns): 게임이 ?ns=판이름 을 붙여요 (예: 0.1.3.1 · test-0.1.3.1). 묶음이 다르면 같은 방 코드라도 다른 방 · 다른 목록이에요
+// → 테스트서버와 일반 판, 버전이 다른 판끼리는 절대 같은 방에 모이지 않아요
+const nsOf = (url) => { const s = (url.searchParams.get("ns") || "").toLowerCase(); return /^[a-z0-9.\-]{1,24}$/.test(s) ? s : ""; };
+
 const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
 export default {
@@ -42,11 +46,12 @@ export default {
 		if (m) {
 			if (req.headers.get("Upgrade") !== "websocket") return new Response("websocket only", { status: 426, headers: CORS });
 			const code = m[1].toUpperCase();
-			return env.ROOM.get(env.ROOM.idFromName(code), WHERE).fetch(req);
+			const ns = nsOf(url);
+			return env.ROOM.get(env.ROOM.idFromName(ns ? ns + ":" + code : code), WHERE).fetch(req);
 		}
 		if (url.pathname === "/lobby" || url.pathname.startsWith("/lobby/"))
-			return env.LOBBY.get(env.LOBBY.idFromName("main-auto"), WHERE).fetch(req);
-		if (url.pathname === "/") return new Response("abyss relay ok (auto)", { headers: CORS });
+			return env.LOBBY.get(env.LOBBY.idFromName("main-auto:" + nsOf(url)), WHERE).fetch(req);
+		if (url.pathname === "/") return new Response("abyss relay ok (auto, ns)", { headers: CORS });
 		return new Response("not found", { status: 404, headers: CORS });
 	},
 };

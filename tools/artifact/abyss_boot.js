@@ -95,6 +95,9 @@ window.abyssNet = (function () {
 		return 'https://abyss-relay.abyss-game.workers.dev';
 	})();
 	const RELAY_WS = RELAY.replace(/^http/, 'ws');
+	// 방 묶음: 게임이 판 이름(버전 · 테스트서버)을 알려 줘요. 묶음이 다르면 같은 방 코드라도 서로 안 만나요
+	let NS = '';
+	const nsq = () => (NS ? '?ns=' + encodeURIComponent(NS) : '');
 	let rootRoom = null, db = null, user = null, me = null;
 	const ready = (async () => {
 		if (!hasClaude) { ev({ t: 'ready', room: true, db: false, local: !RELAY }); return; }
@@ -150,7 +153,7 @@ window.abyssNet = (function () {
 	function relayRoom(name) {
 		return new Promise((resolve, reject) => {
 			let ws;
-			try { ws = new WebSocket(RELAY_WS + '/room/' + encodeURIComponent(name)); } catch (e) { reject({ code: 'connect' }); return; }
+			try { ws = new WebSocket(RELAY_WS + '/room/' + encodeURIComponent(name) + nsq()); } catch (e) { reject({ code: 'connect' }); return; }
 			const others = {};
 			let mine = {}, snap = Object.freeze([]), done = false, beat = 0, sentAt = 0;
 			const rebuild = () => { snap = Object.freeze(Object.keys(others).map((k) => ({ peer: k, sameTab: false, isMe: false, presence: others[k] }))); };
@@ -335,7 +338,7 @@ window.abyssNet = (function () {
 					ev({ t: 'lobby', list: sn.docs.map((d) => Object.assign({ code: d.id }, d.data() || {})), now: Date.now() });
 				}, () => ev({ t: 'lobby', list: [], err: 1, now: Date.now() }));
 			} else if (!hasClaude && RELAY) {   // 중계 서버의 방 목록 (보고 있을 때만 4초마다)
-				const tick = () => fetch(RELAY + '/lobby', { cache: 'no-store' }).then((r) => r.json()).then((o) => ev({ t: 'lobby', list: Array.isArray(o.list) ? o.list : [], now: +o.now || Date.now() })).catch(() => ev({ t: 'lobby', list: [], err: 1, now: Date.now() }));
+				const tick = () => fetch(RELAY + '/lobby' + nsq(), { cache: 'no-store' }).then((r) => r.json()).then((o) => ev({ t: 'lobby', list: Array.isArray(o.list) ? o.list : [], now: +o.now || Date.now() })).catch(() => ev({ t: 'lobby', list: [], err: 1, now: Date.now() }));
 				tick();
 				lobbyLocalT = setInterval(tick, 4000);
 			} else if (!hasClaude) {
@@ -351,14 +354,14 @@ window.abyssNet = (function () {
 		v.t = Date.now();
 		ready.then(() => {
 			if (db) db.doc('lobby/' + code).set(v).catch(() => { });
-			else if (!hasClaude && RELAY) fetch(RELAY + '/lobby/' + encodeURIComponent(code), { method: 'POST', body: JSON.stringify(v) }).catch(() => { });
+			else if (!hasClaude && RELAY) fetch(RELAY + '/lobby/' + encodeURIComponent(code) + nsq(), { method: 'POST', body: JSON.stringify(v) }).catch(() => { });
 			else if (!hasClaude) { try { const o = JSON.parse(localStorage.getItem('abyss-lobby') || '{}'); o[code] = v; localStorage.setItem('abyss-lobby', JSON.stringify(o)); } catch (e) { } }
 		});
 	}
 	function lobbyClose(code) {
 		ready.then(() => {
 			if (db) db.doc('lobby/' + code).delete().catch(() => { });
-			else if (!hasClaude && RELAY) fetch(RELAY + '/lobby/' + encodeURIComponent(code), { method: 'DELETE', keepalive: true }).catch(() => { });
+			else if (!hasClaude && RELAY) fetch(RELAY + '/lobby/' + encodeURIComponent(code) + nsq(), { method: 'DELETE', keepalive: true }).catch(() => { });
 			else if (!hasClaude) { try { const o = JSON.parse(localStorage.getItem('abyss-lobby') || '{}'); delete o[code]; localStorage.setItem('abyss-lobby', JSON.stringify(o)); } catch (e) { } }
 		});
 	}
@@ -475,6 +478,7 @@ window.abyssNet = (function () {
 	}
 
 	return {
+		setNs: (s) => { NS = String(s || '').toLowerCase().replace(/[^a-z0-9.\-]/g, '').slice(0, 24); },
 		join: (code, id, name) => { join(String(code), id | 0, String(name)); },
 		leave: () => { leave(); },
 		send: (to, rel, d, ch) => send(to, !!rel, String(d), ch | 0),
@@ -571,63 +575,91 @@ window.abyssNet = (function () {
 // ======================================================================
 (function () {
 	'use strict';
-	let el = null, cur = '', q = [];
+	// 칸 여러 개를 함께 띄울 수 있어요 (id 마다 하나: 대기실 채팅 · 방 이름 · 비밀번호 · 방 코드)
+	const els = {};
+	let cur = '', q = [];
 	function rect() {
 		const c = document.getElementById('canvas');
 		return c ? c.getBoundingClientRect() : { left: 0, top: 0, width: innerWidth, height: innerHeight };
 	}
-	function make() {
-		if (el) return el;
-		el = document.createElement('input');
+	function make(id) {
+		if (els[id]) return els[id];
+		const el = document.createElement('input');
 		el.type = 'text';
 		el.maxLength = 120;
 		el.autocomplete = 'off';
 		el.setAttribute('enterkeyhint', 'send');
-		el.style.cssText = 'position:fixed;z-index:10000;display:none;box-sizing:border-box;margin:0;padding:4px 8px;' +
+		el.style.cssText = 'position:fixed;z-index:10000;display:none;box-sizing:border-box;margin:0;padding:0 8px;' +
 			'font:16px sans-serif;color:#f2ede4;background:rgba(13,11,15,.94);border:1px solid rgba(153,204,255,.85);border-radius:4px;outline:none';
+		el.addEventListener('focus', function () { cur = id; });
 		el.addEventListener('keydown', function (e) {
 			e.stopPropagation();
 			if (e.isComposing || e.keyCode === 229) return;   // 한글 조합 중인 Enter 는 글자 확정용
 			if (e.key === 'Enter') {
 				e.preventDefault();
-				q.push({ k: 'send', id: cur, v: el.value });
-				el.value = '';
+				q.push({ k: 'send', id: id, v: el.value });
+				if (el._keep) el.blur(); else el.value = '';   // 방 이름 같은 칸은 글자를 남겨요
 			} else if (e.key === 'Escape') {
 				e.preventDefault();
-				q.push({ k: 'esc', id: cur });
+				q.push({ k: 'esc', id: id });
 			}
 		});
-		el.addEventListener('keyup', function (e) { e.stopPropagation(); });
+		// 글자가 바뀔 때마다 알려요 (같은 칸의 앞 소식은 덮어써요). 키를 뗄 때 · 칸을 떠날 때도 한 번 더
+		function tell() {
+			const last = q[q.length - 1];
+			if (last && last.k === 'change' && last.id === id) last.v = el.value;
+			else q.push({ k: 'change', id: id, v: el.value });
+		}
+		el.addEventListener('keyup', function (e) { e.stopPropagation(); tell(); });
+		el.addEventListener('input', tell);
+		el.addEventListener('change', tell);
+		el.addEventListener('blur', tell);
 		document.body.appendChild(el);
+		els[id] = el;
 		return el;
 	}
-	function place(fx, fy, fw, fh) {
+	// 게임 속 칸 자리에 맞춰요. 화면이 작으면 칸 높이를 조금 키우되 가운데를 맞춰서 위아래 글씨를 덜 가려요
+	function place(el, fx, fy, fw, fh) {
 		const r = rect();
+		const h = fh * r.height, H = Math.max(22, h);
 		el.style.left = (r.left + fx * r.width) + 'px';
-		el.style.top = (r.top + fy * r.height) + 'px';
-		el.style.width = Math.max(120, fw * r.width) + 'px';
-		el.style.height = Math.max(30, fh * r.height) + 'px';
+		el.style.top = (r.top + fy * r.height + (h - H) / 2) + 'px';
+		el.style.width = Math.max(48, fw * r.width) + 'px';   // 옆 글씨·버튼을 가리지 않게 칸 너비 그대로
+		el.style.height = H + 'px';
+		el.style.fontSize = Math.round(Math.max(12, Math.min(16, H * 0.62))) + 'px';   // 작은 화면에서는 글씨도 작게
+		el.style.padding = H < 30 ? '0 4px' : '0 8px';
 	}
 	window.abyssText = {
 		// 이미 같은 칸이 열려 있으면 자리만 옮겨요 (focus 는 처음 열 때만)
-		open: function (id, fx, fy, fw, fh, ph, focus) {
-			make();
-			const again = cur === id && el.style.display !== 'none';
-			cur = id;
-			place(fx, fy, fw, fh);
+		// val 을 주면 그 글자로 채우고, Enter 를 눌러도 지우지 않아요 (방 이름 · 비밀번호 · 방 코드 칸)
+		open: function (id, fx, fy, fw, fh, ph, focus, val) {
+			const el = make(id);
+			const again = el.style.display !== 'none';
+			place(el, fx, fy, fw, fh);
 			if (!again) {
 				el.placeholder = ph || '';
-				el.value = '';
+				el._keep = typeof val === 'string';
+				el.maxLength = el._keep ? 20 : 120;
+				el.value = el._keep ? val : '';
 				el.style.display = 'block';
 				if (focus) setTimeout(function () { try { el.focus({ preventScroll: true }); } catch (_) {} }, 0);
 			}
 		},
 		close: function (id) {
-			if (!el || (id && id !== cur)) return;
-			el.blur();
-			el.value = '';
-			el.style.display = 'none';
-			cur = '';
+			for (const k in els) {
+				if (id && k !== id) continue;
+				const el = els[k];
+				if (el.style.display === 'none') continue;
+				el.blur();
+				el.value = '';
+				el.style.display = 'none';
+				if (cur === k) cur = '';
+			}
+		},
+		// 지금 칸에 적힌 글자 (버튼을 누른 순간 바로 읽어요)
+		get: function (id) {
+			const el = els[id];
+			return el && el.style.display !== 'none' ? el.value : null;
 		},
 		poll: function () {
 			if (!q.length) return '';

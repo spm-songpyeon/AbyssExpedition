@@ -15,7 +15,7 @@ PowerShell 에서:
 
 ## 잘 올라갔는지
 
-브라우저에서 `https://abyss-relay.abyss-game.workers.dev` 를 열어 `abyss relay ok (auto)` 가 보이면 돼요.
+브라우저에서 `https://abyss-relay.abyss-game.workers.dev` 를 열어 `abyss relay ok (auto, ns)` 가 보이면 돼요.
 
 ## 주소가 다르면
 

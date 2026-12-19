@@ -118,6 +118,9 @@ func their_now(peer: int) -> float:
 var last_error := ""                 # 메인 화면으로 돌아왔을 때 보여 줄 말
 var use_ip := false                  # PC판: IP 직접 연결(같은 와이파이·가상 랜)을 골랐는지
 var room_code := ""                  # 웹판: 지금 방 코드
+var room_name := ""                  # 방장이 정한 방 이름 (방 목록·대기실 제목)
+var room_pw := ""                    # 방장: 비밀번호 (비우면 누구나). 방장 컴퓨터에만 있고 방 목록에는 '잠김'만 올라가요
+var join_pw := ""                    # 참가자: 넣은 비밀번호
 var _lobby_t := 0.0
 var _lobby_open := false
 var away := {}                       # 웹판: 창이 가려진(알트탭) 사람 번호 → true
@@ -134,6 +137,12 @@ func _ready() -> void:
 
 
 # ------------------------------------------------------------------ 연결
+## 방 묶음 이름: 버전 (테스트서버면 앞에 test-). 중계 서버가 묶음마다 방·방 목록을 따로 둬서,
+## 테스트서버와 일반 판, 버전이 다른 판끼리는 같은 방 코드라도 절대 만나지 않아요
+func ns() -> String:
+	return RelayNet.make_ns()
+
+
 ## 방 코드로 모이는지 (웹판은 늘, PC판은 IP 직접 연결을 안 골랐으면)
 func by_code() -> bool:
 	return Web.on or (Web.rooms and not use_ip)
@@ -152,6 +161,7 @@ func host(nm: String) -> String:
 	is_host = true
 	me = 1
 	my_name = nm
+	opts["rn"] = room_name
 	roster = {1: {"n": nm, "h": "glad", "b": "", "r": false, "e": my_ep()}}
 	roster_changed.emit()
 	return ""
@@ -183,6 +193,7 @@ func _host_room(nm: String) -> String:
 	is_host = true
 	me = 1
 	my_name = nm
+	opts["rn"] = room_name
 	roster = {1: {"n": nm, "h": "glad", "b": "", "r": false, "e": my_ep()}}
 	_lobby_open = true
 	_lobby_push()
@@ -217,7 +228,7 @@ func _lobby_push() -> void:
 			Web.lobby_close(room_code)
 		return
 	_lobby_open = true
-	Web.lobby_set(room_code, {"n": my_name, "c": roster.size(), "ep": int(opts.get("ep", 0)), "diff": int(opts.get("diff", 0))})
+	Web.lobby_set(room_code, {"n": my_name, "rn": room_name.left(20), "pw": room_pw != "", "c": roster.size(), "ep": int(opts.get("ep", 0)), "diff": int(opts.get("diff", 0))})
 
 
 ## 웹판: 브라우저 창이 가려지면 그 사람 게임이 멈춰요 (브라우저 규칙). 2.5초 넘게 소식이 없으면 '자리 비움'으로 알려요.
@@ -277,7 +288,7 @@ func leave() -> void:
 
 func _on_connected() -> void:
 	me = multiplayer.get_unique_id()
-	_hello.rpc_id(1, my_name, my_ep())
+	_hello.rpc_id(1, my_name, my_ep(), join_pw)
 
 
 ## 웹판: 방에 못 들어갔으면 그 까닭
@@ -324,10 +335,13 @@ func _on_peer_disconnected(id: int) -> void:
 
 
 @rpc("any_peer", "reliable")
-func _hello(nm: String, e: int) -> void:
+func _hello(nm: String, e: int, pw: String) -> void:
 	if not is_host:
 		return
 	var id := multiplayer.get_remote_sender_id()
+	if room_pw != "" and pw != room_pw:
+		_kick.rpc_id(id, "비밀번호가 틀렸어요.")
+		return
 	if _started():
 		_kick.rpc_id(id, "이미 원정이 시작된 방이에요.")
 		return
@@ -414,7 +428,7 @@ func _fit_ep() -> void:
 
 func set_opts(ep: int, diff: int) -> void:
 	if is_host:
-		opts = {"ep": mini(ep, open_ep()), "diff": diff}
+		opts = {"ep": mini(ep, open_ep()), "diff": diff, "rn": room_name}
 		_push_roster()
 
 
