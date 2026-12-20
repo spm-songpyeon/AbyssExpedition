@@ -18,11 +18,13 @@ var _status: Label
 
 
 func _ready() -> void:
-	if Practice.on():   # 테스트 서버: 슬롯·튜토리얼 없이 바로 영웅 고르기
-		get_tree().change_scene_to_file.call_deferred("res://scenes/title.tscn")
-		return
 	font = load("res://fonts/Pretendard-Bold.otf")
 	font_r = load("res://fonts/Pretendard-Regular.otf")
+	if Practice.on():   # 테스트 서버: PC판 자동 업데이트를 먼저 하고, 슬롯·튜토리얼 없이 바로 영웅 고르기
+		var tu := Updater.new(font, font_r)
+		tu.finished.connect(func(): get_tree().change_scene_to_file.call_deferred("res://scenes/title.tscn"), CONNECT_ONE_SHOT)
+		add_child(tu)
+		return
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	Web.text_ev.connect(_on_web_text)
 	tree_exiting.connect(func(): Web.text_close(""))   # 브라우저 글칸 모두 닫기
