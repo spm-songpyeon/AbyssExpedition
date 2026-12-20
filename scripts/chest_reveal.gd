@@ -368,6 +368,8 @@ func _input(event: InputEvent) -> void:
 	if not triggered:
 		return
 	get_viewport().set_input_as_handled()
+	if _online:   # 멀티: 모두 함께 멈춰서 보는 중이라 혼자 건너뛸 수 없어요 (정해진 시간에 다 같이 닫혀요)
+		return
 	skip()
 
 ## 건너뛰기 (시험에서도 불러요)

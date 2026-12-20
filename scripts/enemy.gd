@@ -265,7 +265,7 @@ func net_hit(d: float) -> void:
 var _flinch := 0.0
 var _push := Vector2.ZERO
 func _hit_push(dir: Vector2, crit: bool) -> void:
-	if boss != "" or radius >= 40.0 or def.has("prop"):
+	if boss != "" or radius >= 40.0 or def.has("prop") or spawner:   # 소환 건물은 땅에 박혀 있어서 안 밀려요
 		return
 	_flinch = 0.08
 	var k := clampf(18.0 / maxf(radius, 1.0), 0.5, 1.0) * (1.5 if crit else 1.0)
@@ -277,7 +277,7 @@ func knock(v: Vector2) -> void:
 	if proxy:
 		Net.estat(nid, {"kx": v.x, "ky": v.y})
 		return
-	if boss == "" and not dummy:
+	if boss == "" and not dummy and not spawner:   # 소환 건물은 밀쳐내기에도 안 밀려요
 		_knock = v
 
 
@@ -449,8 +449,8 @@ func _physics_process(dt: float) -> void:
 			_bai = BossAI.new(self)
 		if _bai.tick(dt, p):
 			return
-	# 투창병·얼음 망령: 가까이 오면 뒷걸음질 (웹판 kite)
-	if def.has("kite") and dist < 190 and _wind <= 0:
+	# 투창병·얼음 망령: 예전엔 가까이 오면 뒷걸음질(웹판 kite)했는데, 이제 도망가지 않고 그 자리에서 맞서 싸워요
+	if false and def.has("kite") and dist < 190 and _wind <= 0:
 		face = to_p.angle()
 		sprite.face = face
 		velocity = -to_p.normalized() * spd * (0.6 if slow > 0 else 1.0)
@@ -602,6 +602,7 @@ func _strike(p: Node2D) -> void:
 	var ranged := rng > 100
 	if ranged and def.has("beam"):   # 태양 사제: 경고 띠 뒤 광선
 		var z := EZone.new()
+		z.pat = false   # 평타
 		z.world = world
 		z.src = self
 		z.kind = "line"
@@ -615,6 +616,7 @@ func _strike(p: Node2D) -> void:
 		world.fx_layer.add_child(z)
 	elif ranged and def.has("lava"):   # 용암 술사: 선 자리에 경고 뒤 불 장판 (3초)
 		var z := EZone.new()
+		z.pat = false   # 평타
 		z.world = world
 		z.src = self
 		z.position = p.position
@@ -755,7 +757,9 @@ func _special(dt: float, p: Node2D) -> bool:
 				world.shake(5.0)
 				for t in _foes():
 					if t.position.distance_to(position) < br + 14.0:
+						Player.pat_hit = true   # 자폭
 						t.take_hit(dmg, true, self)
+						Player.pat_hit = false
 				_die(null)   # 터져도 경험치·골드는 들어와요
 			return true
 	if not aggro:
@@ -966,9 +970,11 @@ func elite_hit(p: Node, d: float) -> void:
 	var top := pl.position + Vector2(0, -70)
 	if "smash" in elite and randf() < 0.2:
 		world.status_on(pl, "stun", 1.0)
+		pl.chill(2.0)   # 5막 추위: 디버프가 걸리면 평타 5 + 2 = 7
 		FX.text_at(world.fx_layer, top, "기절", Color(1, 0.8, 0.4), 13)
 	if "blind" in elite and randf() < 0.1:
 		world.status_on(pl, "blind", 2.0)
+		pl.chill(2.0)
 	if "drain" in elite:
 		var v := minf(pl.mp, 5.0 + float(pl.stats.mp) * 0.03)
 		if v > 0:
@@ -977,9 +983,11 @@ func elite_hit(p: Node, d: float) -> void:
 	if "silence" in elite and randf() < 0.1:
 		pl.buff["silence"] = maxf(float(pl.buff.get("silence", 0.0)), 2.0)
 		FX.text_at(world.fx_layer, top, "침묵", Color(0.7, 0.7, 0.85), 13)
+		pl.chill(2.0)
 	if "confuse" in elite and randf() < 0.1:
 		pl.buff["confuse"] = maxf(float(pl.buff.get("confuse", 0.0)), 3.0)
 		FX.text_at(world.fx_layer, top, "혼란", Color(1, 0.6, 1), 13)
+		pl.chill(2.0)
 	if "knock" in elite and randf() < 0.25 and not pl.buff.has("inv"):   # 밀쳐내는: 뒤로 120 (벽 앞에서 멈춰요)
 		var dir := (pl.position - position).normalized()
 		var to := pl.position
@@ -990,6 +998,7 @@ func elite_hit(p: Node, d: float) -> void:
 			to = q
 		pl.position = to
 		pl.path = PackedVector2Array()
+		pl.chill(2.0)
 		FX.burst(world.fx_layer, to, Color(0.82, 0.7, 0.56), 10, 120)
 
 
@@ -1075,6 +1084,7 @@ func _elite_tick(dt: float, p: Node2D) -> bool:
 			pr.position = position
 			pr.vel = Vector2.from_angle(randf() * TAU) * 300.0
 			pr.dmg = dmg * 0.5
+			pr.pat = true
 			pr.max_dist = 420.0
 			pr.col = elite_col()
 			pr.radius = 6
@@ -1108,6 +1118,8 @@ func _elite_tick(dt: float, p: Node2D) -> bool:
 			for t in me._foes():
 				if t.position.distance_to(zz.position) < 200.0 + 14.0:
 					me.world.status_on(t, "root", 1.2)
+					if t is Player:
+						t.chill(7.0)   # 5막 추위: 엘리트 특수 공격
 		world.fx_layer.add_child(z)
 	if "trap" in elite and _every("trap", 8.0, dt, 3.0):
 		_trap(p)

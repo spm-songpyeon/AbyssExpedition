@@ -123,6 +123,7 @@ func _build() -> void:
 
 	_head("돈·물약")
 	_row([["+1,000 G", _gold.bind(1000)], ["+10,000 G", _gold.bind(10000)], ["돈 0", _gold.bind(-999999999)]])
+	_row([["용병 +1,000 G", _mgold.bind(1000)], ["용병 +10,000 G", _mgold.bind(10000)], ["용병 돈 0", _mgold.bind(-999999999)]])
 	_row([["마법의 돌 +5", func(): _p().stones += 5; _refresh_shop(); _say("마법의 돌 +5")], ["물약 +5", func(): _p().pots[0] += 5; _p().pots[1] += 5; _refresh_shop(); _say("물약 +5")]])
 
 	_head("레벨")
@@ -520,6 +521,18 @@ func _to_mouse() -> void:
 
 
 # ------------------------------------------------------------------ 돈·레벨
+## 용병 소지금 (고용한 용병 모두에게 각각)
+func _mgold(n: int) -> void:
+	if Game.mercs.is_empty():
+		_say("고용한 용병이 없어요")
+		return
+	var t: Array = []
+	for d in Game.mercs:
+		d["gold"] = maxf(0.0, float(d.get("gold", 0.0)) + n)
+		t.append(str(int(d.gold)))
+	_say("용병 골드 %s" % " / ".join(t))
+
+
 func _gold(n: int) -> void:
 	_p().gold = maxi(0, _p().gold + n)
 	_say("골드 %d" % _p().gold)

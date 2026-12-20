@@ -12,13 +12,14 @@ var badge := 0.0         # 이번 원정에서 쌓인 휘장 점수 (정산은 �
 
 # 장면을 옮길 때 이어지는 플레이어 상태
 var carry: Dictionary = {}
+var cp: Dictionary = {}       # 혼자 할 때 막 중간 저장 (world.gd save_cp)
 
 # 원정 중 대장간 상태 (웹판 G.inv, G.boots, G.sup, G.skS, G.myth) — docs/town-smith-meta.md B-1, D
 var inv: Array = []          # 아이템 id
 var boots := ""
 var sup := {"ad": 0, "ap": 0, "hp": 0}
 var sk_up := [0, 0, 0, 0]    # 스킬 연마 단계 Q W E R (0~3)
-var myth := ""               # 이번 원정에서 만든 신화 아이템 (1개)
+var myth := ""               # 이번 원정에서 만든 신화 아이템들 (여러 개면 쉼표로: "m_a1,m_p6". 저장 파일과 맞추려고 글자 하나로)
 var mercs: Array = []         # 용병 [{h, b(빌드 0/1), hpf(체력 비율), dead}] — 마을 대장간에서 고용, 최대 3명
 const MERC_COST := 60
 const MERC_MAX := 3
@@ -135,6 +136,7 @@ func new_run(h: String, d: int, e: int, b: String = "") -> void:
 	aug_hold = []
 	badge = 0.0
 	carry = {}
+	cp = {}
 	inv = []
 	boots = ""
 	sup = {"ad": 0, "ap": 0, "hp": 0}
@@ -365,13 +367,22 @@ func as_merc(i: int, f: Callable) -> Variant:
 
 
 ## 살 수 있으면 "", 아니면 안 되는 이유
+## 가진 신화 아이템 id 목록
+func myths() -> PackedStringArray:
+	return myth.split(",", false)
+
+
+func has_myth(id: String) -> bool:
+	return id != "" and id in myths()
+
+
 func can_buy(id: String, gold: int, stones: int) -> String:
 	var t := int(DB.items[id].t)
 	var bp := buy_plan(id)
 	if (bp.left as Array).size() + 1 > inv_cap():
 		return "아이템 칸이 가득 찼어요"
-	if t == 4 and myth != "":
-		return "신화 아이템은 원정당 1개예요"
+	if t == 4 and has_myth(id):   # 신화는 여러 개 살 수 있어요 (같은 것은 효과가 겹치지 않아서 1개만)
+		return "이미 가진 신화 아이템이에요"
 	if gold < int(bp.gold):
 		return "골드가 부족해요"
 	if stones < int(bp.stones):
@@ -385,8 +396,10 @@ func buy(id: String) -> Array:
 	inv.clear()
 	inv.append_array(bp.left)
 	inv.append(id)
-	if int(DB.items[id].t) == 4:
-		myth = id
+	if int(DB.items[id].t) == 4 and not has_myth(id):
+		var ms := myths()
+		ms.append(id)
+		myth = ",".join(ms)
 	return [int(bp.gold), int(bp.stones)]
 
 
@@ -398,8 +411,10 @@ func sell_value(id: String) -> int:
 func sell(id: String) -> int:
 	var v := sell_value(id)
 	inv.erase(id)
-	if myth == id:
-		myth = ""
+	if has_myth(id) and not id in inv:   # 같은 것이 칸에 더 없으면 신화 목록에서 빼요
+		var ms := myths()
+		ms.remove_at(ms.find(id))
+		myth = ",".join(ms)
 	return v
 
 
@@ -452,11 +467,17 @@ func _setup_input() -> void:
 
 
 # ------------------------------------------------------------------ 스킬 증강 (docs/augments.md, 웹판 offerAug)
+## 멀티에서는 안 나오는 증강: 성직자 수호의 유성이 멀티에서는 적에게 안 떨어지고 동료 보호막이 돼서, 유성 피해 증강은 쓸모가 없어요
+const SOLO_AUGS := ["ph_big"]
+
+
 ## 이 영웅·빌드에서 나올 수 있는 증강
 func aug_list() -> Array:
 	var out: Array = []
 	for x in DB.augs.get(hero, []):
 		if x.has("off"):
+			continue
+		if Net.online and str(x.id) in SOLO_AUGS:
 			continue
 		var br = x.get("br", null)
 		if br == null or (br is Array and build in br) or (br is String and (br == "" or br == build)):

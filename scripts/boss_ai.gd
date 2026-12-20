@@ -89,6 +89,7 @@ func shoot(a: float, sp: float, d: float, r: float, c: String, life: float, slow
 	pr.radius = r
 	pr.shooter = e
 	pr.slow_t = 1.5 if slow else 0.0
+	pr.pat = true   # 5막 추위: 보스 패턴
 	_w().proj_layer.add_child(pr)
 
 
@@ -194,7 +195,9 @@ func tick(dt: float, p: Node2D) -> bool:
 			FX.ring(_w().fx_layer, e.position, 110, Color(0.9, 0.85, 0.8), 0.2)
 			for o in [_w().player] + _w().mercs:
 				if is_instance_valid(o) and not o.dead and o.position.distance_to(e.position) < 124:
+					Player.pat_hit = true
 					o.take_hit(e.dmg * 0.35, false, e)
+					Player.pat_hit = false
 		if whirl <= 0:
 			e.sprite.attacking = false
 		return true

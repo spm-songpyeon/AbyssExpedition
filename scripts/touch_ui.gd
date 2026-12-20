@@ -21,6 +21,7 @@ const BTN := {
 	"g": ["interact", 40.0, -1, "G"],
 	"menu": ["pause", 24.0, -1, "Ⅱ"], "bag": ["bag", 24.0, -1, "가방"], "chat": ["", 24.0, -1, "채팅"],
 	"shop": ["shop", 24.0, -1, "상점"], "map": ["", 24.0, -1, "지도"], "camp": ["camp_tp", 24.0, -1, "모닥불"],
+	"tps": ["shop", 36.0, -1, "상점"], "tpb": ["camp_tp", 36.0, -1, "모닥불"],   # 포탈 이동 (큰 버튼)
 }
 
 
@@ -59,11 +60,14 @@ func _layout() -> Dictionary:
 	var w: Node = hud.world
 	# 중간 보스를 잡고 상점·모닥불을 찾았으면: 어디서든 그곳으로 가는 포탈 버튼 (PC 의 S · B)
 	var tk: String = w.tp_keys()
-	if w.in_town or (w.town_npc != Vector2.INF and w.player.position.distance_to(w.town_npc) < 160) or tk.contains("S "):
+	if w.in_town or (w.town_npc != Vector2.INF and w.player.position.distance_to(w.town_npc) < 160):
 		out.shop = Vector2(s.x - 34, 338)
 	out.map = Vector2(s.x - 34, 392)
+	# 포탈 이동: G 버튼 위에 큰 버튼 두 개 (상점으로 · 보스 앞 모닥불로)
+	if tk.contains("S "):
+		out.tps = A + Vector2(-190, -400)
 	if tk.contains("B "):
-		out.camp = Vector2(s.x - 34, 446)
+		out.tpb = A + Vector2(-90, -400)
 	if Net.online:
 		out.chat = Vector2(40, 300)
 	return out
@@ -244,6 +248,10 @@ func _draw() -> void:
 		else:
 			_txt(c + Vector2(0, (9 if r > 50 else 6) if r > 30 else 5), str(BTN[k][3]), (26 if r > 50 else 20) if r > 30 else 12, Color(1, 0.92, 0.75))
 		draw_arc(c, r, 0, TAU, 40, Color(0.95, 0.76, 0.31, 0.95 if lit else (0.75 if ready_ else 0.35)), 2.5, true)
+	# 포탈 버튼 설명
+	for k in ["tps", "tpb"]:
+		if lay.has(k):
+			_txt(lay[k] + Vector2(0, -BTN[k][1] - 10), "포탈 이동", 13, Color(0.6, 0.85, 1))
 	# G 버튼 설명
 	if lay.has("g"):
 		_txt(lay.g + Vector2(0, -BTN.g[1] - 10), hud.world.g_hint(), 13, Color(0.92, 0.88, 1))

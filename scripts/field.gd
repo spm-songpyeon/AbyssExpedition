@@ -214,7 +214,7 @@ func _over(t0: int, b: int) -> bool:
 
 
 ## 몹 밀도 배율: 기본 MOB_K × 에피소드(0~4)마다 +12% × 난이도 쉬움 1.0 · 보통 1.2 · 어려움 1.45
-const MOB_K := 1.5   # 모든 판 몹 수 기본 배율 (더 빽빽하게). 한 마리 보상은 DB.MOB_XP · MOB_G 로 그만큼 깎아요
+const MOB_K := 1.0   # 모든 판 몹 수 기본 배율 (1.5 → 1.0: 방마다 몹이 너무 많아서 줄였어요). 한 마리 보상은 DB.MOB_XP · MOB_G
 static func density(_ai: int, diff: int, ep: int) -> float:
 	return MOB_K * [1.0, 1.2, 1.45][clampi(diff, 0, 2)] * (1.0 + 0.12 * clampi(ep, 0, 4))
 
@@ -365,11 +365,13 @@ func _gen_rooms(ai: int, act: Dictionary, diff: int, ep: int) -> void:
 			continue
 		var bud: float = (5 + rm.dd * 7 + ai * 2.5) * dens
 		if rm.dd > 0.45 and _rnd() < 0.55:
-			sp[str(act.get("spawner", ""))] = 1 + (1 if _rnd() < 0.35 else 0)
+			var _two := _rnd() < 0.35   # 예전엔 35% 확률로 2개였어요. 난수 순서를 맞추려고 뽑기만 하고, 소환 건물은 방마다 1개만
+			sp[str(act.get("spawner", ""))] = 1
 			bud -= 3 * sp[str(act.get("spawner", ""))]
 		if ai == 0:
 			bud *= DB.A1_MOB
-		var types := _shuffle(pool).slice(0, 2 + (1 if _rnd() < 0.4 else 0))
+		var _old := _shuffle(pool).slice(0, 2 + (1 if _rnd() < 0.4 else 0))   # 예전엔 방마다 2~3종류만. 이제 막의 몹 전체에서 한 마리씩 무작위로
+		var types := pool
 		while bud > 0 and types.size() > 0:
 			var tc: Array = types[_ri(types.size())]
 			sp[str(tc[0])] = int(sp.get(str(tc[0]), 0)) + 1
@@ -434,7 +436,8 @@ func _gen_rooms(ai: int, act: Dictionary, diff: int, ep: int) -> void:
 		var gy: int = pick.y
 		occ[_k(gx, gy)] = -1
 		if true:
-			var types := _shuffle(pool).slice(0, 2)
+			var _old := _shuffle(pool).slice(0, 2)   # 예전엔 2종류만. 이제 전체에서 무작위
+			var types := pool
 			var bud := (3 + ai * 1.5 + _rnd() * 3) * dens
 			var sp := {}
 			while bud > 0 and types.size() > 0:

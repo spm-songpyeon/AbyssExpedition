@@ -255,6 +255,8 @@ func _big_map() -> void:
 		if kind == "chest" and not it.used:
 			canvas.draw_rect(Rect2(q - Vector2(5, 4), Vector2(10, 8)), Color(0.95, 0.75, 0.3))
 			canvas.draw_rect(Rect2(q - Vector2(5, 4), Vector2(10, 8)), Color(0.3, 0.2, 0.1), false, 1.5)
+		elif kind == "shrine" and not it.get("lock", true):   # 부활의 성소: 초록 마름모
+			canvas.draw_colored_polygon(PackedVector2Array([q + Vector2(0, -8), q + Vector2(7, 0), q + Vector2(0, 8), q + Vector2(-7, 0)]), Color(0.45, 1, 0.6))
 		elif kind in ["altar", "salt", "orb"]:
 			var cc := Color(1, 0.85, 0.4) if kind != "salt" else Color(0.5, 0.85, 1)
 			if it.used:
@@ -537,7 +539,7 @@ func _minimap() -> void:
 		canvas.draw_line(q + Vector2(2.2, -2.2), q + Vector2(-2.2, 2.2), Color(1, 0.85, 0.7, a), 1.4)
 	# 제단·보물상자 (본 곳만, 아직 안 쓴 것만): 축복 = 금색 마름모 · 스킬 강화 = 파란 마름모 · 상자 = 노란 네모
 	for it in world.interacts:
-		if it.used or not str(it.kind) in ["altar", "salt", "chest"] or not seen_at.call(it.pos):
+		if it.used or it.get("lock", false) or not str(it.kind) in ["altar", "salt", "chest", "shrine"] or not seen_at.call(it.pos):
 			continue
 		var q2: Vector2 = _mm(it.pos)
 		if not _mm_ok(q2):
@@ -545,7 +547,7 @@ func _minimap() -> void:
 		if str(it.kind) == "chest":
 			canvas.draw_rect(Rect2(q2 - Vector2(2.5, 2), Vector2(5, 4)), Color(0.95, 0.75, 0.3))
 		else:
-			var cc := Color(1, 0.85, 0.4) if str(it.kind) == "altar" else Color(0.5, 0.85, 1)
+			var cc := Color(1, 0.85, 0.4) if str(it.kind) == "altar" else (Color(0.45, 1, 0.6) if str(it.kind) == "shrine" else Color(0.5, 0.85, 1))
 			canvas.draw_colored_polygon(PackedVector2Array([q2 + Vector2(0, -3.5), q2 + Vector2(3, 0), q2 + Vector2(0, 3.5), q2 + Vector2(-3, 0)]), cc)
 	# 지금 화면에 보이는 범위: 흰 네모 (미니맵 밖으로 나가는 부분은 잘라요)
 	var vp := world.get_viewport()
@@ -657,7 +659,7 @@ func _merc_frames() -> void:
 		var r := Rect2(92, top + 1, 152, 14)
 		if m.dead:
 			canvas.draw_rect(r, Color(0, 0, 0, 0.6))
-			_txt(Vector2(98, top + 12), "다음 맵에서 부활", 11, Color(0.75, 0.6, 0.6), font_r)
+			_txt(Vector2(98, top + 12), "성소·다음 맵에서 부활", 11, Color(0.75, 0.6, 0.6), font_r)
 		else:
 			var mx: float = float(m.stats.hp)
 			_bar(r, m.hp / mx, Color(0.3, 0.72, 0.42), "")
@@ -711,9 +713,9 @@ func _buff_bar(p: Player, r: Rect2) -> void:
 	if t == null:
 		return
 	var lst: Array = p.buff_list()
-	if p.mf and Game.myth != "":   # 신화 효과: 신화 아이템 그림으로 ["myth", 남은 초, 스택, 이름, 설명]
+	if p.mf and Game.myth != "":   # 신화 효과: 신화 아이템 그림으로 ["myth", 남은 초, 스택, 이름, 설명, 신화 id]
 		for m in p.mf.show_list():
-			lst.append(["myth", float(m[2]), int(m[3]), str(m[0]), str(m[1])])
+			lst.append(["myth", float(m[2]), int(m[3]), str(m[0]), str(m[1]), str(m[4])])
 	var sz := 28.0
 	var ng := 0   # 좋은 것: 체력바 위
 	var nb := 0   # 나쁜 것(디버프): 주문(D·F) 칸 위
@@ -738,7 +740,7 @@ func _buff_bar(p: Player, r: Rect2) -> void:
 		_buff_bad = nb
 		if key == "myth":   # 신화: 주황 테두리 + 신화 아이템 그림
 			canvas.draw_rect(br.grow(1.5), Color(1, 0.55, 0.15))
-			var mt: Texture2D = DB.item_icon(Game.myth)
+			var mt: Texture2D = DB.item_icon(str(e[5]))
 			if mt:
 				canvas.draw_texture_rect(mt, br, false)
 		else:
@@ -852,7 +854,7 @@ func _inv_slots() -> void:
 		if k < cap and k < Game.inv.size():
 			var id: String = Game.inv[k]
 			tex = DB.item_icon(id)
-			gold = id == Game.myth
+			gold = Game.has_myth(id)
 		elif k == cap and Game.boots != "":
 			tex = DB.tex("res://art/icons/boots/%s.png" % Game.boots)
 		if tex:
@@ -957,7 +959,7 @@ func _tip_text(p: Player, i: int) -> String:
 			return ""
 		var id: String = Game.inv[k]
 		var it: Dictionary = DB.items[id]
-		var t := "[b]%s[/b]%s\n[color=#cfc6b4]%s[/color]" % [it.n, "  [color=#f2c14e]신화[/color]" if id == Game.myth else "", shop._stats_text(it.get("s", {}))]
+		var t := "[b]%s[/b]%s\n[color=#cfc6b4]%s[/color]" % [it.n, "  [color=#f2c14e]신화[/color]" if Game.has_myth(id) else "", shop._stats_text(it.get("s", {}))]
 		if it.has("my"):
 			t += "\n[color=#f2c14e]%s[/color]" % it.my
 		return t + "\n[color=#9c958a]대장간에서 %dG에 팔 수 있어요[/color]" % Game.sell_value(id)

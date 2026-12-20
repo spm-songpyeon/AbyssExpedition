@@ -27,6 +27,9 @@ var sh_layers: Array = []   # 보호막 겹 (Game.shield_tick)
 var nbr := ""
 var bdef: Dictionary = {}          # 고른 빌드 (data/builds.json)
 var cold := 0.0                    # 5막 추위 (0~100, 100이면 얼어붙어요)
+## 5막 추위: 맞을 때 쌓이는 양을 정하려고, 패턴·특수 공격으로 때리는 쪽이 잠깐 켰다 꺼요
+static var pat_hit := false
+static var cold_force := 0.0   # 0보다 크면 이 값만큼 (출처가 사라진 엘리트 자폭 등)
 var frz := 0.0                     # 얼어붙은 남은 시간 (그림)
 var ice: IceBox = null
 var _chit: Dictionary = {}         # 추위: 적마다 마지막으로 맞은 시각
@@ -1080,17 +1083,40 @@ func drink(i: int) -> void:
 
 
 # ---------------------------------------------------------------- 피해·성장
+## 5막 추위가 쌓이는 양
+## 기본 공격: 일반 2 · 엘리트 5 · 중간보스·액트보스 10
+## 특수 공격·패턴: 엘리트 7 · 중간보스·액트보스 15 (일반 몹은 그대로 2)
+func _cold_amt(src: Node) -> float:
+	if cold_force > 0.0:
+		return cold_force
+	if src is Enemy:
+		if src.boss != "":
+			return 15.0 if pat_hit else 10.0
+		if not src.elite.is_empty():
+			return 7.0 if pat_hit else 5.0
+	return 2.0
+
+
+## 5막 추위를 피해 없이 더해요 (엘리트 속박·기절 같은 디버프가 걸릴 때)
+func chill(v: float) -> void:
+	if dead or buff.has("inv") or Practice.god:
+		return
+	if world.has_method("cold_map") and world.cold_map():
+		cold += v
+
+
 func take_hit(raw: float, magic: bool, src: Node) -> void:
 	if Practice.god:   # 테스트 서버: 무적
 		return
 	if dead or buff.has("inv") or (not _dash.is_empty() and _dash.get("inv", false)):
 		return
-	if world.has_method("cold_map") and world.cold_map():   # 5막: 맞으면 추위 +10 (같은 적은 0.5초에 한 번)
+	_calm = 0.0   # 보호막 수련: 보호막이 막아 줘도 맞은 걸로 쳐요 (8초 동안 안 맞아야 다시 차요)
+	if world.has_method("cold_map") and world.cold_map():   # 5막: 맞으면 추위 (같은 적은 0.5초에 한 번). 양은 _cold_amt
 		var ck := src.get_instance_id() if src != null else 0
 		var now := Time.get_ticks_msec() / 1000.0
 		if now - float(_chit.get(ck, -9.0)) >= 0.5:
 			_chit[ck] = now
-			cold += 10.0
+			cold += _cold_amt(src)
 	var ar: float = stats.ar
 	if pas == "grit":   # 투지: 주변 적 1명마다 방어력 +2 (최대 +10)
 		ar += 2.0 * mini(5, skills._in(position, 200).size())
@@ -1124,8 +1150,6 @@ func take_hit(raw: float, magic: bool, src: Node) -> void:
 	hp -= d
 	if mf:   # 신화: 맞으면 회복·끈기, 쓰러질 피해 버티기
 		mf.on_hurt(d)
-	if d > 0:
-		_calm = 0.0
 	if d > 0 and src is Enemy and not src.elite.is_empty() and not src.dead:   # 엘리트 접두어: 흡혈·냉기
 		src.elite_hit(self, d)
 	var th := float(stats.get("th", 0.0))

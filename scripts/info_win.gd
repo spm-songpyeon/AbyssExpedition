@@ -154,7 +154,7 @@ func _fill_bag(p: Player) -> void:
 		ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		h.add_child(ic)
-		var tx := "[b]%s[/b]%s\n[color=#cfc6b4]%s[/color]" % [it.n, "  [color=#f2c14e]신화[/color]" if id == Game.myth else "", shop._stats_text(it.get("s", {}))]
+		var tx := "[b]%s[/b]%s\n[color=#cfc6b4]%s[/color]" % [it.n, "  [color=#f2c14e]신화[/color]" if Game.has_myth(id) else "", shop._stats_text(it.get("s", {}))]
 		if it.has("my"):
 			tx += "\n[color=#f2c14e]%s[/color]" % it.my
 		var r := _rt(tx, 13)

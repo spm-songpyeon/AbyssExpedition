@@ -415,7 +415,9 @@ func _nefer(p: Node2D, dt: float, cd: float, now_awk: bool) -> void:
 				var r: float = float(o.get("radius")) if o.get("radius") != null else 16.0
 				if o.position.distance_to(dp) < 38.0 + r and w().time >= float(_disc_hit.get(o.get_instance_id(), 0.0)):
 					_disc_hit[o.get_instance_id()] = w().time + 0.5
+					Player.pat_hit = true
 					o.take_hit(e.dmg * 0.5, true, e)
+					Player.pat_hit = false
 	if now_awk:
 		ecl = 0.01
 	if ecl > 0:
@@ -448,7 +450,9 @@ func _eclipse() -> void:
 		FX.ring(w().fx_layer, e.position, 700, Color.html("#fff2b0"), 0.6)
 		for o in _foes():
 			if not _sarc_block(o.position):
-				o.take_hit(e.dmg * 3.5, true, e))
+				Player.pat_hit = true
+				o.take_hit(e.dmg * 3.5, true, e)
+				Player.pat_hit = false)
 
 
 func _sarc_block(o: Vector2) -> bool:

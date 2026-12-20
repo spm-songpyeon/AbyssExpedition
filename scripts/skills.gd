@@ -26,6 +26,10 @@ var turret: Summon = null
 var pets: Array = []            # 해골 궁수
 var banshees: Array = []        # 밴시 (해골과 같은 최대 소환 수까지, 따로 세요)
 var hell: Summon = null
+## 신화 그림자 세계수: 그림자가 부른 소환수 (체력·피해 40%, 원래 소환수 수에 안 들어가요)
+var shadow_pets: Array = []     # 해골 궁수 (최대 소환 수까지, 넘으면 가장 오래된 것부터)
+var shadow_bans: Array = []     # 밴시 (그림자가 다시 부르면 바뀌어요)
+var shadow_hell: Summon = null  # 지옥불 정령
 var _scream := 10.0
 var thrust_re := 0.0            # 섬광 찌르기 한 번 더 쓸 수 있는 남은 시간
 var axe_boom_out := false
@@ -268,6 +272,22 @@ func allies(r: float, self_too := true) -> Array:
 			if is_instance_valid(g) and g.visible and not g.dead and g.position.distance_to(p.position) <= r:
 				out.append(g)
 	return out
+
+
+## 멀티: 체력 비율이 가장 낮은 다른 사람 (용병·나 빼고). 없으면 null
+func _lowest_person() -> Node2D:
+	var best: Node2D = null
+	var bf := 2.0
+	var os = w.get("others")
+	if os == null:
+		return null
+	for g in os.values():
+		if is_instance_valid(g) and g.visible and not g.dead:
+			var fr: float = g.hp / float(g.stats.hp)
+			if fr < bf:
+				bf = fr
+				best = g
+	return best
 
 
 func lowest_ally(self_too := true) -> Node2D:
@@ -833,9 +853,14 @@ func cast(i: int, aim: Vector2) -> void:
 				if A("nm_rhome") > 0:
 					pr.home = nearest(p.position + Vector2.from_angle(aa) * 250, 200)
 					pr.turn = 2.0
-		"nec_skel":
+		"nec_skel":   # 해골 궁수: 한 번에 한 마리 (가득 차 있으면 가장 오래된 해골이 사라져요)
 			var cap := pet_cap()
-			if pets.size() >= cap:
+			if shadow:
+				shadow_pets = shadow_pets.filter(func(x): return is_instance_valid(x) and not x.dead)
+				while shadow_pets.size() >= cap:
+					shadow_pets[0].queue_free()
+					shadow_pets.remove_at(0)
+			elif pets.size() >= cap:
 				pets[0].queue_free()
 				pets.remove_at(0)
 			var s := _summon("skel", p.position + Vector2(randf_range(-30, 30), 30))
@@ -856,7 +881,11 @@ func cast(i: int, aim: Vector2) -> void:
 				s.col = Color(1, 0.55, 0.2)
 				s.on_shot = func(e):
 					e.take_hit(0.15 * _ap(), true, p, false)
-			pets.append(s)
+			if shadow:
+				_weaken(s)
+				shadow_pets.append(s)
+			else:
+				pets.append(s)
 		"nec_rite":
 			var rv := (10.0 + _ap()) * p.res_mul()   # 소환수 회복: 10 + 주문력 100%
 			var rl: Array = pets.duplicate()
@@ -873,25 +902,37 @@ func cast(i: int, aim: Vector2) -> void:
 			SheetFX.area(w.fx_layer, "nec_rite", p.position, 70.0, 0.8, false, 0.9, 1)   # 초록 나선 빛기둥
 			for s in rl:
 				SheetFX.area(w.fx_layer, "nec_rite", s.position, 45.0, 0.8, false, 0.85, 1)
-		"nec_banshee":
-			banshees = banshees.filter(func(x): return is_instance_valid(x))
-			while banshees.size() >= pet_cap():   # 가득 차 있으면 가장 오래된 밴시가 사라져요
-				banshees[0].queue_free()
-				banshees.remove_at(0)
-			var banshee := _summon("banshee", p.position)
-			banshee.orbit = 70
+		"nec_banshee":   # 밴시: 최대 소환 수만큼 한꺼번에 (최대 수가 늘면 부르는 수도 늘어요). 있던 밴시는 새로 바뀌어요
+			var lst: Array = shadow_bans if shadow else banshees
+			for x in lst:
+				if is_instance_valid(x):
+					x.queue_free()
+			lst = []
+			var nb := pet_cap()
+			var a0 := randf() * TAU
 			SheetFX.area(w.fx_layer, "nec_banshee_summon", p.position + Vector2(0, -30), 90.0, 1.0, false, 0.85, 0)   # 도는 유령들
-			banshees.append(banshee)
-			for j in banshees.size():   # 둘레에 같은 간격으로 벌려 세워요
-				banshees[j]._ang = banshees[0]._ang + TAU * j / banshees.size()
-			banshee.life = V("ns_blong") if A("ns_blong") > 0 else 40.0
-			banshee.rng = 260
-			banshee.rate = 1.2
-			banshee.col = Color(0.75, 0.85, 1)
-			banshee.dmg_fn = func(): return 0.5 * _ap() * pet_mul()
-			if A("ns_wail") > 0:
-				banshee.on_shot = func(e): e.slow = maxf(e.slow, 1.0)
+			for j in nb:
+				var banshee := _summon("banshee", p.position)
+				banshee.orbit = 70
+				banshee._ang = a0 + TAU * j / nb   # 둘레에 같은 간격으로 벌려 세워요
+				banshee.life = V("ns_blong") if A("ns_blong") > 0 else 40.0
+				banshee.rng = 260
+				banshee.rate = 1.2
+				banshee.col = Color(0.75, 0.85, 1)
+				banshee.dmg_fn = func(): return 0.5 * _ap() * pet_mul()
+				if A("ns_wail") > 0:
+					banshee.on_shot = func(e): e.slow = maxf(e.slow, 1.0)
+				if shadow:
+					_weaken(banshee)
+				lst.append(banshee)
+			if shadow:
+				shadow_bans = lst
+			else:
+				banshees = lst
 		"nec_hell":
+			var main_hell := hell
+			if shadow:   # 그림자: 따로 한 마리 더 (원래 정령은 그대로)
+				hell = shadow_hell
 			if hell and is_instance_valid(hell):
 				hell.queue_free()
 			hell = _summon("hell", p.position + Vector2(30, 20))
@@ -920,6 +961,10 @@ func cast(i: int, aim: Vector2) -> void:
 						e.take_hit(8 + 1.2 * _ap(), true, p, false)
 					FX.ring(w.fx_layer, hs.position, 180, Color(1, 0.5, 0.15), 0.5)
 					w.shake(6)
+			if shadow:
+				_weaken(hell)
+				shadow_hell = hell
+				hell = main_hell
 		# ------------------------------------------------ 바바리안
 		"barb_cleave":
 			var got: Array = aoe(p.position, 170, d, false, Color(1, 0.6, 0.4)) if A("br_q360") > 0 else _cone(a, 170, deg_to_rad(55), d, false, Color(1, 0.6, 0.4))
@@ -1394,11 +1439,13 @@ func cd_frozen(i: int) -> bool:
 	return str(p.skill_def(i).get("id", "")) == "nec_hell" and hell != null and is_instance_valid(hell)
 
 
-## 살아 있는 지옥불 정령에게 R: 소환 대신 그 곳으로 강제 이동 (마나·재사용 없음)
+## 살아 있는 지옥불 정령에게 R: 소환 대신 그 곳으로 강제 이동 (마나·재사용 없음). 그림자 세계수 정령도 함께 움직여요
 func redirect(i: int, aim: Vector2) -> bool:
 	if not cd_frozen(i):
 		return false
 	hell.command(aim)
+	if shadow_hell != null and is_instance_valid(shadow_hell) and not shadow_hell.dead:   # 그림자 정령도 같은 곳으로
+		shadow_hell.command(aim + Vector2(40, 30))
 	return true
 
 
@@ -1545,19 +1592,11 @@ func _pal_core() -> void:
 	FX.ring(w.fx_layer, p.position, 26, Color(1, 0.88, 0.54), 0.4)
 
 
-## 신비로운 유성: 용병이 있으면 체력 비율이 가장 낮은 용병에게 떨어져 보호막 (3 + 주문력 60%), 없으면 가까운 적에게
+## 신비로운 유성: 혼자 할 때는 가까운 적에게 (용병이 있어도). 멀티에서는 체력 비율이 가장 낮은 동료(사람)에게 보호막 (3 + 주문력 60%)
 func _meteor(to_ally := true, nth := 0) -> void:
-	var ms := mercs() if to_ally else []
-	if not ms.is_empty():
-		ms.sort_custom(func(a, b): return a.hp / a.stats.hp < b.hp / b.stats.hp)
-		var m: Node2D = ms[nth % ms.size()]
-		FX.beam(w.fx_layer, m.position, Color(0.75, 0.7, 1), 20)
-		later(0.15, func():
-			if is_instance_valid(m):
-				shield_ally(m, 3 + 0.6 * _ap()))
-		return
-	if to_ally and Net.online:   # 멀티: 적에게 떨어지지 않아요 (혼자일 때만). 대신 체력 비율이 가장 낮은 동료에게 보호막
-		var a := lowest_ally(false)
+	# 용병에게는 보내지 않아요: 혼자 할 때는 용병이 있어도 늘 적에게 떨어져요
+	if to_ally and Net.online:   # 멀티: 적에게 떨어지지 않아요 (혼자일 때만). 대신 체력 비율이 가장 낮은 동료(사람, 용병 빼고)에게 보호막
+		var a := _lowest_person()
 		if a != null:
 			FX.beam(w.fx_layer, a.position, Color(0.75, 0.7, 1), 20)
 			later(0.15, func():
@@ -1598,6 +1637,20 @@ func _zone(c: Vector2, r: float, life: float, every: float, col: Color, f: Calla
 	z.on_tick = f
 	w.fx_layer.add_child(z)
 	return z
+
+
+## 그림자 세계수 소환수: 체력·피해 40%, 어둡게
+func _weaken(s: Summon) -> void:
+	var f := s.dmg_fn
+	if f.is_valid():
+		s.dmg_fn = func(): return f.call() * 0.4
+	var af := s.aura_fn
+	if af.is_valid():
+		s.aura_fn = func(): return af.call() * 0.4
+	if not s.inv:
+		s.set_hp_k(s.hp_k * 0.4, s.hp_base * 0.4)
+	s.modulate = Color(0.6, 0.5, 0.85, 0.85)
+	s.label = "그림자"
 
 
 func _summon(kind: String, at: Vector2) -> Summon:

@@ -357,7 +357,7 @@ func reward_hint(e: int, d: int) -> String:
 
 # ------------------------------------------------------------------ 진행 중 원정 저장 / 이어하기
 const RUN_KEYS := ["hero", "build", "diff", "ep", "act", "run_seed", "in_town", "badge", "carry", "inv", "boots",
-	"sup", "sk_up", "myth", "mercs", "augs", "aug_pick", "boons", "rerolls", "free_rr", "undy", "kills", "run_time", "s_calls", "salt", "stone_buys"]
+	"sup", "sk_up", "myth", "mercs", "augs", "aug_pick", "boons", "rerolls", "free_rr", "undy", "kills", "run_time", "s_calls", "salt", "stone_buys", "cp"]
 
 
 ## 마을·막에 들어갈 때마다 불러요 (멀티에서는 저장 안 함)
@@ -394,8 +394,8 @@ func _refund_old_items() -> void:
 			g += int(tbl.get(id, 0))
 	if g > 0:
 		Game.carry["gold"] = int(Game.carry.get("gold", 0)) + g
-	if Game.myth != "" and not DB.items.has(Game.myth):
-		Game.myth = ""
+	if Game.myth != "":   # 없어진 신화는 빼요 (여러 개면 쉼표로)
+		Game.myth = ",".join(Array(Game.myths()).filter(func(x): return DB.items.has(x)))
 	for d in Game.mercs:
 		var mg := 0
 		var mi: Array = d.get("inv", [])
@@ -404,8 +404,8 @@ func _refund_old_items() -> void:
 				mi.erase(id)
 				mg += int(tbl.get(id, 0))
 		d["gold"] = float(d.get("gold", 0.0)) + mg
-		if str(d.get("myth", "")) != "" and not DB.items.has(str(d.myth)):
-			d["myth"] = ""
+		if str(d.get("myth", "")) != "":
+			d["myth"] = ",".join(Array(str(d.myth).split(",", false)).filter(func(x): return DB.items.has(x)))
 
 
 func clear_run() -> void:

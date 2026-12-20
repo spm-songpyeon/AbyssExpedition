@@ -29,6 +29,7 @@ var debuff := ""            # 몬스터 탄: 맞으면 상태 이상 (poison 독
 var debuff_v := 0.0
 var hit_fx := ""           # 맞을 때 터지는 그림 (art/fx/<이름>.png) · hit_fx_r: 그 크기 (반경)
 var hit_fx_r := 40.0
+var pat := false           # 5막 추위: 보스 패턴·엘리트 난사 탄이면 true
 var tag := ""              # 피해 집계 꼬리표 (만들 때의 world.dmg_tag: Q·W·E·R, 비면 기본 공격)
 
 var _dist := 0.0
@@ -117,7 +118,9 @@ func _physics_process(dt: float) -> void:
 			ts.append_array(world.pet_targets())
 		for p in ts:
 			if p and is_instance_valid(p) and not p.dead and position.distance_to(p.position) < 14 + radius:
+				Player.pat_hit = pat
 				p.take_hit(dmg, magic, shooter if is_instance_valid(shooter) else null)
+				Player.pat_hit = false
 				if slow_t > 0:
 					world.status_on(p, "slow", slow_t)
 				if debuff != "":

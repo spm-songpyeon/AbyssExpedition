@@ -166,6 +166,12 @@ func _ready() -> void:
 			_build_haz()
 			_build_gate()
 		_build_camp_smithy()
+		if not Game.tut:
+			_build_shrine()   # 모닥불·상점·상자를 다 놓은 뒤 (그 근처는 피해요)
+		_n_built = interacts.size()
+		_n_en = _enemy_list.size()
+		for i in _n_en:   # 막 중간 저장용 번호 (죽으면 목록에서 빠져도 번호는 그대로)
+			(_enemy_list[i] as Node).set_meta("si", i)
 	else:
 		_populate()
 	_build_light()
@@ -193,6 +199,10 @@ func _ready() -> void:
 		log_msg("깊은 곳의 보스를 찾아 쓰러뜨리세요.", Color(1, 0.84, 0.63))
 	if not in_town:
 		Game.rerolls = Meta.up_r("reroll")   # 휘장 강화 '운명 바꾸기': 막마다 축복 새로고침 1번
+	if not in_town and field != null and not Game.cp.is_empty():
+		_cp_restore()   # 막 중간 저장이 있으면 그 자리부터
+	elif Game.cp.size() > 0:
+		Game.cp = {}
 	Meta.save_run()   # 마을·막에 들어올 때마다 자동 저장 (이어하기)
 	_ready_done = true
 	if Net.online:
@@ -1057,6 +1067,7 @@ func _mid_down(e: Enemy) -> void:
 		player.pots[k] += 1
 		log_msg("%s을 주웠습니다." % ["체력 물약", "마나 물약"][k], Color(1, 0.6, 0.6))
 	_open_gate()
+	save_cp("중간 보스")
 
 
 ## 보스방 앞 관문 (field 막에서 중간 보스가 있을 때만). 문 = 보스방 가장자리의 문 방향 260px 폭
@@ -1227,6 +1238,7 @@ func _use_camp() -> void:
 	FX.ring(fx_layer, camp_fire, FIRE_R, Color(1, 0.7, 0.4), 0.6)
 	FX.burst(fx_layer, camp_fire, Color(1, 0.7, 0.4), 24, 200)
 	log_msg("모닥불: 체력·마나가 가득 찼어요 (남은 횟수 %d)" % (CAMP_MAX - camp_uses), Color(1, 0.75, 0.45))
+	save_cp("모닥불")
 
 
 ## 던전 규칙: 상점·모닥불 찾기, 포탈 여는 중, 모든 적을 잡으면 모닥불 앞으로
@@ -1467,6 +1479,7 @@ func g_hint() -> String:
 		"chest": return "보물상자 열기"
 		"salt": return "스킬 강화 제단 활성화"
 		"hearth": return "모닥불 피우기"
+		"shrine": return "부활의 성소 (쓰러진 동료 되살리기)"
 	return "축복의 제단 활성화"
 
 
@@ -1479,6 +1492,9 @@ func _use_interact(a: Dictionary) -> void:
 		return
 	if a.kind == "hearth":
 		_light_hearth(a)
+		return
+	if a.kind == "shrine":
+		_use_shrine()
 		return
 	_use_altar(a, false)
 
@@ -1615,7 +1631,9 @@ func elite_blast(p: Vector2, r: float, d: float) -> void:
 		ts.append_array(mercs)
 		for t in ts:
 			if is_instance_valid(t) and not t.dead and t.position.distance_to(p) < r + 14:
-				t.take_hit(d, true, null))
+				Player.cold_force = 7.0   # 5막 추위: 엘리트 자폭
+				t.take_hit(d, true, null)
+				Player.cold_force = 0.0)
 
 
 func _rew_norm() -> float:
@@ -1857,9 +1875,9 @@ func _aug_check(dt: float) -> void:
 
 
 func _on_player_died() -> void:
-	if Net.online:   # 멀티: 10초 뒤 같은 자리에서 체력 50%로 일어나요
-		_revive_t = 10.0
-		log_msg("쓰러졌습니다 — 10초 뒤에 다시 일어나요", Color(1, 0.5, 0.45))
+	if Net.online:   # 멀티: 저절로 일어나지 않아요. 동료가 부활의 성소를 쓰면 되살아나요 (모두 쓰러지면 끝)
+		_all_dead_t = 0.0
+		log_msg("쓰러졌습니다 — 동료가 부활의 성소에서 되살려 줄 때까지 기다려요", Color(1, 0.5, 0.45))
 		return
 	run_end(false)
 
@@ -2117,6 +2135,9 @@ func _process(dt: float) -> void:
 		if not hud._end.visible:
 			Game.run_time += dt
 	_aug_check(dt)
+	_shrine_tick(dt)
+	_cp_tick()
+	_chest_pick_tick()
 	_net_tick(dt)
 	_camp_tick()
 	_shop_guard()
@@ -2470,6 +2491,7 @@ func _use_portal(forced := false) -> void:
 	get_tree().paused = false
 	save_mercs()
 	Game.carry = {"lv": player.lv, "xp": player.xp, "gold": player.gold, "pots": player.pots, "stones": player.stones}
+	Game.cp = {}   # 다음 맵으로: 막 중간 저장은 지워요
 	Game.in_town = portal_to == "town"
 	var tr := get_tree()
 	if Game.in_town:
@@ -2691,9 +2713,9 @@ func _open_chest(a: Dictionary, remote := false) -> void:
 	if chest_fx != null and is_instance_valid(chest_fx):   # 이미 다른 상자 연출을 보는 중: 연출 없이 1.7초 뒤 결과만
 		get_tree().create_timer(1.7, true).timeout.connect(func(): _chest_resolve(a))
 		return
-	var frz := not Net.online
-	if frz:
-		get_tree().paused = true
+	# 멀티도 멈춰요: 누가 열든 모두에게 "chest"가 가서 다 같이 멈추고 같은 연출을 봐요 (보상도 같아요)
+	var frz := true
+	get_tree().paused = true
 	# 열기 연출 (scripts/chest_reveal.gd): 끝나거나 건너뛰면 보상을 줘요
 	var r := chest_res(float(a.roll))
 	chest_fx = load("res://scripts/chest_reveal.gd").new()
@@ -2703,6 +2725,25 @@ func _open_chest(a: Dictionary, remote := false) -> void:
 		if frz:
 			get_tree().paused = false
 		_chest_resolve(a))
+
+
+## 멀티: 상자에서 증강·축복이 나오면 고르는 동안 무적 (창이 닫히면 끝)
+var _chest_pick := false
+func _chest_pick_on(what: String) -> void:
+	if not Net.online:
+		return
+	_chest_pick = true
+	hud.banner("%s 획득!" % what, "%s을(를) 고르는 동안 무적이에요" % what)
+	log_msg("보물상자에서 %s이(가) 나왔어요. 고르는 동안 무적이에요." % what, Color(1, 0.85, 0.45))
+
+
+func _chest_pick_tick() -> void:
+	if not _chest_pick:
+		return
+	if hud.augs_open() or hud.boons_open():
+		player.buff["inv"] = maxf(float(player.buff.get("inv", 0.0)), 0.5)
+	else:
+		_chest_pick = false
 
 
 func _chest_resolve(a: Dictionary) -> void:
@@ -2742,9 +2783,11 @@ func _chest_resolve(a: Dictionary) -> void:
 			"aug":
 				Game.aug_pick += 1
 				hud.show_augs()
+				_chest_pick_on("증강")
 			"boon":
 				if not player.dead:
 					hud.show_boons("보물상자", Callable())
+					_chest_pick_on("축복")
 	(a.node as Node2D).queue_redraw()
 
 
@@ -2798,6 +2841,280 @@ func _build_salt_altar() -> void:
 	var p := dungeon.fpos(Vector2(rm.cx, rm.cy))
 	interacts.append({"pos": p, "kind": "salt", "used": false, "t0": -99.0})
 	_altar_sprite(p, true)
+
+
+# ------------------------------------------------------------------ 부활의 성소
+## 쓰러진 용병이나 동료(멀티)가 있으면 맵 어딘가(정해진 방 하나)에 나타나요.
+## G(휴대폰은 G 버튼)로 쓰면 쓰러진 용병·동료가 모두 체력 50%로 되살아나 성소 옆에 서요. 몇 번이든 쓸 수 있어요
+## 자리는 원정 시드로 정해서 멀티에서도 모두 같은 자리예요 (지도에는 직접 본 뒤에만 표시)
+var shrine: Dictionary = {}
+var _shrine_node: Node2D = null
+var _all_dead_t := 0.0
+
+
+func _build_shrine() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = Game.run_seed * 37 + Game.act * 1031 + Game.ep * 59 + 777
+	var start := dungeon.fpos(Vector2(field.rooms[0].cx, field.rooms[0].cy))
+	var cand: Array = []
+	for i in field.rooms.size():
+		var rm: Dictionary = field.rooms[i]
+		if i == 0 or rm.get("boss", false) or rm.get("camp", false) or rm.get("midb", false) or rm.get("safe", false) or rm.get("altar", false) or rm.get("filler", false) or rm.get("shop", false):
+			continue
+		var c := dungeon.fpos(Vector2(rm.cx, rm.cy))
+		var clash := false
+		for a in interacts:   # 제단·모닥불·상자 근처면 빼요
+			if a.pos.distance_to(c) < 300.0:
+				clash = true
+		for f in [camp_fire, town_npc]:   # 보스 앞 모닥불·상점(대장간) 근처도 빼요
+			if f != Vector2.INF and f.distance_to(c) < 500.0:
+				clash = true
+		if clash:
+			continue
+		# 방 가운데부터, 안 되면 가운데 근처 바닥 몇 군데를 봐요
+		var tries: Array = [c]
+		for k in 8:
+			tries.append(dungeon.random_floor_near(c, 220.0))
+		for q in tries:
+			if _shrine_ok(q, start):
+				cand.append(q)
+				break
+	if cand.is_empty():
+		return
+	var p: Vector2 = cand[rng.randi() % cand.size()]
+	_shrine_node = Node2D.new()
+	_shrine_node.position = p + Vector2(0, 60)
+	_shrine_node.visible = false
+	ent_layer.add_child(_shrine_node)
+	var base := Sprite2D.new()
+	base.texture = DB.tex("res://art/town/altar_base.png")
+	base.scale = Vector2(0.85, 0.85)
+	base.offset = Vector2(0, -81)
+	base.modulate = Color(0.85, 1.0, 0.9)
+	_shrine_node.add_child(base)
+	var cry := Sprite2D.new()
+	cry.texture = DB.tex("res://art/town/altar_cry.png")
+	cry.scale = Vector2(0.85, 0.85)
+	cry.position = Vector2(0, -155)
+	cry.modulate = Color(0.7, 1.4, 0.8)
+	_shrine_node.add_child(cry)
+	var tw := cry.create_tween().set_loops()
+	tw.tween_property(cry, "position:y", -165.0, 1.3).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(cry, "position:y", -155.0, 1.3).set_trans(Tween.TRANS_SINE)
+	shrine = {"pos": p, "kind": "shrine", "used": false, "lock": true, "t0": -99.0}
+	interacts.append(shrine)
+
+
+## 성소를 놓아도 되는 자리: 제단·모닥불·상자·상점 근처가 아니고, 둘레 90까지 모두 바닥(벽에 안 끼게), 시작 자리에서 걸어갈 수 있고(벽 너머 X), 보스방·봉인 방 안이 아님
+func _shrine_ok(q: Vector2, start: Vector2) -> bool:
+	if not dungeon.walkable(q) or in_locked_boss(q):
+		return false
+	for a in interacts:   # 제단·모닥불·상자에서 300 넘게
+		if a.pos.distance_to(q) < 300.0:
+			return false
+	for f in [camp_fire, town_npc]:   # 보스 앞 모닥불·상점에서 500 넘게
+		if f != Vector2.INF and f.distance_to(q) < 500.0:
+			return false
+	for rr in [45.0, 90.0]:
+		for k in 8:
+			if not dungeon.walkable(q + Vector2.from_angle(k * TAU / 8.0) * rr):
+				return false
+	if not dungeon.walkable(q + Vector2(0, 80)):   # 되살아난 사람이 서는 자리
+		return false
+	var a := dungeon.cell_of(start)
+	var b := dungeon.cell_of(q)
+	if not dungeon.is_floor(a):
+		a = dungeon.nearest_floor(a)
+	return dungeon.astar.get_id_path(a, b, false).size() > 0
+
+
+## 쓰러진 사람이 있는지: 내 용병, 멀티면 나와 다른 사람
+func _someone_down() -> bool:
+	if Net.online and player.dead:
+		return true
+	for m in mercs:
+		if is_instance_valid(m) and m.dead:
+			return true
+	if Net.online:
+		for g in others.values():
+			if is_instance_valid(g) and g.dead:
+				return true
+	return false
+
+
+func _shrine_tick(dt: float) -> void:
+	if shrine.is_empty() or in_town or player == null:
+		return
+	var need := _someone_down()
+	if need and shrine.lock:
+		shrine.lock = false
+		shrine["label"] = "부활의 성소"
+		_shrine_node.visible = true
+		log_msg("어딘가에 부활의 성소가 나타났습니다! (G로 쓰러진 동료 되살리기)", Color(0.6, 1, 0.7))
+		hud.banner("부활의 성소", "어딘가에 부활의 성소가 나타났습니다!")
+	elif not need and not shrine.lock:
+		shrine.lock = true
+		shrine.erase("label")
+		_shrine_node.visible = false
+	# 멀티: 모두 쓰러지면 되살려 줄 사람이 없어서 원정이 끝나요 (3초 기다려요)
+	if Net.online and player.dead and _all_dead_t >= 0.0:
+		var alive := false
+		for g in others.values():
+			if is_instance_valid(g) and not g.dead:
+				alive = true
+		if alive:
+			_all_dead_t = 0.0
+		else:
+			_all_dead_t += dt
+			if _all_dead_t > 3.0:
+				_all_dead_t = -1.0
+				run_end(false)
+
+
+## 성소 쓰기: 내 쓰러진 용병, 그리고 (멀티) 쓰러진 나를 되살려요. 내가 쓰면 다른 사람에게도 알려요 (Net.wev "rez")
+func _use_shrine(remote := false) -> void:
+	if shrine.is_empty():
+		return
+	var p: Vector2 = shrine.pos
+	if not remote:
+		Net.wev("rez", [])
+		log_msg("부활의 성소: 쓰러진 동료가 되살아납니다!", Color(0.6, 1, 0.7))
+	FX.ring(fx_layer, p, 120, Color(0.6, 1, 0.7), 0.7)
+	var n := 0
+	for m in mercs:
+		if is_instance_valid(m) and m.dead:
+			m.revive(0.5)
+			var a := n * 2.1 + 0.6
+			var to := p + Vector2(cos(a), sin(a)) * 70.0
+			m.position = to if dungeon.walkable(to) else p
+			m.reset_physics_interpolation()
+			n += 1
+	if player.dead:
+		player.dead = false
+		player.hp = player.stats.hp * 0.5
+		player.sprite.modulate = Color.WHITE
+		player.buff["inv"] = 2.0
+		var to2 := p + Vector2(0, 80)
+		player.position = to2 if dungeon.walkable(to2) else p
+		player.path = PackedVector2Array()
+		player.reset_physics_interpolation()
+		_all_dead_t = 0.0
+		FX.ring(fx_layer, player.position, 70, Color(1, 0.95, 0.6), 0.6)
+		log_msg("동료가 부활의 성소에서 되살려 줬어요!", Color(0.6, 1, 0.7))
+
+
+# ------------------------------------------------------------------ 혼자 할 때 막 중간 저장 (이어하기)
+## 중간 보스를 잡을 때 · 보스 앞 모닥불을 쓸 때 · 상점 창을 닫을 때 저장해요. 튕기면 그 자리부터 이어서 해요
+## 맵은 원정 시드로 똑같이 다시 만들고, 잡은 몹·쓴 제단·연 상자·찾은 곳 등을 되돌려 놓아요 (Game.cp)
+var _n_en := 0             # 맵을 만들 때 놓인 몹 수
+var _n_built := 0          # 맵을 만들 때 놓인 interacts 수 (그 뒤에 생기는 축복의 정수는 따로 저장)
+var _shop_was_open := false
+
+
+func save_cp(why: String) -> void:
+	if in_town or Net.online or Game.tut or Meta.slot < 0 or player == null or player.dead:
+		return
+	Game.cp = make_cp()
+	Meta.save_run()
+	log_msg("저장했어요 (%s)" % why, Color(0.6, 0.75, 0.6))
+
+
+func make_cp() -> Dictionary:
+	save_mercs()
+	var alive := {}
+	for e in _enemy_list:
+		if is_instance_valid(e) and not e.dead and e.has_meta("si"):
+			alive[int(e.get_meta("si"))] = true
+	var dead_i: Array = []
+	for i in _n_en:
+		if not alive.has(i):
+			dead_i.append(i)
+	var used: Array = []
+	for i in mini(_n_built, interacts.size()):
+		var a: Dictionary = interacts[i]
+		if a.used or a.get("spent", false):
+			used.append(i)
+	var orbs: Array = []
+	for i in range(_n_built, interacts.size()):
+		var a: Dictionary = interacts[i]
+		if str(a.kind) == "orb" and not a.used:
+			orbs.append([a.pos.x, a.pos.y])
+	return {"act": Game.act, "x": player.position.x, "y": player.position.y,
+		"hp": player.hp / float(player.stats.hp), "mp": player.mp / float(player.stats.mp),
+		"lv": player.lv, "xp": player.xp, "gold": player.gold, "pots": player.pots.duplicate(), "stones": player.stones,
+		"dead": dead_i, "n_en": _n_en, "used": used, "orbs": orbs,
+		"mid": mid_dead, "fc": found_camp, "fs": found_shop, "cu": camp_uses, "su": shop_uses, "clr": _all_clear}
+
+
+## 맵을 다 만든 뒤 불러요: 저장된 게 이 막 것이면 되돌려요
+func _cp_restore() -> void:
+	var c: Dictionary = Game.cp
+	if c.is_empty() or in_town or int(c.get("act", -1)) != Game.act:
+		Game.cp = {}
+		return
+	if int(c.get("n_en", -1)) == _n_en and _n_en == _enemy_list.size():   # 몹 수가 다르면 (맵 규칙이 바뀌었으면) 몹은 그대로 둬요
+		for i in c.get("dead", []):
+			var e: Enemy = _enemy_list[int(i)]
+			if is_instance_valid(e) and not e.dead:
+				e.dead = true
+				e.visible = false
+				e.process_mode = Node.PROCESS_MODE_DISABLED
+				e.collision_layer = 0
+				e.collision_mask = 0
+	for i in c.get("used", []):
+		var ii := int(i)
+		if ii >= interacts.size():
+			continue
+		var a: Dictionary = interacts[ii]
+		match str(a.kind):
+			"chest":
+				a.used = true
+				a.st = 2
+				(a.node as Node2D).queue_redraw()
+			"hearth":
+				a.spent = true
+			_:
+				a.used = true
+				if a.has("cry") and is_instance_valid(a.cry):
+					(a.cry as Node2D).modulate = Color(0.45, 0.42, 0.4)
+	for o in c.get("orbs", []):
+		interacts.append({"pos": Vector2(float(o[0]), float(o[1])), "kind": "orb", "used": false, "t0": time})
+	mid_dead = bool(c.get("mid", false))
+	found_camp = bool(c.get("fc", false))
+	found_shop = bool(c.get("fs", false))
+	camp_uses = int(c.get("cu", 0))
+	shop_uses = int(c.get("su", 0))
+	_all_clear = bool(c.get("clr", false))
+	if mid_dead and not gate.is_empty() and not gate.open:   # 관문은 연출 없이 열어 둬요
+		gate.open = true
+		(gate.body as Node).queue_free()
+		for q in gate.cells:
+			dungeon.astar.set_point_solid(q, false)
+	player.lv = int(c.lv)
+	player.xp = float(c.xp)
+	player.gold = c.gold
+	player.pots = c.pots.duplicate()
+	player.stones = int(c.get("stones", 0))
+	player.calc()
+	player.hp = maxf(1.0, player.stats.hp * float(c.get("hp", 1.0)))
+	player.mp = player.stats.mp * float(c.get("mp", 1.0))
+	var to := Vector2(float(c.x), float(c.y))
+	if dungeon.walkable(to):
+		player.position = to
+		player.reset_physics_interpolation()
+		for m in mercs:
+			m.place_near_player()
+	_tp_hint()
+	log_msg("저장한 곳부터 이어서 합니다.", Color(0.6, 1, 0.7))
+
+
+func _cp_tick() -> void:
+	if in_town or hud == null:
+		return
+	var so: bool = hud.shop.visible
+	if _shop_was_open and not so:
+		save_cp("상점")
+	_shop_was_open = so
 
 
 const BUFFH := ["glad", "barb", "pal", "bard", "sni", "trk", "gun", "pri"]
@@ -3185,6 +3502,8 @@ func net_wev(kind: String, a: Array, peer: int) -> void:
 				_open_chest(interacts[i], true)
 		"ez":
 			EZone.from_net(self, a)
+		"rez":   # 동료가 부활의 성소를 씀 → 쓰러진 나·내 용병이 되살아나요
+			_use_shrine(true)
 		"alt":   # 동료가 축복의 제단·정수를 씀 → 나도
 			var i := int(a[0])
 			if i >= 0 and i < interacts.size() and str(interacts[i].kind) == str(a[1]):

@@ -182,7 +182,7 @@ func take_hit(raw: float, magic: bool, src: Node) -> void:
 		sh_layers.clear()
 		target = null
 		sprite.modulate = Color(0.5, 0.5, 0.5, 0.6)
-		world.log_msg("%s이(가) 쓰러졌습니다. 다음 맵에서 되살아나요." % nm, Color(1, 0.6, 0.5))
+		world.log_msg("%s이(가) 쓰러졌습니다. 부활의 성소나 다음 맵에서 되살아나요." % nm, Color(1, 0.6, 0.5))
 
 
 func heal_by(v: float) -> void:

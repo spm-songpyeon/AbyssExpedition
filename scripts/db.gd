@@ -36,10 +36,10 @@ var fx_frames := {
 }
 
 const A1_MOB := 1.3
-## 일반 몹(둥지 포함, 보스 빼고) 한 마리 보상 배율. 몹 수를 1.5배(Field.MOB_K)로 늘린 만큼 깎아서
+## 일반 몹(둥지 포함, 보스 빼고) 한 마리 보상 배율. 몹 수 배율(Field.MOB_K 1.0)에 맞춰서 (1.5배였을 때 0.51·0.52 → ×1.5)
 ## 1막을 다 돌면 예전처럼 보스 뒤 5레벨쯤, 골드는 예전보다 15%쯤 많게 맞췄어요 (tools/_shots/xpcalc.gd 로 계산)
-const MOB_XP := 0.51
-const MOB_G := 0.52
+const MOB_XP := 0.77
+const MOB_G := 0.78
 const XPM := 0.605
 const MOB_X := 1.6
 const MOB_SPD := 0.85 * 1.6

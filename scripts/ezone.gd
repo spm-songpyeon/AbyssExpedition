@@ -22,6 +22,7 @@ var col := Color(1, 0.3, 0.2)
 var slow := false             # 맞으면 둔화 (모래폭풍 띠)
 var stun_t := 0.0             # 맞으면 기절 (얼음 덫)
 var on_fire: Callable         # 터질 때 (이 장판을 넘겨요)
+var pat := true               # 5막 추위: 패턴·특수 공격 (몬스터 평타로 까는 장판은 false)
 var visual := false           # 멀티: 방장이 보낸 장판 (내 캐릭터만 내 화면에서 맞았는지 봐요)
 
 var _t := 0.0
@@ -102,7 +103,9 @@ func _hit(mult: float) -> void:
 		if not inside(o.position):
 			continue
 		if dmg > 0:
+			Player.pat_hit = pat
 			o.take_hit(dmg * mult, false, src if is_instance_valid(src) else null)
+			Player.pat_hit = false
 		if slow:
 			world.status_on(o, "slow", 0.8)
 		if stun_t > 0:
