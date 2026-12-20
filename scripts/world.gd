@@ -30,6 +30,9 @@ var dmg_tag := ""              # 지금 들어가는 피해의 출처 (Q·W·E·
 var meter: Dictionary = {}      # 출처 → [이름, 피해 합, 색]
 var mlog: Array = []            # [시간, 피해] 최근 5초 → 초당 피해
 var _mfight := -99.0
+## 피해 집계 계속 켜 두기 (false = 10초 동안 아무도 안 때리면 비워요). 피해 집계 창 아래 버튼으로 바꾸고 설정 파일에 남겨요
+static var meter_keep := false
+static var _mk_loaded := false
 var act_elites := 0             # 이번 막에 잡은 엘리트 수 (정산 줄)
 var _seen_elite := false
 var _camp_fx: Node2D = null
@@ -101,6 +104,7 @@ const OUTLINE := {
 
 
 func _ready() -> void:
+	meter_keep_load()
 	# 새 장면은 절대 멈춘 채로 시작하지 않아요: 마을의 증강 창이 로딩 화면 뒤에서 게임을 멈춘 채로 넘어오면
 	# 막에서는 아무것도 움직이지 않고 창도 안 떠서 화면이 굳어 버렸어요 (0.1.3 웹판 버그)
 	get_tree().paused = false
@@ -1119,11 +1123,37 @@ func meter_add(src: Node, d: float) -> void:
 
 ## 피해 집계 정리: 5초 지난 기록 버리기, 10초 쉬면 비우기
 func _meter_tick() -> void:
-	if not meter.is_empty() and time - _mfight > 10.0:
+	if not meter_keep and not meter.is_empty() and time - _mfight > 10.0:
 		meter.clear()
 		mlog.clear()
 	while not mlog.is_empty() and time - float(mlog[0][0]) > 5.0:
 		mlog.pop_front()
+
+
+## 피해 집계 계속 켜 두기 켜고 끄기 (설정 파일에 남겨요)
+func meter_keep_toggle() -> void:
+	meter_keep = not meter_keep
+	_mfight = time
+	if OS.get_environment("AE_TEST") == "1":   # 시험 실행은 설정 파일을 건드리지 않아요
+		return
+	var cf := ConfigFile.new()
+	cf.load(Meta.LAST)
+	cf.set_value("ui", "meter_keep", meter_keep)
+	cf.save(Meta.LAST)
+
+
+static func meter_keep_load() -> void:
+	if _mk_loaded:
+		return
+	_mk_loaded = true
+	var cf := ConfigFile.new()
+	if cf.load(Meta.LAST) == OK:
+		meter_keep = bool(cf.get_value("ui", "meter_keep", false))
+
+
+func meter_reset() -> void:
+	meter.clear()
+	mlog.clear()
 
 
 func meter_dps() -> float:
@@ -1422,7 +1452,13 @@ func near_interact() -> Dictionary:
 
 func g_hint() -> String:
 	var a := near_interact()
-	if a.is_empty():
+	if a.is_empty():   # G 를 눌렀을 때와 같은 순서 (휴대폰 G 버튼도 이 글이 있을 때만 보여요)
+		if player != null and camp_fire != Vector2.INF and player.position.distance_to(camp_fire) < FIRE_R:
+			if camp_uses >= CAMP_MAX:
+				return "모닥불이 다 타 버렸어요"
+			return "모닥불 쉬기 (체력·마나 회복, %d번 남음)" % (CAMP_MAX - camp_uses)
+		if player != null and portal_pos != Vector2.INF and player.position.distance_to(portal_pos) < 160:
+			return "포털로 들어가기"
 		if camp_offer and _tp_t < 0:
 			return "보스 앞 모닥불로 이동하시겠습니까?"
 		return ""

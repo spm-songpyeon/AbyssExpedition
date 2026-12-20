@@ -17,7 +17,7 @@ const BTN := {
 	"q": ["skill_q", 42.0, 0, "Q"], "w": ["skill_w", 42.0, 1, "W"], "e": ["skill_e", 42.0, 2, "E"], "r": ["skill_r", 46.0, 3, "R"],
 	"d": ["spell_d", 32.0, 4, "D"], "f": ["spell_f", 32.0, 5, "F"],
 	"p1": ["potion_hp", 28.0, 6, "1"], "p2": ["potion_mp", 28.0, 7, "2"],
-	"atk": ["basic_attack", 40.0, -1, "공격"],
+	"atk": ["basic_attack", 60.0, -1, "공격"],
 	"g": ["interact", 40.0, -1, "G"],
 	"menu": ["pause", 24.0, -1, "Ⅱ"], "bag": ["bag", 24.0, -1, "가방"], "chat": ["", 24.0, -1, "채팅"],
 	"shop": ["shop", 24.0, -1, "상점"], "map": ["", 24.0, -1, "지도"], "camp": ["camp_tp", 24.0, -1, "모닥불"],
@@ -35,23 +35,24 @@ func setup(h: Node) -> void:
 func _layout() -> Dictionary:
 	var s := size
 	var out := {}
-	var R := Vector2(s.x - 96, s.y - 214)           # 큰 스킬 묶음의 가운데
-	out.r = R
-	out.q = R + Vector2(-128, 40)
-	out.w = R + Vector2(-112, -74)
-	out.e = R + Vector2(-14, -122)
+	# 모바일 롤처럼: 맨 오른쪽 아래에 큰 기본 공격, 스킬은 그 위·왼쪽에 부채꼴로 (아래 체력·스킬 막대와 안 겹치게)
+	var A := Vector2(s.x - 100, s.y - 100)          # 기본 공격 (누르면 그 자리에 멈춰서 가까운 적을 쳐요)
+	out.atk = A
+	out.q = A + Vector2(-146, -62)
+	out.w = A + Vector2(-112, -170)
+	out.e = A + Vector2(-10, -176)
+	out.r = A + Vector2(-250, -110)
 	if Player.SPELLS_ON:
-		out.d = R + Vector2(-226, 70)
-		out.f = R + Vector2(-216, -12)
+		out.d = A + Vector2(-356, -70)
+		out.f = A + Vector2(-346, -160)
 		# 물약: 스펠(D·F) 위쪽 (엄지가 스킬 쪽에 있을 때 바로 누르게)
-		out.p1 = R + Vector2(-246, -92)
-		out.p2 = R + Vector2(-182, -140)
+		out.p1 = A + Vector2(-300, -250)
+		out.p2 = A + Vector2(-210, -260)
 	else:   # 스펠을 빼서 물약이 그 자리로
-		out.p1 = R + Vector2(-226, 70)
-		out.p2 = R + Vector2(-216, -12)
-	out.atk = R + Vector2(-318, 34)   # 기본 공격: 누르면 그 자리에 멈춰서 가까운 적을 쳐요
-	if hud.world.g_hint() != "":
-		out.g = R + Vector2(-306, -84)
+		out.p1 = A + Vector2(-356, -70)
+		out.p2 = A + Vector2(-346, -160)
+	if hud.world.g_hint() != "":   # G: 모닥불·제단·상자·포털 (PC 의 G 키)
+		out.g = A + Vector2(-90, -290)
 	out.menu = Vector2(s.x - 34, 230)
 	out.bag = Vector2(s.x - 34, 284)
 	# 상점 버튼: 마을에서, 또는 필드 던전에서는 상점(대장간) 가까이(160) 갔을 때만
@@ -241,7 +242,7 @@ func _draw() -> void:
 			if ready_ and slot < 4:
 				_txt(c + Vector2(-r * 0.62, -r * 0.5), str(BTN[k][3]), 12, Color(1, 0.9, 0.6))
 		else:
-			_txt(c + Vector2(0, 6 if r > 30 else 5), str(BTN[k][3]), 20 if r > 30 else 12, Color(1, 0.92, 0.75))
+			_txt(c + Vector2(0, (9 if r > 50 else 6) if r > 30 else 5), str(BTN[k][3]), (26 if r > 50 else 20) if r > 30 else 12, Color(1, 0.92, 0.75))
 		draw_arc(c, r, 0, TAU, 40, Color(0.95, 0.76, 0.31, 0.95 if lit else (0.75 if ready_ else 0.35)), 2.5, true)
 	# G 버튼 설명
 	if lay.has("g"):

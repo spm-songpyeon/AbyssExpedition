@@ -190,6 +190,14 @@ func _input(ev: InputEvent) -> void:
 			map_open = false
 			get_viewport().set_input_as_handled()
 	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:
+		if not map_open and _meter_keep_r.has_point(ev.position):   # 피해 집계: 계속 켜기 켜고 끄기
+			world.meter_keep_toggle()
+			get_viewport().set_input_as_handled()
+			return
+		if not map_open and _meter_clr_r.has_point(ev.position):   # 피해 집계: 비우기
+			world.meter_reset()
+			get_viewport().set_input_as_handled()
+			return
 		if map_open:
 			map_open = false
 			get_viewport().set_input_as_handled()
@@ -535,8 +543,14 @@ func _minimap() -> void:
 
 
 ## 피해 집계 표 (웹판 #meter): 용병 목록 아래. 출처마다 막대·이름·피해·비율, 위에 최근 5초 초당 피해
+var _meter_keep_r := Rect2()   # 피해 집계: 계속 켜기 버튼
+var _meter_clr_r := Rect2()    # 피해 집계: 초기화 버튼
+
+
 func _meter() -> void:
 	var m: Dictionary = world.meter
+	_meter_keep_r = Rect2()
+	_meter_clr_r = Rect2()
 	if m.is_empty():
 		return
 	var rows: Array = m.values()
@@ -545,7 +559,7 @@ func _meter() -> void:
 	for r in rows:
 		tot += r[1]
 	var y: float = 90.0 + (_frames_h + 8.0 if _frames_h > 0 else 0.0)   # 파티원·용병 창 아래
-	var h := 30 + rows.size() * 20
+	var h := 30 + rows.size() * 20 + 28
 	_panel(Rect2(14, y, 240, h))
 	_txt(Vector2(24, y + 19), "피해 집계", 13, GOLD)
 	var ds := "%s DPS" % _fmt(world.meter_dps())
@@ -561,6 +575,16 @@ func _meter() -> void:
 		var vw := font_r.get_string_size(vs, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x
 		_txt(Vector2(244 - vw, ry + 13), vs, 12, Color(0.75, 0.72, 0.68), font_r)
 		ry += 20
+	# 아래 버튼: 계속 켜기 (끄면 10초 동안 안 때리면 사라져요) · 초기화
+	var keep: bool = world.meter_keep
+	_meter_keep_r = Rect2(20, ry + 3, 150, 22)
+	_meter_clr_r = Rect2(176, ry + 3, 72, 22)
+	canvas.draw_rect(_meter_keep_r, Color(0.35, 0.28, 0.12, 0.85) if keep else Color(0.12, 0.11, 0.1, 0.85))
+	canvas.draw_rect(_meter_keep_r, Color(GOLD.r, GOLD.g, GOLD.b, 0.9 if keep else 0.45), false, 1.0)
+	_txt(_meter_keep_r.position + Vector2(8, 16), ("계속 켜 둠: 켬" if keep else "계속 켜 둠: 끔 (10초)"), 12, GOLD if keep else Color(0.8, 0.76, 0.7))
+	canvas.draw_rect(_meter_clr_r, Color(0.12, 0.11, 0.1, 0.85))
+	canvas.draw_rect(_meter_clr_r, Color(GOLD.r, GOLD.g, GOLD.b, 0.45), false, 1.0)
+	_txt(_meter_clr_r.position + Vector2(16, 16), "초기화", 12, Color(0.8, 0.76, 0.7))
 
 
 func _fmt(v: float) -> String:
