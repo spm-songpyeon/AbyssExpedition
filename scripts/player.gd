@@ -964,6 +964,8 @@ func cast(i: int, aim: Vector2) -> void:
 		Net.anim(1, i)
 	world.dmg_tag = "QWER"[i] if i < 4 else ""
 	var b0 := buff.duplicate()
+	if mf:
+		mf.before_cast(i)
 	skills.casting = true
 	skills.cast(i, aim)
 	skills.casting = false

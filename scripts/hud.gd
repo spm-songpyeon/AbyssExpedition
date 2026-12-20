@@ -711,6 +711,9 @@ func _buff_bar(p: Player, r: Rect2) -> void:
 	if t == null:
 		return
 	var lst: Array = p.buff_list()
+	if p.mf and Game.myth != "":   # 신화 효과: 신화 아이템 그림으로 ["myth", 남은 초, 스택, 이름, 설명]
+		for m in p.mf.show_list():
+			lst.append(["myth", float(m[2]), int(m[3]), str(m[0]), str(m[1])])
 	var sz := 28.0
 	var ng := 0   # 좋은 것: 체력바 위
 	var nb := 0   # 나쁜 것(디버프): 주문(D·F) 칸 위
@@ -719,7 +722,7 @@ func _buff_bar(p: Player, r: Rect2) -> void:
 	for i in lst.size():
 		var e: Array = lst[i]
 		var key := str(e[0])
-		var good: bool = Buffs.DEF[key][2]
+		var good: bool = true if key == "myth" else Buffs.DEF[key][2]
 		var br: Rect2
 		if good:
 			if ng >= 7:
@@ -733,8 +736,14 @@ func _buff_bar(p: Player, r: Rect2) -> void:
 			nb += 1
 		_buff_good = ng
 		_buff_bad = nb
-		canvas.draw_rect(br.grow(1.5), Color(0.35, 0.8, 0.45) if good else Color(0.95, 0.3, 0.25))
-		canvas.draw_texture_rect_region(t, br, Buffs.region(key))
+		if key == "myth":   # 신화: 주황 테두리 + 신화 아이템 그림
+			canvas.draw_rect(br.grow(1.5), Color(1, 0.55, 0.15))
+			var mt: Texture2D = DB.item_icon(Game.myth)
+			if mt:
+				canvas.draw_texture_rect(mt, br, false)
+		else:
+			canvas.draw_rect(br.grow(1.5), Color(0.35, 0.8, 0.45) if good else Color(0.95, 0.3, 0.25))
+			canvas.draw_texture_rect_region(t, br, Buffs.region(key))
 		var left := float(e[1])
 		if left >= 0.0:
 			_txt_c(br.position + Vector2(sz / 2, sz + 13), ("%.1f" % left) if left < 10.0 else str(int(left)), 11, Color(0.95, 0.92, 0.85), font_r)
@@ -931,14 +940,14 @@ func _tip_text(p: Player, i: int) -> String:
 		if i - 200 >= _buff_rects.size():
 			return ""
 		var e: Array = _buff_rects[i - 200][1]
-		var d: Array = Buffs.DEF[str(e[0])]
+		var d: Array = [str(e[3]), str(e[4]), true] if str(e[0]) == "myth" else Buffs.DEF[str(e[0])]
 		var extra := ""
 		if float(e[1]) >= 0.0:
 			extra += "  [color=#9c958a]%.1f초[/color]" % float(e[1])
 		if int(e[2]) > 1:
 			extra += "  [color=#f2c14e]%s %d[/color]" % ["양" if str(e[0]) == "shield" else "스택", int(e[2])]
 		return "[b][color=%s]%s[/color][/b]%s
-[color=#cfc6b4]%s[/color]" % ["#8fe39a" if d[2] else "#ff7a6e", d[0], extra, d[1]]
+[color=#cfc6b4]%s[/color]" % [("#ffa64a" if str(e[0]) == "myth" else "#8fe39a") if d[2] else "#ff7a6e", d[0], extra, d[1]]
 	if i >= 100:   # 장비 칸
 		var k := i - 100
 		if k == Game.inv_cap():
