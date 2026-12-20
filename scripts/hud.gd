@@ -456,6 +456,21 @@ func _mm(p: Vector2) -> Vector2:
 	return _mm_o + (p / Dungeon.TILE - _mm_c0) * _mm_k
 
 
+const MM_K := 3.0              # 미니맵: 한 칸 = 3픽셀 (내 둘레 약 63×47칸)
+var _mm_in_r := Rect2()        # 미니맵 안쪽 (표시를 이 안에만 그려요)
+
+
+## 미니맵 안에 들어오는 자리인가
+func _mm_ok(q: Vector2) -> bool:
+	return _mm_in_r.grow(-2).has_point(q)
+
+
+## 미니맵 밖이면 가장자리로 붙여요 (보스·포털 방향 표시)
+func _mm_edge(q: Vector2) -> Vector2:
+	var b := _mm_in_r.grow(-6)
+	return Vector2(clampf(q.x, b.position.x, b.end.x), clampf(q.y, b.position.y, b.end.y))
+
+
 ## 미니맵 위치 → 월드 위치
 func mm_world(q: Vector2) -> Vector2:
 	return ((q - _mm_o) / _mm_k + _mm_c0) * Dungeon.TILE
@@ -477,13 +492,16 @@ func _minimap() -> void:
 			_mm_tex = ImageTexture.create_from_image(world.mm_img)
 		else:
 			_mm_tex.update(world.mm_img)
-	var box: Rect2i = world.mm_box
+	# 디아블로·POE 처럼: 내 캐릭터가 늘 가운데, 둘레만 크게 (전체는 M 큰 지도)
 	var inner := r.grow(-5)
-	_mm_k = minf(inner.size.x / box.size.x, inner.size.y / box.size.y)
-	_mm_c0 = Vector2(box.position)
-	_mm_o = inner.position + (inner.size - Vector2(box.size) * _mm_k) / 2
-	if _mm_tex:
-		canvas.draw_texture_rect_region(_mm_tex, Rect2(_mm_o, Vector2(box.size) * _mm_k), Rect2(box), Color(1, 1, 1, 0.92))
+	_mm_in_r = inner
+	_mm_k = MM_K
+	_mm_c0 = world.player.position / Dungeon.TILE - inner.size / (2.0 * _mm_k)
+	_mm_o = inner.position
+	if _mm_tex:   # 그림 밖으로 나가는 부분은 잘라서 그려요
+		var src := Rect2(_mm_c0, inner.size / _mm_k).intersection(Rect2(Vector2.ZERO, Vector2(d.w, d.h)))
+		if src.size.x > 0 and src.size.y > 0:
+			canvas.draw_texture_rect_region(_mm_tex, Rect2(_mm(src.position * Dungeon.TILE), src.size * _mm_k), src, Color(1, 1, 1, 0.92))
 	var seen_at := func(pos: Vector2) -> bool:
 		var c := d.cell_of(pos)
 		return c.x >= 0 and c.y >= 0 and c.x < d.w and c.y < d.h and world.seen[c.y * d.w + c.x] == 1
@@ -492,6 +510,8 @@ func _minimap() -> void:
 		if e.dead or e.dummy or not e.visible or not seen_at.call(e.position):
 			continue
 		var q := _mm(e.position)
+		if not _mm_ok(q):
+			continue
 		if e.boss != "":
 			canvas.draw_circle(q, 3.6, Color(0.1, 0.02, 0.02))
 			canvas.draw_circle(q, 2.8, Color(1, 0.55, 0.15))
@@ -500,15 +520,15 @@ func _minimap() -> void:
 		else:
 			canvas.draw_rect(Rect2(q - Vector2(1.2, 1.2), Vector2(2.4, 2.4)), Color(1, 0.25, 0.22))
 	if world.portal_pos != Vector2.INF:
-		canvas.draw_circle(_mm(world.portal_pos), 3, Color(0.6, 0.9, 1))
-	if world.camp_fire != Vector2.INF and seen_at.call(world.camp_fire):
+		canvas.draw_circle(_mm_edge(_mm(world.portal_pos)), 3, Color(0.6, 0.9, 1))
+	if world.camp_fire != Vector2.INF and seen_at.call(world.camp_fire) and _mm_ok(_mm(world.camp_fire)):
 		canvas.draw_circle(_mm(world.camp_fire), 2.6, Color(1, 0.55, 0.2))
-	if world.town_npc != Vector2.INF and seen_at.call(world.town_npc):
+	if world.town_npc != Vector2.INF and seen_at.call(world.town_npc) and _mm_ok(_mm(world.town_npc)):
 		canvas.draw_rect(Rect2(_mm(world.town_npc) - Vector2(2.5, 2.5), Vector2(5, 5)), GOLD)
 	# 중간 보스를 잡아 길이 열리면: 보스방 자리에 깜빡이는 보스 표시 (보스를 잡을 때까지)
 	var bp: Vector2 = world.boss_mark()
 	if bp != Vector2.INF:
-		var q := _mm(bp)
+		var q := _mm_edge(_mm(bp))
 		var a := 0.55 + 0.45 * sin(world.time * 5.0)
 		canvas.draw_circle(q, 7.0, Color(1, 0.25, 0.2, 0.25 * a))
 		canvas.draw_circle(q, 4.5, Color(0.1, 0.02, 0.02, 0.9))
@@ -520,6 +540,8 @@ func _minimap() -> void:
 		if it.used or not str(it.kind) in ["altar", "salt", "chest"] or not seen_at.call(it.pos):
 			continue
 		var q2: Vector2 = _mm(it.pos)
+		if not _mm_ok(q2):
+			continue
 		if str(it.kind) == "chest":
 			canvas.draw_rect(Rect2(q2 - Vector2(2.5, 2), Vector2(5, 4)), Color(0.95, 0.75, 0.3))
 		else:
@@ -534,7 +556,7 @@ func _minimap() -> void:
 	# 파티원 (멀티): 초록 점 + 테두리
 	for g in world.others.values():
 		if is_instance_valid(g) and g.visible:
-			var gq: Vector2 = _mm(g.position)
+			var gq: Vector2 = _mm_edge(_mm(g.position))
 			canvas.draw_circle(gq, 3.4, Color(0.05, 0.15, 0.05))
 			canvas.draw_circle(gq, 2.6, Color(0.4, 1, 0.45) if not g.dead else Color(0.5, 0.5, 0.55))
 	var pc := _mm(world.player.position)

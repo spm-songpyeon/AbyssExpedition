@@ -2170,12 +2170,16 @@ func _reveal_at(pos: Vector2) -> void:
 				var i := q.y * dungeon.w + q.x
 				if seen[i] == 0:
 					seen[i] = 1
-					if mm_img and dungeon.grid[i] == 1:
-						mm_img.set_pixel(q.x, q.y, MM_SEEN)
-						mm_dirty = true
+					if mm_img:
+						if dungeon.grid[i] == 1:
+							mm_img.set_pixel(q.x, q.y, MM_SEEN)
+							mm_dirty = true
+						elif _mm_is_edge(q.x, q.y):
+							mm_img.set_pixel(q.x, q.y, MM_EDGE)
+							mm_dirty = true
 
 
-## 미니맵 그림 (스타크래프트처럼 맵 전체 모양이 처음부터 보여요): 안 가 본 바닥은 어둡게, 가 본 바닥은 밝게, 벽 가장자리는 진하게
+## 미니맵 그림 (디아블로·POE 처럼): 가 본 곳만 그려요. 가 본 바닥은 밝게, 벽 가장자리는 진하게, 안 가 본 곳은 비워 둬요
 const MM_DARK := Color(0.24, 0.22, 0.23, 1)
 const MM_SEEN := Color(0.66, 0.6, 0.5, 1)
 const MM_EDGE := Color(0.09, 0.08, 0.09, 1)
@@ -2195,15 +2199,23 @@ func mm_build() -> void:
 		for x in d.w:
 			var i := y * d.w + x
 			if d.grid[i] == 1:
-				mm_img.set_pixel(x, y, MM_SEEN if seen[i] == 1 else MM_DARK)
+				if seen[i] == 1:
+					mm_img.set_pixel(x, y, MM_SEEN)
 				x0 = mini(x0, x)
 				y0 = mini(y0, y)
 				x1 = maxi(x1, x)
 				y1 = maxi(y1, y)
-			elif (x > 0 and d.grid[i - 1] == 1) or (x < d.w - 1 and d.grid[i + 1] == 1) or (y > 0 and d.grid[i - d.w] == 1) or (y < d.h - 1 and d.grid[i + d.w] == 1):
+			elif seen[i] == 1 and _mm_is_edge(x, y):
 				mm_img.set_pixel(x, y, MM_EDGE)
 	mm_box = Rect2i(x0 - 1, y0 - 1, x1 - x0 + 3, y1 - y0 + 3) if x1 >= x0 else Rect2i(0, 0, d.w, d.h)
 	mm_dirty = true
+
+
+## 벽 칸인데 옆(상하좌우)에 바닥이 있으면 가장자리
+func _mm_is_edge(x: int, y: int) -> bool:
+	var d := dungeon
+	var i := y * d.w + x
+	return (x > 0 and d.grid[i - 1] == 1) or (x < d.w - 1 and d.grid[i + 1] == 1) or (y > 0 and d.grid[i - d.w] == 1) or (y < d.h - 1 and d.grid[i + d.w] == 1)
 
 
 func _portal_color() -> Color:
