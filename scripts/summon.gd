@@ -4,7 +4,7 @@ extends Node2D
 ## 강령술사 소환수는 언데드라 성기사·성직자의 신성 효과(회복·보호막·무적)를 받지 않아요.
 ## 해골 궁수·지옥불 정령은 체력이 있어서 적이 노리고 때려요 (기본 체력 + 주인 최대 체력 × hp_k, 방어력은 주인의 60%).
 ## 밴시·포탑은 무적이라 적이 노리지 않아요. 체력이 다 되거나, 시간이 다 되거나, 맵을 떠나면 사라져요.
-## 벽: 벽 너머 적은 노리지 않고, 막히면 길을 찾아 돌아가요. 벽에 끼면 주인 곁으로 불러와요.
+## 벽: 벽 너머 적은 노리지 않고, 막히면 길을 찾아 돌아가요. 벽에 끼면 주인 곁으로 불러와요. (밴시는 벽을 뚫고 다니고 벽 너머도 공격해요)
 
 var world: Node
 var kind := "skel"
@@ -90,7 +90,7 @@ var _safe := Vector2.INF   # 벽 속 막기: 마지막으로 바닥이었던 자
 
 func _physics_process(dt: float) -> void:
 	_t += dt
-	if not puppet and world and world.dungeon:
+	if not puppet and world and world.dungeon and kind != "banshee":   # 밴시는 유령이라 벽을 뚫고 다녀요
 		_safe = world.dungeon.keep_out(self, _safe)
 	_mv = _lx != Vector2.INF and position.distance_to(_lx) > 0.25
 	if _mv and position.distance_to(_lx) < 60:
@@ -138,7 +138,7 @@ func _physics_process(dt: float) -> void:
 	var tgt := _pick_target()
 	if free_ai:
 		_free_move(dt, tgt, p)
-	elif orbit > 0:
+	elif orbit > 0:   # 밴시: 벽을 뚫고 주인 둘레를 돌아요 (벽 검사 없이 바로 옮겨요)
 		_ang += dt * 1.6
 		position = position.lerp(p.position + Vector2(cos(_ang), sin(_ang) * 0.7) * orbit, minf(1.0, dt * 6.0))
 	elif not still:
@@ -234,8 +234,10 @@ func _follow_jump(p: Node2D) -> void:
 	FX.burst(world.fx_layer, position, col, 8, 90)
 
 
-## 벽 너머가 아닌지 (아주 가까우면 그냥 보여요)
+## 벽 너머가 아닌지 (아주 가까우면 그냥 보여요). 밴시는 유령이라 벽 너머도 보고 공격해요
 func _sees(e: Node2D) -> bool:
+	if kind == "banshee":
+		return true
 	return position.distance_to(e.position) < 40 or world.dungeon.line_clear(position, e.position)
 
 
@@ -341,6 +343,8 @@ func _attack(e: Node2D) -> void:
 	elif kind == "banshee" and SheetFX.has("nec_banshee_hit"):   # 밴시: 유령이 퍼져요
 		pr.hit_fx = "nec_banshee_hit"
 		pr.hit_fx_r = 36.0
+	if kind == "banshee":   # 밴시 공격은 벽을 뚫고 날아가요
+		pr.ghost = true
 	pr.crit_ok = false
 	var sv := _src()
 	var dm: float = pr.dmg

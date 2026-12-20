@@ -30,6 +30,7 @@ var debuff_v := 0.0
 var hit_fx := ""           # 맞을 때 터지는 그림 (art/fx/<이름>.png) · hit_fx_r: 그 크기 (반경)
 var hit_fx_r := 40.0
 var pat := false           # 5막 추위: 보스 패턴·엘리트 난사 탄이면 true
+var ghost := false         # 벽을 뚫고 날아가요 (밴시)
 var tag := ""              # 피해 집계 꼬리표 (만들 때의 world.dmg_tag: Q·W·E·R, 비면 기본 공격)
 
 var _dist := 0.0
@@ -82,7 +83,7 @@ func _physics_process(dt: float) -> void:
 			return
 		queue_redraw()
 		return
-	if _dist > max_dist or not world.dungeon.walkable(position):
+	if _dist > max_dist or (not ghost and not world.dungeon.walkable(position)):
 		_burn()
 		if on_end.is_valid():
 			on_end.call(position)
