@@ -1281,7 +1281,9 @@ func close_runes() -> void:
 		_rune_cb.call()
 
 
+var _boon_cur: Array = []   # 지금 축복 창 카드 (다른 창 연출에 가려지면 다시 보여 줘요)
 func _fill_boons(cards: Array) -> void:
+	_boon_cur = cards
 	_fx_cards = []
 	for ch in _boon_box.get_children():
 		ch.queue_free()
@@ -1718,7 +1720,9 @@ func _fx_pick(btn: Button, kind: String, id: String, title: String) -> void:
 		return
 	_fx_busy = true
 	var tint := AUG_TINT if kind == "aug" else BOON_TINT
-	var others := _fx_now.filter(func(c): return c != btn and is_instance_valid(c))
+	# 고르지 않은 카드는 같은 창의 것만 (멀티: 증강 창과 축복 창이 함께 열려 있을 수 있어요)
+	var box: Node = _aug_box if kind == "aug" else _boon_box
+	var others := _fx_now.filter(func(c): return c != btn and is_instance_valid(c) and box.is_ancestor_of(c))
 	var target: Vector2 = world.player.get_global_transform_with_canvas().origin if world and world.player else get_viewport().get_visible_rect().get_center()
 	_fx.outro(btn, others, tint, target, func():
 		_fx_busy = false
@@ -1726,6 +1730,11 @@ func _fx_pick(btn: Button, kind: String, id: String, title: String) -> void:
 			pick_aug(id)
 		else:
 			pick_boon(id)
+		# 다른 창이 아직 열려 있으면 그 카드 연출이 끊겼을 수 있어서 다시 보여 줘요
+		if kind == "aug" and boons_open() and not _boon_cur.is_empty():
+			_fill_boons(_boon_cur)
+		elif kind == "boon" and _aug.visible:
+			_fill_augs()
 		if _fx and world and world.player:
 			_fx.after(world.player, tint, title))
 
