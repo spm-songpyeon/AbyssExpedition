@@ -1042,6 +1042,7 @@ func _act_clear() -> void:
 	if cleared:
 		return
 	cleared = true
+	_aorb_pos = boss_ref.position if is_instance_valid(boss_ref) else player.position   # 막 돌파 축복의 정수가 떨어질 자리
 	var last := Game.act + 1 >= Game.acts_total()
 	Game.act += 1
 	Game.badge += 10
@@ -1496,6 +1497,9 @@ func _use_interact(a: Dictionary) -> void:
 	if a.kind == "shrine":
 		_use_shrine()
 		return
+	if a.kind == "orb" and a.get("act", false):   # 막 돌파 정수: 나만 (다른 사람에게 안 퍼져요)
+		_use_act_orb(a)
+		return
 	_use_altar(a, false)
 
 
@@ -1540,8 +1544,7 @@ func _settle(last: bool) -> void:
 	if not last:   # 마지막 막이 아니면: 정산 창 없이 바로 축복 → 다 고르면 마을로 (포털도 열어 둬요)
 		log_msg("%s 임무 완수! 보상 %dG · 마법의 돌 +1" % [_act_short(), tot], Color(1, 0.89, 0.64))
 		log_msg("막 돌파 보상: 아이템 칸이 1칸 늘었습니다! (%d칸)" % Game.inv_cap(), Color(0.95, 0.76, 0.31))
-		_open_town_portal()
-		hud.show_boons("막을 돌파한 보상", _boons_done)
+		_drop_act_orb()   # 축복 창 대신 축복의 정수: G로 먹으면 축복을 골라요. 모두 고르면 5초 뒤 마을로
 		return
 	hud.show_settle(_act_short() + " 임무 완수!", sub, rows, tot, int(floor(Game.badge * Game.badge_mul())), _after_settle.bind(last))
 	if not last:
@@ -1562,14 +1565,46 @@ func _after_settle(last: bool) -> void:
 	hud.show_boons("막을 돌파한 보상", _open_town_portal)
 
 
-## 막 돌파 축복을 다 고름 → 혼자면 바로 마을로. 멀티면 방장이 모두 고를 때까지 (최대 20초) 기다렸다가 다 함께
+## 막 돌파 축복의 정수: 막 보스가 죽은 자리에 떨어져요. 사람마다 자기 것을 G로 먹어요 (용병은 없음)
+var _aorb_pos := Vector2.INF
+func _drop_act_orb() -> void:
+	var p := _aorb_pos if _aorb_pos != Vector2.INF else player.position
+	if not dungeon.walkable(p):
+		p = dungeon.near_walkable(p)
+	interacts.append({"pos": p, "kind": "orb", "act": true, "used": false, "t0": time})
+	hud.banner("축복의 정수", "막 보스가 축복의 정수를 떨어뜨렸습니다 (G)")
+	log_msg("막 보스가 축복의 정수를 떨어뜨렸습니다. 다가가서 G를 누르면 축복을 골라요.", Color(0.8, 0.7, 1))
+	if Net.online:
+		log_msg("모두 축복을 고르면 5초 뒤 다 함께 마을로 이동해요", Color(0.6, 0.85, 1))
+
+
+func _use_act_orb(a: Dictionary) -> void:
+	a.used = true
+	FX.burst(fx_layer, a.pos, Color(0.8, 0.6, 1), 24, 200)
+	hud.show_boons("막을 돌파한 보상", _boons_done)
+	if Net.online:   # 멀티는 안 멈춰서 고르는 동안 무적
+		_chest_pick = true
+
+
+## 5초 뒤 마을로 (모두 다 골랐을 때)
+var _town_soon := false
+func _town_in_5() -> void:
+	if _town_soon or _leaving:
+		return
+	_town_soon = true
+	hud.banner("마을로 이동", "5초 뒤 마을로 이동합니다")
+	log_msg("모두 축복을 골랐어요. 5초 뒤 마을로 이동합니다.", Color(0.6, 0.85, 1))
+	if not Net.online or Net.is_host:
+		get_tree().create_timer(5.0, false).timeout.connect(_go_town)
+
+
+## 막 돌파 축복을 다 고름 → 혼자면 5초 뒤 마을로. 멀티면 방장이 모두 고를 때까지 기다렸다가 5초 뒤 다 함께
 func _boons_done() -> void:
 	if not Net.online:
-		_go_town()
+		_town_in_5()
 		return
 	if Net.is_host:
 		_town_ready[Net.me] = true
-		_town_wait = 20.0
 		log_msg("동료들이 축복을 다 고르면 마을로 이동해요", Color(0.6, 0.85, 1))
 		_town_check()
 	else:
@@ -1583,7 +1618,8 @@ func _town_check() -> void:
 	for pid in others.keys():
 		if not _town_ready.has(pid):
 			return
-	_go_town()
+	Net.wev("tgo", [])   # 모두에게 "5초 뒤 이동" 안내
+	_town_in_5()
 
 
 func _go_town() -> void:
@@ -3037,7 +3073,7 @@ func make_cp() -> Dictionary:
 	var orbs: Array = []
 	for i in range(_n_built, interacts.size()):
 		var a: Dictionary = interacts[i]
-		if str(a.kind) == "orb" and not a.used:
+		if str(a.kind) == "orb" and not a.used and not a.get("act", false):
 			orbs.append([a.pos.x, a.pos.y])
 	return {"act": Game.act, "x": player.position.x, "y": player.position.y,
 		"hp": player.hp / float(player.stats.hp), "mp": player.mp / float(player.stats.mp),
@@ -3518,6 +3554,8 @@ func net_wev(kind: String, a: Array, peer: int) -> void:
 		"tready":   # 동료가 막 돌파 축복을 다 고름 (방장이 받아요)
 			_town_ready[peer] = true
 			_town_check()
+		"tgo":   # 방장: 모두 골랐어요 → 5초 뒤 이동 (이동은 방장 포털이 다 함께)
+			_town_in_5()
 		"seal":   # 다른 사람이 보스·중간보스 방에 들어가 닫힘 → 나도 데려가요
 			if seal.is_empty():
 				_seal_close(str(a[0]), false)
