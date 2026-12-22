@@ -8,6 +8,7 @@ const DIM := Color(0.8, 0.75, 0.65)
 const PANEL_BG := Color(0.07, 0.06, 0.05, 0.88)
 const EDGE := Color(0.55, 0.45, 0.3, 0.9)
 const PORT := 24680
+const PatchWin = preload("res://scripts/patch_win.gd")
 
 var font: Font
 var font_r: Font
@@ -123,15 +124,16 @@ func _build_main() -> Control:
 	box.add_child(_big_btn("멀티플레이", "방 코드로 친구와 함께 (최대 4명)", func(): show_screen("multi")))
 	var low := HBoxContainer.new()   # 작은 버튼은 한 줄로 (조작은 설정 안에)
 	low.alignment = BoxContainer.ALIGNMENT_CENTER
-	low.add_theme_constant_override("separation", 10)
+	low.add_theme_constant_override("separation", 8)
 	low.add_child(_small_btn("우편함", func(): MailWin.open(self)))   # PC판도: GitHub 우편·쿠폰
+	low.add_child(_small_btn("패치노트", func(): PatchWin.open(self)))
 	low.add_child(_small_btn("설정", func(): SoundWin.open(self)))
 	if not Web.on:   # 브라우저에서는 끌 수 없어요
 		var q := _small_btn("게임 종료", func(): get_tree().quit())
 		q.add_theme_color_override("font_color", Color(0.9, 0.6, 0.55))
 		low.add_child(q)
 	for b in low.get_children():
-		b.custom_minimum_size.x = 130
+		b.custom_minimum_size.x = 134 if Web.on else 99   # 큰 버튼과 너비 맞추기 (웹판 3개 · PC판 4개)
 	box.add_child(low)
 	var ver := _label("Godot 버전 · 시험판 %s" % ProjectSettings.get_setting("application/config/version", ""), 13, Color(0.7, 0.66, 0.6), false)
 	ver.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
