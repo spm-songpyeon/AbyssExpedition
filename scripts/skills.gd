@@ -1,5 +1,6 @@
 class_name Skills
 extends Node
+const Height = preload("res://scripts/height.gd")   # class_name 을 쓰면 PC판 뼈대가 바뀌어서 이렇게 불러요
 
 ## 영웅 스킬 80칸 + 빌드 패시브의 "스킬 쪽" 동작.
 ## 숫자(재사용·마나·피해 공식)는 data/builds.json, 움직임은 여기. 스킬은 id 로 찾아요.

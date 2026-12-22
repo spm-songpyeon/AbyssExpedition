@@ -1,5 +1,5 @@
-class_name ObjFX
 extends Node2D
+const ObjFX = preload("res://scripts/obj_fx.gd")   # class_name 을 쓰면 PC판 뼈대가 바뀌어서 이렇게 불러요
 ## 맵에 놓인 물건 그림 (모닥불·축복의 정수·포털·보물상자): art/obj/*.png 여러 칸을 돌려요.
 ## 그림은 tools/sprite/pfx_make.mjs 로 뽑아요 (pixelfx). 칸 정보도 그 도구가 알려 줘요.
 

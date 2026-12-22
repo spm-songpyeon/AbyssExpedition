@@ -1,4 +1,6 @@
 extends Node2D
+const ObjFX = preload("res://scripts/obj_fx.gd")   # class_name 을 쓰면 PC판 뼈대가 바뀌어서 이렇게 불러요
+const Height = preload("res://scripts/height.gd")   # class_name 을 쓰면 PC판 뼈대가 바뀌어서 이렇게 불러요
 ## 한 막(던전 한 층) 또는 마을을 만들고 돌리는 장면.
 
 var dungeon: Dungeon

@@ -1,5 +1,6 @@
 class_name Player
 extends CharacterBody2D
+const Height = preload("res://scripts/height.gd")   # class_name 을 쓰면 PC판 뼈대가 바뀌어서 이렇게 불러요
 ## 플레이어 영웅: 클릭 이동, 자동 평타, QWER 스킬, D·F 주문, 레벨업
 
 signal leveled(lv: int)

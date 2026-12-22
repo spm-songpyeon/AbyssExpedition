@@ -1,5 +1,6 @@
 class_name Summon
 extends Node2D
+const Height = preload("res://scripts/height.gd")   # class_name 을 쓰면 PC판 뼈대가 바뀌어서 이렇게 불러요
 ## 소환수·설치물: 해골 궁수, 밴시, 지옥불 정령, 포탑.
 ## 강령술사 소환수는 언데드라 성기사·성직자의 신성 효과(회복·보호막·무적)를 받지 않아요.
 ## 해골 궁수·지옥불 정령은 체력이 있어서 적이 노리고 때려요 (기본 체력 + 주인 최대 체력 × hp_k, 방어력은 주인의 60%).

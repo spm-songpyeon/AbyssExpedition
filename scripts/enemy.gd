@@ -1,5 +1,6 @@
 class_name Enemy
 extends CharacterBody2D
+const Height = preload("res://scripts/height.gd")   # class_name 을 쓰면 PC판 뼈대가 바뀌어서 이렇게 불러요
 ## 몬스터: 플레이어를 보면 쫓아가서 근접 공격하거나, 거리를 두고 투사체를 쏴요.
 
 var world: Node

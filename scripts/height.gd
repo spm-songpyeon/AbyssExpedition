@@ -1,5 +1,5 @@
-class_name Height
 extends RefCounted
+const Height = preload("res://scripts/height.gd")   # class_name 을 쓰면 PC판 뼈대가 바뀌어서 이렇게 불러요
 ## 높이(Z) 규칙을 모두 모아 둔 곳. 높이가 필요한 것은 여기 함수만 써요 (단·턱·짚라인·벽 거미·날아가는 것…)
 ##
 ## 땅 높이: Field.hz (8px 칸마다 0 · 48 · 96 …). 높은 단 = 48, 계단은 그 사이를 이어요

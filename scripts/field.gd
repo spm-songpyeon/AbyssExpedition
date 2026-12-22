@@ -1,5 +1,6 @@
 class_name Field
 extends RefCounted
+const Height = preload("res://scripts/height.gd")   # class_name 을 쓰면 PC판 뼈대가 바뀌어서 이렇게 불러요
 ## 웹판 "열린 필드" 맵 (reference/web/map-code.js 이식, docs/map-generation.md 참고)
 ## genRooms → openShapes → openMask 순서와 수식을 그대로 옮겼어요.
 ## 좌표 단위는 웹판 월드 픽셀. 마스크는 8px 칸(FC), 1 = 걸을 수 있는 바닥.

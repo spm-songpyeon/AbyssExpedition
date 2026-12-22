@@ -1,5 +1,6 @@
 class_name Merc
 extends CharacterBody2D
+const Height = preload("res://scripts/height.gd")   # class_name 을 쓰면 PC판 뼈대가 바뀌어서 이렇게 불러요
 ## 용병: 마을 대장간 '용병' 탭에서 고용하는 AI 동료 (최대 3명). 웹판 mercNew·mercCalc·updMercs.
 ## 플레이어 레벨을 따라 강해지고, 고른 영웅 빌드의 Q·W·E·R 을 알아서 써요.
 ## 쓰러지면 다음 맵에 들어갈 때 체력 50%로 되살아나요.

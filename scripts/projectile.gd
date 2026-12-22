@@ -1,5 +1,6 @@
 class_name Projectile
 extends Node2D
+const Height = preload("res://scripts/height.gd")   # class_name 을 쓰면 PC판 뼈대가 바뀌어서 이렇게 불러요
 ## 화살·탄환·마법구. 벽에 닿거나 사거리를 넘으면 사라져요.
 
 var world: Node            # World

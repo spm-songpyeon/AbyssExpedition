@@ -1,5 +1,6 @@
 class_name Dungeon
 extends RefCounted
+const Height = preload("res://scripts/height.gd")   # class_name 을 쓰면 PC판 뼈대가 바뀌어서 이렇게 불러요
 ## 방 여러 개를 복도로 이은 던전 격자를 만들어요.
 ## grid 값: 0 = 벽, 1 = 바닥
 

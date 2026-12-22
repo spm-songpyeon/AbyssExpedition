@@ -1,4 +1,5 @@
 extends Node2D
+const Height = preload("res://scripts/height.gd")   # class_name 을 쓰면 PC판 뼈대가 바뀌어서 이렇게 불러요
 ## 높은 단에 딸린 것들: 짚라인 · 벽에 매달려 있다가 내려오는 거미. 높이 규칙 자체는 scripts/height.gd
 ## 자리는 모두 원정 시드로 정해서 멀티에서도 같은 자리예요
 
