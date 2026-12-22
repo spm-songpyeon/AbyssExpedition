@@ -391,7 +391,7 @@ func _in_reach() -> Enemy:
 		var d := position.distance_to(e.position)
 		if d > float(stats.rng) + e.radius + 4.0 or d >= bd:
 			continue
-		if not world.dungeon.line_clear(position, e.position):
+		if not Height.sees(world.dungeon, position, e.position, is_melee()):
 			continue
 		best = e
 		bd = d
@@ -408,7 +408,7 @@ func auto_target() -> Enemy:
 		var d := position.distance_to(e.position)
 		if d > float(stats.rng) + e.radius + 60.0 or d >= bd:
 			continue
-		if not world.dungeon.line_clear(position, e.position):
+		if not Height.sees(world.dungeon, position, e.position, is_melee()):
 			continue
 		best = e
 		bd = d
@@ -432,7 +432,7 @@ func attack_now() -> void:
 		if e.dead or e.untargetable() or (e.dummy and not world.in_town):
 			continue
 		var d := position.distance_to(e.position)
-		if d < bd and world.dungeon.line_clear(position, e.position):
+		if d < bd and Height.sight(world.dungeon, position, e.position):
 			bd = d
 			best = e
 	target = best
@@ -446,6 +446,8 @@ func order_attack(e: Enemy) -> void:
 	path = PackedVector2Array()
 
 
+var air: Height.Air = null   # 뛰어내리는 중·짚라인 타는 중 (scripts/height.gd)
+var _ledge_t := 0.0          # 방향키로 턱을 밀고 있는 시간 (스치기만 하면 안 뛰게)
 var _safe := Vector2.INF   # 벽 속 막기: 마지막으로 바닥이었던 자리 (Dungeon.keep_out)
 var _firm := Vector2.INF   # 끼임 풀기: 마지막으로 확실한 바닥(벽 선 안쪽)이었던 자리
 var _stuck_t := 0.0        # 바닥 밖에서 움직이려는데 못 나아간 시간
@@ -453,11 +455,13 @@ var _stuck_at := Vector2.INF   # 그 시간을 재기 시작한 자리
 
 
 func _physics_process(dt: float) -> void:
-	if world and world.dungeon:   # 쓰러져 있어도 (멀티는 그 자리에서 일어나요)
+	if world and world.dungeon and air == null:   # 쓰러져 있어도 (멀티는 그 자리에서 일어나요)
 		_safe = world.dungeon.keep_out(self, _safe)
 		if world.dungeon.walkable(position):
 			_firm = position
 	if dead:
+		if air != null:
+			air = air.tick(self, dt)
 		return
 	Game.shield_tick(self, dt)
 	if mf:
@@ -524,6 +528,12 @@ func _physics_process(dt: float) -> void:
 			shield = cap
 			FX.ring(world.fx_layer, position, 24, Color(0.75, 0.89, 1), 0.3)
 
+	if air != null:
+		velocity = Vector2.ZERO
+		_dash = {}
+		air = air.tick(self, dt)
+		face = sprite.face
+		return
 	if not _dash.is_empty():
 		_dash_tick(dt)
 		return
@@ -562,8 +572,8 @@ func _physics_process(dt: float) -> void:
 	elif target and is_instance_valid(target) and not target.dead:
 		var d := position.distance_to(target.position)
 		var reach: float = stats.rng + target.radius + (18 if is_melee() else 4)   # 근접: 몬스터(여유 +14)보다 조금 길게 → 다가오는 적을 먼저 한 대 때려요
-		var see: bool = world.dungeon.line_clear(position, target.position)
-		if d > reach or (not is_melee() and not see):
+		var see: bool = Height.reach(world.dungeon, position, target.position) if is_melee() else Height.sight(world.dungeon, position, target.position)
+		if d > reach or not see:
 			if path.is_empty() or path[path.size() - 1].distance_to(target.position) > 40:
 				path = world.dungeon.path(position, target.position)
 			moving = _follow_path()
@@ -588,6 +598,15 @@ func _physics_process(dt: float) -> void:
 		_swing -= dt
 		if _swing <= 0:
 			_land_attack()
+	if moving and velocity.length() > 5.0:   # 턱 끝에서 바깥쪽으로 가면 뛰어내려요
+		var goal := path[0] if not path.is_empty() else Vector2.INF
+		if Height.edge(self, world.dungeon, velocity.normalized(), goal) != Vector2.INF:
+			_ledge_t += dt
+			if (goal != Vector2.INF or _ledge_t > 0.12) and Height.step(self, world.dungeon, velocity.normalized(), goal):
+				_ledge_t = 0.0
+				return
+		else:
+			_ledge_t = 0.0
 	var want := velocity.length()
 	var was := position
 	move_and_slide()
@@ -932,7 +951,7 @@ func lifesteal(d: float) -> void:
 
 # ---------------------------------------------------------------- 스킬
 func cast(i: int, aim: Vector2) -> void:
-	if dead or not _dash.is_empty() or buff.has("stun"):
+	if dead or not _dash.is_empty() or air != null or buff.has("stun"):
 		return
 	if buff.has("silence"):   # 침묵시키는 엘리트: 스킬·스펠 못 써요
 		world.log_msg("침묵: 스킬을 쓸 수 없어요", Color(0.7, 0.7, 0.85))
@@ -997,11 +1016,13 @@ func _dash_tick(dt: float) -> void:
 	var nxt := position + dir * step
 	if not world.dungeon.walkable(nxt) or world.in_locked_boss(nxt):
 		_end_dash()
+		Height.step(self, world.dungeon, dir)   # 단 끝까지 돌진하면 뛰어내려요
 		return
 	velocity = dir * spd
 	move_and_slide()
 	if get_slide_collision_count() > 0:   # 벽 테두리에 부딪히면 돌진 끝
 		_end_dash()
+		Height.step(self, world.dungeon, dir)
 		return
 	_dash.left -= step
 	if float(_dash.dmg) > 0:

@@ -17,6 +17,11 @@ var face := 0.0           # 바라보는 각도 (0 = 오른쪽)
 var moving := false
 var hurt := 0.0
 var scale_k := 1.0
+var drop := 0.0            # 뛰어내리는 동안: 아래 바닥까지 남은 높이 (그림자가 바닥에 붙게)
+var lift := 0.0:           # 땅에서 떠 있는 높이 (scripts/height.gd). 그림자는 땅에 남아요
+	set(v):
+		lift = v
+		position.y = -v
 var nbr := ""             # 빌드 (일부 스킬 그림이 빌드에 따라 달라요)
 
 var _t := 0.0
@@ -34,7 +39,7 @@ static var outline := Color(0, 0, 0, 0.0)
 static var _omat: ShaderMaterial
 ## 새 SD 그림(v2) 이 어두운 맵에서 묻히지 않게: 테두리 두께·진하기, 밝기, 발밑 그림자 진하기
 static var pop := true
-const POP_W := 1.2
+const POP_W := 0.7   # 0.5 는 작은 화면(1280)에서 선이 끊겨 보여요
 const POP_A := 0.8
 const POP_LIGHT := 1.14
 const POP_SHADOW := 0.62
@@ -127,7 +132,7 @@ func _draw() -> void:
 func _draw_main() -> void:
 	# 그림자
 	var v2p := pop and _v2_tex != null
-	draw_set_transform(Vector2(0, 14), 0, Vector2(1, 0.36))
+	draw_set_transform(Vector2(0, 14 + lift + drop), 0, Vector2(1, 0.36) * (1.0 - minf(0.4, lift / 200.0)))
 	draw_circle(Vector2.ZERO, 22.0 if v2p else 20.0, Color(0, 0, 0, POP_SHADOW if v2p else 0.42))
 	draw_set_transform(Vector2.ZERO)
 	if _v2_tex:

@@ -103,6 +103,10 @@ func _physics_process(dt: float) -> void:
 		return
 	_flash = maxf(0.0, _flash - dt)
 	_hurt = maxf(0.0, _hurt - dt)
+	if air != null:   # 뛰어내리는 중
+		air = air.tick(self, dt)
+		queue_redraw()
+		return
 	if not inv:
 		_hp_t -= dt
 		if _hp_t <= 0:
@@ -200,6 +204,7 @@ func _free_move(dt: float, tgt: Node2D, owner: Node2D) -> void:
 ## 목표로 한 걸음: 곧게 갈 수 없으면 길을 찾아 돌아가요. 벽에 막히면 벽을 따라 미끄러져요
 func _go(goal: Vector2, dt: float) -> void:
 	var dir := (goal - position).normalized()
+	var nx := goal
 	if not world.dungeon.line_clear(position, goal):
 		_repath -= dt
 		if _repath <= 0 or _path.is_empty():
@@ -209,8 +214,11 @@ func _go(goal: Vector2, dt: float) -> void:
 			_path.remove_at(0)
 		if _path.size() > 0:
 			dir = (_path[0] - position).normalized()
+			nx = _path[0]
 	else:
 		_path = PackedVector2Array()
+	if Height.step(self, world.dungeon, dir, nx):
+		return
 	var stp := dir * speed * dt
 	if world.dungeon.walkable(position + stp):
 		position += stp
@@ -221,7 +229,9 @@ func _go(goal: Vector2, dt: float) -> void:
 
 
 ## 주인 곁 빈 바닥으로 옮겨요
+var air: Height.Air = null   # scripts/height.gd
 func _follow_jump(p: Node2D) -> void:
+	air = null
 	var to: Vector2 = p.position + Vector2(-40, 30).rotated(float(get_index()) * 1.3)
 	if not world.dungeon.walkable(to) or not world.dungeon.line_clear(p.position, to):
 		to = p.position + Vector2(randf_range(-16, 16), 20)
@@ -238,7 +248,7 @@ func _follow_jump(p: Node2D) -> void:
 func _sees(e: Node2D) -> bool:
 	if kind == "banshee":
 		return true
-	return position.distance_to(e.position) < 40 or world.dungeon.line_clear(position, e.position)
+	return position.distance_to(e.position) < 40 or Height.sight(world.dungeon, position, e.position)
 
 
 func _pick_target() -> Node2D:

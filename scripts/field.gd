@@ -45,6 +45,11 @@ var cw := 0
 var ch := 0
 var a := PackedByteArray()
 var br: Dictionary = {}      # 보스방 {cx, cy, R, sq}
+## 높이 (scripts/height.gd): 높은 단이 있는 막만. 비어 있으면 평평한 맵
+var hz := PackedByteArray()  # 칸마다 땅 높이 px (0 · 48 …)
+var hk := PackedByteArray()  # 칸마다 종류 (Height.K_*)
+var ters: Array = []         # 높은 단: {i0, j0, w, h (칸), st: [[시작, 폭] 칸 …]}. 48px 칸 기준
+var _sd := 0
 
 var _rs := 0                 # seeded() 상태
 var camp_smithy := true      # 상점(대장간) 방 건물 자리 비우기
@@ -171,7 +176,8 @@ var _m := {}                  # 단계 사이에 넘기는 값들
 func begin(act_i: int, act_def: Dictionary, diff: int, ep: int, seed_v: int) -> void:
 	decor = str(act_def.get("decor", "cave"))
 	th = FTH.get(decor, FTH.cave)
-	_seed(seed_v * 31 + act_i * 7919 + 1)
+	_sd = seed_v * 31 + act_i * 7919 + 1
+	_seed(_sd)
 	_gen_rooms(act_i, act_def, diff, ep)
 	_open_shapes(seed_v)
 	_mask_setup()
@@ -196,6 +202,7 @@ func step(budget_us: int) -> bool:
 			5: fin = _st_specks(t0, budget_us)
 			6:
 				_mask_shop()
+				_mask_terraces()
 				fin = true
 			7: fin = _st_hsegs(t0, budget_us)
 			8: fin = _st_vsegs(t0, budget_us)
@@ -524,6 +531,7 @@ func _open_shapes(seed_v: int) -> void:
 		rm["doors"] = []
 		_seed(absi(_i32(rm.gx * 977 + rm.gy * 131)) + seed_v % 1000000)
 		var holes: Array = []
+		var lavas: Array = []   # 3막: 밟을 수 있는 용암 자리 (벽이 아니에요. world.gd _build_haz 가 놓아요)
 		if tut:
 			pass
 		elif decor == "ice" and not rm.safe and not is_b and not is_m:
@@ -542,11 +550,13 @@ func _open_shapes(seed_v: int) -> void:
 			for k in n:
 				var ang := _rnd() * 6.28
 				var d := (220 + _rnd() * 330) * S
-				holes.append({"x": rm.cx + cos(ang) * d, "y": rm.cy + sin(ang) * d, "r": ((90.0 if hl else 60.0) + _rnd() * (130.0 if hl else 90.0)) * S})
-		elif rm.safe and not rm.get("camp", false):
+				(lavas if hl else holes).append({"x": rm.cx + cos(ang) * d, "y": rm.cy + sin(ang) * d, "r": ((90.0 if hl else 60.0) + _rnd() * (130.0 if hl else 90.0)) * S})
+		elif rm.safe and not rm.get("camp", false) and decor != "hell":
 			var ang := _rnd() * 6.28
 			holes.append({"x": rm.cx + cos(ang) * 480 * S, "y": rm.cy + sin(ang) * 480 * S, "r": 90.0 * S})
 		rm["holes"] = holes
+		rm["lavas"] = lavas
+	_pick_terraces()
 	var hl := decor == "hell"
 	var ds := decor == "desert"
 	for e in edges:
@@ -898,6 +908,169 @@ func _mask_shop() -> void:
 			for j in range(maxi(0, floori((fy0 - y0) / FC)), mini(ch - 1, floori((fy1 - y0) / FC)) + 1):
 				for i in range(maxi(0, floori((fx0 - x0) / FC)), mini(cw - 1, floori((fx1 - x0) / FC)) + 1):
 					a[j * cw + i] = 0
+
+
+# ------------------------------------------------------------------ 높은 단 (지금은 1막만)
+const TER_N := 6             # 한 맵에 놓는 높은 단 수 (자리가 없으면 적어져요)
+const TS := 6                # 48px 칸 하나 = 마스크 6칸. 단을 이 칸에 딱 맞춰서 길찾기가 헷갈리지 않아요
+
+## 단을 놓을 방 고르기: 일반 방만. 고른 방은 바위 구멍을 비워 자리를 만들어요
+func _pick_terraces() -> void:
+	if tut or decor != "cave":
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _sd * 7 + 4801
+	var c: Array = rooms.filter(func(r): return not r.get("safe", false) and not r.get("boss", false) and not r.get("midb", false) and not r.get("shop", false) and not r.get("altar", false) and not r.get("camp", false))
+	for i in range(c.size() - 1, 0, -1):
+		var j := rng.randi_range(0, i)
+		var tmp = c[i]
+		c[i] = c[j]
+		c[j] = tmp
+	for i in mini(TER_N, c.size()):
+		c[i]["ter"] = true
+		c[i]["holes"] = []
+
+
+func _mask_terraces() -> void:
+	ters.clear()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _sd * 13 + 911
+	for rm in rooms:
+		if rm.get("ter", false):
+			_put_terrace(rm, rng)
+
+
+func _tile_full(tx: int, ty: int) -> bool:
+	for j in TS:
+		for i in TS:
+			if at(tx * TS + i, ty * TS + j) != 1:
+				return false
+	return true
+
+
+## 둘레에 두 칸(96px)씩 빈 바닥이 남는 자리만 → 단이 길을 막는 일이 없어요
+func _put_terrace(rm: Dictionary, rng: RandomNumberGenerator) -> void:
+	var F := float(FC * TS)
+	var c := Vector2(rm.cx - x0, rm.cy - y0) / F
+	var rr := int(OHF / F) + 1
+	var bx := int(c.x) - rr
+	var by := int(c.y) - rr
+	var n := rr * 2 + 1
+	var full := {}
+	for ty in range(by, by + n):
+		for tx in range(bx, bx + n):
+			full[Vector2i(tx, ty)] = _tile_full(tx, ty)
+	var sizes := [[9, 5], [8, 5], [8, 4], [7, 4], [6, 4], [6, 3], [5, 3]]
+	for si in range(rng.randi_range(0, 2), sizes.size()):
+		var w: int = sizes[si][0]
+		var h: int = sizes[si][1]
+		var spots: Array = []
+		for ty in range(by + 2, by + n - h - 3):
+			for tx in range(bx + 2, bx + n - w - 1):
+				var ok := true
+				for q in range(ty - 2, ty + h + 3):
+					for p in range(tx - 2, tx + w + 2):
+						if not full.get(Vector2i(p, q), false):
+							ok = false
+							break
+					if not ok:
+						break
+				if not ok:
+					continue
+				# 방 한가운데(제단·성소가 놓이는 자리)가 절벽·계단·가장자리에 걸리지 않게
+				var ix := c.x - tx
+				var iy := c.y - ty
+				if ix > -1.6 and ix < w + 1.6 and iy > -1.6 and iy < h + 3.0 and not (ix > 1.2 and ix < w - 1.2 and iy > 1.2 and iy < h - 2.2):
+					continue
+				spots.append(Vector2i(tx, ty))
+		if spots.is_empty():
+			continue
+		var s: Vector2i = spots[rng.randi() % spots.size()]
+		_carve_terrace(s.x, s.y, w, h, rng)
+		return
+
+
+func _hset(i: int, j: int, kind: int, z: int, walk: int) -> void:
+	var k := j * cw + i
+	a[k] = walk
+	hk[k] = kind
+	hz[k] = z
+
+
+## 단 하나: 위(48) + 옆·뒤 가장자리 돌 + 남쪽 절벽 48px + 계단
+func _carve_terrace(tx: int, ty: int, w: int, h: int, rng: RandomNumberGenerator) -> void:
+	if hz.is_empty():
+		hz.resize(cw * ch)
+		hk.resize(cw * ch)
+	var Z := int(Height.LV)
+	var top := {}
+	for q in h:
+		for p in w:
+			top[Vector2i(p, q)] = true
+	# 반쯤은 한 귀퉁이를 잘라 네모 티를 없애요
+	var cut := rng.randi_range(0, 5)
+	var cw2 := rng.randi_range(1, 2)
+	if cut < 4 and h > 3 and w > 5:
+		for p in cw2:
+			top.erase(Vector2i(p if cut % 2 == 0 else w - 1 - p, 0 if cut < 2 else h - 1))
+	# 계단: 넓은 단은 두 개
+	var st: Array = []
+	var free0 := cw2 if cut == 2 and h > 3 and w > 5 else 0          # 남쪽이 잘린 쪽은 피해요
+	var free1 := w - (cw2 if cut == 3 and h > 3 and w > 5 else 0)
+	if w >= 9:
+		st = [[free0 + 1, 2], [free1 - 3, 2]]
+	else:
+		var sw := 2 if w < 8 else 3
+		st = [[rng.randi_range(free0 + 1, free1 - sw - 1), sw]]
+	# 모서리 깎기 (48px 칸마다 3칸까지는 길찾기에 바닥으로 남아요)
+	var cells := {}
+	for t in top:
+		var L: bool = not top.has(t + Vector2i(-1, 0))
+		var R: bool = not top.has(t + Vector2i(1, 0))
+		var U: bool = not top.has(t + Vector2i(0, -1))
+		var D: bool = not top.has(t + Vector2i(0, 1))
+		for j in TS:
+			for i in TS:
+				var l2: int = i
+				var r2: int = TS - 1 - i
+				var u2: int = j
+				var d2: int = TS - 1 - j
+				if (L and U and l2 + u2 < 2) or (R and U and r2 + u2 < 2) or (L and D and l2 + d2 < 2) or (R and D and r2 + d2 < 2):
+					continue
+				cells[Vector2i((tx + t.x) * TS + i, (ty + t.y) * TS + j)] = true
+	# 몸통 = 위 + 옆·뒤 가장자리 두 칸
+	var body := {}
+	for c in cells:
+		body[c] = Height.K_TOP
+	for c in cells:
+		for o in [Vector2i(-1, 0), Vector2i(-2, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, -1), Vector2i(0, -2), Vector2i(-1, -1), Vector2i(1, -1)]:
+			if not body.has(c + o):
+				body[c + o] = Height.K_RIM
+	for c in body:
+		_hset(c.x, c.y, body[c], Z, 1 if body[c] == Height.K_TOP else 0)
+	for c in body:   # 남쪽 절벽
+		if body.has(c + Vector2i(0, 1)):
+			continue
+		for q in range(1, TS + 1):
+			if body.has(c + Vector2i(0, q)):
+				break
+			_hset(c.x, c.y + q, Height.K_CLIFF, Z, 0)
+	# 계단: 절벽 48px + 앞으로 24px
+	for s in st:
+		var i0: int = (tx + int(s[0])) * TS
+		var n: int = int(s[1]) * TS
+		var j0: int = (ty + h) * TS
+		var L2 := TS + 3
+		for q in L2:
+			var z := int(round(Z * (1.0 - (q + 0.5) / L2)))
+			for i in range(-1, n + 1):
+				if i < 0 or i >= n:
+					if q >= TS:   # 앞으로 나온 자락은 옆이 트여 있어요 (절벽에 붙어 걷다가 걸리지 않게)
+						continue
+					_hset(i0 + i, j0 + q, Height.K_CHEEK, z, 0)
+				else:
+					_hset(i0 + i, j0 + q, Height.K_STAIR, z, 1)
+	ters.append({"i0": tx, "j0": ty, "w": w, "h": h, "st": st})
 
 
 ## 7·8) 벽 선 (wall_segments 와 같아요)

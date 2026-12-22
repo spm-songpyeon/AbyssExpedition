@@ -9,6 +9,11 @@ var attacking := false
 var hurt := 0.0
 var radius := 16.0
 var big := 1.0
+var drop := 0.0             # 뛰어내리는 동안: 아래 바닥까지 남은 높이 (그림자가 바닥에 붙게)
+var lift := 0.0:            # 땅에서 떠 있는 높이 (scripts/height.gd). 그림자는 땅에 남아요
+	set(v):
+		lift = v
+		position.y = -v
 var col := Color.GRAY
 var col2 := Color.WHITE
 
@@ -86,9 +91,13 @@ func _draw_main() -> void:
 	var d := 0 if nf == 1 else (int(round(face / (PI / 4.0))) % 8 + 8) % 8
 	# 그림자
 	var sw := fw * sc * float(_cfg.get("shw", 0.36))
-	draw_set_transform(Vector2(0, feet - 1), 0, Vector2(1, 0.36))
-	draw_circle(Vector2.ZERO, sw * 1.05, Color(0, 0, 0, 0.45))
-	draw_circle(Vector2.ZERO, sw * 0.6, Color(0, 0, 0, 0.3))
+	var hg = get_parent().get("hang")
+	if hg != null and float(hg) > 0.0:   # 벽에 매달린 거미: 벽 위에서 내려온 거미줄
+		draw_line(Vector2(0, -radius), Vector2(0, -(122.0 - lift) / scale.y), Color(0.92, 0.9, 0.84, 0.75), 1.5)
+	if lift < 40.0:   # 벽에 붙어 있을 때는 그림자가 없어요
+		draw_set_transform(Vector2(0, feet - 1 + (lift + drop) / scale.y), 0, Vector2(1, 0.36) * (1.0 - lift / 60.0))
+		draw_circle(Vector2.ZERO, sw * 1.05, Color(0, 0, 0, 0.45))
+		draw_circle(Vector2.ZERO, sw * 0.6, Color(0, 0, 0, 0.3))
 	var sx := 1.0
 	var sy := 1.0
 	if moving and not _cfg.has("still"):

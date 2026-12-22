@@ -41,7 +41,12 @@ var _age := 0.0
 var lift := 16.0           # 그림을 땅에서 띄우는 높이. 영웅이 쏘면 무기 끝 높이에서 시작해 0.18초 동안 16 으로 내려와요
 
 
+var z0 := 0.0              # 쏜 자리의 땅 높이 (한 단 차이는 넘어가요. scripts/height.gd)
+
+
 func _ready() -> void:
+	if world and world.dungeon:
+		z0 = Height.ground(world.dungeon, position)
 	if tag == "" and world:
 		tag = world.dmg_tag
 	if not visual and Net.send_ok():
@@ -68,7 +73,7 @@ func _physics_process(dt: float) -> void:
 	position += step
 	_dist += step.length()
 	if visual:
-		if _dist > max_dist or not world.dungeon.walkable(position):
+		if _dist > max_dist or not Height.shot_ok(world.dungeon, position, z0):
 			queue_free()
 			return
 		# 방장 몬스터가 쏜 탄: 내 화면에서 내 캐릭터에 닿으면 맞아요
@@ -83,7 +88,7 @@ func _physics_process(dt: float) -> void:
 			return
 		queue_redraw()
 		return
-	if _dist > max_dist or (not ghost and not world.dungeon.walkable(position)):
+	if _dist > max_dist or (not ghost and not Height.shot_ok(world.dungeon, position, z0)):
 		_burn()
 		if on_end.is_valid():
 			on_end.call(position)

@@ -364,11 +364,22 @@ const RUN_KEYS := ["hero", "build", "diff", "ep", "act", "run_seed", "in_town", 
 func save_run() -> void:
 	if slot < 0 or Net.online or settled or Game.tut:
 		return
+	run = pack_run()
+	_write(_rpath(slot), run)
+
+
+## 지금 원정 상태를 통째로 복사해요. 배열을 그대로 가리키면 타이틀로 나갔다 이어할 때
+## 얻은 축복·아이템은 남고 맵·골드만 옛날로 돌아가서 제단·상자를 다시 쓸 수 있었어요
+func pack_run() -> Dictionary:
 	var r := {}
 	for k in RUN_KEYS:
-		r[k] = Game.get(k)
-	run = r
-	_write(_rpath(slot), r)
+		r[k] = _copy(Game.get(k))
+	r["aug_ids"] = Game.aug_hold.map(func(x): return str(x.id))   # 보여 준 증강 카드 (나갔다 와도 같은 카드)
+	return r
+
+
+func _copy(v: Variant) -> Variant:
+	return v.duplicate(true) if v is Array or v is Dictionary else v
 
 
 func has_run() -> bool:
@@ -379,7 +390,8 @@ func resume() -> void:
 	var r: Dictionary = run
 	for k in RUN_KEYS:
 		if r.has(k):
-			Game.set(k, r[k])
+			Game.set(k, _copy(r[k]))
+	Game.aug_hold = r.get("aug_ids", []).map(func(id): return Game.aug_def(str(id))).filter(func(x): return not x.is_empty())
 	settled = false
 	_refund_old_items()
 

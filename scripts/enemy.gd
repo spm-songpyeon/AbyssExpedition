@@ -74,6 +74,7 @@ var _sup_t := -1.0             # 사제 치유·무녀 보호막 간격
 var _hatch := 8.0              # 거미 알: 부화까지 남은 시간
 var hide_t := 0.0              # 그림자 암살자: 은신 남은 시간 (기본 공격 대상이 안 돼요)
 var leader: Enemy = null       # 거미 무리 대장의 무적 부하: 대장이 죽으면 사라져요
+var pack_left := -1           # 이어할 때 남은 무리 수 (world.gd _cp_restore). -1 = 새로 정해요
 var from_nest := false        # 소환 건물(둥지·무덤 …)에서 나온 몬스터: 엘리트여도 휘장을 주지 않아요
 var minion := false            # 대장의 부하인지 (대장이 사라지면 leader 가 비어 보여서 따로 둬요)
 var _packed := false           # 무리·부하를 이미 불렀는지
@@ -151,6 +152,8 @@ func setup(w: Node, k: String, ep: int, diff: int, act_i: int) -> void:
 func take_hit(raw: float, magic: bool, src: Node, crit_ok: bool = true, show_crit: bool = false, fixed: bool = false) -> float:
 	if dead or (_bai != null and _bai.hid > 0):
 		return 0.0
+	if hang > 0.0:   # 벽에 붙은 거미를 맞히면 바로 내려와요
+		_hang_go = true
 	if _bai != null and _bai.evo != null:   # 진화 보스: 하늘에 떠 있음·분신 = 면역, 맹세한 기사 = 피해 -40%
 		raw = _bai.evo.guard(raw)
 		if raw <= 0.0:
@@ -341,12 +344,44 @@ func _die(src: Node) -> void:
 	queue_free()
 
 
+var air: Height.Air = null   # 뛰어내리는 중·절벽을 기어오르는 중 (scripts/height.gd)
+var hang := 0.0            # 벽에 매달려 있는 높이 (0 = 땅). 가까이 가면 벽을 타고 내려와요 (terrain.gd 가 정해요)
+var _hang_go := false
+const CLIMB := ["cspider", "spitter", "huntsp", "silksp", "quillsp", "fangsp", "boltsp", "venomsp", "shellsp", "babysp", "leadsp", "bombsp"]   # 절벽을 기어오르는 거미
+const HANG_R := 280.0
+func _hang_tick(dt: float) -> void:
+	velocity = Vector2.ZERO
+	sprite.face = PI / 2
+	if not _hang_go:
+		sprite.lift = hang
+		sprite.moving = false
+		if aggro or (proxy and _net_to != Vector2.ZERO and _net_to.distance_to(position) > 30.0):
+			_hang_go = true
+		for t in _foes():
+			if t.position.distance_to(position) < HANG_R and not (t.has_method("cloaked") and t.cloaked()):
+				_hang_go = true
+		return
+	sprite.moving = true
+	sprite.lift = maxf(0.0, sprite.lift - dt * 150.0)
+	if sprite.lift <= 0.0:
+		hang = 0.0
+		aggro = true
+		FX.burst(world.fx_layer, position + Vector2(0, 6), Color(0.62, 0.58, 0.53), 10, 90)
+
+
 var _safe := Vector2.INF   # 벽 속 막기: 마지막으로 바닥이었던 자리 (Dungeon.keep_out)
 var _off_t := 0.0          # 끼임 풀기: 바닥 밖(벽 가장자리)에 머문 시간
 
 
 func _physics_process(dt: float) -> void:
 	if dead:
+		return
+	if air != null:
+		velocity = Vector2.ZERO
+		air = air.tick(self, dt)
+		return
+	if hang > 0.0:
+		_hang_tick(dt)
 		return
 	if not proxy and world and world.dungeon and spd > 0:
 		_safe = world.dungeon.keep_out(self, _safe)
@@ -420,7 +455,9 @@ func _physics_process(dt: float) -> void:
 		velocity = _knock
 		move_and_slide()
 		_knock *= 0.82
-		if get_slide_collision_count() > 0:   # 벽에 부딪히면 더 안 밀려요
+		if get_slide_collision_count() > 0:   # 벽에 부딪히면 더 안 밀려요 (단 끝이면 아래로 떨어져요)
+			if boss == "":
+				Height.step(self, world.dungeon, _knock.normalized())
 			_knock = Vector2.ZERO
 		return
 	if p.has_method("cloaked") and p.cloaked():
@@ -431,7 +468,7 @@ func _physics_process(dt: float) -> void:
 	var to_p := p.position - position
 	var dist := to_p.length()
 	calm_t -= dt
-	if not aggro and calm_t <= 0.0 and dist < 360 and world.dungeon.line_clear(position, p.position):
+	if not aggro and calm_t <= 0.0 and dist < 360 and Height.sight(world.dungeon, position, p.position):
 		aggro = true
 	if spawner:
 		_spawner_tick(dt, dist)
@@ -468,7 +505,7 @@ func _physics_process(dt: float) -> void:
 	sprite.face = face
 	sprite.attacking = false
 	var ranged := rng > 100
-	if dist <= reach and (not ranged or world.dungeon.line_clear(position, p.position)):
+	if dist <= reach and (Height.sight(world.dungeon, position, p.position) if ranged else Height.reach(world.dungeon, position, p.position)):
 		velocity = Vector2.ZERO
 		sprite.moving = false
 		if _acd <= 0:
@@ -478,18 +515,22 @@ func _physics_process(dt: float) -> void:
 		return
 	# 쫓아가기: 바로 보이면 직선, 막혔으면 길찾기
 	var dir := to_p.normalized()
+	var goal := p.position
 	if not world.dungeon.line_clear(position, p.position):
 		_repath -= dt
 		if _repath <= 0 or _path.is_empty():
-			_path = world.dungeon.path(position, p.position)
+			_path = world.dungeon.path(position, p.position, key in CLIMB)
 			_repath = 0.5
 		while _path.size() > 0 and position.distance_to(_path[0]) < 20:
 			_path.remove_at(0)
 		if _path.size() > 0:
 			dir = (_path[0] - position).normalized()
+			goal = _path[0]
 	var s := spd * (0.6 if slow > 0 else 1.0)
 	if _flinch > 0.0:   # 맞아서 움찔하는 동안 걸음 멈춤
 		s = 0.0
+	elif Height.step(self, world.dungeon, dir, goal, key in CLIMB):
+		return
 	velocity = dir * s
 	move_and_slide()
 	sprite.moving = true
@@ -651,7 +692,7 @@ func _strike(p: Node2D) -> void:
 		pr.slow_t = 1.5 if float(sh.get("slow", 0)) > 0 else 0.0   # 독침 거미·얼음 망령: 맞으면 둔화
 		pr.burn = sh.has("burn")                                   # 불꽃 술사: 떨어진 자리에 불길
 		world.proj_layer.add_child(pr)
-	elif position.distance_to(p.position) <= rng + radius + 22:
+	elif position.distance_to(p.position) <= rng + radius + 22 and Height.reach(world.dungeon, position, p.position):
 		p.take_hit(dmg, false, self)
 		if def.has("stealth"):   # 그림자 암살자: 친 뒤 숨어요
 			hide_t = float(def.stealth)
@@ -661,7 +702,7 @@ func _strike(p: Node2D) -> void:
 
 ## 공격 대상으로 고를 수 없는지: 은신 중이거나, 대장이 살아 있는 무적 부하 (부하는 우리를 때리지만 우리는 안 때려요)
 func untargetable() -> bool:
-	return hide_t > 0 or guarded() or (_bai != null and _bai.evo != null and _bai.evo.untargetable())
+	return hide_t > 0 or hang > 0.0 or guarded() or (_bai != null and _bai.evo != null and _bai.evo.untargetable())
 
 
 ## 대장이 살아 있는 무적 부하: 우리 투사체·스킬이 그냥 지나가요 (대장 앞을 막지 못해요)
@@ -728,11 +769,15 @@ func _special(dt: float, p: Node2D) -> bool:
 		_packed = true
 		var pk: Array = def.get("pack", [0, 0])
 		var n: int = int(def.minions) if def.has("minions") else randi_range(int(pk[0]), int(pk[1])) - 1
+		if pack_left >= 0:
+			n = pack_left
 		for i in n:
 			var c: Enemy = world.spawn_enemy(str(def.get("minion_k", key)), position + Vector2.from_angle(i * TAU / maxf(1, n)) * (radius + 26.0))
 			if c == null:
 				continue
 			c._packed = true
+			if has_meta("si"):
+				c.set_meta("pk", get_meta("si"))   # 어느 무리인지 (이어하기에서 남은 수를 세요)
 			c.aggro = aggro
 			c.calm_t = calm_t
 			if def.has("minions"):

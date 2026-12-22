@@ -168,6 +168,9 @@ func _ready() -> void:
 		_build_camp_smithy()
 		if not Game.tut:
 			_build_shrine()   # 모닥불·상점·상자를 다 놓은 뒤 (그 근처는 피해요)
+			if not field.hz.is_empty():   # 높은 단이 있는 막: 짚라인·벽 거미
+				terrain = preload("res://scripts/terrain.gd").new()
+				terrain.build(self)
 		_n_built = interacts.size()
 		_n_en = _enemy_list.size()
 		for i in _n_en:   # 막 중간 저장용 번호 (죽으면 목록에서 빠져도 번호는 그대로)
@@ -212,6 +215,7 @@ func _ready() -> void:
 	Game.loading_done()
 
 
+var terrain: Node2D = null   # 짚라인·벽 거미 (scripts/terrain.gd). 높은 단이 있는 막만
 func _build_layers() -> void:
 	floor_layer = Node2D.new()
 	floor_layer.z_index = -10
@@ -428,7 +432,17 @@ func _build_field_floor() -> void:
 	for k in d.size():
 		if d[k] != 0:
 			d[k] = 255
-	if field.decor == "ice" or field.decor == "hell":
+	var lv: ImageTexture = null
+	if not field.hz.is_empty():   # 높은 단: 절벽·가장자리도 바닥으로 두고 (키 큰 벽이 안 그려지게) 그 위에 셰이더가 절벽·계단을 그려요
+		var g := PackedByteArray()
+		g.resize(d.size() * 2)
+		for k in d.size():
+			if field.hk[k] != 0:
+				d[k] = 255
+				g[k * 2] = field.hk[k] * 32
+				g[k * 2 + 1] = field.hz[k]
+		lv = ImageTexture.create_from_image(Image.create_from_data(field.cw, field.ch, false, Image.FORMAT_RG8, g))
+	if field.decor == "ice":
 		_mark_holes(d)
 	var hm: ImageTexture = null
 	if field.decor == "ice":   # 크레바스만 흰색 → 셰이더가 부드럽게 읽어 테두리를 매끈하게
@@ -449,6 +463,9 @@ func _build_field_floor() -> void:
 	mat.set_shader_parameter("mask", spr.texture)
 	if hm:
 		mat.set_shader_parameter("hmask", hm)
+	if lv:
+		mat.set_shader_parameter("lvl", lv)
+		mat.set_shader_parameter("has_lvl", 1.0)
 	if FIELD_SKIN.get(field.decor, {}).get("ceil_dark", 0.0) > 0.0:
 		mat.set_shader_parameter("cdist", _ceil_dist(d, int(FIELD_SKIN[field.decor].get("wallh", 64.0))))
 	var skin: Dictionary = FIELD_SKIN.get(field.decor, {})
@@ -512,7 +529,7 @@ func _ceil_dist(d: PackedByteArray, wallh: int) -> ImageTexture:
 	return ImageTexture.create_from_image(Image.create_from_data(W, H, false, Image.FORMAT_R8, b))
 
 
-## 방 안 구멍(field.gd rm.holes)을 마스크에 128로 표시 → 셰이더가 크레바스·용암으로 그려요 (벽 칸만)
+## 방 안 구멍(field.gd rm.holes)을 마스크에 128로 표시 → 셰이더가 5막 크레바스로 그려요 (벽 칸만)
 func _mark_holes(d: PackedByteArray) -> void:
 	var F := Field.FC
 	for rm in field.rooms:
@@ -668,6 +685,8 @@ func _build_field_decor() -> void:
 			for k in rng.randi_range(2, 4):
 				var p := dungeon.random_floor_near(c, R * 0.85, R * 0.35)
 				var n: String = ["gshroom", "gshroom", "pcrys", "bones"][rng.randi() % 4]
+				if not dungeon.even(p, 26.0):   # 계단·절벽 끝에는 안 놓아요
+					continue
 				_field_prop(ent_layer, n, p)
 				if n == "gshroom":
 					_small_light(p + Vector2(0, -10), Color(0.4, 0.85, 0.95), 0.5)
@@ -820,7 +839,7 @@ func _below_wall(c: Vector2, R: float) -> Vector2:
 		var a := dungeon.rng.randf() * TAU
 		var p := c + Vector2(cos(a), sin(a) * 0.9) * R * dungeon.rng.randf_range(0.4, 1.15)
 		p = p.snapped(Vector2(8, 8))
-		if dungeon.walkable(p) and not dungeon.walkable(p + Vector2(0, -24)) and dungeon.walkable(p + Vector2(0, 16)):
+		if dungeon.walkable(p) and not dungeon.walkable(p + Vector2(0, -24)) and dungeon.walkable(p + Vector2(0, 16)) and dungeon.kind_at(p) == 0 and dungeon.kind_at(p + Vector2(0, -24)) == 0:
 			return p
 	return Vector2.INF
 
@@ -833,6 +852,8 @@ func _silk(c: Vector2, R: float) -> void:
 		var p := c
 		while dungeon.walkable(p + dir * 16) and p.distance_to(c) < R * 1.3:
 			p += dir * 16
+		if dungeon.kind_at(p + dir * 24) != 0:   # 높은 단에 걸리면 안 쳐요
+			return
 		ends.append(p)
 	if (ends[0] as Vector2).distance_to(ends[1]) < 200:
 		return
@@ -869,6 +890,7 @@ func _build_town() -> void:
 	portal_to = "act"
 	for d in [Vector2(540, 1220), Vector2(650, 1210), Vector2(600, 1290)]:
 		spawn_enemy("dummy", dungeon.town_pos(d))
+	_put_obj("fire", town_fire + Vector2(0, 6), 2.0)
 	# 모닥불 빛
 	var fl := PointLight2D.new()
 	var gt := GradientTexture2D.new()
@@ -940,7 +962,7 @@ func spawn_enemy(k: String, pos: Vector2) -> Enemy:
 		return null
 	var e := Enemy.new()
 	e.setup(self, k, Game.ep, Game.diff, Game.act)
-	e.position = pos
+	e.position = dungeon.settle(pos, e.radius * 0.8 + 3.0) if field and e.boss == "" and k != "iprison" else pos   # 벽·절벽 사이에 끼어 나오지 않게
 	if e.boss == "mid":
 		mid_ref = e
 	# 멀티: 막 안의 몬스터는 번호를 붙이고, 방장이 아니면 그림자로 (마을 짚인형은 각자)
@@ -1015,6 +1037,7 @@ func on_enemy_dead(e: Enemy) -> void:
 	if player.stats.km > 0:
 		player.mp = minf(player.stats.mp, player.mp + player.stats.km * (10.0 + player.stats.mp * 0.1))
 	player.gold += g
+	_auto_last = minf(_auto_last, time - AUTO_T + 1.0)   # 몹을 잡으면 1초 안에 저장 (잡은 몹은 이어해도 다시 안 나와요)
 	Game.merc_earn(e.gold * rn)   # 용병: 골드 획득 증가 전 골드의 50%
 	player.gain_xp(e.xp * DB.XPM * rn)
 	if g >= 1:
@@ -1208,6 +1231,7 @@ func _build_camp_smithy() -> void:
 		_camp_fx.z_index = -1
 		_camp_fx.draw.connect(_draw_camp_fire)
 		ent_layer.add_child(_camp_fx)
+		_put_obj("fire", camp_fire + Vector2(0, 6), 2.0)
 		_small_light(camp_fire + Vector2(0, -10), Color(1, 0.6, 0.3), 0.45)
 		return
 	if town_npc != Vector2.INF:
@@ -1221,6 +1245,7 @@ func _smith_open() -> void:
 			log_msg("이 상점은 더 이용할 수 없어요 (%d번 모두 사용)" % SHOP_MAX, Color(0.66, 0.6, 0.53))
 			return
 		shop_uses += 1
+		autosave()
 		log_msg("상점 이용 %d / %d번" % [shop_uses, SHOP_MAX], Color(1, 0.85, 0.45))
 	hud.shop.open_shop()
 
@@ -1236,6 +1261,7 @@ func _use_camp() -> void:
 	for m in mercs:
 		if is_instance_valid(m) and not m.dead:
 			m.hp = float(m.stats.hp)
+			m.mp = float(m.stats.mp)
 	FX.ring(fx_layer, camp_fire, FIRE_R, Color(1, 0.7, 0.4), 0.6)
 	FX.burst(fx_layer, camp_fire, Color(1, 0.7, 0.4), 24, 200)
 	log_msg("모닥불: 체력·마나가 가득 찼어요 (남은 횟수 %d)" % (CAMP_MAX - camp_uses), Color(1, 0.75, 0.45))
@@ -1335,22 +1361,51 @@ func _teleport(to: Vector2) -> void:
 	FX.ring(fx_layer, to, 60, Color(0.6, 0.85, 1), 0.5)
 
 
-## 야영지 모닥불 그림: 돌 테두리 + 흔들리는 불꽃
+## 야영지 모닥불: 쉬는 범위와 돌 테두리만 여기서 그려요. 장작과 불꽃은 그림 (ObjFX "fire")
 func _draw_camp_fire() -> void:
 	var c := _camp_fx
 	c.draw_set_transform(Vector2.ZERO, 0, Vector2(1, 0.5))
 	c.draw_circle(Vector2.ZERO, FIRE_R, Color(1, 0.6, 0.25, 0.06 + 0.03 * sin(time * 2.0)))
-	c.draw_circle(Vector2.ZERO, 34, Color(0, 0, 0, 0.35))
-	for i in 10:
-		var a := TAU * i / 10.0
-		c.draw_circle(Vector2(cos(a), sin(a)) * 30, 7, Color(0.35, 0.32, 0.3))
+	c.draw_circle(Vector2.ZERO, 46, Color(0, 0, 0, 0.35))
 	c.draw_set_transform(Vector2.ZERO)
-	c.draw_line(Vector2(-16, 4), Vector2(16, -4), Color(0.35, 0.22, 0.12), 6)
-	c.draw_line(Vector2(-16, -4), Vector2(16, 4), Color(0.3, 0.19, 0.1), 6)
-	for i in 6:
-		var k := time * 6.0 + i * 1.7
-		var r := 13.0 + sin(k) * 4.0
-		c.draw_circle(Vector2(sin(k * 0.7) * 7, -8 - i * 5), r * (1.0 - i * 0.13), Color(1, 0.45 + i * 0.08, 0.15, 0.6))
+
+
+## 맵에 놓는 움직이는 물건 그림 (캐릭터와 앞뒤가 맞게 ent_layer 에)
+func _put_obj(what: String, p: Vector2, k: float) -> ObjFX:
+	var o := ObjFX.make(what, k)
+	o.position = p
+	ent_layer.add_child(o)
+	return o
+
+
+## 포털·축복의 정수 그림을 지금 상태에 맞춰요 (열림·닫힘·먹음)
+var _portal_fx: ObjFX = null
+var _orb_fx := {}   # 정수 (interacts 번호) → 그림
+func _obj_tick() -> void:
+	var on := portal_pos != Vector2.INF
+	if on and _portal_fx == null:
+		_portal_fx = _put_obj("portal", portal_pos, 1.7)
+	if _portal_fx != null:
+		_portal_fx.visible = on
+		if on:
+			_portal_fx.position = portal_pos + Vector2(0, 8)
+			_portal_fx.tint(_portal_color())
+	for i in interacts.size():
+		var it: Dictionary = interacts[i]
+		if it.kind != "orb":
+			continue
+		if it.used:
+			if _orb_fx.has(i):
+				_orb_fx[i].queue_free()
+				_orb_fx.erase(i)
+			continue
+		if not _orb_fx.has(i):
+			_orb_fx[i] = _put_obj("orb", it.pos, 1.4)
+		var up := clampf((time - float(it.t0)) / 0.6, 0.0, 1.0)   # 떨어지며 나타나요
+		var o: ObjFX = _orb_fx[i]
+		o.position = it.pos + Vector2(0, 6)
+		o.scale = Vector2.ONE * (0.4 + 0.6 * up)
+		o.modulate.a = up
 
 
 ## 상점 이용 중 (멀티): 상점을 쓰는 사람만 무적. 몬스터 어그로는 그대로 두고, 다른 사람은 자유롭게 움직여요
@@ -1369,6 +1424,7 @@ func _camp_tick() -> void:
 		for m in mercs:
 			if is_instance_valid(m) and not m.dead:
 				m.hp = float(m.stats.hp)
+				m.mp = float(m.stats.mp)
 	if camp_fire == Vector2.INF or player == null or player.dead:
 		return
 	_camp_fx.queue_redraw()
@@ -1481,6 +1537,7 @@ func g_hint() -> String:
 		"salt": return "스킬 강화 제단 활성화"
 		"hearth": return "모닥불 피우기"
 		"shrine": return "부활의 성소 (쓰러진 동료 되살리기)"
+		"zip": return "짚라인 타기"
 	return "축복의 제단 활성화"
 
 
@@ -1496,6 +1553,9 @@ func _use_interact(a: Dictionary) -> void:
 		return
 	if a.kind == "shrine":
 		_use_shrine()
+		return
+	if a.kind == "zip":
+		terrain.ride(a)
 		return
 	if a.kind == "orb" and a.get("act", false):   # 막 돌파 정수: 나만 (다른 사람에게 안 퍼져요)
 		_use_act_orb(a)
@@ -1517,6 +1577,7 @@ func _use_altar(a: Dictionary, remote: bool) -> void:
 		(a.cry as Sprite2D).modulate = Color(0.35, 0.35, 0.4)
 	if not player.dead:
 		hud.show_boons("중간 보스의 축복" if a.kind == "orb" else "축복의 제단", Callable())
+	autosave()
 
 
 func _act_short() -> String:
@@ -1601,6 +1662,7 @@ func _town_in_5() -> void:
 ## 막 돌파 축복을 다 고름 → 혼자면 5초 뒤 마을로. 멀티면 방장이 모두 고를 때까지 기다렸다가 5초 뒤 다 함께
 func _boons_done() -> void:
 	if not Net.online:
+		_save_next_town()
 		_town_in_5()
 		return
 	if Net.is_host:
@@ -1678,6 +1740,10 @@ func _rew_norm() -> float:
 
 
 func _on_level(lv: int) -> void:
+	for m in mercs:   # 용병도 같이 레벨이 올라요: 마나 가득 (플레이어와 같음)
+		if is_instance_valid(m) and not m.dead:
+			m.calc()
+			m.mp = float(m.stats.mp)
 	if lv in Game.AUG_LV:
 		Game.aug_pick += 1
 		if lv == 5 and Meta.up_r("fore5") > 0:   # 휘장 강화 '깨달음'
@@ -1724,7 +1790,7 @@ func net_my_state() -> Array:
 			# 뒤의 셋: 번호(맞으면 이 번호로 돌려받아요), 체력(무적이면 -1), 최대 체력
 			pets.append([n.kind, n.position.x, n.position.y, n.col, n.aura_r, n.get_instance_id(), -1.0 if n.inv else n.hp, n.mhp])
 	var p := player
-	return [p.position.x, p.position.y, p.face, p.velocity.length() > 5, p.hp, float(p.stats.hp), p.dead, p.buff.has("cloak"), p.lv, p.shield, pets, p.frz, Buffs.pack(p.buff_list()), Net.now_s(), p.mp, float(p.stats.mp)]
+	return [p.position.x, p.position.y, p.face, p.velocity.length() > 5, p.hp, float(p.stats.hp), p.dead, p.buff.has("cloak"), p.lv, p.shield, pets, p.frz, Buffs.pack(p.buff_list()), Net.now_s(), p.mp, float(p.stats.mp), p.sprite.lift, p.air != null and p.air.zip and p.air.t >= 0.0]
 
 
 func net_pstate(peer: int, d: Array) -> void:
@@ -2176,6 +2242,7 @@ func _process(dt: float) -> void:
 	_chest_pick_tick()
 	_net_tick(dt)
 	_camp_tick()
+	_obj_tick()
 	_shop_guard()
 	_dungeon_tick(dt)
 	_meter_tick()
@@ -2218,10 +2285,11 @@ func _reveal() -> void:
 			_reveal_at(g.position)
 
 
+## 화면에 보이는 만큼 지도에 밝혀요 (가로 ±12칸, 세로 ±9칸)
 func _reveal_at(pos: Vector2) -> void:
 	var c := dungeon.cell_of(pos)
-	for oy in range(-7, 8):
-		for ox in range(-9, 10):
+	for oy in range(-9, 10):
+		for ox in range(-12, 13):
 			var q := c + Vector2i(ox, oy)
 			if q.x >= 0 and q.y >= 0 and q.x < dungeon.w and q.y < dungeon.h:
 				var i := q.y * dungeon.w + q.x
@@ -2230,49 +2298,63 @@ func _reveal_at(pos: Vector2) -> void:
 					if mm_img:
 						if dungeon.grid[i] == 1:
 							mm_img.set_pixel(q.x, q.y, MM_SEEN)
-							mm_dirty = true
-						elif _mm_is_edge(q.x, q.y):
-							mm_img.set_pixel(q.x, q.y, MM_EDGE)
-							mm_dirty = true
+						for by in [q.y - 1, q.y]:   # 이 칸이 끼는 네 묶음: 넷 다 봤으면 벽 선을 그어요
+							for bx in [q.x - 1, q.x]:
+								_mm_line(bx, by)
+						mm_dirty = true
 
 
-## 미니맵 그림 (디아블로·POE 처럼): 가 본 곳만 그려요. 가 본 바닥은 밝게, 벽 가장자리는 진하게, 안 가 본 곳은 비워 둬요
-const MM_DARK := Color(0.24, 0.22, 0.23, 1)
-const MM_SEEN := Color(0.66, 0.6, 0.5, 1)
-const MM_EDGE := Color(0.09, 0.08, 0.09, 1)
+## 미니맵 (디아블로 2 처럼): 가 본 곳의 벽을 밝은 선으로, 바닥은 어둡게 깔아요. 안 가 본 곳은 비워 둬요
+const MM_SEEN := Color(0.30, 0.265, 0.225, 1)
+const MM_WALL := Color(0.96, 0.82, 0.52, 1)
 var mm_img: Image = null
+var mm_lines := PackedVector2Array()   # 벽 선 (칸 단위, 두 점씩). 새로 본 곳이 생기면 뒤에 붙어요
 var mm_dirty := false
-var mm_box := Rect2i()   # 바닥이 있는 칸 범위 (미니맵은 이 부분만 크게 보여 줘요)
 
 
 func mm_build() -> void:
 	var d := dungeon
 	mm_img = Image.create(d.w, d.h, false, Image.FORMAT_RGBA8)
-	var x0 := d.w
-	var y0 := d.h
-	var x1 := 0
-	var y1 := 0
+	mm_lines = PackedVector2Array()
 	for y in d.h:
 		for x in d.w:
 			var i := y * d.w + x
-			if d.grid[i] == 1:
-				if seen[i] == 1:
-					mm_img.set_pixel(x, y, MM_SEEN)
-				x0 = mini(x0, x)
-				y0 = mini(y0, y)
-				x1 = maxi(x1, x)
-				y1 = maxi(y1, y)
-			elif seen[i] == 1 and _mm_is_edge(x, y):
-				mm_img.set_pixel(x, y, MM_EDGE)
-	mm_box = Rect2i(x0 - 1, y0 - 1, x1 - x0 + 3, y1 - y0 + 3) if x1 >= x0 else Rect2i(0, 0, d.w, d.h)
+			if d.grid[i] == 1 and seen[i] == 1:
+				mm_img.set_pixel(x, y, MM_SEEN)
+	for y in d.h - 1:
+		for x in d.w - 1:
+			_mm_line(x, y)
 	mm_dirty = true
 
 
-## 벽 칸인데 옆(상하좌우)에 바닥이 있으면 가장자리
-func _mm_is_edge(x: int, y: int) -> bool:
+## 이웃한 네 칸 (x,y)~(x+1,y+1) 사이를 지나는 벽 선. 네 칸 가운데를 잇는 방식이라 계단 모양이 비스듬한 선으로 펴져요
+func _mm_line(x: int, y: int) -> void:
 	var d := dungeon
+	if x < 0 or y < 0 or x + 1 >= d.w or y + 1 >= d.h:
+		return
 	var i := y * d.w + x
-	return (x > 0 and d.grid[i - 1] == 1) or (x < d.w - 1 and d.grid[i + 1] == 1) or (y > 0 and d.grid[i - d.w] == 1) or (y < d.h - 1 and d.grid[i + d.w] == 1)
+	if seen[i] == 0 or seen[i + 1] == 0 or seen[i + d.w] == 0 or seen[i + d.w + 1] == 0:
+		return
+	var a := d.grid[i] == 1
+	var b := d.grid[i + 1] == 1
+	var c := d.grid[i + d.w] == 1
+	var e := d.grid[i + d.w + 1] == 1
+	if a == b and b == c and c == e:
+		return
+	var up := Vector2(x + 1.0, y + 0.5)
+	var dn := Vector2(x + 1.0, y + 1.5)
+	var lf := Vector2(x + 0.5, y + 1.0)
+	var rt := Vector2(x + 1.5, y + 1.0)
+	if a != b and c != e and a != c:   # 바닥이 대각선으로만 맞닿음: 선 두 개
+		mm_lines.append_array([lf, dn, up, rt] if a else [lf, up, dn, rt])
+		return
+	var p: Array = []
+	if a != b: p.append(up)
+	if c != e: p.append(dn)
+	if a != c: p.append(lf)
+	if b != e: p.append(rt)
+	if p.size() == 2:
+		mm_lines.append_array(p)
 
 
 func _portal_color() -> Color:
@@ -2284,19 +2366,14 @@ func _portal_color() -> Color:
 
 
 func _draw() -> void:
-	# 축복의 정수: 떠오르며 빛나는 보라 구슬 (웹판 drawOrb)
+	# 축복의 정수: 그림자와 바닥 빛만 (구슬은 _obj_tick 의 그림)
 	for it in interacts:
 		if it.kind != "orb" or it.used:
 			continue
-		var up := minf(1.0, (time - float(it.t0)) / 0.6)
-		var c: Vector2 = it.pos + Vector2(0, -26 - sin(time * 2.4) * 5 - (1.0 - up) * 30)
-		draw_circle(it.pos + Vector2(0, 4), 12, Color(0, 0, 0, 0.3))
-		for k in 6:
-			draw_circle(c, 38.0 - k * 6, Color(0.75, 0.6, 1.0, 0.08 + k * 0.05))
-		draw_circle(c, 9, Color(1, 0.96, 0.88))
-		for k in 3:
-			var q := time * 2 + k * 2.09
-			draw_circle(c + Vector2(cos(q) * 22, sin(q) * 8), 2.5, Color(0.94, 0.88, 1))
+		draw_set_transform(it.pos + Vector2(0, 6), 0, Vector2(1, 0.45))
+		draw_circle(Vector2.ZERO, 34, Color(0.6, 0.35, 1.0, 0.10 + 0.04 * sin(time * 2.6)))
+		draw_circle(Vector2.ZERO, 18, Color(0, 0, 0, 0.3))
+		draw_set_transform(Vector2.ZERO)
 	# 보스방 관문: 창살 (1막은 거미줄)
 	if not gate.is_empty() and not gate.open:
 		var r := Rect2(gate.pos - gate.size / 2, gate.size)
@@ -2313,14 +2390,11 @@ func _draw() -> void:
 			else:
 				var x := r.position.x + r.size.x * f
 				draw_line(Vector2(x, r.position.y - 40), Vector2(x + (8 if web else 0), r.end.y), col, 2 if web else 5)
-	if portal_pos != Vector2.INF:
-		var t := time
-		draw_set_transform(portal_pos, 0, Vector2(1, 0.5))
+	if portal_pos != Vector2.INF:   # 포털 발밑 빛 (문은 _obj_tick 의 그림)
 		var col := _portal_color()
-		for i in 4:
-			var r := 34.0 - i * 7 + sin(t * 4 + i) * 2
-			draw_arc(Vector2.ZERO, r, 0, TAU, 40, Color(col, 0.9 - i * 0.18), 3)
-		draw_circle(Vector2.ZERO, 18, Color(col, 0.35))
+		draw_set_transform(portal_pos + Vector2(0, 8), 0, Vector2(1, 0.42))
+		draw_circle(Vector2.ZERO, 62, Color(col, 0.10 + 0.03 * sin(time * 3.0)))
+		draw_circle(Vector2.ZERO, 42, Color(col, 0.16))
 		draw_set_transform(Vector2.ZERO)
 
 
@@ -2448,7 +2522,7 @@ func _attack_click(p: Vector2) -> void:
 			bp = dp
 			near_p = e
 		var dm: float = e.position.distance_to(player.position)
-		if dm < me + e.radius and dm < bm and dungeon.line_clear(player.position, e.position):
+		if dm < me + e.radius and dm < bm and Height.sees(dungeon, player.position, e.position, player.is_melee()):
 			bm = dm
 			near_me = e
 	FX.ring(fx_layer, p, 34, Color(1, 0.35, 0.3), 0.3)
@@ -2539,14 +2613,7 @@ func _use_portal(forced := false) -> void:
 
 # ------------------------------------------------------------------ 마을 그리기
 func _draw_decor() -> void:
-	if not in_town:
-		return
-	# 목책·훈련장 울타리·화톳불 돌 테두리는 바닥 그림(town_ground.png)에 구워져 있어요. 여기선 불꽃만 움직여요.
-	var f := town_fire
-	for i in 6:
-		var k := time * 6.0 + i * 1.7
-		var r := 14.0 + sin(k) * 4.0
-		_decor.draw_circle(f + Vector2(sin(k * 0.7) * 8, -10 - i * 4), r * (1.0 - i * 0.12), Color(1, 0.45 + i * 0.08, 0.15, 0.55))
+	pass   # 목책·훈련장 울타리·화톳불 돌 테두리는 바닥 그림(town_ground.png)에 구워져 있고, 불꽃은 ObjFX "fire" 그림이에요
 
 
 ## 채팅 말풍선: 말한 사람 머리 위에 5초 (peer: 내 번호면 내 캐릭터)
@@ -2595,7 +2662,10 @@ func _draw_labels() -> void:
 				_label(e.position + Vector2(0, -62), "DPS %d" % int(e.dps()), Color(1, 0.84, 0.4), 13)
 	for a in interacts:
 		if a.has("label") and not a.used:
-			_label(a.pos + Vector2(0, -32), a.label, Color(0.98, 0.94, 0.85), 14)
+			_label(a.pos + Vector2(0, -54 if a.kind == "chest" else (-108 if a.kind == "zip" else -32)), a.label, Color(0.98, 0.94, 0.85), 14)
+	if terrain:   # 짚라인 곁에 가면 도착 자리도 알려 줘요
+		for q in terrain.labels():
+			_label(q, "여기로 도착 ▼", Color(1, 0.84, 0.35), 15)
 	# 바드 불협화음: 적 머리 위에 쌓인 불협 스택
 	if player and player.pas == "discord":
 		for e in _enemy_list:
@@ -2605,7 +2675,7 @@ func _draw_labels() -> void:
 		var t := "마을로"
 		if portal_to == "act":
 			t = "북문 → " + str(DB.acts[Game.act].n)
-		_label(portal_pos + Vector2(0, -44), t, _portal_color().lightened(0.3))
+		_label(portal_pos + Vector2(0, -124), t, _portal_color().lightened(0.3))
 
 
 func _label(p: Vector2, s: String, c: Color, sz: int = 15) -> void:
@@ -2649,6 +2719,7 @@ func save_mercs() -> void:
 	for i in mini(mercs.size(), Game.mercs.size()):
 		var m: Merc = mercs[i]
 		Game.mercs[i].hpf = m.hp / float(m.stats.hp) if not m.dead else 0.0
+		Game.mercs[i].mpf = m.mp / maxf(1.0, float(m.stats.mp))
 		Game.mercs[i].dead = m.dead
 
 
@@ -2716,10 +2787,12 @@ func _tut_chest() -> void:
 
 
 func _open_spot(p: Vector2, r: float) -> bool:
+	if in_lava(p, r):
+		return false
 	for o in [Vector2.ZERO, Vector2(r, 0), Vector2(-r, 0), Vector2(0, r), Vector2(0, -r)]:
 		if not dungeon.is_floor(dungeon.cell_of(p + o)):
 			return false
-	return true
+	return dungeon.even(p, r + 10.0)
 
 
 static func chest_res(roll: float) -> Array:
@@ -2825,6 +2898,7 @@ func _chest_resolve(a: Dictionary) -> void:
 					hud.show_boons("보물상자", Callable())
 					_chest_pick_on("축복")
 	(a.node as Node2D).queue_redraw()
+	autosave()
 
 
 ## 상자 그림 (웹판 drawChest): 열리는 동안 흔들리고(미믹이면 더 세게) 뚜껑이 열려요
@@ -2845,20 +2919,19 @@ func _draw_chest(a: Dictionary) -> void:
 		sh = sin(tt * (50.0 if mim else 30.0)) * ((3.0 + el * 4.0) if mim else 1.5) * (1.0 - el * 0.3)
 	c.draw_set_transform(Vector2(sh, 0))
 	c.draw_set_transform(Vector2(sh, 4), 0, Vector2(1, 0.4))
-	c.draw_circle(Vector2.ZERO, 28, Color(0, 0, 0, 0.35))
-	c.draw_set_transform(Vector2(sh, 0))
-	c.draw_rect(Rect2(-24, -26, 48, 30), Color("6a4424"))
-	c.draw_rect(Rect2(-24, 0, 48, 4), Color("4a2e18"))
-	c.draw_rect(Rect2(-24, -20, 48, 3), Color("c9a24a"))
-	c.draw_rect(Rect2(-4, -22, 8, 10), Color("f2c14e"))
-	var lid: float = 1.0 if int(a.st) == 2 else (minf(1.0, el * 1.4) * 0.6 if mim else maxf(0.0, (el - 0.25) / 0.6))
-	c.draw_set_transform(Vector2(sh, -26), -minf(1.0, lid) * 1.1)
-	c.draw_rect(Rect2(-26, -12, 52, 13), Color("8a5a2e"))
-	c.draw_rect(Rect2(-26, -3, 52, 3), Color("c9a24a"))
+	c.draw_circle(Vector2.ZERO, 30, Color(0, 0, 0, 0.35))
 	c.draw_set_transform(Vector2.ZERO)
+	# 0 닫힘 · 1~11 덜컹 · 12~25 열림 · 26 빈 상자. 미믹은 덜컹거리기만 해요
+	var fi := 0
+	if int(a.st) == 2:
+		fi = 26
+	elif int(a.st) == 1:
+		fi = int(el * 22.0) % 12 if mim else mini(25, int(el * 26.0))
+	c.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	ObjFX.frame(c, DB.tex("res://art/obj/chest.png"), "chest", fi, Vector2(sh, 4), 2.2, Color(1, 1, 1) if int(a.st) != 2 else Color(0.72, 0.7, 0.7))
 	if int(a.st) == 0:   # 반짝임
 		var k := 0.5 + 0.5 * sin(tt * 3.0)
-		c.draw_circle(Vector2(14, -30), 2.0 + k * 1.5, Color(1, 0.95, 0.7, 0.6 * k))
+		c.draw_circle(Vector2(17, -40), 2.0 + k * 1.5, Color(1, 0.95, 0.7, 0.6 * k))
 
 
 ## 스킬 강화 제단: 막마다 하나 (일반 방 하나, 축복 제단 방 제외). 무작위 강화 하나, 마법의 돌 1개로 다시 뽑기
@@ -2943,7 +3016,7 @@ func _build_shrine() -> void:
 
 ## 성소를 놓아도 되는 자리: 제단·모닥불·상자·상점 근처가 아니고, 둘레 90까지 모두 바닥(벽에 안 끼게), 시작 자리에서 걸어갈 수 있고(벽 너머 X), 보스방·봉인 방 안이 아님
 func _shrine_ok(q: Vector2, start: Vector2) -> bool:
-	if not dungeon.walkable(q) or in_locked_boss(q):
+	if not dungeon.walkable(q) or in_locked_boss(q) or in_lava(q, 110.0):
 		return false
 	for a in interacts:   # 제단·모닥불·상자에서 300 넘게
 		if a.pos.distance_to(q) < 300.0:
@@ -3040,42 +3113,110 @@ func _use_shrine(remote := false) -> void:
 
 
 # ------------------------------------------------------------------ 혼자 할 때 막 중간 저장 (이어하기)
-## 중간 보스를 잡을 때 · 보스 앞 모닥불을 쓸 때 · 상점 창을 닫을 때 저장해요. 튕기면 그 자리부터 이어서 해요
+## 하던 맵 그대로 이어서 해요. 저장하는 때: 제단·상자·정수·모닥불·상점을 쓸 때마다, 축복·증강을 고를 때, 몹을 잡고 1초 안에, 그 밖에는 8초마다, 메인 화면으로 나가거나 창을 닫을 때.
+## 보스와 싸우는 중이면 자리는 보스방에 들어가기 직전으로 저장해요 (보스는 처음부터 다시)
 ## 맵은 원정 시드로 똑같이 다시 만들고, 잡은 몹·쓴 제단·연 상자·찾은 곳 등을 되돌려 놓아요 (Game.cp)
 var _n_en := 0             # 맵을 만들 때 놓인 몹 수
 var _n_built := 0          # 맵을 만들 때 놓인 interacts 수 (그 뒤에 생기는 축복의 정수는 따로 저장)
 var _shop_was_open := false
 
 
+const AUTO_T := 8.0
+var _auto_last := 0.0
+var _pack_gone := {}       # 대장이 죽은 채로 이어한 무리
+var _cp_pos := Vector2.INF   # 살아 있는 보스의 방 밖에 마지막으로 있던 자리
+
+
 func save_cp(why: String) -> void:
-	if in_town or Net.online or Game.tut or Meta.slot < 0 or player == null or player.dead:
-		return
-	Game.cp = make_cp()
+	if autosave():
+		log_msg("저장했어요 (%s)" % why, Color(0.6, 0.75, 0.6))
+
+
+## 조용히 저장 (혼자 할 때만). 저장했으면 true
+func autosave() -> bool:
+	_auto_last = time
+	if Meta.slot < 0 or not snapshot():
+		return false
 	Meta.save_run()
-	log_msg("저장했어요 (%s)" % why, Color(0.6, 0.75, 0.6))
+	return true
+
+
+## 지금 상태를 Game.cp(막) · Game.carry(마을)에 담아요. 담을 수 없는 때면 false
+func snapshot() -> bool:
+	if Net.online or Game.tut or not _ready_done or _leaving or cleared or player == null or player.dead:
+		return false
+	if in_town:
+		_carry_now()
+		Game.cp = {}
+	else:
+		Game.cp = make_cp()
+	return true
+
+
+func _carry_now() -> void:
+	save_mercs()
+	Game.carry = {"lv": player.lv, "xp": player.xp, "gold": player.gold, "pots": player.pots.duplicate(), "stones": player.stones}
+
+
+## 막을 깨고 축복까지 골랐으면: 다음 막 앞 마을에 있는 것으로 저장 (5초 기다리는 사이에 꺼도 보스를 다시 안 잡게)
+func _save_next_town() -> void:
+	if Net.online or Game.tut or Meta.slot < 0 or player == null or player.dead or in_town:
+		return
+	_carry_now()
+	Game.cp = {}
+	Game.in_town = true
+	Meta.save_run()
+	Game.in_town = false
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST or what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		if is_inside_tree() and _ready_done:
+			autosave()
 
 
 func make_cp() -> Dictionary:
 	save_mercs()
 	var alive := {}
+	var packs := {}   # 무리 대장 번호 → 살아 있는 새끼 수 (새끼만 잡고 나갔다 와도 다시 안 나오게)
 	for e in _enemy_list:
-		if is_instance_valid(e) and not e.dead and e.has_meta("si"):
-			alive[int(e.get_meta("si"))] = true
+		if not is_instance_valid(e):
+			continue
+		if e.has_meta("si"):
+			if not e.dead:
+				alive[int(e.get_meta("si"))] = true
+			if e._packed and (e.def.has("pack") or e.def.has("minions")):
+				packs[int(e.get_meta("si"))] = int(packs.get(int(e.get_meta("si")), 0))
+		elif e.has_meta("pk") and not e.dead:
+			packs[int(e.get_meta("pk"))] = int(packs.get(int(e.get_meta("pk")), 0)) + 1
+	var pk: Array = []
+	for i in _pack_gone:
+		if not packs.has(i):
+			packs[i] = 0
+	for i in packs:
+		pk.append([i, packs[i]])
 	var dead_i: Array = []
 	for i in _n_en:
 		if not alive.has(i):
 			dead_i.append(i)
 	var used: Array = []
+	var srolls: Array = []
 	for i in mini(_n_built, interacts.size()):
 		var a: Dictionary = interacts[i]
-		if a.used or a.get("spent", false):
+		if (a.used or a.get("spent", false)) and int(a.get("st", 0)) != 1:   # 여는 중인 상자는 아직 보상을 안 줬으니 안 연 것으로
 			used.append(i)
+		if a.has("roll") and str(a.kind) == "salt":   # 제단에 나온 강화 (나갔다 와도 같은 것)
+			srolls.append([i, a.roll])
 	var orbs: Array = []
 	for i in range(_n_built, interacts.size()):
 		var a: Dictionary = interacts[i]
 		if str(a.kind) == "orb" and not a.used and not a.get("act", false):
 			orbs.append([a.pos.x, a.pos.y])
-	return {"act": Game.act, "x": player.position.x, "y": player.position.y,
+	var pend := {}
+	if hud != null and hud.boons_open() and not hud._boon_cur.is_empty():   # 축복을 고르던 중: 같은 카드로 다시 보여 줘요
+		pend = {"why": hud._boon_why, "ids": hud._boon_cur.map(func(b): return str(b.id))}
+	var at := player.position if _cp_pos == Vector2.INF else _cp_pos
+	return {"act": Game.act, "x": at.x, "y": at.y, "boon": pend, "sr": srolls, "el": act_elites, "n_b": _n_built, "pk": pk,
 		"hp": player.hp / float(player.stats.hp), "mp": player.mp / float(player.stats.mp),
 		"lv": player.lv, "xp": player.xp, "gold": player.gold, "pots": player.pots.duplicate(), "stones": player.stones,
 		"dead": dead_i, "n_en": _n_en, "used": used, "orbs": orbs,
@@ -3097,6 +3238,25 @@ func _cp_restore() -> void:
 				e.process_mode = Node.PROCESS_MODE_DISABLED
 				e.collision_layer = 0
 				e.collision_mask = 0
+		for q in c.get("pk", []):   # 새끼 거미 무리: 남은 수만큼만
+			var e: Enemy = _enemy_list[int(q[0])]
+			if not e.dead:
+				e.pack_left = int(q[1])
+				continue
+			_pack_gone[int(q[0])] = true
+			for i in int(q[1]):   # 대장은 잡았고 새끼만 남은 무리
+				var k := spawn_enemy(str(e.def.get("minion_k", e.key)), e.position + Vector2.from_angle(i * TAU / int(q[1])) * (e.radius + 26.0))
+				if k:
+					k._packed = true
+					k.set_meta("pk", int(q[0]))
+					if e.def.has("minions"):
+						k.minion = true
+						k.xp = 0.0
+						k.gold = 0.0
+	act_elites = int(c.get("el", 0))
+	for q in c.get("sr", []):
+		if int(q[0]) < interacts.size() and str(interacts[int(q[0])].kind) == "salt":
+			interacts[int(q[0])]["roll"] = q[1]
 	for i in c.get("used", []):
 		var ii := int(i)
 		if ii >= interacts.size():
@@ -3134,6 +3294,9 @@ func _cp_restore() -> void:
 	player.calc()
 	player.hp = maxf(1.0, player.stats.hp * float(c.get("hp", 1.0)))
 	player.mp = player.stats.mp * float(c.get("mp", 1.0))
+	for i in mini(mercs.size(), Game.mercs.size()):   # 용병 마나도 나갈 때 그대로
+		mercs[i].calc()
+		mercs[i].mp = float(mercs[i].stats.mp) * clampf(float(Game.mercs[i].get("mpf", 1.0)), 0.0, 1.0)
 	var to := Vector2(float(c.x), float(c.y))
 	if dungeon.walkable(to):
 		player.position = to
@@ -3141,14 +3304,29 @@ func _cp_restore() -> void:
 		for m in mercs:
 			m.place_near_player()
 	_tp_hint()
+	player.buff["inv"] = 2.0   # 몬스터 옆에서 이어질 수 있어서 처음 2초는 무적
 	log_msg("저장한 곳부터 이어서 합니다.", Color(0.6, 1, 0.7))
+	var pb: Dictionary = c.get("boon", {})
+	if not pb.is_empty():
+		var cards: Array = DB.boons.filter(func(b): return str(b.id) in pb.ids)
+		if not cards.is_empty():
+			hud.show_boons.call_deferred(str(pb.why), Callable(), cards)
 
 
 func _cp_tick() -> void:
-	if in_town or hud == null:
+	if hud == null or player == null or Net.online:
 		return
+	if not in_town and field != null:
+		var fight := not seal.is_empty()
+		for q in _seal_rooms():
+			if q[2] != null and is_instance_valid(q[2]) and not q[2].dead and player.position.distance_to(dungeon.fpos(Vector2(q[1].cx, q[1].cy))) < float(q[1].R) * (1.45 if q[1].sq else 1.05):
+				fight = true
+		if not fight and player.air == null:   # 짚라인·뛰어내리는 중에는 땅 위 마지막 자리로
+			_cp_pos = player.position
+	if time - _auto_last > AUTO_T:
+		autosave()
 	var so: bool = hud.shop.visible
-	if _shop_was_open and not so:
+	if _shop_was_open and not so and not in_town:
 		save_cp("상점")
 	_shop_was_open = so
 
@@ -3197,6 +3375,7 @@ func salt_txt(r: Dictionary) -> Array:
 func _use_salt(a: Dictionary, remote := false) -> void:
 	if not a.has("roll"):
 		a["roll"] = salt_roll()
+		autosave()
 	var tx := salt_txt(a.roll)
 	hud.show_salt(tx[0], tx[1], player.stones, func():
 		var r: Dictionary = a.roll
@@ -3214,6 +3393,7 @@ func _use_salt(a: Dictionary, remote := false) -> void:
 		log_msg("스킬 강화 제단: " + tx[1], Color(0.56, 0.89, 1))
 		FX.ring(fx_layer, a.pos, 70, Color(0.56, 0.89, 1), 0.5)
 		FX.burst(fx_layer, a.pos + Vector2(0, -30), Color(0.56, 0.89, 1), 26, 260)
+		autosave()
 		if a.has("cry"):
 			(a.cry as Sprite2D).modulate = Color(0.35, 0.35, 0.4),
 	func():
@@ -3221,6 +3401,7 @@ func _use_salt(a: Dictionary, remote := false) -> void:
 			return
 		player.stones -= 1
 		a["roll"] = salt_roll()
+		autosave()
 		_use_salt(a, remote))
 
 
@@ -3229,6 +3410,7 @@ func _use_salt(a: Dictionary, remote := false) -> void:
 ## 3막 용암(0.5초마다 최대 체력 10%) · 4막 모래폭풍 · 5막 눈보라 (돌아다니며 0.5초마다 2.5% + 둔화)
 ## 5번째 에피소드는 기본 함정 2번 + 다른 함정 1종. 방마다 35%는 함정 없음.
 var haz: Array = []
+var lavas: Array = []   # haz 가운데 용암만 (용병 길 비키기·물건 자리 고르기)
 var _haz_fx: Node2D = null
 const HAZ_BASE := {"cave": "web", "castle": "trap", "hell": "lava", "desert": "storm", "ice": "bliz"}
 
@@ -3240,6 +3422,13 @@ func _build_haz() -> void:
 	if Game.ep == 4:
 		var others := ["web", "trap", "lava", "storm"].filter(func(k): return k != base)
 		kinds = [base, base, others[(Game.act * 7) % others.size()]]
+	if base == "lava":   # 3막: 예전에 벽처럼 막던 큰 용암 자리 → 길을 막지 않는 크기의 밟는 용암
+		for ri in range(1, field.rooms.size()):
+			var rm: Dictionary = field.rooms[ri]
+			var rng := RandomNumberGenerator.new()
+			rng.seed = absi(int(rm.cx) * 17 + int(rm.cy) * 5) + Game.run_seed + 31
+			for lv in rm.get("lavas", []):
+				_put_lava(rng, dungeon.fpos(Vector2(rm.cx, rm.cy)), dungeon.fpos(Vector2(lv.x, lv.y)), clampf(float(lv.r) * 0.6, 70.0, 130.0))
 	for kind in kinds:
 		for ri in field.rooms.size():
 			var rm: Dictionary = field.rooms[ri]
@@ -3253,16 +3442,20 @@ func _build_haz() -> void:
 			var spot := func(min_d: float) -> Vector2:
 				for t in 30:
 					var p: Vector2 = c + Vector2.from_angle(rng.randf() * TAU) * (min_d + rng.randf() * (560.0 - min_d))
-					if _open_spot(p, 40) and not interacts.any(func(q): return q.pos.distance_to(p) < 120) and (camp_fire == Vector2.INF or camp_fire.distance_to(p) > 300):
+					if _open_spot(p, 40) and dungeon.even(p, 110.0) and not interacts.any(func(q): return q.pos.distance_to(p) < 120) and (camp_fire == Vector2.INF or camp_fire.distance_to(p) > 300):
 						return p
 				return Vector2.INF
 			match kind:
-				"web", "lava":
-					var n := 1 + int(rng.randf() * (1.8 if kind == "web" else 1.6))
+				"web":
+					var n := 1 + int(rng.randf() * 1.8)
 					for j in n:
 						var p: Vector2 = spot.call(200.0)
 						if p != Vector2.INF:
-							haz.append({"k": kind, "pos": p, "r": (75.0 + rng.randf() * 40.0) if kind == "web" else (70.0 + rng.randf() * 50.0), "a": rng.randf() * 6.0})
+							haz.append({"k": kind, "pos": p, "r": 75.0 + rng.randf() * 40.0, "a": rng.randf() * 6.0})
+				"lava":
+					var n := 1 + int(rng.randf() * 1.6)
+					for j in n:
+						_put_lava(rng, c, spot.call(200.0), 70.0 + rng.randf() * 50.0)
 				"trap":
 					var n := 1 + int(rng.randf() * 2.0)
 					for j in n:
@@ -3282,9 +3475,91 @@ func _build_haz() -> void:
 	add_child(_haz_fx)
 
 
+## 용암 놓기: 둘레 80px 이 모두 바닥이고 다른 용암·물건과 떨어진 자리만. 그래서 용암이 길을 막는 일이 없어요 (늘 옆으로 돌아갈 수 있어요)
+## p0 자리가 안 되면 조금 줄여 보고, 그래도 안 되면 같은 방의 다른 자리를 찾아요
+func _put_lava(rng: RandomNumberGenerator, c: Vector2, p0: Vector2, r: float) -> void:
+	for t in 24:
+		var p := p0 if t < 2 and p0 != Vector2.INF else c + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(200.0, 600.0)
+		var rr := r if t % 2 == 0 else 70.0
+		if _lava_ok(p, rr):
+			var h := {"k": "lava", "pos": p, "r": rr, "a": rng.randf() * 6.0}
+			haz.append(h)
+			lavas.append(h)
+			var m := MeshInstance2D.new()
+			var q := QuadMesh.new()
+			q.size = Vector2(rr * 2.5 + 80.0, rr * 2.1 + 80.0)
+			m.mesh = q
+			var mat := ShaderMaterial.new()
+			mat.shader = preload("res://shaders/lava_pool.gdshader")
+			mat.set_shader_parameter("r", rr)
+			mat.set_shader_parameter("a", h.a)
+			m.material = mat
+			m.position = p
+			m.z_index = -5
+			add_child(m)
+			return
+
+
+func _lava_ok(p: Vector2, r: float) -> bool:
+	for o in lavas:
+		if o.pos.distance_to(p) < float(o.r) + r + 120.0:
+			return false
+	if interacts.any(func(q): return q.pos.distance_to(p) < r + 80.0) or (camp_fire != Vector2.INF and camp_fire.distance_to(p) < r + 230.0):
+		return false
+	for k in [0.0, 0.5, 1.0]:
+		for i in 16:
+			if not dungeon.is_floor(dungeon.cell_of(p + Vector2.from_angle(TAU * i / 16.0) * (r * 1.15 + 80.0) * k)):
+				return false
+	return dungeon.even(p, r * 1.2 + 20.0)
+
+
+## 용암 테두리 반지름 (울퉁불퉁한 모양). shaders/lava_pool.gdshader 의 edge() 와 같은 식이에요
+func lava_edge(h: Dictionary, q: Vector2) -> float:
+	var t := q.angle()
+	var a: float = h.a
+	return float(h.r) * (1.0 + 0.09 * sin(2.0 * t + a) + 0.07 * sin(3.0 * t + 2.3 * a) + 0.05 * sin(5.0 * t + 1.7 * a))
+
+
+## 이 자리가 용암 위인지 (m = 여유)
+func in_lava(p: Vector2, m := 0.0) -> bool:
+	for h in lavas:
+		var q := Vector2(p.x - h.pos.x, (p.y - h.pos.y) * 1.2)
+		if absf(q.x) < 200.0 and q.length() < lava_edge(h, q) + m:
+			return true
+	return false
+
+
+## 용병이 용암을 피해 걷는 방향: 안에 있으면 가장 가까운 밖으로, 앞에 있으면 가까운 쪽 옆으로 돌아가요
+func lava_steer(p: Vector2, dir: Vector2, to: Vector2) -> Vector2:
+	for h in lavas:
+		var v: Vector2 = h.pos - p
+		var R: float = float(h.r) * 1.21 + 16.0
+		var L := v.length()
+		if L > R + 260.0 or L < 1.0 or _haz_in(h, to):
+			continue
+		if L < R:   # 안쪽이거나 바로 옆: 밖으로 밀면서 돌아요
+			if dir.dot(v) <= 0.0:
+				continue
+			var side := v.orthogonal().normalized()
+			if side.dot(dir) < 0.0:
+				side = -side
+			return (side - v / L * (1.0 - L / R) * 3.0).normalized()
+		var along := v.dot(dir)
+		if along <= 0.0 or along - R > p.distance_to(to) or absf(v.cross(dir)) >= R:
+			continue
+		var ang := asin(clampf(R / L, 0.0, 1.0))   # 테두리에 닿는 방향 둘 중 덜 꺾는 쪽
+		var d1 := (v / L).rotated(ang)
+		var d2 := (v / L).rotated(-ang)
+		return d1 if d1.dot(dir) >= d2.dot(dir) else d2
+	return dir
+
+
 ## 함정 안인지 (웹판 hazIn: 세로는 조금 납작)
 func _haz_in(h: Dictionary, p: Vector2) -> bool:
 	var d: Vector2 = p - h.pos
+	if h.k == "lava":
+		var q := Vector2(d.x, d.y * 1.2)
+		return q.length() < lava_edge(h, q)
 	return Vector2(d.x, d.y * 1.2).length() < float(h.r)
 
 
@@ -3356,13 +3631,6 @@ func _draw_haz() -> void:
 					for i in 9:
 						pts.append(Vector2.from_angle(h.a + i * 0.785) * r * k / 4.3)
 					c.draw_polyline(pts, Color(0.9, 0.9, 0.94, 0.45), 1.5)
-			"lava":
-				c.draw_set_transform(p, 0, Vector2(1, 0.8))
-				var pu := 0.5 + 0.5 * sin(time * 2.0 + float(h.a))
-				c.draw_circle(Vector2.ZERO, r + 8, Color(1, 0.35, 0.1, 0.18))
-				c.draw_circle(Vector2.ZERO, r, Color(0.55, 0.1, 0.02, 0.9))
-				c.draw_circle(Vector2(r * 0.1, -r * 0.05), r * 0.75, Color(1, 0.38 + 0.1 * pu, 0.08, 0.85))
-				c.draw_circle(Vector2(-r * 0.2, r * 0.1), r * 0.35, Color(1, 0.78, 0.3, 0.55 + 0.3 * pu))
 			"bars":
 				c.draw_set_transform(p)
 				c.draw_rect(Rect2(-r, -r * 0.7, r * 2, r * 1.4), Color(0.12, 0.1, 0.1, 0.65))
@@ -3443,6 +3711,7 @@ func _light_hearth(h: Dictionary) -> void:
 	if not h.get("ember", false):
 		h["spent"] = true   # 한 번만 켤 수 있어요
 	Net.wev("hlit", [hearths.find(h)])
+	autosave()
 	FX.burst(fx_layer, h.pos + Vector2(0, -10), Color(1, 0.7, 0.28), 30, 220)
 	FX.ring(fx_layer, h.pos, HEARTH_R, Color(1, 0.81, 0.54), 0.6)
 	log_msg("모닥불을 피웠습니다. %d초 동안 곁에 있으면 추위가 가십니다. (다시 켤 수 없어요)" % int(h.t) if not h.get("ember", false) else "마지막 불씨를 피웠습니다! (%d초)" % int(h.t), Color(1, 0.81, 0.42))

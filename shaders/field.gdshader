@@ -80,7 +80,7 @@ bool at(int i, int j) {
 	if (i < 0 || j < 0 || i >= s.x || j >= s.y) return false;
 	return texelFetch(mask, ivec2(i, j), 0).r > 0.75;
 }
-// 구멍 칸 (마스크 128): 5막 크레바스 · 3막 용암 웅덩이
+// 구멍 칸 (마스크 128): 5막 크레바스
 bool hole(int i, int j) {
 	ivec2 s = textureSize(mask, 0);
 	if (i < 0 || j < 0 || i >= s.x || j >= s.y) return false;
@@ -95,6 +95,26 @@ float hv(vec2 p) {
 	return texture(hmask, uv).r + (fh(floor(p.x / 4.0), floor(p.y / 4.0)) - 0.5) * 0.3;
 }
 bool vhole(vec2 p) { return hv(p) > 0.5; }
+
+// 높은 단 (scripts/height.gd): R = 종류 (1 위 · 2 절벽 · 3 계단 · 4 가장자리 · 5 계단 옆) × 32, G = 높이 px
+uniform float has_lvl = 0.0;
+uniform sampler2D lvl : filter_nearest;
+int lk(int i, int j) {
+	ivec2 s = textureSize(lvl, 0);
+	if (i < 0 || j < 0 || i >= s.x || j >= s.y) return 0;
+	return int(texelFetch(lvl, ivec2(i, j), 0).r * 255.0 / 32.0 + 0.5);
+}
+int lkp(vec2 p) {   // 테두리를 조금 울퉁불퉁하게 (계단은 반듯하게)
+	vec2 q = floor((p - origin) / 8.0);
+	int k = lk(int(q.x), int(q.y));
+	if (k == 3 || k == 5) return k;
+	int gi = int(q.x); int gj = int(q.y);
+	if (k == lk(gi - 1, gj) && k == lk(gi + 1, gj) && k == lk(gi, gj - 1) && k == lk(gi, gj + 1)) return k;   // 테두리가 아니면 바로
+	vec2 w = p + (vec2(fvn(p.x, p.y, 11.0), fvn(p.x + 57.0, p.y + 91.0, 13.0)) - 0.5) * vec2(9.0, 7.0);
+	q = floor((w - origin) / 8.0);
+	int k2 = lk(int(q.x), int(q.y));
+	return (k2 == 3 || k2 == 5) ? k : k2;
+}
 
 void fragment() {
 	vec2 fp = floor((lp * 8.0 + origin) / 2.0) * 2.0;     // 2px 도트
@@ -187,7 +207,55 @@ void fragment() {
 		bool he = ice > 0.5 && hole(i + 1, j);
 		if (sh == 0.0 && ((!at(i - 1, j) && !hw) || (!at(i + 1, j) && !he))) sh = 0.35;
 		c *= 1.0 - 0.42 * sh;
-	} else if (isH && (ice > 0.5 || lava > 0.5)) {
+		if (has_lvl > 0.5) {
+			int k = lkp(vec2(x, y));
+			float nz = fh(floor(x / 4.0), floor(y / 4.0));
+			if (k == 1) {   // 단 위: 조금 밝게, 가장자리는 닳아서 더 밝게
+				c *= 1.16;
+				if (lkp(vec2(x, y + 6.0)) == 2) c = mix(c, rim, 0.62);
+				else if (lkp(vec2(x, y + 12.0)) == 2) c = mix(c, rim, 0.25);
+				else if (lkp(vec2(x, y - 6.0)) == 4) c *= 0.8;
+			} else if (k == 4) {   // 옆·뒤 가장자리 돌
+				vec3 cb = fcob(x, y, 11.0);
+				c = mix(rim, face0, 0.35) * (0.82 + cb.y * 0.4);
+				if (cb.x < 1.8) c *= 0.5;
+				if (lkp(vec2(x, y - 4.0)) == 0) c = rim * 1.12;
+				if (lkp(vec2(x - 3.0, y)) == 0 || lkp(vec2(x + 3.0, y)) == 0) c *= 0.55;
+			} else if (k == 2) {   // 남쪽 절벽 면
+				float u = 0.0;   // 위 가장자리에서 내려온 거리
+				for (int q = 1; q <= 14; q++) { int kk = lkp(vec2(x, y - float(q) * 4.0)); if (kk != 2) { u = float(q) * 4.0; break; } }
+				float f = clamp(u / 52.0, 0.0, 1.0);
+				vec3 cb = fcob(x, y, 14.0);
+				c = mix(face0 * 1.05, face1, 0.15 + f * 0.75) * (0.72 + cb.y * 0.5 - cb.z * 0.2);
+				if (cb.x < 2.2) c *= 0.38;
+				if (u <= 5.0) c = rim * 1.15;
+				else if (u <= 9.0) c *= 0.62;
+				if (f > 0.86) c *= 0.7;
+			} else if (k == 3) {   // 계단: 12px 마다 한 칸 (밝은 디딤판 + 어두운 앞면)
+				float s = mod(y - origin.y, 12.0);
+				float st = floor((y - origin.y) / 12.0);
+				float z = texelFetch(lvl, ivec2(i, j), 0).g * 255.0;
+				c = mix(rim, face0, 0.45) * (0.78 + z / 48.0 * 0.3) * (0.92 + fh(floor(x / 18.0) + st * 3.0, st) * 0.18);
+				if (s >= 8.0) c *= 0.42;
+				else if (s < 2.0) c *= 1.22;
+				else if (mod(x + fh(st, 5.0) * 40.0, 26.0) < 2.0) c *= 0.7;
+				if (nz > 0.95) c *= 0.8;
+			} else if (k == 5) {   // 계단 옆 돌
+				c = mix(rim, face0, 0.2) * (0.9 + nz * 0.15);
+				if (mod(y, 12.0) < 2.0) c *= 0.6;
+			} else {   // 단 아래 바닥: 절벽 밑 그늘, 오른쪽으로 지는 그림자
+				float s2 = 0.0;
+				if (lk(i, j - 1) == 2) s2 = 0.55; else if (lk(i, j - 2) == 2) s2 = 0.38; else if (lk(i, j - 3) == 2) s2 = 0.2;
+				for (int q = 1; q <= 4; q++) {
+					int w = lk(i - q, j - 2);
+					if (w == 4 || w == 2 || w == 1) { s2 = max(s2, 0.42 - float(q) * 0.07); break; }
+				}
+				if (s2 == 0.0 && (lk(i + 1, j) == 4 || lk(i + 1, j) == 2)) s2 = 0.2;
+				if (s2 == 0.0 && lk(i, j - 1) == 3) s2 = 0.18;
+				c *= 1.0 - s2;
+			}
+		}
+	} else if (isH && ice > 0.5) {
 		float u = 99.0;     // 위쪽 바닥까지 거리 → 떨어지는 면
 		for (int q = 1; q <= 8; q++) {
 			if (at(i, j - q)) { u = y - (origin.y + float(j - q + 1) * 8.0); break; }
@@ -228,10 +296,6 @@ void fragment() {
 			if (dS < 6.0) c = mix(face0, rim, 0.55) * (dS < 2.0 ? 1.05 : 0.82);   // 아래 가장자리 (위에서 내려다본 두툼한 얼음 턱)
 			else if (dS < 10.0) c = face1 * 0.45;                              // 턱 밑 그림자
 			if (dW < 2.0 || dE < 2.0) c = mix(c, rim * 0.75, 0.55);            // 옆 가장자리 (얇게)
-		} else {
-			float n2 = fvn(x, y, 18.0);
-			c = n2 > 0.72 ? vec3(255.0, 240.0, 160.0) : (n2 > 0.45 ? vec3(255.0, 106.0, 30.0) : (n2 > 0.3 ? vec3(255.0, 176.0, 46.0) : vec3(184.0, 50.0, 26.0)));
-			if (u < 6.0) c = face1 * 1.4;                                   // 웅덩이 가장자리 바위
 		}
 	} else {
 		float k = 0.0;

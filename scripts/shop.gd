@@ -902,7 +902,7 @@ func _merc_tab(p: Player) -> void:
 		var d: Dictionary = Game.mercs[i]
 		var bd: Dictionary = DB.mb[d.h][int(d.b)]
 		var m: Merc = world.mercs[i] if i < world.mercs.size() else null
-		var st := "쓰러짐" if m and m.dead else ("체력 %d/%d" % [int(m.hp), int(m.stats.hp)] if m else "")
+		var st := "쓰러짐" if m and m.dead else ("체력 %d/%d · 마나 %d" % [int(m.hp), int(m.stats.hp), int(m.stats.mp)] if m else "")
 		st += "  ·  %dG · 아이템 %d" % [_mgold(i), d.get("inv", []).size()]
 		var conf := _fire_pending == i
 		var b := _cell(_hero_icon(str(d.h)), "%s · %s" % [DB.heroes[d.h].name, bd.n], "한 번 더 누르면 해고" if conf else st + "   (누르면 해고)", Color(0.56, 0.89, 1), Color(1, 0.5, 0.45) if conf else Color.WHITE, 300)

@@ -20,7 +20,7 @@ func _process(_dt: float) -> void:
 	var r := e.hp / maxf(1.0, e.mhp)
 	visible = not e.dead and (r < 0.999 or not e.elite.is_empty())   # 엘리트는 늘 이름·체력바
 	if visible:
-		position = Vector2(0, -e.sprite.top() - 10.0)
+		position = Vector2(0, -e.sprite.top() - 10.0 - e.sprite.lift)
 		if r != _last:
 			_last = r
 			queue_redraw()

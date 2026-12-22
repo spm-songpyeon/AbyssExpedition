@@ -53,6 +53,7 @@ func _ready() -> void:
 	canvas.draw.connect(_on_draw)
 	canvas.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR   # 아이콘은 매끈한 그림
 	add_child(canvas)
+	_mm_make()
 	_portrait = DB.tex("res://art/portraits/%s.png" % Game.hero)
 	_build_pause()
 	_build_end()
@@ -213,8 +214,6 @@ func _input(ev: InputEvent) -> void:
 ## 본 곳의 바닥을 그림 한 장으로 만들어 두고(0.3초마다 새로), 그 위에 나·동료·적·제단·상자·모닥불·포털·상점·보스방을 표시해요.
 ## 게임은 멈추지 않아요 (멀티).
 var map_open := false
-var _map_tex: ImageTexture = null
-var _map_t := 0.0
 
 
 func _big_map() -> void:
@@ -222,22 +221,15 @@ func _big_map() -> void:
 		return
 	var s := canvas.size
 	var d: Dungeon = world.dungeon
-	_map_t -= get_process_delta_time()
-	if _map_tex == null or _map_t <= 0:
-		_map_t = 0.3
-		var img := Image.create(d.w, d.h, false, Image.FORMAT_RGBA8)
-		for y in d.h:
-			for x in d.w:
-				var i := y * d.w + x
-				if world.seen[i] == 1 and d.grid[i] == 1:
-					img.set_pixel(x, y, Color(0.62, 0.56, 0.48, 0.9))
-		_map_tex = ImageTexture.create_from_image(img)
+	_mm_sync()
 	canvas.draw_rect(Rect2(Vector2.ZERO, s), Color(0, 0, 0, 0.55))
 	var area := Rect2(s.x * 0.08, s.y * 0.1, s.x * 0.84, s.y * 0.78)
 	_panel(area)
 	var k := minf((area.size.x - 30) / d.w, (area.size.y - 60) / d.h)
 	var o := area.position + Vector2((area.size.x - d.w * k) / 2, 40 + (area.size.y - 60 - d.h * k) / 2)
-	canvas.draw_texture_rect(_map_tex, Rect2(o, Vector2(d.w, d.h) * k), false)
+	canvas.draw_set_transform(o, 0, Vector2.ONE * k)
+	_draw_walls(canvas, 2.0 / k)
+	canvas.draw_set_transform(Vector2.ZERO)
 	var T := float(Dungeon.TILE)
 	var seen_at := func(pos: Vector2) -> bool:
 		var c := d.cell_of(pos)
@@ -257,6 +249,8 @@ func _big_map() -> void:
 			canvas.draw_rect(Rect2(q - Vector2(5, 4), Vector2(10, 8)), Color(0.3, 0.2, 0.1), false, 1.5)
 		elif kind == "shrine" and not it.get("lock", true):   # 부활의 성소: 초록 마름모
 			canvas.draw_colored_polygon(PackedVector2Array([q + Vector2(0, -8), q + Vector2(7, 0), q + Vector2(0, 8), q + Vector2(-7, 0)]), Color(0.45, 1, 0.6))
+		elif kind == "zip":   # 짚라인: 출발 점 → 도착 화살표
+			_zip_mark(q, o + it.to / T * k, 2.0)
 		elif kind in ["altar", "salt", "orb"]:
 			var cc := Color(1, 0.85, 0.4) if kind != "salt" else Color(0.5, 0.85, 1)
 			if it.used:
@@ -376,6 +370,8 @@ func _on_draw() -> void:
 	var p: Player = world.player
 	if p == null:
 		return
+	_mm_back.visible = _mm_on   # 미니맵을 그린 때만 바탕을 보여요
+	_mm_on = false
 	var s := canvas.size
 	if show_fps:
 		var worst := 0.0
@@ -447,10 +443,71 @@ func _pill(pos: Vector2, s: String, c: Color, w := 96.0) -> void:
 
 
 var _mm_tex: ImageTexture = null
+var _mm_back: Control = null   # 미니맵 바탕 (canvas 뒤에 깔려요: 표시들이 이 위에 그려져요)
+var _mm_clip: Control = null   # 이 안에서만 지도가 보여요
+var _mm_node: Node2D = null    # 지도 (바닥 그림 + 벽 선). 새로 본 곳이 생길 때만 다시 그리고, 평소엔 자리만 옮겨요
+var _mm_on := false
+
+
+func _mm_make() -> void:
+	_mm_back = Control.new()
+	_mm_back.show_behind_parent = true
+	_mm_back.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mm_back.visible = false
+	_mm_back.draw.connect(func():
+		var q := Rect2(Vector2.ZERO, _mm_back.size)
+		_mm_back.draw_rect(q, Color(0.045, 0.04, 0.045, 0.86))
+		_mm_back.draw_rect(q, EDGE, false, 1.5))
+	canvas.add_child(_mm_back)
+	_mm_clip = Control.new()
+	_mm_clip.clip_contents = true
+	_mm_clip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mm_back.add_child(_mm_clip)
+	_mm_node = Node2D.new()
+	_mm_node.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	_mm_node.draw.connect(func(): _draw_walls(_mm_node, 1.5 / MM_K))
+	_mm_clip.add_child(_mm_node)
+
+
+## 새로 본 곳이 있으면 지도 그림을 새로 고쳐요 (0.25초마다)
+func _mm_sync() -> void:
+	if world.mm_img == null:
+		world.mm_build()
+	_mm_t -= get_process_delta_time()
+	if world.mm_dirty and (_mm_tex == null or _mm_t <= 0):
+		_mm_t = 0.25
+		world.mm_dirty = false
+		if _mm_tex == null:
+			_mm_tex = ImageTexture.create_from_image(world.mm_img)
+		else:
+			_mm_tex.update(world.mm_img)
+		_mm_node.queue_redraw()
+
+
+## 지도 한 장: 본 바닥 + 벽 선 (칸 단위로 그려요. w = 선 굵기, 칸 단위)
+func _draw_walls(c: CanvasItem, w: float) -> void:
+	if _mm_tex == null:
+		return
+	c.draw_texture_rect(_mm_tex, Rect2(Vector2.ZERO, Vector2(world.dungeon.w, world.dungeon.h)), false)
+	if world.mm_lines.size() >= 2:
+		c.draw_multiline(world.mm_lines, world.MM_WALL, w)
+
+
 var _mm_t := 0.0
 var _mm_o := Vector2.ZERO    # 미니맵 그림 왼쪽 위 (화면)
 var _mm_k := 1.0             # 한 칸 = 몇 픽셀
 var _mm_c0 := Vector2.ZERO   # 보여 주는 첫 칸
+
+
+## 지도에 짚라인: 노란 선 + 출발 점 + 도착 화살표
+func _zip_mark(a: Vector2, b: Vector2, w: float) -> void:
+	var c := Color(1, 0.82, 0.3)
+	var d := (b - a).normalized()
+	var s := 3.0 + w
+	canvas.draw_line(a, b - d * s, Color(0.1, 0.06, 0.02, 0.8), w + 1.5)
+	canvas.draw_line(a, b - d * s, c, w)
+	canvas.draw_circle(a, w + 1.0, c)
+	canvas.draw_colored_polygon(PackedVector2Array([b, b - d * s * 1.6 + d.orthogonal() * s, b - d * s * 1.6 - d.orthogonal() * s]), c)
 
 
 ## 월드 위치 → 미니맵 위치
@@ -482,28 +539,21 @@ func mm_world(q: Vector2) -> Vector2:
 ## 누르면 그곳으로 걸어가요 (방향키 조작·휴대폰은 큰 지도가 열려요)
 func _minimap() -> void:
 	var r := _mini_rect()
-	_panel(r)
 	var d: Dungeon = world.dungeon
-	if world.mm_img == null:
-		world.mm_build()
-	_mm_t -= get_process_delta_time()
-	if world.mm_dirty and (_mm_tex == null or _mm_t <= 0):
-		_mm_t = 0.25
-		world.mm_dirty = false
-		if _mm_tex == null:
-			_mm_tex = ImageTexture.create_from_image(world.mm_img)
-		else:
-			_mm_tex.update(world.mm_img)
+	_mm_sync()
 	# 디아블로·POE 처럼: 내 캐릭터가 늘 가운데, 둘레만 크게 (전체는 M 큰 지도)
 	var inner := r.grow(-5)
 	_mm_in_r = inner
 	_mm_k = MM_K
 	_mm_c0 = world.player.position / Dungeon.TILE - inner.size / (2.0 * _mm_k)
 	_mm_o = inner.position
-	if _mm_tex:   # 그림 밖으로 나가는 부분은 잘라서 그려요
-		var src := Rect2(_mm_c0, inner.size / _mm_k).intersection(Rect2(Vector2.ZERO, Vector2(d.w, d.h)))
-		if src.size.x > 0 and src.size.y > 0:
-			canvas.draw_texture_rect_region(_mm_tex, Rect2(_mm(src.position * Dungeon.TILE), src.size * _mm_k), src, Color(1, 1, 1, 0.92))
+	_mm_on = true
+	_mm_back.position = r.position
+	_mm_back.size = r.size
+	_mm_clip.position = inner.position - r.position
+	_mm_clip.size = inner.size
+	_mm_node.position = -_mm_c0 * _mm_k
+	_mm_node.scale = Vector2.ONE * _mm_k
 	var seen_at := func(pos: Vector2) -> bool:
 		var c := d.cell_of(pos)
 		return c.x >= 0 and c.y >= 0 and c.x < d.w and c.y < d.h and world.seen[c.y * d.w + c.x] == 1
@@ -537,6 +587,10 @@ func _minimap() -> void:
 		canvas.draw_arc(q, 4.5, 0, TAU, 16, Color(1, 0.35, 0.25, a), 1.5)
 		canvas.draw_line(q + Vector2(-2.2, -2.2), q + Vector2(2.2, 2.2), Color(1, 0.85, 0.7, a), 1.4)
 		canvas.draw_line(q + Vector2(2.2, -2.2), q + Vector2(-2.2, 2.2), Color(1, 0.85, 0.7, a), 1.4)
+	if world.terrain:   # 짚라인 (출발 기둥을 본 뒤): 어디서 어디로 가는지 선과 화살표로
+		for z in world.terrain.zips:
+			if seen_at.call(z.pos) and _mm_ok(_mm(z.pos)) and _mm_ok(_mm(z.to)):
+				_zip_mark(_mm(z.pos), _mm(z.to), 1.2)
 	# 제단·보물상자 (본 곳만, 아직 안 쓴 것만): 축복 = 금색 마름모 · 스킬 강화 = 파란 마름모 · 상자 = 노란 네모
 	for it in world.interacts:
 		if it.used or it.get("lock", false) or not str(it.kind) in ["altar", "salt", "chest", "shrine"] or not seen_at.call(it.pos):
@@ -554,7 +608,7 @@ func _minimap() -> void:
 	var view: Rect2 = vp.get_canvas_transform().affine_inverse() * Rect2(Vector2.ZERO, vp.get_visible_rect().size)
 	var vr := Rect2(_mm(view.position), view.size / Dungeon.TILE * _mm_k).intersection(inner)
 	if vr.size.x > 1 and vr.size.y > 1:
-		canvas.draw_rect(vr, Color(1, 1, 1, 0.85), false, 1.2)
+		canvas.draw_rect(vr, Color(1, 1, 1, 0.28), false, 1.0)
 	# 파티원 (멀티): 초록 점 + 테두리
 	for g in world.others.values():
 		if is_instance_valid(g) and g.visible:
@@ -628,7 +682,7 @@ func _merc_frames() -> void:
 	if ms.is_empty() and gs.is_empty():
 		return
 	var y := 90.0
-	_frames_h = 10.0 + gs.size() * 44 + ms.size() * 34
+	_frames_h = 10.0 + gs.size() * 44 + ms.size() * 44
 	_panel(Rect2(14, y, 240, _frames_h))
 	# 파티원: 이름·레벨, 체력(보호막)·마나
 	for g in gs:
@@ -665,7 +719,10 @@ func _merc_frames() -> void:
 			_bar(r, m.hp / mx, Color(0.3, 0.72, 0.42), "")
 			_shield_over(r, m.hp, m.shield, mx)
 			_hp_label(r, m.hp, m.shield, mx)
-		y += 34
+			var mr := Rect2(92, top + 18, 152, 9)   # 마나 (파티원 줄과 같은 모양)
+			_bar(mr, m.mp / maxf(1.0, float(m.stats.mp)), Color(0.27, 0.5, 0.95), "")
+			_txt_c(Vector2(mr.get_center().x, mr.end.y - 0.5), "%d / %d" % [int(m.mp), int(m.stats.mp)], 9, Color(0.9, 0.95, 1), font_r)
+		y += 44
 
 
 ## 체력바 위 보호막: 체력 끝에서 이어 붙이고, 넘치면 오른쪽 끝부터 덮어요 (하늘색)
@@ -1255,10 +1312,11 @@ func _build_boons() -> void:
 
 
 ## 카드 3장(칭호 '축복받은 자'면 4장 — 칭호 단계에서 연결). 고르면 게임이 다시 움직이고 cb 실행
-func show_boons(why: String, cb: Callable) -> void:
+## cards: 이어할 때 고르던 카드 그대로 (비우면 새로 뽑아요)
+func show_boons(why: String, cb: Callable, cards: Array = []) -> void:
 	_boon_cb = cb
 	_boon_why = why
-	_fill_boons(Game.boon_pool(3))
+	_fill_boons(cards if not cards.is_empty() else Game.boon_pool(3))
 	_boon.visible = true
 	Net.pause(get_tree(), true)
 
@@ -1356,7 +1414,8 @@ func _fill_boons(cards: Array) -> void:
 	if Game.rerolls > 0:
 		var rr := _btn("새로고침 (%d)" % Game.rerolls, func():
 			Game.rerolls -= 1
-			_fill_boons(Game.boon_pool(3)))
+			_fill_boons(Game.boon_pool(3))
+			world.autosave())
 		rr.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 		_boon_box.add_child(rr)
 	_fx_switch(_boon_box, func(): _fill_boons(cards))
@@ -1496,6 +1555,7 @@ func pick_boon(id: String) -> void:
 	for b in DB.boons:
 		if b.id == id:
 			log_msg("축복: %s — %s" % [b.n, b.d], Color(0.8, 0.7, 1))
+	world.autosave()
 	if _boon_cb.is_valid():
 		_boon_cb.call()
 
@@ -1516,6 +1576,8 @@ func _to_title() -> void:
 		Net.leave()
 		get_tree().change_scene_to_file("res://scenes/menu.tscn")
 		return
+	if world:
+		world.autosave()   # 하던 맵 그대로 저장하고 나가요
 	Meta.menu_to = "main"
 	get_tree().change_scene_to_file("res://scenes/menu.tscn")
 
@@ -1663,7 +1725,8 @@ func _fill_augs() -> void:
 			return
 		_aug_cards = Game.aug_cards(world.player.lv)
 		Game.aug_hold = _aug_cards
-		_fill_augs())
+		_fill_augs()
+		world.autosave())
 	rr.custom_minimum_size = Vector2(320, 44)
 	rr.disabled = not free and world.player.stones < 1
 	bar.add_child(rr)
@@ -1759,10 +1822,12 @@ func pick_aug(id: String) -> void:
 		Game.aug_hold = _aug_cards
 		if not _aug_cards.is_empty():
 			_fill_augs()
+			world.autosave()
 			return
 		Game.aug_pick = 0
 	_aug.visible = false
 	Net.pause(get_tree(), false)
+	world.autosave()
 
 
 # ------------------------------------------------------------------ 스킬 강화 제단 창 (웹판 offerSkAlt)

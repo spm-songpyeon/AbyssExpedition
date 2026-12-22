@@ -12,6 +12,7 @@ var nm := ""
 var lv := 1
 var stats: Dictionary = {}
 var hp := 1.0
+var mp := 0.0                  # 마나: 최대치·재생·스킬 비용 모두 플레이어와 같은 규칙
 var shield := 0.0
 var sh_layers: Array = []   # 보호막 겹 (Game.shield_tick)
 var dead := false
@@ -74,7 +75,7 @@ func setup(w: Node, hero: String, build_i: int, i: int) -> void:
 	collision_mask = 1
 	var cs := CollisionShape2D.new()
 	var sh := CircleShape2D.new()
-	sh.radius = 11
+	sh.radius = 12   # 영웅과 같게 (용병만 지나가는 틈이 없게)
 	cs.shape = sh
 	add_child(cs)
 	sprite = HeroSprite.new()
@@ -84,6 +85,7 @@ func setup(w: Node, hero: String, build_i: int, i: int) -> void:
 	add_child(sprite)
 	calc()
 	hp = stats.hp
+	mp = stats.mp
 
 
 func bdef() -> Dictionary:
@@ -95,6 +97,7 @@ func bdef() -> Dictionary:
 func calc() -> void:
 	var H: Dictionary = DB.heroes[h]
 	var f := hp / float(stats.hp) if stats.has("hp") and stats.hp > 0 else 1.0
+	var omp := float(stats.get("mp", 0.0))
 	lv = world.player.lv if world and world.player else 1
 	var L := float(lv - 1)
 	var b := bdef()
@@ -107,6 +110,8 @@ func calc() -> void:
 		"cr": (0.1 if h in ["trk", "sni"] else 0.0) + float(b.get("cr", 0.0)),
 		"cdm": float(b.get("cdm", 0.0)),
 		"rg": 0.15 + L * 0.035,
+		"mp": float(H.mp) + float(H.mpL) * L,
+		"mr": 1.4 + L * 0.2,
 		"hm": float(b.get("hm", 1.0)),
 		"aoe": float(b.get("aoe", 1.0)),
 		"bd": 0.0,
@@ -122,7 +127,9 @@ func calc() -> void:
 				elif s.has(k):
 					s[k] = float(s[k]) + float(st[k])
 	s.hp = round(s.hp)
+	s.mp = round(s.mp)
 	stats = s
+	mp = minf(s.mp, mp + maxf(0.0, float(s.mp) - omp))   # 최대 마나가 늘면 늘어난 만큼 채워요 (플레이어와 같음)
 	taunt = b.has("taunt")
 	hp = 0.0 if dead else s.hp * f
 
@@ -141,15 +148,24 @@ func revive(frac: float) -> void:
 		dead = false
 		calc()
 		hp = maxf(1.0, stats.hp * frac)
+		mp = maxf(mp, stats.mp * frac)
 		sprite.modulate = Color.WHITE
 		visible = true
 		FX.ring(world.fx_layer, position, 40, Color(0.6, 0.9, 0.65), 0.5)
 
 
+var air: Height.Air = null   # scripts/height.gd
 func place_near_player() -> void:
+	air = null
+	sprite.lift = 0.0
 	var a := slot * 2.1 + 0.6
-	var to: Vector2 = world.player.position + Vector2(cos(a), sin(a)) * 55
-	position = to if world.dungeon.walkable(to) else world.player.position
+	var at: Vector2 = world.player.position
+	position = at
+	for i in 24:   # 몸이 다 들어가고, 영웅과 같은 높이이고, 사이에 벽·절벽이 없는 자리 (용암 위도 피해요)
+		var to: Vector2 = at + Vector2.from_angle(a + TAU * (i % 8) / 8.0) * [55.0, 40.0, 26.0][i / 8]
+		if world.dungeon.roomy(to, 13.0) and world.dungeon.ground(to) == world.dungeon.ground(at) and world.dungeon.line_clear(at, to) and not world.in_lava(to, 6.0):
+			position = to
+			break
 	reset_physics_interpolation()
 	_path = PackedVector2Array()
 	target = null
@@ -206,6 +222,12 @@ var _safe := Vector2.INF   # 벽 속 막기: 마지막으로 바닥이었던 자
 func _physics_process(dt: float) -> void:
 	if world == null or world.player == null:
 		return
+	if air != null:   # 뛰어내리는 중·짚라인 타는 중
+		velocity = Vector2.ZERO
+		air = air.tick(self, dt)
+		face = sprite.face
+		queue_redraw()
+		return
 	if world.dungeon:
 		_safe = world.dungeon.keep_out(self, _safe)
 	if not dead:
@@ -225,6 +247,7 @@ func _physics_process(dt: float) -> void:
 		_cd[i] -= dt
 	_acd -= dt
 	hp = minf(stats.hp, hp + float(stats.rg) * dt * (20.0 if world.in_town else 1.0))
+	mp = float(stats.mp) if Practice.infmp else minf(stats.mp, mp + float(stats.mr) * dt * (20.0 if world.in_town else 1.0))
 	if p.dead:
 		velocity = Vector2.ZERO
 		return
@@ -245,7 +268,7 @@ func _physics_process(dt: float) -> void:
 	if e:
 		var reach: float = rng() + e.radius + 12
 		var d := position.distance_to(e.position)
-		if d > reach or not world.dungeon.line_clear(position, e.position):
+		if d > reach or not Height.sees(world.dungeon, position, e.position, rng() < 100.0):
 			_go(e.position, spd)
 		else:
 			velocity = Vector2.ZERO
@@ -275,7 +298,7 @@ func _pick_target(dt: float, p: Player) -> void:
 	for x in world.enemies():
 		if x.dead or x.untargetable() or x.position.distance_to(p.position) > 480:
 			continue
-		var d: float = x.position.distance_to(position) + (0.0 if world.dungeon.line_clear(position, x.position) else 400.0)
+		var d: float = x.position.distance_to(position) + (0.0 if Height.sees(world.dungeon, position, x.position, rng() < 100.0) else 400.0)
 		if d < bd:
 			bd = d
 			best = x
@@ -287,14 +310,40 @@ func _follow(p: Player, spd: float) -> void:
 	var d := position.distance_to(p.position)
 	if d > fd + 25:
 		_go(p.position, spd * (1.25 if d > 260 else 1.0))
-	else:
+	elif not _leave_lava(spd):
 		velocity = Vector2.ZERO
 		sprite.moving = false
 		_stuck = 0.0
 
 
+## 용암 위에 서 있으면 밖으로 나가요 (나가는 중이면 true)
+func _leave_lava(spd: float) -> bool:
+	for h in world.lavas:
+		if world._haz_in(h, position):
+			var out: Vector2 = position - h.pos
+			velocity = (out.normalized() if out.length() > 1.0 else Vector2.RIGHT) * spd
+			move_and_slide()
+			face = velocity.angle()
+			sprite.face = face
+			sprite.moving = true
+			_stuck = 0.0
+			return true
+	return false
+
+
 func _go(to: Vector2, spd: float) -> void:
+	if _leave_lava(spd):
+		return
+	for h in world.lavas:
+		if world._haz_in(h, to) and world.in_lava(position, 26.0) and position.distance_to(h.pos) < float(h.r) * 1.21 + 30.0:   # 갈 곳이 용암 위: 가장자리에서 기다려요
+			velocity = Vector2.ZERO
+			sprite.moving = false
+			face = (to - position).angle()
+			sprite.face = face
+			_stuck = 0.0
+			return
 	var dir := (to - position).normalized()
+	var goal := to
 	if not world.dungeon.line_clear(position, to):
 		_repath -= get_physics_process_delta_time()
 		if _repath <= 0 or _path.is_empty():
@@ -304,8 +353,13 @@ func _go(to: Vector2, spd: float) -> void:
 			_path.remove_at(0)
 		if _path.size() > 0:
 			dir = (_path[0] - position).normalized()
+			goal = _path[0]
 	else:
 		_path = PackedVector2Array()
+	if Height.step(self, world.dungeon, dir, goal):
+		return
+	if not world.lavas.is_empty():
+		dir = world.lava_steer(position, dir, to)
 	# 다른 용병과 겹치지 않게 살짝 밀어요
 	for o in world.mercs:
 		if o != self and not o.dead and o.position.distance_to(position) < 26:
@@ -373,15 +427,50 @@ func _near_n(r: float) -> int:
 	return n
 
 
+func _mai(i: int) -> Dictionary:
+	return MAI.get(str(bsk()[i].get("id", "")), {})
+
+
+func _cost(i: int) -> float:
+	return round(float(bsk()[i].get("mp", 0)))
+
+
+## 남겨 둘 마나: 곧 쓸 수 있는 궁극기(R)나 회복 스킬 몫은 다른 스킬이 다 써 버리지 않게 남겨요
+func _keep(i: int, e: Node2D, p: Player) -> float:
+	var kp := 0.0
+	if str(_mai(i).get("k", "")) in ["heal", "save", "pray"]:   # 살리는 스킬은 언제든 써요
+		return 0.0
+	for j in mini(4, bsk().size()):
+		if j == i or _cd[j] > 3.0 or p.lv < int(DB.unl[j]):
+			continue
+		var a := _mai(j)
+		var k := str(a.get("k", ""))
+		if k in ["heal", "save"]:
+			kp += _cost(j)
+		elif j == 3 and i != 3:
+			var use := false   # 지금 싸움에서 정말 쓸 만할 때만 모아요
+			match k:
+				"aoe": use = _near_n(float(a.get("v", 0)) * float(stats.aoe)) >= 2
+				"at", "shot", "fan", "haste": use = e != null
+				"choir": use = _fighting()
+				"hell", "banshee": use = _fighting() and _pet_n(k) == 0
+			if use:
+				kp += _cost(j)
+	return kp
+
+
 func _use_skills(e: Node2D, p: Player) -> void:
 	var list := bsk()
 	var cdm: Dictionary = bdef().get("cd", {})
 	for i in mini(4, list.size()):
 		var k: Dictionary = list[i]
-		var ai: Dictionary = MAI.get(str(k.get("id", "")), {})
-		if ai.is_empty() or _cd[i] > 0 or p.lv < int(DB.unl[i]):
+		var ai := _mai(i)
+		if ai.is_empty() or _cd[i] > 0 or p.lv < int(DB.unl[i]) or mp < _cost(i):
+			continue
+		if mp < _cost(i) + _keep(i, e, p):
 			continue
 		if _try(i, k, ai, e):
+			mp -= _cost(i)
 			_cd[i] = float(k.get("cd", 8)) * float(cdm.get(str(i), 1.0))
 			sprite.play_attack(0.3)
 			FX.text_at(world.fx_layer, position + Vector2(0, -78), str(k.n), Color(0.56, 0.89, 1), 12)

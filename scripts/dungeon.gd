@@ -132,6 +132,207 @@ func make_field(f: Field, seed_v: int) -> void:
 		var c := cell_of(fpos(Vector2(rm.cx, rm.cy)))
 		rooms.append(Rect2i(c - Vector2i(6, 6), Vector2i(13, 13)))
 	_build_astar()
+	if not f.hz.is_empty():   # 높은 단이 있는 맵: 얇은 가장자리(16px)를 건너뛰지 않게 촘촘히 재요
+		_dot = 9.0
+		_build_ledges()
+
+
+# ------------------------------------------------------------------ 높이 (규칙은 scripts/height.gd)
+var _dot := TILE * 0.4      # 직선 검사 간격
+var ledges: Array = []      # 뛰어내릴 수 있는 자리 [단 번호, 위쪽 자리, 아래쪽 자리, 남쪽인지]
+
+
+func _hi(p: Vector2) -> int:
+	var i := floori(p.x / Field.FC)
+	var j := floori(p.y / Field.FC)
+	return j * field.cw + i if i >= 0 and j >= 0 and i < field.cw and j < field.ch else -1
+
+
+## 이 자리의 종류 (Height.K_*). 높이가 없는 맵은 늘 0
+func kind_at(p: Vector2) -> int:
+	if field == null or field.hk.is_empty():
+		return 0
+	var k := _hi(p)
+	return field.hk[k] if k >= 0 else 0
+
+
+## 땅 높이 px
+func ground(p: Vector2) -> float:
+	if field == null or field.hz.is_empty():
+		return 0.0
+	var k := _hi(p)
+	return float(field.hz[k]) if k >= 0 else 0.0
+
+
+## 이 자리가 몇 번째 단 위인지 (-1 = 단 위가 아님)
+func ter_of(p: Vector2) -> int:
+	if kind_at(p) != Height.K_TOP:
+		return -1
+	for i in field.ters.size():
+		var t: Dictionary = field.ters[i]
+		if Rect2(t.i0, t.j0, t.w, t.h).has_point(p / TILE):
+			return i
+	return -1
+
+
+## 둘레 r 안이 모두 같은 높이의 평평한 바닥인지 (상자·거미줄 등을 놓는 자리)
+func even(p: Vector2, r: float) -> bool:
+	if field == null or field.hz.is_empty():
+		return true
+	var z := ground(p)
+	for q in [0.0, 0.5, 1.0]:
+		for i in 12:
+			var o: Vector2 = p + Vector2.from_angle(TAU * i / 12.0) * r * float(q)
+			if ground(o) != z or not kind_at(o) in [Height.K_NONE, Height.K_TOP]:
+				return false
+	return true
+
+
+## 단 위 p 에서 dir 쪽 가장자리로 뛰어내리면 닿는 자리 (못 뛰면 INF). 뒤(북)쪽으로는 못 뛰어요
+func ledge(p: Vector2, dir: Vector2, r := 22.0) -> Vector2:
+	if dir.y > 0.5 and kind_at(p + Vector2(0, r)) == Height.K_CLIFF:
+		var d := r
+		while d < 130.0:
+			var q := p + Vector2(0, d)
+			if kind_at(q) == Height.K_NONE:
+				q.y += 16.0
+				return q if _land(q) else Vector2.INF
+			d += 8.0
+	if absf(dir.x) > 0.5:
+		var sx := signf(dir.x)
+		if kind_at(p + Vector2(sx * r, 0)) == Height.K_RIM:
+			var d := r
+			while d < 80.0:
+				if kind_at(p + Vector2(sx * d, 0)) == Height.K_NONE:
+					var q := p + Vector2(sx * (d + 18.0), Height.LV)   # 옆은 한 단만큼 화면 아래로 떨어져요
+					return q if _land(q) else Vector2.INF
+				d += 8.0
+	return Vector2.INF
+
+
+## 몸(반지름 r)이 다 들어가는 평평한 자리인지: 벽·절벽·계단에 안 걸치고, 높이가 모두 같은 바닥
+func roomy(p: Vector2, r: float) -> bool:
+	if not walkable(p):
+		return false
+	var hi := field != null and not field.hz.is_empty()
+	var z := ground(p)
+	if hi and not kind_at(p) in [Height.K_NONE, Height.K_TOP]:
+		return false
+	for i in 12:
+		var q := p + Vector2.from_angle(TAU * i / 12.0) * r
+		if not walkable(q) or (hi and (ground(q) != z or kind_at(q) == Height.K_STAIR)):
+			return false
+	return true
+
+
+## 무엇이든 새로 생길 때 쓰는 자리: p 가 좁으면 가장 가까운 넉넉한 자리로 (바로 걸어갈 수 있는 쪽 먼저, 벽 너머는 마지막)
+func settle(p: Vector2, r: float) -> Vector2:
+	if roomy(p, r):
+		return p
+	var far := Vector2.INF
+	for d in range(8, 248, 8):
+		for i in 16:
+			var q := p + Vector2.from_angle(TAU * i / 16.0) * d
+			if not roomy(q, r):
+				continue
+			if line_clear(p.move_toward(q, minf(24.0, d)), q):
+				return q
+			if far == Vector2.INF:
+				far = q
+	return far if far != Vector2.INF else p
+
+
+## 길찾기가 고른 뛰는 자리: 목표가 그 자리의 반대쪽이고 바로 곁에 왔으면 true (각도가 비스듬해도 뛰게)
+func at_ledge(p: Vector2, goal: Vector2, up: bool) -> bool:
+	for l in ledges:
+		if (l[1] if up else l[2]).distance_squared_to(goal) < 16.0 and (l[2] if up else l[1]).distance_squared_to(p) < 1600.0 and line_clear(p, l[2] if up else l[1]):
+			return true
+	return false
+
+
+func _land(q: Vector2) -> bool:
+	for o in [Vector2.ZERO, Vector2(14, 0), Vector2(-14, 0), Vector2(0, 12), Vector2(0, -6)]:
+		if not walkable(q + o) or kind_at(q + o) != Height.K_NONE:
+			return false
+	return true
+
+
+## 절벽 아래 p 에서 기어오르면 닿는 단 위 자리 (거미만. 못 오르면 INF)
+func climb_to(p: Vector2, dir: Vector2, r := 26.0) -> Vector2:
+	if dir.y > -0.5 or kind_at(p + Vector2(0, -r)) != Height.K_CLIFF:
+		return Vector2.INF
+	var d := r
+	while d < 130.0:
+		var q := p + Vector2(0, -d)
+		if kind_at(q) == Height.K_TOP:
+			q.y -= 18.0
+			return q if walkable(q) and walkable(q + Vector2(14, 0)) and walkable(q - Vector2(14, 0)) else Vector2.INF
+		d += 8.0
+	return Vector2.INF
+
+
+func _build_ledges() -> void:
+	ledges.clear()
+	var F := float(Field.FC)
+	for i in field.ters.size():
+		var t: Dictionary = field.ters[i]
+		for tx in range(t.i0, t.i0 + t.w):
+			var y: float = (t.j0 + t.h) * TILE - F * 0.5
+			while y > t.j0 * TILE and kind_at(Vector2((tx + 0.5) * TILE, y)) != Height.K_TOP:
+				y -= F
+			_add_ledge(i, Vector2((tx + 0.5) * TILE, y + F * 0.5 - 14.0), Vector2.DOWN)
+		for ty in range(t.j0, t.j0 + t.h):
+			for s in [-1.0, 1.0]:
+				var x: float = t.i0 * TILE + F * 0.5 if s < 0 else (t.i0 + t.w) * TILE - F * 0.5
+				while x > t.i0 * TILE and x < (t.i0 + t.w) * TILE and kind_at(Vector2(x, (ty + 0.5) * TILE)) != Height.K_TOP:
+					x -= s * F
+				_add_ledge(i, Vector2(x + s * (F * 0.5 - 14.0), (ty + 0.5) * TILE), Vector2(s, 0))
+
+
+func _add_ledge(i: int, a: Vector2, dir: Vector2) -> void:
+	var b := ledge(a, dir)
+	if b != Vector2.INF:
+		ledges.append([i, a, b, dir.y > 0.5])
+
+
+## 계단으로 도는 길보다 뛰어내리기(거미는 기어오르기)가 짧으면 그 길. 없으면 빈 배열
+func _cut(from: Vector2, to: Vector2, climb: bool, best: float) -> PackedVector2Array:
+	var tf := ter_of(from)
+	var tt := ter_of(to)
+	if tf == tt or (tf < 0 and not climb):
+		return PackedVector2Array()
+	var pick: Array = []
+	var bd := best - 40.0
+	for l in ledges:
+		if tf >= 0 and l[0] == tf:
+			var d: float = from.distance_to(l[1]) + 40.0 + (l[2] as Vector2).distance_to(to)
+			if d < bd and line_clear(from, l[1]):
+				bd = d
+				pick = [l[1], l[2]]
+		elif tf < 0 and l[0] == tt and l[3]:
+			var d: float = from.distance_to(l[2]) + 90.0 + (l[1] as Vector2).distance_to(to)
+			if d < bd and line_clear(l[1], to):
+				bd = d
+				pick = [l[2], l[1]]
+	if pick.is_empty():
+		return PackedVector2Array()
+	var out := PackedVector2Array()
+	if tf < 0:
+		out = path(from, pick[0])
+		out.append(pick[1])
+		out.append(to)
+	else:
+		out = PackedVector2Array(pick)
+		out.append_array(path(pick[1], to))
+	return out if _plen(from, out) < best - 40.0 else PackedVector2Array()
+
+
+func _plen(from: Vector2, pts: PackedVector2Array) -> float:
+	var d := 0.0
+	for q in pts:
+		d += from.distance_to(q)
+		from = q
+	return d
 
 
 ## Field 좌표 → 월드 좌표
@@ -244,17 +445,24 @@ func keep_out(b: Node2D, safe: Vector2) -> Vector2:
 	return safe
 
 
-func path(from: Vector2, to: Vector2) -> PackedVector2Array:
+func path(from: Vector2, to: Vector2, climb := false) -> PackedVector2Array:
+	if walkable(to) and _clear_wide(from, to) and not _shut(from, to):   # 앞이 트여 있으면 바로 걸어가요 (칸 단위 길찾기는 좁은 틈을 막힌 길로 봐서, 용병만 지나가고 영웅은 못 지나갔어요)
+		return PackedVector2Array([to])
 	var a := cell_of(from)
 	var b := cell_of(to)
-	if not is_floor(a) or not is_floor(b):
-		b = nearest_floor(b)
-		if not is_floor(a):
-			a = nearest_floor(a)
+	if not is_floor(a):
+		a = _near_cell(from, a)
+	if not is_floor(b):
+		b = _near_cell(to, b)
 	var pts := astar.get_point_path(a, b, true)
 	if pts.size() > 0:
 		pts[pts.size() - 1] = to if walkable(to) else pts[pts.size() - 1]
-	return _smooth(from, pts)
+	var out := _smooth(from, pts)
+	if not ledges.is_empty() and (kind_at(from) == Height.K_TOP or (climb and kind_at(to) == Height.K_TOP)):
+		var c := _cut(from, to, climb, _plen(from, out) if not out.is_empty() else INF)
+		if not c.is_empty():
+			return c
+	return out
 
 
 ## 길 곧게 펴기: 칸 가운데를 하나하나 밟지 않고, 벽에 안 막히는 가장 먼 점으로 바로 가요.
@@ -272,6 +480,16 @@ func _smooth(from: Vector2, pts: PackedVector2Array) -> PackedVector2Array:
 		cur = pts[j]
 		i = j + 1
 	return out
+
+
+## 바닥인데 막아 둔 칸(닫힌 관문·봉인)이 사이에 있는지
+func _shut(a: Vector2, b: Vector2) -> bool:
+	var n := int(a.distance_to(b) / (TILE * 0.4)) + 1
+	for i in n + 1:
+		var c := cell_of(a.lerp(b, float(i) / n))
+		if is_floor(c) and astar.is_point_solid(c):
+			return true
+	return false
 
 
 ## 몸통 폭(양옆 14)까지 벽에 안 걸리는지
@@ -294,6 +512,21 @@ func near_walkable(p: Vector2) -> Vector2:
 	return Vector2.INF
 
 
+## 길찾기 칸이 아닌 좁은 자리(벽 옆·단 귀퉁이)에서: 벽 너머가 아니라, 바로 걸어갈 수 있는 가장 가까운 칸
+func _near_cell(p: Vector2, c: Vector2i) -> Vector2i:
+	var best := Vector2i(-1, -1)
+	var bd := INF
+	for oy in range(-2, 3):
+		for ox in range(-2, 3):
+			var q := c + Vector2i(ox, oy)
+			if is_floor(q) and not astar.is_point_solid(q):
+				var d := p.distance_squared_to(center_of(q))
+				if d < bd and line_clear(p, center_of(q)):
+					bd = d
+					best = q
+	return best if best.x >= 0 else nearest_floor(c)
+
+
 func nearest_floor(c: Vector2i) -> Vector2i:
 	for r in range(0, 12):
 		for oy in range(-r, r + 1):
@@ -307,7 +540,7 @@ func nearest_floor(c: Vector2i) -> Vector2i:
 ## 두 점 사이가 벽에 막혔는지 (시야·직선 이동 확인)
 func line_clear(a: Vector2, b: Vector2) -> bool:
 	var d := a.distance_to(b)
-	var n := int(d / (TILE * 0.4)) + 1
+	var n := int(d / _dot) + 1
 	for i in n + 1:
 		if not walkable(a.lerp(b, float(i) / n)):
 			return false

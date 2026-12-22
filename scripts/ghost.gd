@@ -60,6 +60,8 @@ func apply(d: Array) -> void:
 	if d.size() > 15:
 		mp = float(d[14])
 		mmp = maxf(1.0, float(d[15]))
+	_lift = float(d[16]) if d.size() > 16 else 0.0   # 짚라인 등으로 떠 있는 높이
+	zipping = d.size() > 17 and bool(d[17])
 	visible = true
 	modulate.a = 0.45 if cloak else (0.5 if dead else 1.0)
 	ice.set_t(float(d[11]) if d.size() > 11 else 0.0)
@@ -104,7 +106,11 @@ func play(kind: int, v: float) -> void:
 		sprite.play_skill(int(v))
 
 
+var _lift := 0.0
+var zipping := false          # 짚라인을 타는 중 (terrain.gd 가 도르래를 그려요)
 func _process(dt: float) -> void:
+	if _lift != sprite.lift:
+		sprite.lift = move_toward(sprite.lift, _lift, dt * 200.0)
 	if _nl.empty():
 		position = position.lerp(_to, minf(1.0, dt * 14.0))
 		return

@@ -1855,7 +1855,7 @@ class Boom extends Node2D:
 		var p: Player = sk.p
 		if not back:
 			position += dir * 900 * dt
-			if t > out_t or not sk.w.dungeon.walkable(position):
+			if t > out_t or not Height.shot_ok(sk.w.dungeon, position, 0.0):
 				back = true
 		else:
 			var to := p.position - position

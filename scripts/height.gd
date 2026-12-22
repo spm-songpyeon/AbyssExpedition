@@ -1,0 +1,176 @@
+class_name Height
+extends RefCounted
+## 높이(Z) 규칙을 모두 모아 둔 곳. 높이가 필요한 것은 여기 함수만 써요 (단·턱·짚라인·벽 거미·날아가는 것…)
+##
+## 땅 높이: Field.hz (8px 칸마다 0 · 48 · 96 …). 높은 단 = 48, 계단은 그 사이를 이어요
+## 몸 높이: 땅 높이 + 떠 있는 높이(sprite.lift). 뛰어내리기·짚라인·벽 타기는 lift 를 움직여요
+## 좌표: position 은 "화면에 보이는 자리"예요. 실제 땅 위 자리는 y 에 높이를 더한 값 (flat())
+## 막히는 규칙
+##   걷기: 절벽은 벽과 같아요 (계단으로 오르내리고, 가장자리에서 뛰어내려요)
+##   눈·탄환: 한 단(48) 차이는 넘어가고, 두 단부터 막혀요 (SHOT)
+##   근접: 높이 차이가 MELEE 넘으면 안 닿아요
+
+const LV := 48.0      # 한 단 높이 (화면 px)
+const MELEE := 30.0   # 근접 공격이 닿는 높이 차이
+const SHOT := 60.0    # 탄환·시야가 넘어가는 높이 차이
+
+## Field.hk 칸 종류
+const K_NONE := 0
+const K_TOP := 1      # 단 위
+const K_CLIFF := 2    # 남쪽 절벽 면
+const K_STAIR := 3    # 계단
+const K_RIM := 4      # 옆·뒤 가장자리 돌
+const K_CHEEK := 5    # 계단 옆 돌
+
+
+## 이 맵에 높이가 있는지 (미리보기 연습장·마을·높이 없는 막은 없음)
+static func on(dg) -> bool:
+	return dg is Dungeon and dg.field != null and not dg.field.hz.is_empty()
+
+
+static func ground(dg, p: Vector2) -> float:
+	return dg.ground(p) if on(dg) else 0.0
+
+
+## 캐릭터의 지금 높이 (땅 + 떠 있는 높이)
+static func z_of(n: Node2D, dg) -> float:
+	var s = n.get("sprite")
+	return ground(dg, n.position) + (float(s.lift) if s != null else 0.0)
+
+
+## 실제 땅 위 자리 (화면 자리 → 높이를 편 자리)
+static func flat(dg, p: Vector2) -> Vector2:
+	return p + Vector2(0, ground(dg, p))
+
+
+## 보이는지·쏠 수 있는지
+static func sight(dg, a: Vector2, b: Vector2) -> bool:
+	if not on(dg):
+		return dg.line_clear(a, b)
+	var top := maxf(dg.ground(a), dg.ground(b)) + SHOT
+	var n := int(a.distance_to(b) / (Dungeon.TILE * 0.4)) + 1
+	for i in n + 1:
+		if not _open(dg, a.lerp(b, float(i) / n), top):
+			return false
+	return true
+
+
+static func _open(dg, p: Vector2, top: float) -> bool:
+	if dg.kind_at(p) == K_NONE:
+		return dg.walkable(p)
+	return dg.ground(p) <= top
+
+
+## 높이 z 에서 쏜 탄환이 이 자리를 지나갈 수 있는지
+static func shot_ok(dg, p: Vector2, z: float) -> bool:
+	return _open(dg, p, z + SHOT) if on(dg) else dg.walkable(p)
+
+
+## 근접 공격이 닿는 높이인지
+static func reach(dg, a: Vector2, b: Vector2) -> bool:
+	return not on(dg) or absf(dg.ground(a) - dg.ground(b)) <= MELEE
+
+
+## 노릴 수 있는 적인지: 원거리는 보이면, 근접은 걸어가서 바로 닿으면
+static func sees(dg, a: Vector2, b: Vector2, melee: bool) -> bool:
+	return dg.line_clear(a, b) if melee else sight(dg, a, b)
+
+
+# ------------------------------------------------------------------ 움직임
+## 걷기 전에 불러요. 가려는 쪽이 턱이면 뛰어내리고(true), 거미(climb)는 절벽을 기어올라요
+## goal: 지금 향하는 자리. 같은 단 위에서 움직이는 거면 뛰지 않아요 (INF = 방향키처럼 자리가 없음)
+static func step(n: Node2D, dg, dir: Vector2, goal := Vector2.INF, climb := false) -> bool:
+	if not on(dg) or dir == Vector2.ZERO:
+		return false
+	var k: int = dg.kind_at(n.position)
+	if k == K_TOP:
+		var l := goal if goal != Vector2.INF and dg.at_ledge(n.position, goal, false) else edge(n, dg, dir, goal)
+		if l != Vector2.INF:
+			hop(n, l)
+			return true
+	elif climb and k == K_NONE and goal != Vector2.INF and dg.kind_at(goal) == K_TOP:
+		var u: Vector2 = goal if dg.at_ledge(n.position, goal, true) else dg.climb_to(n.position, dir, _size(n) + 8.0)
+		if u != Vector2.INF:
+			var a := Air.new(n.position, u, 0.55)
+			a.face = -PI / 2
+			n.air = a
+			return true
+	return false
+
+
+## 지금 dir 쪽으로 뛰어내릴 수 있으면 닿는 자리, 아니면 INF
+static func edge(n: Node2D, dg, dir: Vector2, goal := Vector2.INF) -> Vector2:
+	if not on(dg) or dg.kind_at(n.position) != K_TOP:
+		return Vector2.INF
+	if goal != Vector2.INF and dg.ter_of(goal) == dg.ter_of(n.position):
+		return Vector2.INF
+	return dg.ledge(n.position, dir, _size(n))
+
+
+static func _size(n: Node2D) -> float:
+	var r = n.get("radius")
+	return maxf(22.0, float(r if r != null else 0.0) + 8.0)
+
+
+static func hop(n: Node2D, to: Vector2) -> void:
+	var a := Air.new(n.position, to, clampf(n.position.distance_to(to) / 260.0, 0.24, 0.42))
+	a.arc = 26.0
+	a.dust = true
+	n.air = a
+
+
+## 땅에서 떨어져 움직이는 동안 (뛰어내리기 · 짚라인 · 벽 타기)
+class Air extends RefCounted:
+	var a: Vector2
+	var b: Vector2
+	var t := 0.0
+	var dur := 0.3
+	var arc := 0.0       # 가운데에서 솟는 높이
+	var l0 := 0.0        # 시작·끝에 떠 있는 높이
+	var l1 := 0.0
+	var sag := 0.0       # 가운데에서 처지는 높이 (짚라인 줄)
+	var face := INF
+	var dust := false
+	var zip := false     # 짚라인을 타는 중 (terrain.gd 가 도르래를 그려요)
+	var next: Air = null
+	var _at := Vector2.INF
+	var _za := -1.0      # 떠난 자리의 땅 높이 (그림자가 아래 바닥에 떨어지게)
+
+	func _init(from: Vector2, to: Vector2, d: float) -> void:
+		a = from
+		b = to
+		dur = d
+
+	func k() -> float:
+		return clampf(t / dur, 0.0, 1.0)
+
+	## 한 프레임 움직이고, 다음에 쓸 Air 를 돌려줘요 (끝났으면 null)
+	func tick(n: Node2D, dt: float) -> Air:
+		var s = n.get("sprite")
+		if _at != Vector2.INF and n.position.distance_to(_at) > 60.0:   # 순간이동·봉인 등으로 다른 곳에 옮겨졌어요: 그 자리에서 끝
+			if s != null:
+				s.lift = 0.0
+				s.drop = 0.0
+			return null
+		if _za < 0.0:
+			_za = Height.ground(n.world.dungeon, a) - Height.ground(n.world.dungeon, b)
+		t += dt
+		var q := k()
+		if t >= 0.0:   # t 가 음수면 차례를 기다리는 중
+			n.position = a.lerp(b, q)
+		if s != null:
+			s.lift = (lerpf(l0, l1, q) + sin(q * PI) * (arc - sag)) if t >= 0.0 else 0.0
+			if t >= 0.0:
+				s.face = face if face != INF else (b - a).angle()
+			s.moving = not zip and t >= 0.0
+			s.drop = _za * (1.0 - q) if t >= 0.0 and _za > 0.0 and n.world.dungeon.kind_at(n.position) != Height.K_TOP else 0.0
+		_at = n.position
+		if q < 1.0:
+			return self
+		if s != null:
+			s.lift = 0.0
+			s.drop = 0.0
+		if dust and n.get("world") != null:
+			FX.burst(n.world.fx_layer, b + Vector2(0, 8), Color(0.62, 0.58, 0.53), 8, 70)
+		n.reset_physics_interpolation()
+		return next
