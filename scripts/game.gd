@@ -88,7 +88,8 @@ func set_lite(v: int) -> void:
 	var cf := ConfigFile.new()
 	cf.load(LITE_FILE)
 	cf.set_value("gfx", "lite", lite)
-	cf.save(LITE_FILE)
+	if not OS.has_environment("AE_TEST"):   # 시험 중엔 저장하지 않아요
+		cf.save(LITE_FILE)
 
 
 func _ready() -> void:
@@ -660,7 +661,8 @@ func set_ctrl(m: String) -> void:
 	var cf := ConfigFile.new()
 	cf.load(SETTINGS)
 	cf.set_value("play", "ctrl", m)
-	cf.save(SETTINGS)
+	if not OS.has_environment("AE_TEST"):   # 시험 중엔 저장하지 않아요
+		cf.save(SETTINGS)
 
 
 func ctrl_name() -> String:

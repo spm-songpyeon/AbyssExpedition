@@ -9,6 +9,7 @@ const PANEL_BG := Color(0.07, 0.06, 0.05, 0.88)
 const EDGE := Color(0.55, 0.45, 0.3, 0.9)
 const PORT := 24680
 const PatchWin = preload("res://scripts/patch_win.gd")
+const IdWin = preload("res://scripts/id_win.gd")
 
 var font: Font
 var font_r: Font
@@ -44,6 +45,10 @@ func _ready() -> void:
 	_multi = _build_multi()
 	_room = _build_room()
 	_slots = _build_slots()
+	_idw = IdWin.new()
+	_idw.menu = self
+	add_child(_idw)
+	Meta.acct.changed.connect(_on_acct)
 	# PC판 자동 업데이트(바뀐 묶음만 받기) → 끝나면 새 버전 알림·공지 (켤 때 한 번)
 	var upd := Updater.new(font, font_r)
 	upd.finished.connect(func(): add_child(UpdateCheck.new(font, font_r)), CONNECT_ONE_SHOT)
@@ -52,16 +57,21 @@ func _ready() -> void:
 		show_screen(Meta.menu_to)
 		Meta.menu_to = ""
 	else:
-		show_screen("multi" if _status.text != "" and Meta.slot >= 0 else "slots")   # 게임을 켜면 슬롯(원정대) 고르기부터
+		show_screen("multi" if _status.text != "" and Meta.slot >= 0 else ("id" if Meta.acct.ask() else "slots"))   # 게임을 켜면 아이디 → 슬롯(원정대) 고르기부터
+	if Meta.who != "":
+		Meta.acct.sync()   # 다른 기기에서 한 것 가져오기
 
 
 func show_screen(n: String) -> void:
-	if n != "slots" and Meta.slot < 0:   # 슬롯을 안 골랐으면 슬롯 화면부터
+	if n not in ["slots", "id"] and Meta.slot < 0:   # 슬롯을 안 골랐으면 슬롯 화면부터
 		n = "slots"
 	_main.visible = n == "main"
 	_multi.visible = n == "multi"
 	_room.visible = n == "room"
 	_slots.visible = n == "slots"
+	_idw.visible = n == "id"
+	if n == "id":
+		_idw.open()
 	if n != "room":
 		_lobby_shown = false
 	Web.lobby_watch(n == "multi" and Net.by_code())
@@ -69,10 +79,42 @@ func show_screen(n: String) -> void:
 		_nick_l.text = "%s(으)로 참가해요" % Meta.team_name()
 	if n == "slots":
 		_arm = ""
-		_slot_back.visible = Meta.slot >= 0
 		_fill_slots()
 	if n == "main":
 		_main_refresh()
+
+
+## 아이디 저장: 서버와 맞춘 뒤 (다른 기기에서 한 것이 왔으면 화면도 다시)
+func _on_acct() -> void:
+	if not is_inside_tree() or Meta.who == "":
+		_acct_line()
+		return
+	if Meta.acct.state != "busy" and _slots.visible and _cdlg == null and _arm == "":
+		Meta.refresh()
+		_fill_slots()
+	elif Meta.acct.state != "busy" and _main.visible:
+		Meta.refresh()
+		show_screen("main")
+	_acct_line()
+
+
+func _acct_line() -> void:
+	if _acct_l == null or not is_instance_valid(_acct_l):
+		return
+	var on: bool = Meta.who != ""
+	_acct_l.text = "아이디 %s" % Meta.who if on else "아이디 없이 하는 중"
+	_acct_b.text = "  %s  " % ("아이디 바꾸기" if on else "아이디로 들어가기")
+	_acct_b.visible = Meta.acct.url != ""
+	_acct_s.text = Meta.acct.state_text() if on else "이 기기에만 저장돼요"
+	_acct_s.add_theme_color_override("font_color", {"ok": Color(0.6, 0.9, 0.6), "out": Color(1, 0.6, 0.5)}.get(Meta.acct.state, DIM) if on else DIM)
+	_acct_m.visible = on and not _idw.movable().is_empty()
+
+
+var _idw: Control
+var _acct_l: Label
+var _acct_s: Label
+var _acct_b: Button
+var _acct_m: Button
 
 
 func _unhandled_input(ev: InputEvent) -> void:
@@ -129,7 +171,7 @@ func _build_main() -> Control:
 	low.add_child(_small_btn("패치노트", func(): PatchWin.open(self)))
 	low.add_child(_small_btn("설정", func(): SoundWin.open(self)))
 	if not Web.on:   # 브라우저에서는 끌 수 없어요
-		var q := _small_btn("게임 종료", func(): get_tree().quit())
+		var q := _small_btn("게임 종료", func(): Meta.acct.quit())
 		q.add_theme_color_override("font_color", Color(0.9, 0.6, 0.55))
 		low.add_child(q)
 	for b in low.get_children():
@@ -246,7 +288,8 @@ func _toggle_ip() -> void:
 	var cf := ConfigFile.new()
 	cf.load(Game.SETTINGS)
 	cf.set_value("net", "use_ip", Net.use_ip)
-	cf.save(Game.SETTINGS)
+	if not OS.has_environment("AE_TEST"):   # 시험 중엔 저장하지 않아요
+		cf.save(Game.SETTINGS)
 	_apply_mode()
 	Web.lobby_watch(_multi != null and _multi.visible and Net.by_code())
 
@@ -460,7 +503,8 @@ func _save_net() -> void:
 	cf.load(Game.SETTINGS)
 	if _ip:
 		cf.set_value("net", "ip", _ip.text.strip_edges())
-	cf.save(Game.SETTINGS)
+	if not OS.has_environment("AE_TEST"):   # 시험 중엔 저장하지 않아요
+		cf.save(Game.SETTINGS)
 
 
 func _my_name() -> String:
@@ -666,9 +710,9 @@ func _process(_dt: float) -> void:
 	var fs := _web_fields()
 	for id in fs:
 		var e: LineEdit = fs[id]
-		var want_f: bool = _multi != null and _multi.visible and is_instance_valid(e) and e.is_visible_in_tree()
+		var want_f: bool = is_instance_valid(e) and e.is_visible_in_tree() and not _covered()
 		if want_f:
-			Web.text_open(id, e.get_global_rect(), get_viewport_rect().size, e.placeholder_text, false, e.text)
+			Web.text_open(id, e.get_global_rect(), get_viewport_rect().size, e.placeholder_text, false, e.text, str(e.get_meta("kind", "")), e.max_length if e.has_meta("kind") else 20)
 			_web_on[id] = true
 		elif _web_on.get(id, false):
 			Web.text_close(id)
@@ -685,7 +729,21 @@ var _web_on := {}
 
 
 func _web_fields() -> Dictionary:
-	return {"rname": _rname, "rpw": _rpw, "code": _code, "jpw": _jpw}
+	var o := {"rname": _rname, "rpw": _rpw, "code": _code, "jpw": _jpw}
+	for k in ["idw_id", "idw_pw", "idw_pw2", "idw_rec"]:
+		o[k] = _idw._f.get(k) if _idw != null else null
+	return o
+
+
+## 패치노트·공지 같은 창이 위에 떠 있는지 (브라우저 글칸은 늘 맨 위에 그려져서, 그동안은 치워 둬요)
+func _covered() -> bool:
+	for i in range(_idw.get_index() + 1, get_child_count()):
+		var c := get_child(i)
+		if c is Control and c.is_visible_in_tree():
+			return true
+		if c is UpdateCheck and c.get_children().any(func(x): return (x is Control or x is CanvasLayer) and x.visible):
+			return true
+	return false
 
 
 ## 웹판: 버튼을 누른 순간 브라우저 글칸 글자를 바로 가져와요 (치자마자 눌러도 빠지지 않게)
@@ -707,6 +765,8 @@ func _on_web_text(k: String, id: String, v: String) -> void:
 		(f as LineEdit).text = v.left((f as LineEdit).max_length)
 		if k == "send" and id in ["code", "jpw"] and _code.text.strip_edges().length() == 4:
 			_on_join_code(_code.text, false)   # 방 코드·비밀번호 칸에서 Enter 면 바로 참가
+		if k == "send" and id.begins_with("idw_"):
+			_idw._go()
 	if id == "lobby" and k == "send" and v.strip_edges() != "":
 		Net.say(v)
 
@@ -918,19 +978,53 @@ var _arm := ""          # 두 번 눌러야 하는 버튼 ("del0", "quit1" …)
 func _build_slots() -> Control:
 	var root := _panel_root(Vector2(1160, 520), "저장 슬롯")
 	var body: VBoxContainer = root.get_meta("body")
+	var hd := HBoxContainer.new()   # 제목 줄 오른쪽: 지금 아이디
+	hd.add_theme_constant_override("separation", 10)
+	var tl := body.get_child(0) as Label
+	body.remove_child(tl)
+	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	hd.add_child(tl)
+	_acct_s = _label("", 13, DIM, false, font_r)
+	_acct_l = _label("", 17, Color.WHITE, false)
+	_acct_m = _small_btn("이 기기의 저장 옮기기", func():
+		show_screen("id")
+		_idw.open("move"))
+	_acct_b = _small_btn("", _on_acct_btn)
+	for x in [_acct_s, _acct_l, _acct_m, _acct_b]:
+		x.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		if x is Button:
+			x.add_theme_font_size_override("font_size", 14)
+			x.custom_minimum_size.y = 34
+		hd.add_child(x)
+	body.add_child(hd)
 	body.add_child(_label("슬롯마다 휘장·휘장 강화·원정 기록이 따로 저장돼요. 원정 중에는 마을·막에 들어갈 때마다 자동 저장돼요.", 14, DIM, false, font_r))
 	_slot_row = HBoxContainer.new()
 	_slot_row.add_theme_constant_override("separation", 14)
 	body.add_child(_slot_row)
 	_slot_msg = _label("", 15, GOLD, false)
 	body.add_child(_slot_msg)
+	if not Meta.keeps():
+		_slot_msg.text = "⚠ 이 브라우저 창은 저장이 남지 않아요. 비공개(시크릿) 창이면 일반 창으로 열어 주세요"
 	_slot_back = _small_btn("← 메인 화면", func(): show_screen("main"))
 	_slot_back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	body.add_child(_slot_back)
 	return root
 
 
+## 아이디 바꾸기 / 아이디로 들어가기
+func _on_acct_btn() -> void:
+	if Meta.who == "":
+		show_screen("id")
+		return
+	_acct_b.disabled = true
+	await Meta.acct.leave()
+	_acct_b.disabled = false
+	show_screen("id")
+
+
 func _fill_slots() -> void:
+	_slot_back.visible = Meta.slot >= 0
+	_acct_line()
 	for c in _slot_row.get_children():
 		c.queue_free()
 	for i in Meta.SLOTS:
@@ -1076,6 +1170,17 @@ func _slot_card(i: int) -> Control:
 
 ## 슬롯 고르기 → 메인 화면 (싱글·멀티·우편함은 이 슬롯으로)
 func _enter(i: int) -> void:
+	if Meta.who != "" and Meta.acct.state == "busy" and not Meta.acct.synced:   # 켜자마자 눌렀으면: 다른 기기에서 한 것부터 (길어도 3초)
+		_slot_msg.text = "서버 저장을 확인하는 중…"
+		var t0 := Time.get_ticks_msec()
+		while Meta.acct.state == "busy" and Time.get_ticks_msec() - t0 < 3000:
+			await get_tree().process_frame
+		if not is_inside_tree():
+			return
+		_slot_msg.text = ""
+		if Meta.peek(i) == null:   # 다른 기기에서 지운 칸
+			_fill_slots()
+			return
 	Meta.use_slot(i)
 	show_screen("main")
 
@@ -1122,7 +1227,7 @@ func _name_dlg(i: int, is_new: bool) -> void:
 			return
 		var first := true   # 기록이 하나도 없으면 처음 하는 사람: 튜토리얼부터 (끝나면 캐릭터 선택)
 		for k in Meta.SLOTS:
-			if Meta.peek(k) != null:
+			if Meta.peek(k) != null or Meta.guest_saves()[k] != null:
 				first = false
 		Meta.use_slot(i)
 		Meta.set_slot_name(i, n)
@@ -1256,7 +1361,7 @@ p.appendChild(t);p.appendChild(r);o.appendChild(p);document.body.appendChild(o);
 try{navigator.clipboard.readText().then(function(v){if(v&&v.indexOf('AE1-')>=0)window.__abyssPaste=v;else box();}).catch(box);}catch(e){box();}})()"""
 
 
-func _web_paste(te: TextEdit, msg: Label) -> void:
+func _web_paste(te: TextEdit, msg: Label, done := "붙여 넣었어요. '이 슬롯에 불러오기'를 눌러 주세요.") -> void:
 	te.release_focus()
 	DisplayServer.window_set_ime_active(false)
 	JavaScriptBridge.eval(_PASTE_JS, true)
@@ -1270,7 +1375,7 @@ func _web_paste(te: TextEdit, msg: Label) -> void:
 			JavaScriptBridge.eval("window.__abyssPaste=null", true)
 			if v.strip_edges() != "":
 				te.text = v
-				msg.text = "붙여 넣었어요. '이 슬롯에 불러오기'를 눌러 주세요."
+				msg.text = done
 			return
 
 

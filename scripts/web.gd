@@ -66,14 +66,15 @@ func text_ok() -> bool:
 
 
 ## 게임 화면의 r 자리(화면 크기 vp 기준)에 글칸을 띄워요. 이미 열려 있으면 자리만 옮겨요
+## kind: "id" 아이디 · "pw" 비밀번호(가려서 보여요) · "newpw" 새 비밀번호 · "rec" 복구 코드. 브라우저가 비밀번호를 기억해 줄 수 있어요
 ## val 을 주면 그 글자로 채워 두고 Enter 로 지우지 않아요 (바뀔 때마다 change 소식)
-func text_open(id: String, r: Rect2, vp: Vector2, ph: String, focus: bool, val = null) -> void:
+func text_open(id: String, r: Rect2, vp: Vector2, ph: String, focus: bool, val = null, kind := "", maxl := 20) -> void:
 	if _txt == null:
 		return
 	if val == null:
 		_txt.open(id, r.position.x / vp.x, r.position.y / vp.y, r.size.x / vp.x, r.size.y / vp.y, ph, focus)
 	else:
-		_txt.open(id, r.position.x / vp.x, r.position.y / vp.y, r.size.x / vp.x, r.size.y / vp.y, ph, focus, str(val))
+		_txt.open(id, r.position.x / vp.x, r.position.y / vp.y, r.size.x / vp.x, r.size.y / vp.y, ph, focus, str(val), kind, maxl)
 
 
 ## 브라우저 글칸에 지금 적힌 글자 (없으면 null)

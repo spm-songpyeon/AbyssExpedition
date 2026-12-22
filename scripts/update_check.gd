@@ -1,7 +1,7 @@
 class_name UpdateCheck
 extends Node
 ## 새 버전 알림: 게임을 켤 때 한 번, GitHub에 올려 둔 version.json 을 읽어서
-## 지금 버전보다 높으면 메인 화면에 알림 창을 띄워요. 인터넷이 없거나 실패하면 아무것도 안 해요.
+## 지금 버전보다 높고 자동 업데이트로 못 바꾸는 판(뼈대가 바뀜)이면 메인 화면에 알림 창을 띄워요. 인터넷이 없거나 실패하면 아무것도 안 해요.
 ## version.json 예: {"version": "0.0.5", "url": "구글 드라이브 링크", "note": "바뀐 점 한두 줄"}
 ## 새 판을 낼 때: project.godot 의 config/version 을 올려서 내보내고 → zip 올리고 → update 브랜치의 version.json 숫자를 올려요.
 
@@ -59,7 +59,7 @@ func _got(txt: String) -> void:
 		PatchWin.auto(get_parent())
 		return
 	var cur := str(ProjectSettings.get_setting("application/config/version", "0"))
-	if newer(str(j.version), cur):
+	if Updater.need_exe and newer(str(j.version), cur):   # 보통은 자동 업데이트가 알아서 받아서, 새로 받으라는 창이 필요 없어요
 		_show(str(j.version), cur, str(j.get("url", "")), str(j.get("note", "")))
 	else:
 		PatchWin.auto(get_parent())

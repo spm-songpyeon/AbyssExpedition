@@ -11,6 +11,7 @@ static var done := false
 
 var font: Font
 var font_r: Font
+static var need_exe := false   # 자동으로 못 바꾸는 판이 나왔는지 (이때만 "새 파일을 받아 주세요" 창이 떠요)
 var _http: HTTPRequest
 var _m := {}            # 서버 판
 var _queue: Array = []  # [[묶음 이름, 조각 이름, 조각 번호]]
@@ -70,6 +71,7 @@ func _on_manifest(res: int, code: int, _h, body: PackedByteArray) -> void:
 		return
 	if str(_m.get("core", "")) != str(Packs.exe_base().get("core", "")):
 		Packs._say("뼈대가 바뀐 판이라 자동으로 못 바꿔요 → exe 새로 받기 알림")
+		need_exe = true
 		_finish()
 		return
 	# 바뀐 묶음만 골라요: exe 에 있거나 이미 받아 둔 묶음은 건너뛰어요

@@ -1,17 +1,28 @@
 extends Node
 ## 영구 진행: 저장 슬롯 3칸, 휘장, 휘장 강화 (웹판 META · upR · runEnd) — docs/town-smith-meta.md
 ## 슬롯마다 user://slot{N}_meta.json (영구 정보 META) + user://slot{N}_run.json (진행 중 원정, 끝나면 삭제)
+## 아이디로 들어와 있으면 user://id_{아이디}_slot{N}_….json — 아이디마다 슬롯 3칸이 따로 있고, acct.gd 가 서버와 맞춰요
+
+const Acct = preload("res://scripts/acct.gd")
 
 const SLOTS := 3
 const LAST := "user://settings.cfg"
 
+var who := ""                  # 들어와 있는 아이디 ("" = 아이디 없이, 이 기기에만 저장)
+var acct = null                # 아이디 · 서버 저장 (acct.gd)
 var slot := -1                 # 지금 쓰는 슬롯 (0~2), -1 = 아직 안 고름
 var data: Dictionary = {}      # META (웹판 META_DEF) — _blank() 참고
 var run = null                 # 진행 중 원정 (없으면 null)
 var open_upg := false          # 영웅 고르기 화면에 들어가면 바로 휘장 강화 창 열기
 var menu_to := ""              # 메인 화면에 들어가면 바로 열 화면 ("slots")
 var settled := false           # 이번 원정 정산을 이미 했는지 (두 번 받지 않게)
-var prefix := "user://"       # 시험 도구는 "user://test_" 로 바꿔서 진짜 저장을 건드리지 않아요
+var prefix := "user://"       # 시험 도구는 다른 곳으로 바꿔서 진짜 저장을 건드리지 않아요 (AE_TEST 면 user:// 에 아예 안 써요)
+
+# 저장 보호: 저장할 때마다 번호(rev)가 1씩 올라가요. 다른 탭·창이 더 새 번호로 저장해 두었으면 덮어쓰지 않고 합쳐요
+var _base: Dictionary = {}     # 마지막으로 읽거나 저장했을 때의 data (그 뒤로 내가 바꾼 것만 알아내려고)
+var _run_mine := false         # 그 뒤로 이 탭·창이 원정 저장을 바꿨는지
+var _js = null                 # 웹판 window.abyssSave: 탭끼리 바로 보이는 저장 사본 (tools/artifact/abyss_boot.js)
+var mir_test = null            # 시험용 사본 (Dictionary)
 
 
 func _ready() -> void:
@@ -21,19 +32,41 @@ func _ready() -> void:
 		for e in 10:
 			data.epClr[str(e)] = 3
 		return
+	acct = Acct.new()
+	acct.meta = self
+	add_child(acct)
+	if OS.has_environment("AE_TEST"):   # 시험: 진짜 저장을 읽지도 쓰지도 않아요
+		data = _blank()
+		return
+	if OS.has_feature("web"):
+		var win = JavaScriptBridge.get_interface("window")
+		_js = win.abyssSave if win != null else null
+	acct.boot()   # 전에 들어와 있던 아이디
 	var cf := ConfigFile.new()
 	if cf.load(LAST) == OK:
-		var s := int(cf.get_value("meta", "slot", -1))
-		if s >= 0 and s < SLOTS and FileAccess.file_exists(_path(s)):
+		var s := int(cf.get_value("meta", _last_key(), -1))
+		if s >= 0 and s < SLOTS and peek(s) != null:
 			use_slot(s)
 
 
 func _path(i: int) -> String:
-	return prefix + "slot%d_meta.json" % i
+	return prefix + _who_px() + "slot%d_meta.json" % i
 
 
 func _rpath(i: int) -> String:
-	return prefix + "slot%d_run.json" % i
+	return prefix + _who_px() + "slot%d_run.json" % i
+
+
+func _who_px() -> String:
+	return "id_%s_" % who if who != "" else ""
+
+
+func _last_key() -> String:
+	return "slot_" + who if who != "" else "slot"
+
+
+func _mkey(i: int) -> String:
+	return "-%s-%d" % [who, i] if who != "" else str(i)
 
 
 func _read(p: String) -> Variant:
@@ -43,10 +76,189 @@ func _read(p: String) -> Variant:
 	return _fix(v) if v is Dictionary else null
 
 
-func _write(p: String, v: Dictionary) -> void:
+## 임시 파일에 다 쓴 뒤 이름을 바꿔요 (쓰다가 꺼져도 원래 파일이 남아요).
+## keep: 바꾸기 전 것을 .bak(바로 전) · .day(오늘 처음 저장하기 전) 로 남겨요
+func _write(p: String, v: Dictionary, keep := false) -> void:
+	if OS.has_environment("AE_TEST") and p.begins_with("user://"):
+		return
+	var s := JSON.stringify(v, "	")
+	if keep and _good(_read(p)):
+		var old := FileAccess.get_file_as_string(p)
+		if old != s:
+			var day := p + ".day"
+			if not FileAccess.file_exists(day) or _day(FileAccess.get_modified_time(day)) != _day(int(Time.get_unix_time_from_system())):
+				_put_text(day, old)
+			_put_text(p + ".bak", old)
+	if _put_text(p + ".tmp", s) and DirAccess.rename_absolute(ProjectSettings.globalize_path(p + ".tmp"), ProjectSettings.globalize_path(p)) == OK:
+		return
+	_put_text(p, s)
+
+
+func _put_text(p: String, s: String) -> bool:
 	var f := FileAccess.open(p, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(v, "	"))
+	if f == null:
+		return false
+	f.store_string(s)
+	f.close()
+	return FileAccess.get_file_as_string(p) == s
+
+
+func _day(t: int) -> String:
+	return Time.get_date_string_from_unix_time(t)
+
+
+func _good(v: Variant) -> bool:
+	return v is Dictionary and v.has("badges")
+
+
+func _rm(p: String) -> void:
+	if OS.has_environment("AE_TEST") and p.begins_with("user://"):
+		return
+	if FileAccess.file_exists(p):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+
+
+## 영구 정보 파일 읽기. 깨졌거나 없어졌으면 백업에서 되살려요
+func _read_meta(i: int) -> Variant:
+	var p := _path(i)
+	var v = _read(p)
+	if _good(v):
+		return v
+	for b in [".bak", ".day"]:
+		v = _read(p + b)
+		if _good(v):
+			if FileAccess.file_exists(p):
+				_put_text(p + ".broken", FileAccess.get_file_as_string(p))
+			push_warning("슬롯 %d 저장이 깨져서 백업(%s)에서 되살렸어요" % [i + 1, b])
+			_write(p, v)
+			return v
+	return null
+
+
+func _rev(v: Variant) -> int:
+	return int(v.get("rev", 0)) if v is Dictionary else 0
+
+
+## 웹판 저장 사본 {rev, m, r}. 브라우저 탭마다 파일을 따로 들고 있어서(켤 때 한 번만 읽어요), 다른 탭이 저장한 걸 알려면 이게 필요해요
+func _mir_get(i: int) -> Variant:
+	var s := ""
+	if mir_test is Dictionary:
+		s = str(mir_test.get(_mkey(i), ""))
+	elif _js != null and prefix == "user://":
+		s = str(_js.read(_mkey(i)))
+	if s == "":
+		return null
+	var v = JSON.parse_string(s)
+	return _fix(v) if v is Dictionary and v.has("rev") else null
+
+
+func _mir_set(i: int, rev: int, m: Variant, r: Variant) -> void:
+	var s := JSON.stringify({"rev": rev, "m": m, "r": r})
+	if mir_test is Dictionary:
+		mir_test[_mkey(i)] = s
+	elif _js != null and prefix == "user://":
+		_js.write(_mkey(i), s)
+
+
+## 이 기기에 저장이 남는지 (비공개 창처럼 막혀 있으면 false)
+func keeps() -> bool:
+	return not OS.has_feature("web") or OS.is_userfs_persistent() or (_js != null and bool(_js.ok()))
+
+
+## 슬롯의 가장 새 저장 {m 영구 정보, r 진행 중 원정}. 파일과 사본 중 번호가 높은 쪽을 쓰고, 뒤처진 쪽을 맞춰 놓아요
+func _load(i: int) -> Dictionary:
+	var f = _read_meta(i)
+	var r = _read(_rpath(i))
+	var w = _mir_get(i)
+	if w == null:
+		if f != null:
+			_mir_set(i, _rev(f), f, r)
+		return {"m": f, "r": r if f != null else null}
+	var wm = w.get("m")
+	var wr := int(w.rev)
+	if f != null:
+		var later: bool = wm is Dictionary and int(f.get("ts", 0)) > int(wm.get("ts", 0))
+		if _rev(f) > wr or (_rev(f) == wr and later):   # 파일이 더 새것
+			_mir_set(i, _rev(f), f, r)
+			return {"m": f, "r": r}
+		if later:   # 번호를 모르는 옛 빌드 탭이 나중에 저장한 것: 어느 쪽도 버리지 않게 큰 쪽으로 합쳐요
+			var m := _merge_max(wm, f)
+			m.rev = wr + 1
+			_put(i, m, r)
+			return {"m": m, "r": r}
+		if _rev(f) == wr and wm is Dictionary and int(f.get("ts", 0)) == int(wm.get("ts", 0)):   # 같은 저장
+			return {"m": f, "r": r}
+	if wm == null:   # 다른 탭에서 지운 슬롯
+		for p in [_path(i), _rpath(i)]:
+			_rm(p)
+		return {"m": null, "r": null}
+	_put(i, wm, w.get("r"))
+	return {"m": wm, "r": w.get("r")}
+
+
+## 파일(백업 포함)과 사본에 함께 적어요
+func _put(i: int, m: Dictionary, r: Variant) -> void:
+	_write(_path(i), m, true)
+	if r is Dictionary:
+		_write(_rpath(i), r)
+	else:
+		_rm(_rpath(i))
+	_mir_set(i, _rev(m), m, r)
+	if acct != null:
+		acct.touch()
+
+
+## 그 슬롯에서 지금까지 쓴 가장 높은 번호
+func _top(i: int, m: Variant) -> int:
+	var w = _mir_get(i)
+	return maxi(_rev(m), int(w.rev) if w != null else 0)
+
+
+const ADD_KEYS := ["badges", "shards", "cshards", "runs", "wins"]   # 합칠 때 서로의 변화를 더하는 것
+## 세 갈래 합치기: cur(다른 탭이 저장한 것)에 내가 base 뒤로 바꾼 것(mine)만 얹어요
+func _merge3(base: Dictionary, mine: Dictionary, cur: Dictionary) -> Dictionary:
+	var o := cur.duplicate(true)
+	for k in mine:
+		var a = base.get(k)
+		var b = mine[k]
+		var c = cur.get(k)
+		if k in ADD_KEYS:
+			o[k] = maxi(0, int(c if c != null else 0) + int(b) - int(a if a != null else 0))
+		elif b is Dictionary and c is Dictionary:
+			o[k] = _merge_dict(a if a is Dictionary else {}, b, c)
+		elif c == null or b != a:
+			o[k] = maxi(int(b), int(c)) if b is int and c is int and c != a else b
+	return o
+
+
+func _merge_dict(base: Dictionary, mine: Dictionary, cur: Dictionary) -> Dictionary:
+	var o := cur.duplicate(true)
+	for k in base.keys() + mine.keys():
+		var a = base.get(k)
+		var b = mine.get(k)
+		var c = cur.get(k)
+		if b == a or b == c:
+			continue
+		if c != a and b is int and c is int:   # 둘 다 바꿨으면 높은 쪽
+			o[k] = maxi(b, c)
+		elif b == null:
+			o.erase(k)
+		else:
+			o[k] = b
+	return o
+
+
+func _merge_max(x: Dictionary, y: Dictionary) -> Dictionary:
+	var o := y.duplicate(true)
+	for k in x:
+		var b = y.get(k)
+		if b == null:
+			o[k] = x[k]
+		elif x[k] is Dictionary and b is Dictionary:
+			o[k] = _merge_max(x[k], b)
+		elif x[k] is int and b is int:
+			o[k] = maxi(x[k], b)
+	return o
 
 
 ## JSON은 숫자를 모두 소수로 읽어요 → 딱 떨어지는 수는 정수로 되돌려요
@@ -70,31 +282,35 @@ func _blank() -> Dictionary:
 
 ## 슬롯 내용 읽기 (없으면 빈 슬롯 = null). 진행 중 원정은 "run" 에 같이 넣어 돌려줘요.
 func peek(i: int) -> Variant:
-	var v = _read(_path(i))
-	if v == null:
+	var v := _load(i)
+	if v.m == null:
 		return null
 	var d := _blank()
-	d.merge(v, true)
-	d["run"] = _read(_rpath(i))
+	d.merge(v.m, true)
+	d["run"] = v.r
 	return d
 
 
 func use_slot(i: int) -> void:
 	slot = i
 	var d = peek(i)
+	if d == null and FileAccess.file_exists(_path(i)):   # 백업도 없이 깨진 파일: 새로 시작하기 전에 따로 남겨 둬요
+		_put_text(_path(i) + ".broken", FileAccess.get_file_as_string(_path(i)))
 	data = d if d != null else _blank()
 	run = data.get("run")
 	data.erase("run")
+	_base = data.duplicate(true)
+	_run_mine = false
 	if str(data.get("name", "")) == "":   # 예전 슬롯: 이 기기의 멀티 이름(없으면 원정대장)을 원정대 이름으로
 		data.name = old_name()
 		d = null
 	if d == null:
 		save()
-	if prefix != "user://":   # 시험 도구: 진짜 설정(최근 슬롯)은 건드리지 않아요
+	if prefix != "user://" or OS.has_environment("AE_TEST"):   # 시험 도구: 진짜 설정(최근 슬롯)은 건드리지 않아요
 		return
 	var cf := ConfigFile.new()
 	cf.load(LAST)
-	cf.set_value("meta", "slot", i)
+	cf.set_value("meta", _last_key(), i)
 	cf.save(LAST)
 
 
@@ -106,7 +322,7 @@ func team_name() -> String:
 
 
 func slot_name(i: int) -> String:
-	var v = _read(_path(i))
+	var v = _load(i).m
 	var n := str(v.get("name", "")).strip_edges() if v is Dictionary else ""
 	return n if n != "" else old_name()
 
@@ -119,10 +335,18 @@ func set_slot_name(i: int, n: String) -> void:
 		data.name = n
 		save()
 		return
-	var v = _read(_path(i))
-	if v is Dictionary:
-		v.name = n
-		_write(_path(i), v)
+	_edit(i, func(v): v.name = n)
+
+
+## 지금 쓰지 않는 슬롯 고치기
+func _edit(i: int, fn: Callable) -> void:
+	var v := _load(i)
+	if v.m == null:
+		return
+	fn.call(v.m)
+	_stamp(v.m)
+	v.m.rev = _top(i, v.m) + 1
+	_put(i, v.m, v.r)
 
 
 ## 슬롯에 이름이 없을 때: 예전에 멀티에서 쓰던 이름 (없으면 원정대장)
@@ -141,30 +365,133 @@ func add_reward(i: int, b: int, sh: int, cs := 0) -> void:
 		data.cshards = int(data.get("cshards", 0)) + cs
 		save()
 		return
-	var v = _read(_path(i))
-	if v == null:
-		return
-	v.badges = int(v.get("badges", 0)) + b
-	v.shards = int(v.get("shards", 0)) + sh
-	v.cshards = int(v.get("cshards", 0)) + cs
-	_write(_path(i), v)
+	_edit(i, func(v):
+		v.badges = int(v.get("badges", 0)) + b
+		v.shards = int(v.get("shards", 0)) + sh
+		v.cshards = int(v.get("cshards", 0)) + cs)
 
 
 func save() -> void:
 	if slot < 0:
 		return
+	var n := _load(slot)
+	if _rev(n.m) > _rev(data):   # 다른 탭·창이 먼저 저장했어요 → 그 위에 내가 바꾼 것만 얹어요
+		data = _merge3(_base, data, n.m)
+		if not _run_mine:
+			run = n.r
+	_stamp(data)
+	data.rev = maxi(_top(slot, n.m), _rev(data)) + 1
 	data.ts = int(Time.get_unix_time_from_system())
-	_write(_path(slot), data)
+	_put(slot, data, run)
+	_base = data.duplicate(true)
+	_run_mine = false
+
+
+## 이 기록의 표식: 같은 칸을 지우고 새로 시작한 것과 섞이지 않게
+func _stamp(m: Dictionary) -> void:
+	if str(m.get("born", "")) == "":
+		m.born = Acct._rnd(6)
 
 
 func erase_slot(i: int) -> void:
-	for p in [_path(i), _rpath(i)]:
-		if FileAccess.file_exists(p):
-			DirAccess.remove_absolute(ProjectSettings.globalize_path(p))
+	_erase_files(i)
 	if i == slot:
 		slot = -1
 		data = _blank()
 		run = null
+	if acct != null:
+		acct.touch()
+
+
+func _erase_files(i: int) -> void:
+	var top := _top(i, _read(_path(i)))
+	for p in [_path(i), _path(i) + ".bak", _path(i) + ".day", _path(i) + ".tmp", _path(i) + ".broken", _rpath(i)]:
+		_rm(p)
+	_mir_set(i, top + 1, null, null)   # 지웠다는 표시 (안 남기면 다른 탭의 옛 저장이 되살아나요)
+
+
+# ------------------------------------------------------------------ 아이디 (acct.gd · id_win.gd 가 써요)
+## 다른 아이디의 저장 3칸으로 바꿔요 ("" = 아이디 없이). 슬롯은 다시 골라야 해요
+func use_who(id: String) -> void:
+	who = id
+	slot = -1
+	data = _blank()
+	run = null
+	_base = {}
+	_run_mine = false
+
+
+## 서버에서 온 저장을 이 기기에 적어요. 게임 중이면 다음 save() 때 합쳐져요
+func put_server(i: int, m: Variant, r: Variant) -> void:
+	if m == null:
+		_erase_files(i)
+		return
+	m.rev = _top(i, _load(i).m) + 1
+	_put(i, m, r)
+
+
+## 파일이 더 새것이면 지금 쓰는 슬롯을 다시 읽어요 (메뉴에서만: 게임 중에는 부르지 않아요)
+func refresh() -> void:
+	if slot < 0:
+		return
+	var d = peek(slot)
+	if d == null:
+		use_who(who)
+		return
+	data = d
+	run = data.get("run")
+	data.erase("run")
+	_base = data.duplicate(true)
+	_run_mine = false
+
+
+## 아이디 없이 하던 이 기기의 저장 3칸 (빈 칸은 null)
+func guest_saves() -> Array:
+	var w := who
+	who = ""
+	var out := range(SLOTS).map(func(i): return peek(i))
+	who = w
+	return out
+
+
+## 이 기기의 저장 from 칸을 지금 아이디의 to 칸으로 복사해요 (원래 것도 그대로 남아요)
+func copy_guest(from: int, to: int, mails: Array) -> void:
+	var w := who
+	who = ""
+	var v := _load(from)
+	who = w
+	if who == "" or v.m == null:
+		return
+	var m: Dictionary = v.m.duplicate(true)
+	var got: Dictionary = m.get("mail", {})
+	for id in mails:   # 이 기기에서 이미 받은 우편·쿠폰을 아이디로 또 받지 않게
+		got[id] = 1
+	m.mail = got
+	m.born = Acct._rnd(6)
+	m.rev = _top(to, _load(to).m) + 1
+	_put(to, m, v.r)
+
+
+## 아이디로 받은 우편: 어느 칸에서 받았는지 (안 받았으면 -1)
+func mail_slot(id: String) -> int:
+	for i in SLOTS:
+		var d = peek(i)
+		if d != null and d.get("mail") is Dictionary and d.mail.has(id):
+			return i
+	return -1
+
+
+func mail_mark(i: int, id: String) -> void:
+	if i == slot:
+		if not (data.get("mail") is Dictionary):
+			data.mail = {}
+		data.mail[id] = 1
+		save()
+		return
+	_edit(i, func(v):
+		if not (v.get("mail") is Dictionary):
+			v.mail = {}
+		v.mail[id] = 1)
 
 
 # ------------------------------------------------------------------ 휘장 강화
@@ -365,7 +692,8 @@ func save_run() -> void:
 	if slot < 0 or Net.online or settled or Game.tut:
 		return
 	run = pack_run()
-	_write(_rpath(slot), run)
+	_run_mine = true
+	save()
 
 
 ## 지금 원정 상태를 통째로 복사해요. 배열을 그대로 가리키면 타이틀로 나갔다 이어할 때
@@ -422,8 +750,8 @@ func _refund_old_items() -> void:
 
 func clear_run() -> void:
 	run = null
-	if slot >= 0 and FileAccess.file_exists(_rpath(slot)):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(_rpath(slot)))
+	_run_mine = true
+	save()
 
 
 ## 원정 끝: 휘장 정산 (웹판 runEnd). {got, total} 을 돌려줘요. 마을에서 아무것도 안 하고 포기하면 0개.
@@ -439,8 +767,7 @@ func settle(win: bool) -> Dictionary:
 		if win:
 			data.wins = int(data.wins) + 1
 		data.best = maxi(int(data.best), Game.act)
-		save()
-		clear_run()
+		clear_run()   # 휘장과 원정 끝을 한 번에 저장해요
 	return {"got": got, "total": badges()}
 
 
@@ -455,34 +782,47 @@ func export_code(i: int) -> String:
 		return ""
 	var r = d.get("run")
 	d.erase("run")
-	var raw := JSON.stringify({"v": 1, "m": d, "r": r}).to_utf8_buffer()
+	if who == "":   # 이 기기에서 이미 받은 우편·쿠폰도 적어 둬요 (코드로 아이디에 옮긴 뒤 또 받지 않게)
+		var got: Dictionary = d.get("mail", {}).duplicate()
+		for id in load("res://scripts/gh_mail.gd").device_got():
+			got[id] = 1
+		if not got.is_empty():
+			d.mail = got
+	return pack(d, r)
+
+
+func pack(m: Dictionary, r: Variant, more := {}) -> String:
+	var o := {"v": 1, "m": m, "r": r}
+	o.merge(more)
+	var raw := JSON.stringify(o).to_utf8_buffer()
 	var b := Marshalls.raw_to_base64(raw.compress(FileAccess.COMPRESSION_GZIP))
 	return "AE1-%s-%s" % [(CODE_SALT + b).sha256_text().substr(0, 8), b]
 
 
 ## 코드를 그 슬롯에 덮어써요. 잘 되면 "", 안 되면 이유를 돌려줘요.
 func import_code(i: int, t: String) -> String:
-	var s := ""
-	for ch in t:
-		if ch not in " \t\r\n":
-			s += ch
+	var v := unpack(t)
+	if v.has("err"):
+		return v.err
+	var m: Dictionary = v.m
+	m.rev = maxi(_top(i, _load(i).m), _rev(m)) + 1
+	_put(i, m, v.r)
+	if i == slot:
+		use_slot(i)
+	return ""
+
+
+## 저장 코드 풀기: {m, r, vv} 또는 {err: 이유}
+func unpack(t: String) -> Dictionary:
+	var s := t.replace(" ", "").replace("\t", "").replace("\r", "").replace("\n", "")
 	if not s.begins_with("AE1-") or s.length() < 14 or s[12] != "-":
-		return "저장 코드가 아니에요. AE1- 로 시작하는 코드를 통째로 붙여 넣어 주세요."
+		return {"err": "저장 코드가 아니에요. AE1- 로 시작하는 코드를 통째로 붙여 넣어 주세요."}
 	var b := s.substr(13)
 	if (CODE_SALT + b).sha256_text().substr(0, 8) != s.substr(4, 8):
-		return "코드가 잘렸거나 바뀌었어요. 다시 복사해 주세요."
+		return {"err": "코드가 잘렸거나 바뀌었어요. 다시 복사해 주세요."}
 	var z := Marshalls.base64_to_raw(b)
 	var raw := z.decompress_dynamic(4 << 20, FileAccess.COMPRESSION_GZIP) if z.size() > 0 else PackedByteArray()
 	var v = JSON.parse_string(raw.get_string_from_utf8()) if raw.size() > 0 else null
 	if not (v is Dictionary) or not (v.get("m") is Dictionary) or not v.m.has("badges"):
-		return "코드를 읽지 못했어요. 다시 복사해 주세요."
-	var m: Dictionary = _fix(v.m)
-	_write(_path(i), m)
-	var rp := _rpath(i)
-	if v.get("r") is Dictionary:
-		_write(rp, _fix(v.r))
-	elif FileAccess.file_exists(rp):
-		DirAccess.remove_absolute(ProjectSettings.globalize_path(rp))
-	if i == slot:
-		use_slot(i)
-	return ""
+		return {"err": "코드를 읽지 못했어요. 다시 복사해 주세요."}
+	return {"m": _fix(v.m), "r": _fix(v.r) if v.get("r") is Dictionary else null, "vv": _fix(v.vv) if v.get("vv") is Dictionary else {}}

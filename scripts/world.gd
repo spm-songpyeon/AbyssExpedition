@@ -1212,7 +1212,8 @@ func meter_keep_toggle() -> void:
 	var cf := ConfigFile.new()
 	cf.load(Meta.LAST)
 	cf.set_value("ui", "meter_keep", meter_keep)
-	cf.save(Meta.LAST)
+	if not OS.has_environment("AE_TEST"):   # 시험 중엔 저장하지 않아요
+		cf.save(Meta.LAST)
 
 
 static func meter_keep_load() -> void:

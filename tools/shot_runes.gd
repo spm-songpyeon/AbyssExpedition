@@ -14,7 +14,7 @@ func _process(dt: float) -> bool:
 	match step:
 		-1:
 			pre = OS.get_cmdline_user_args()[0]
-			M.prefix = "user://test_"
+			M.prefix = "res://tools/_shots/test_"
 			for i in 3: M.erase_slot(i)
 			M.use_slot(0)
 			M.data.badges = 120

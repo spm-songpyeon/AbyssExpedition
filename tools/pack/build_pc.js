@@ -74,9 +74,9 @@ for (const k of Object.keys(H)) {
 
 // 3) exe 2개 (일반 · 테스트서버: 같은 파일, 이름만 달라요)
 if (EXE) {
-	const exe = `export/AbyssExpedition ${VER}.exe`;
+	const exe = 'export/심연의 원정대.exe';   // 자동 업데이트로 버전이 올라가도 어긋나지 않게 이름에 버전을 안 적어요
 	godot(['--export-release', PRESET, exe]);
-	fs.copyFileSync(exe, `export/AbyssExpedition 테스트서버 ${VER}.exe`);
+	fs.copyFileSync(exe, 'export/심연의 원정대 테스트서버.exe');
 	console.log('exe:', exe, '+ 테스트서버');
 }
 

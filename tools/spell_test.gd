@@ -1,5 +1,5 @@
 extends SceneTree
-## 스펠 창 시험: 타이틀 → 스펠 창에서 D·F 바꾸기 → 원정에서 6가지 써 보기 (시험 슬롯 user://test_slot*)
+## 스펠 창 시험: 타이틀 → 스펠 창에서 D·F 바꾸기 → 원정에서 6가지 써 보기 (시험 슬롯 tools/_shots/test_slot*)
 ## 사진: tools/_shots/sp_title.png · sp_win.png · sp_run.png
 var t := 0.0
 var step := -1
@@ -17,7 +17,7 @@ func _process(dt: float) -> bool:
 	var cs = current_scene
 	match step:
 		-1:
-			M.prefix = "user://test_"
+			M.prefix = "res://tools/_shots/test_"
 			for i in 3: M.erase_slot(i)
 			M.use_slot(0)
 			M.data["spl"] = ["heal", "flash"]

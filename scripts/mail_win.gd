@@ -218,6 +218,9 @@ func _claim_all() -> void:
 	_claim(ids)
 
 
+var _asking := false
+
+
 ## 받기: GitHub 우편은 여기서 바로, 웹판 우편은 아티팩트에 물어봐요
 func _claim(ids: Array) -> void:
 	if Meta.peek(_slot) == null:
@@ -226,10 +229,25 @@ func _claim(ids: Array) -> void:
 	var gids := ids.filter(func(i): return str(i).begins_with("gh:"))
 	var wids := ids.filter(func(i): return not str(i).begins_with("gh:"))
 	if not gids.is_empty():
+		if Meta.who != "":   # 아이디 하나에 한 번만: 다른 기기에서 벌써 받았는지 서버부터 확인해요
+			if _asking:
+				return
+			_asking = true
+			_say(true, "서버에서 확인하는 중…")
+			await Meta.acct.sync()
+			_asking = false
+			if not is_inside_tree():
+				return
+			if Meta.acct.state != "ok":
+				_say(false, "아이디로 할 때는 서버에 연결돼야 우편을 받을 수 있어요. 잠시 뒤 다시 눌러 주세요.")
+				return
 		var got: Array = _gh.claim(gids, _slot, Meta.slot_name(_slot))
 		_on_claimed(got)
 		if got.is_empty():
-			_say(false, "이 우편은 다른 원정대 전용이에요. 위의 '받을 슬롯'을 확인해 주세요.")
+			_say(false, "다른 기기에서 이미 받은 우편이에요." if gids.all(func(i): return _gh._got_of(str(i).trim_prefix("gh:")) != null)
+				else "이 우편은 다른 원정대 전용이에요. 위의 '받을 슬롯'을 확인해 주세요.")
+		elif Meta.who != "":
+			Meta.acct.sync()   # 받은 기록을 바로 올려요
 		_gbox = _gh.box()
 		_merge()
 	if not wids.is_empty():

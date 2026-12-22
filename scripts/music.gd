@@ -77,7 +77,8 @@ func set_screen(m: String) -> void:
 	var cf := ConfigFile.new()
 	cf.load(SETTINGS)
 	cf.set_value("display", "screen", m)
-	cf.save(SETTINGS)
+	if not OS.has_environment("AE_TEST"):   # 시험 중엔 저장하지 않아요
+		cf.save(SETTINGS)
 
 
 func _apply_screen() -> void:
@@ -127,7 +128,8 @@ func set_vol(k: String, v: int) -> void:
 	var cf := ConfigFile.new()
 	cf.load(SETTINGS)
 	cf.set_value("sound", k, vol[k])
-	cf.save(SETTINGS)
+	if not OS.has_environment("AE_TEST"):   # 시험 중엔 저장하지 않아요
+		cf.save(SETTINGS)
 
 
 func _apply(k: String) -> void:

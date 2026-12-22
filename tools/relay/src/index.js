@@ -1,6 +1,6 @@
 // 심연의 원정대 — 멀티 중계 서버 (Cloudflare Workers + Durable Objects, 무료 요금제)
 //
-// 하는 일은 두 가지뿐이에요.
+// 하는 일은 세 가지예요.
 //   1) 방: wss://<주소>/room/<방코드 4글자>
 //      같은 방 코드로 들어온 사람끼리 '내 상태 한 덩어리(presence)'를 주고받게 전달만 해요.
 //      게임 계산은 하지 않아요 (몬스터는 지금처럼 방장 컴퓨터가 움직여요).
@@ -10,6 +10,7 @@
 //      - 방이 가득 차면: {"err":"full"} 을 보내고 끊어요
 //   2) 방 목록: GET /lobby → {"now":서버시각,"list":[{code,n,c,ep,diff,t}...]}
 //               POST /lobby/<코드> (방장이 15초마다), DELETE /lobby/<코드> (방을 닫을 때)
+//   3) 아이디 저장: POST /id/<동작>/<아이디> → account.js
 //
 // 무료 한도를 아끼려고:
 //   - 웹소켓 '잠자기(Hibernation)' 방식을 써요: 아무도 말하지 않으면 서버가 잠들어 시간 요금이 안 쌓여요.
@@ -17,6 +18,8 @@
 //   - 무료 한도를 넘으면 돈이 나가지 않고, 그날은 연결이 거절돼요.
 
 import { DurableObject } from "cloudflare:workers";
+import { idRoute, Account } from "./account.js";
+export { Account };
 
 const MAX_PEERS = 6;        // 게임은 4명까지. 다시 들어오는 중인 빈 자리까지 조금 여유
 const MAX_MSG = 8000;       // 한 번에 받는 상태 크기 한도 (게임은 4KB 안으로 보내요)
@@ -51,8 +54,14 @@ export default {
 		}
 		if (url.pathname === "/lobby" || url.pathname.startsWith("/lobby/"))
 			return env.LOBBY.get(env.LOBBY.idFromName("main-auto:" + nsOf(url)), WHERE).fetch(req);
-		if (url.pathname === "/") return new Response("abyss relay ok (auto, ns)", { headers: CORS });
+		const id = await idRoute(req, env, url);
+		if (id) return id;
+		if (url.pathname === "/") return new Response("abyss relay ok (auto, ns, id)", { headers: CORS });
 		return new Response("not found", { status: 404, headers: CORS });
+	},
+	// 하루 한 번 (wrangler.toml 의 crons): 바뀐 저장을 비공개 GitHub 저장소에 백업
+	async scheduled(ev, env, ctx) {
+		ctx.waitUntil(env.ACCOUNT.get(env.ACCOUNT.idFromName("backup")).fetch("https://x/backup", { method: "POST" }));
 	},
 };
 

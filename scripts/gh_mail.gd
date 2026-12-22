@@ -11,6 +11,7 @@ extends Node
 ##   받는 슬롯의 원정대 이름이 맞아야 등록·받기가 돼요. (이름 확인이 없는 옛 판에서는 code 가 안 맞아서 아예 등록이 안 돼요.
 ##   ⚠ who 를 쓸 때 code 를 비우면 옛 판에서 모두에게 보이는 우편이 돼요. 꼭 셋 다 적어요)
 ## - 받은 기록은 이 컴퓨터(브라우저)에 저장돼요: 우편 하나는 한 기기에서 한 번만.
+##   아이디로 들어와 있으면 그 아이디의 저장에 적어요: 어느 기기에서든 아이디 하나에 한 번만.
 
 signal loaded(box: Array)
 
@@ -104,6 +105,13 @@ func _mine(m: Dictionary) -> bool:
 
 
 func _got_of(id: String):
+	if Meta.who != "":
+		var s := Meta.mail_slot(id)
+		return s if s >= 0 else null
+	return _dev_got(id)
+
+
+func _dev_got(id: String):
 	return _cf.get_value("got", id) if _cf.has_section_key("got", id) else null
 
 
@@ -131,7 +139,10 @@ func claim(ids: Array, slot: int, who := "") -> Array:
 		var id := str(gid).trim_prefix("gh:")
 		for m in items:
 			if str(m.id) == id and _mine(m) and _got_of(id) == null and (not m.has("who") or str(m.who) == hash_name(who)):
-				_cf.set_value("got", id, slot)
+				if Meta.who != "":
+					Meta.mail_mark(slot, id)
+				else:
+					_cf.set_value("got", id, slot)
 				got.append({"id": "gh:" + id, "b": maxi(0, int(m.get("b", 0))), "sh": maxi(0, int(m.get("sh", 0))), "cs": maxi(0, int(m.get("cs", 0)))})
 				break
 	if not got.is_empty():
@@ -139,7 +150,14 @@ func claim(ids: Array, slot: int, who := "") -> Array:
 	return got
 
 
-## 이 기기에서 이미 받은 쿠폰 코드인지
+## 아이디 없이 이 기기에서 받은 우편 번호들 (저장을 아이디로 옮길 때 같이 옮겨요)
+static func device_got() -> Array:
+	var c := ConfigFile.new()
+	c.load(SAVE)
+	return Array(c.get_section_keys("got")) if c.has_section("got") else []
+
+
+## 이미 받은 쿠폰 코드인지
 func used(t: String, who := "") -> bool:
 	var m := _find(t, who)
 	return not m.is_empty() and _got_of(str(m.id)) != null

@@ -95,6 +95,8 @@ window.abyssNet = (function () {
 		return 'https://abyss-relay.abyss-game.workers.dev';
 	})();
 	const RELAY_WS = RELAY.replace(/^http/, 'ws');
+	// 아이디 저장(scripts/acct.gd)이 쓸 서버: 주소 끝에 ?relay= 로 남의 서버를 적은 링크로 비밀번호를 빼 가지 못하게, 우리 서버나 이 컴퓨터만 돼요
+	window.abyssRelay = hasClaude ? '' : (/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(RELAY) || RELAY === 'https://abyss-relay.abyss-game.workers.dev' ? RELAY : '');
 	// 방 묶음: 게임이 판 이름(버전 · 테스트서버)을 알려 줘요. 묶음이 다르면 같은 방 코드라도 서로 안 만나요
 	let NS = '';
 	const nsq = () => (NS ? '?ns=' + encodeURIComponent(NS) : '');
@@ -632,14 +634,20 @@ window.abyssNet = (function () {
 	window.abyssText = {
 		// 이미 같은 칸이 열려 있으면 자리만 옮겨요 (focus 는 처음 열 때만)
 		// val 을 주면 그 글자로 채우고, Enter 를 눌러도 지우지 않아요 (방 이름 · 비밀번호 · 방 코드 칸)
-		open: function (id, fx, fy, fw, fh, ph, focus, val) {
+		open: function (id, fx, fy, fw, fh, ph, focus, val, kind, maxl) {
 			const el = make(id);
+			if (kind && el._kind !== kind) {
+				el._kind = kind;
+				el.type = kind === 'pw' || kind === 'newpw' ? 'password' : 'text';
+				el.autocomplete = { id: 'username', pw: 'current-password', newpw: 'new-password' }[kind] || 'off';
+				el.autocapitalize = 'none'; el.spellcheck = false;
+			}
 			const again = el.style.display !== 'none';
 			place(el, fx, fy, fw, fh);
 			if (!again) {
 				el.placeholder = ph || '';
 				el._keep = typeof val === 'string';
-				el.maxLength = el._keep ? 20 : 120;
+				el.maxLength = el._keep ? (maxl || 20) : 120;
 				el.value = el._keep ? val : '';
 				el.style.display = 'block';
 				if (focus) setTimeout(function () { try { el.focus({ preventScroll: true }); } catch (_) {} }, 0);
@@ -676,4 +684,64 @@ window.abyssNet = (function () {
 			q.push({ k: 'back', id: cur });
 		});
 	} catch (_) {}
+})();
+
+// ======================================================================
+// 저장 보호 (scripts/meta.gd 가 window.abyssSave 를 불러요)
+//
+// 게임 저장(user://)은 브라우저 IndexedDB 에 들어가는데, 탭은 켤 때 한 번만 읽고 저장할 때는 통째로 덮어써요.
+// 그래서 옛 탭을 건드리면 새 탭에서 모은 휘장이 옛날 수로 돌아갔어요.
+// → 슬롯마다 번호가 붙은 사본을 localStorage 에 둬요. localStorage 는 탭끼리 바로 보여서, 게임이 더 새 저장을 알아볼 수 있어요.
+// ======================================================================
+window.abyssSave = (function () {
+	'use strict';
+	const K = 'abyss-godot-slot';
+	const api = {
+		read: (i) => { try { return localStorage.getItem(K + i) || ''; } catch (e) { return ''; } },
+		write: (i, s) => { try { localStorage.setItem(K + i, s); return true; } catch (e) { return false; } },
+		ok: () => { try { localStorage.setItem(K + '-t', '1'); localStorage.removeItem(K + '-t'); return true; } catch (e) { return false; } },
+	};
+	// 브라우저가 자리가 모자랄 때 저장을 지우지 않게 부탁해요 (파이어폭스는 허락 창이 떠서 빼요)
+	try { if (navigator.storage && navigator.storage.persist && !/firefox/i.test(navigator.userAgent)) navigator.storage.persist().catch(() => { }); } catch (e) { }
+	return api;
+})();
+
+// 게임 탭이 두 개 열려 있으면 두 탭 모두에 알려 줘요 (저장은 합쳐지니 막지는 않아요)
+// 탭마다 잠금을 하나씩 쥐고 있고, 그 수를 세요. 탭이 닫히거나 꺼지면 브라우저가 알아서 풀어 줘요
+(function () {
+	'use strict';
+	if (typeof BroadcastChannel !== 'function' || !navigator.locks || !navigator.locks.query) return;
+	const NAME = 'abyss-godot-tab';
+	let ch;
+	try { ch = new BroadcastChannel(NAME); } catch (e) { return; }
+	let bar = null, hidden = false, timer = 0;
+	function show() {
+		if (bar || hidden || !document.body) return;
+		bar = document.createElement('div');
+		bar.id = 'abyss-tabs';
+		bar.style.cssText = 'position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:9000;display:flex;gap:12px;align-items:center;max-width:94vw;box-sizing:border-box;padding:8px 8px 8px 14px;background:#17120e;border:1px solid #8c6b38;border-radius:4px;color:#e6dfcf;font:14px/1.4 sans-serif;word-break:keep-all';
+		const t = document.createElement('span');
+		t.textContent = '게임이 다른 탭에도 열려 있어요. 안 쓰는 탭은 닫아 주세요.';
+		const x = document.createElement('button');
+		x.textContent = '알겠어요';
+		x.style.cssText = 'flex:none;min-height:36px;padding:0 12px;background:#2a2016;border:1px solid #8c6b38;border-radius:4px;color:#f2c24f;font:bold 14px sans-serif;cursor:pointer';
+		x.onclick = () => { hidden = true; hide(); };
+		bar.append(t, x);
+		document.body.appendChild(bar);
+	}
+	function hide() { if (bar) bar.remove(); bar = null; }
+	async function check() {
+		let n = 0;
+		try { n = (await navigator.locks.query()).held.filter((l) => l.name === NAME).length; } catch (e) { }
+		if (n > 1) {
+			show();
+			if (!timer) timer = setInterval(check, 3000);
+		} else {
+			hide(); hidden = false;
+			clearInterval(timer); timer = 0;
+		}
+	}
+	ch.onmessage = check;
+	const start = () => navigator.locks.request(NAME, { mode: 'shared' }, () => { check(); ch.postMessage(1); return new Promise(() => { }); }).catch(() => { });
+	if (document.body) start(); else window.addEventListener('DOMContentLoaded', start);
 })();

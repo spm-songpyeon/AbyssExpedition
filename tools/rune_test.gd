@@ -1,5 +1,5 @@
 extends SceneTree
-## 룬 시험 (진짜 저장은 안 건드려요: user://test_slot*)
+## 룬 시험 (진짜 저장은 안 건드려요: tools/_shots/test_slot*)
 ## godot --headless --path . -s tools/rune_test.gd
 var t := 0.0
 var step := -1
@@ -17,7 +17,7 @@ func _process(dt: float) -> bool:
 	var cs = current_scene
 	match step:
 		-1:
-			M.prefix = "user://test_"
+			M.prefix = "res://tools/_shots/test_"
 			for i in 3: M.erase_slot(i)
 			M.use_slot(0)
 			M.save()
@@ -117,6 +117,8 @@ func _process(dt: float) -> bool:
 					c.sh += int(M.data.shards)
 					c.csh += int(M.data.cshards)
 				return c
+			var px: String = M.prefix   # 뽑기만 수천 번: 그때마다 저장하면 1분이 넘어서, 없는 폴더로 돌려 저장을 건너뛰어요
+			M.prefix = "res://tools/_shots/none/x_"
 			var a = cnt.call(0, 0, 50)
 			chk("EP1 쉬움: 룬 1개씩 (%d/50), 파편 없음 (%d)" % [a.got, a.sh], a.got == 50 and a.sh == 0)
 			a = cnt.call(0, 1, 50)
@@ -144,6 +146,7 @@ func _process(dt: float) -> bool:
 						got += 1
 						chk("최대(Lv3) adr → 파편 10 (%d)" % x.sh, x.sh == 10) if got == 1 else null
 			chk("300번 중 adr이 나온 적 있음 (%d번)" % got, got > 0)
+			M.prefix = px
 			print("[4] 원정 성공 → 룬 보상 창 → 결과 창")
 			M.data.runes = {}
 			M.data.req = []

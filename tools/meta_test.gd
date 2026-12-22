@@ -1,5 +1,5 @@
 extends SceneTree
-## 휘장·저장 슬롯 시험 (진짜 저장은 안 건드려요: user://test_slot*)
+## 휘장·저장 슬롯 시험 (진짜 저장은 안 건드려요: tools/_shots/test_slot*)
 var t := 0.0
 var step := -1
 var w: Node = null
@@ -14,7 +14,7 @@ func _initialize() -> void:
 
 func _setup() -> void:
 	var M = root.get_node("Meta")
-	M.prefix = "user://test_"
+	M.prefix = "res://tools/_shots/test_"
 	for i in 3: M.erase_slot(i)
 	M.use_slot(0)
 	M.data.badges = 20000
@@ -61,7 +61,7 @@ func _process(dt: float) -> bool:
 			chk("체력 +25%%", absf(full.hp - round(base.hp * 1.25)) <= 1)
 			chk("방어력 +6", full.ar - base.ar == 6)
 			chk("엘리트·보스 피해 +30%%", absf(full.bd - base.bd - 0.3) < 0.001)
-			chk("진행 중 원정 저장 파일", FileAccess.file_exists("user://test_slot0_run.json"))
+			chk("진행 중 원정 저장 파일", FileAccess.file_exists(M._rpath(0)))
 			M.data.up.erase("fore")
 			step = 1; t = 0
 		1:
@@ -90,13 +90,13 @@ func _process(dt: float) -> bool:
 			chk("결과 창 열림", cs.hud._end.visible)
 			print("    " + cs.hud._end_title.text + " / " + cs.hud._end_sub.text + " / " + cs.hud._end_badge.text)
 			chk("마을에서 처치 0이면 휘장 0", cs.hud._end_badge.text.contains("+0"))
-			chk("진행 파일 삭제됨", not FileAccess.file_exists("user://test_slot0_run.json"))
+			chk("진행 파일 삭제됨", not FileAccess.file_exists(M._rpath(0)))
 			chk("원정 수 1: %d" % int(M.data.runs), int(M.data.runs) == 1)
-			print("[4] 정산 계산: 1막 완수 + 중간보스 (점수 14, 보통 ×1.2 → 16)")
+			print("[4] 정산 계산: 1막 완수 + 중간보스 (점수 14 × 난이도 배율)")
 			M.settled = false
 			G.badge = 14.0; G.act = 1; G.in_town = false
 			var r = M.settle(false)
-			chk("휘장 +16: %d" % r.got, r.got == 16)
+			chk("휘장 +14 × 배율: %d" % r.got, r.got == int(floor(14 * G.badge_mul())))
 			chk("두 번 정산 안 됨", M.settle(false).got == 0)
 			for i in 3: M.erase_slot(i)
 			print("결과: ", "모두 통과" if ok else "실패 있음")

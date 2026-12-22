@@ -1,10 +1,17 @@
 # 심연의 원정대 멀티 중계 서버 (Cloudflare Workers, 무료 요금제)
-# 올리기: 이 폴더에서  npx wrangler login  →  npx wrangler deploy
+# 올리기: AbyssExpedition-Godot-Web 저장소의 relay/ 폴더에 푸시하면 Cloudflare 가 자동으로 올려요 (README.md)
 # 주소: https://abyss-relay.<계정 서브도메인>.workers.dev
 name = "abyss-relay"
 main = "src/index.js"
 compatibility_date = "2025-06-01"
 workers_dev = true
+
+# 하루 한 번 저장 백업 (한국 시각 새벽 4시). 비밀 칸 BACKUP_TOKEN 을 넣기 전에는 쉬어요
+[triggers]
+crons = ["0 19 * * *"]
+
+[vars]
+BACKUP_REPO = "spm-songpyeon/abyss-save-backup"
 
 [[durable_objects.bindings]]
 name = "ROOM"
@@ -14,7 +21,16 @@ class_name = "Room"
 name = "LOBBY"
 class_name = "Lobby"
 
+[[durable_objects.bindings]]
+name = "ACCOUNT"
+class_name = "Account"
+
 # 무료 요금제는 SQLite 방식 Durable Object 만 쓸 수 있어요
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room", "Lobby"]
+
+# 아이디 저장 (아이디마다 저장 슬롯 3칸)
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Account"]
