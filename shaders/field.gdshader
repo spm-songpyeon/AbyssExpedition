@@ -96,24 +96,45 @@ float hv(vec2 p) {
 }
 bool vhole(vec2 p) { return hv(p) > 0.5; }
 
-// 높은 단 (scripts/height.gd): R = 종류 (1 위 · 2 절벽 · 3 계단 · 4 가장자리 · 5 계단 옆) × 32, G = 높이 px
+// 높은 지형 (scripts/height.gd): R = 종류 (1 위 · 2 절벽 · 3 계단 · 4 가장자리 · 5 계단 옆) + 층 × 8, G = 높이 (2px 눈금), B = 절벽 줄 번호 / 바닥 그늘
 uniform float has_lvl = 0.0;
 uniform sampler2D lvl : filter_nearest;
-int lk(int i, int j) {
+ivec3 lt(ivec2 q) {
 	ivec2 s = textureSize(lvl, 0);
-	if (i < 0 || j < 0 || i >= s.x || j >= s.y) return 0;
-	return int(texelFetch(lvl, ivec2(i, j), 0).r * 255.0 / 32.0 + 0.5);
+	if (q.x < 0 || q.y < 0 || q.x >= s.x || q.y >= s.y) return ivec3(0);
+	return ivec3(texelFetch(lvl, q, 0).rgb * 255.0 + 0.5);
 }
-int lkp(vec2 p) {   // 테두리를 조금 울퉁불퉁하게 (계단은 반듯하게)
-	vec2 q = floor((p - origin) / 8.0);
-	int k = lk(int(q.x), int(q.y));
-	if (k == 3 || k == 5) return k;
-	int gi = int(q.x); int gj = int(q.y);
-	if (k == lk(gi - 1, gj) && k == lk(gi + 1, gj) && k == lk(gi, gj - 1) && k == lk(gi, gj + 1)) return k;   // 테두리가 아니면 바로
+int lk(int i, int j) { return lt(ivec2(i, j)).r & 7; }
+ivec2 lcell(vec2 p) {   // 이 점이 속한 칸. 돌·흙 절벽은 테두리를 조금 울퉁불퉁하게 (계단과 벽돌은 반듯하게)
+	ivec2 g = ivec2(floor((p - origin) / 8.0));
+	if (tile > 0.5 || obs > 0.5) return g;
+	int k = lk(g.x, g.y);
+	if (k == 3 || k == 5) return g;
+	if (k == lk(g.x - 1, g.y) && k == lk(g.x + 1, g.y) && k == lk(g.x, g.y - 1) && k == lk(g.x, g.y + 1)) return g;   // 테두리가 아니면 바로
 	vec2 w = p + (vec2(fvn(p.x, p.y, 11.0), fvn(p.x + 57.0, p.y + 91.0, 13.0)) - 0.5) * vec2(9.0, 7.0);
-	q = floor((w - origin) / 8.0);
-	int k2 = lk(int(q.x), int(q.y));
-	return (k2 == 3 || k2 == 5) ? k : k2;
+	ivec2 g2 = ivec2(floor((w - origin) / 8.0));
+	int k2 = lk(g2.x, g2.y);
+	return (k2 == 3 || k2 == 5) ? g : g2;
+}
+int lkp(vec2 p) { ivec2 g = lcell(p); return lk(g.x, g.y); }
+
+// 절벽 돌 무늬: x = 이음매까지 거리, y = 돌마다 다른 값, z = 가운데에서 먼 정도
+vec3 stone(float x, float y, float sz) {
+	if (tile > 0.5 || obs > 0.5) {   // 2·3막: 벽돌
+		float row = floor(y / 16.0);
+		float bx = x + mod(row, 2.0) * 16.0;
+		float mx = mod(bx, 32.0); float my = mod(y, 16.0);
+		return vec3(min(min(mx, 32.0 - mx), min(my, 16.0 - my)) + 0.6, fh(floor(bx / 32.0), row), 0.4);
+	}
+	if (sand > 0.5) {   // 4막: 가로로 쌓인 모래 바위 띠
+		float w = y + (fvn(x, y, 60.0) - 0.5) * 14.0;
+		return vec3(mod(w, 14.0) < 2.0 ? 1.0 : 5.0, fh(floor(w / 14.0), 3.0), 0.3);
+	}
+	if (ice > 0.5) {   // 5막: 세로로 갈라진 얼음
+		float col = floor((x + fvn(x, y, 40.0) * 8.0) / 10.0);
+		return vec3(mod(x + fvn(x, y, 40.0) * 8.0, 10.0) < 2.0 ? 1.6 : 6.0, fh(col, 41.0), 0.2);
+	}
+	return fcob(x, y, sz);
 }
 
 void fragment() {
@@ -208,34 +229,42 @@ void fragment() {
 		if (sh == 0.0 && ((!at(i - 1, j) && !hw) || (!at(i + 1, j) && !he))) sh = 0.35;
 		c *= 1.0 - 0.42 * sh;
 		if (has_lvl > 0.5) {
-			int k = lkp(vec2(x, y));
+			ivec2 g = lcell(vec2(x, y));
+			ivec3 lc = lt(g);
+			int k = lc.r & 7;
+			float fl = float(lc.r >> 3);                     // 몇 층인지
 			float nz = fh(floor(x / 4.0), floor(y / 4.0));
-			if (k == 1) {   // 단 위: 조금 밝게, 가장자리는 닳아서 더 밝게
-				c *= 1.16;
+			if (k == 1) {   // 위: 높을수록 밝게, 가장자리는 닳아서 더 밝게
+				c *= 1.06 + min(fl, 5.0) * (ice > 0.5 ? 0.03 : 0.085);   // 5막 눈은 원래 밝아서 조금만
 				if (lkp(vec2(x, y + 6.0)) == 2) c = mix(c, rim, 0.62);
 				else if (lkp(vec2(x, y + 12.0)) == 2) c = mix(c, rim, 0.25);
 				else if (lkp(vec2(x, y - 6.0)) == 4) c *= 0.8;
+				c *= 1.0 - float(lc.b) / 255.0;              // 더 높은 덩어리의 그늘
 			} else if (k == 4) {   // 옆·뒤 가장자리 돌
-				vec3 cb = fcob(x, y, 11.0);
-				c = mix(rim, face0, 0.35) * (0.82 + cb.y * 0.4);
+				vec3 cb = stone(x, y, 11.0);
+				c = mix(rim, face0, 0.35) * (0.82 + cb.y * 0.4) * (0.94 + min(fl, 5.0) * 0.05);
 				if (cb.x < 1.8) c *= 0.5;
-				if (lkp(vec2(x, y - 4.0)) == 0) c = rim * 1.12;
-				if (lkp(vec2(x - 3.0, y)) == 0 || lkp(vec2(x + 3.0, y)) == 0) c *= 0.55;
+				if (lkp(vec2(x, y - 4.0)) != 4) c = rim * 1.12;
+				int kl = lkp(vec2(x - 3.0, y)); int kr = lkp(vec2(x + 3.0, y));
+				if ((kl != 4 && kl != 1) || (kr != 4 && kr != 1)) c *= 0.55;
 			} else if (k == 2) {   // 남쪽 절벽 면
-				float u = 0.0;   // 위 가장자리에서 내려온 거리
-				for (int q = 1; q <= 14; q++) { int kk = lkp(vec2(x, y - float(q) * 4.0)); if (kk != 2) { u = float(q) * 4.0; break; } }
+				float u = lk(i, j) == 2 ? float(lt(ivec2(i, j)).b) * 8.0 + mod(y - origin.y, 8.0) : float(lc.b) * 8.0 + mod(y - origin.y, 8.0);
 				float f = clamp(u / 52.0, 0.0, 1.0);
-				vec3 cb = fcob(x, y, 14.0);
-				c = mix(face0 * 1.05, face1, 0.15 + f * 0.75) * (0.72 + cb.y * 0.5 - cb.z * 0.2);
-				if (cb.x < 2.2) c *= 0.38;
+				float deep = clamp((u - 40.0) / 160.0, 0.0, 1.0);
+				vec3 cb = stone(x, y, 14.0);
+				c = mix(face0 * 1.05, face1, 0.12 + f * 0.45 + deep * 0.4) * (0.72 + cb.y * 0.5 - cb.z * 0.2);
+				if (cb.x < 2.2) c *= ice > 0.5 ? 0.78 : (sand > 0.5 ? 0.72 : 0.42);
+				if (obs > 0.5 && cb.x < 1.8 && cb.y < 0.12) c = vec3(255.0, 106.0, 30.0) * 0.75;   // 3막: 빛나는 이음매
+				if (ice > 0.5 && cb.y > 0.8 && f < 0.8) c = mix(c, rim, 0.4);
 				if (u <= 5.0) c = rim * 1.15;
 				else if (u <= 9.0) c *= 0.62;
-				if (f > 0.86) c *= 0.7;
+				else if (mod(u, 48.0) < 3.0) c = mix(c, rim, 0.3);   // 층마다 옅은 띠 (몇 층인지 세어져요)
+				if (lk(g.x, g.y + 1) != 2) c *= 0.66;
 			} else if (k == 3) {   // 계단: 12px 마다 한 칸 (밝은 디딤판 + 어두운 앞면)
 				float s = mod(y - origin.y, 12.0);
 				float st = floor((y - origin.y) / 12.0);
-				float z = texelFetch(lvl, ivec2(i, j), 0).g * 255.0;
-				c = mix(rim, face0, 0.45) * (0.78 + z / 48.0 * 0.3) * (0.92 + fh(floor(x / 18.0) + st * 3.0, st) * 0.18);
+				float z = float(lc.g) * 2.0;
+				c = mix(rim, face0, 0.45) * (0.76 + min(z, 240.0) / 240.0 * 0.42) * (0.92 + fh(floor(x / 18.0) + st * 3.0, st) * 0.18);
 				if (s >= 8.0) c *= 0.42;
 				else if (s < 2.0) c *= 1.22;
 				else if (mod(x + fh(st, 5.0) * 40.0, 26.0) < 2.0) c *= 0.7;
@@ -243,17 +272,7 @@ void fragment() {
 			} else if (k == 5) {   // 계단 옆 돌
 				c = mix(rim, face0, 0.2) * (0.9 + nz * 0.15);
 				if (mod(y, 12.0) < 2.0) c *= 0.6;
-			} else {   // 단 아래 바닥: 절벽 밑 그늘, 오른쪽으로 지는 그림자
-				float s2 = 0.0;
-				if (lk(i, j - 1) == 2) s2 = 0.55; else if (lk(i, j - 2) == 2) s2 = 0.38; else if (lk(i, j - 3) == 2) s2 = 0.2;
-				for (int q = 1; q <= 4; q++) {
-					int w = lk(i - q, j - 2);
-					if (w == 4 || w == 2 || w == 1) { s2 = max(s2, 0.42 - float(q) * 0.07); break; }
-				}
-				if (s2 == 0.0 && (lk(i + 1, j) == 4 || lk(i + 1, j) == 2)) s2 = 0.2;
-				if (s2 == 0.0 && lk(i, j - 1) == 3) s2 = 0.18;
-				c *= 1.0 - s2;
-			}
+			} else c *= 1.0 - float(lc.b) / 255.0;   // 아래 바닥 그늘 (field.gd _shade)
 		}
 	} else if (isH && ice > 0.5) {
 		float u = 99.0;     // 위쪽 바닥까지 거리 → 떨어지는 면

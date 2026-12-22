@@ -164,7 +164,7 @@ func _physics_process(dt: float) -> void:
 			_aura_cd = 0.5
 			world.dmg_tag = "pet"
 			for e in world.enemies():
-				if not e.dead and e.position.distance_to(position) < aura_r + e.radius:
+				if not e.dead and e.position.distance_to(position) < aura_r + e.radius and Height.area_hits(world.dungeon, position, e.position):
 					e.take_hit(aura_fn.call(), true, _src(), false, false, aura_fixed)
 			world.dmg_tag = ""
 	queue_redraw()
@@ -206,7 +206,7 @@ func _free_move(dt: float, tgt: Node2D, owner: Node2D) -> void:
 func _go(goal: Vector2, dt: float) -> void:
 	var dir := (goal - position).normalized()
 	var nx := goal
-	if not world.dungeon.line_clear(position, goal):
+	if not world.dungeon.walk_clear(position, goal, 12.0):
 		_repath -= dt
 		if _repath <= 0 or _path.is_empty():
 			_path = world.dungeon.path(position, goal)

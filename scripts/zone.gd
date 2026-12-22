@@ -1,5 +1,6 @@
 class_name Zone
 extends Node2D
+const Height = preload("res://scripts/height.gd")   # class_name 을 쓰면 PC판 뼈대가 바뀌어서 이렇게 불러요
 ## 장판: 정해진 시간 동안 일정 간격으로 범위 안 적에게 효과를 줘요.
 ## follow 가 있으면 그 대상(플레이어·적)을 따라다녀요.
 
@@ -40,7 +41,7 @@ func _physics_process(dt: float) -> void:
 		if on_tick.is_valid():
 			var hit: Array = []
 			for e in world.enemies():
-				if not e.dead and e.position.distance_to(position) < r + e.radius:
+				if not e.dead and e.position.distance_to(position) < r + e.radius and Height.area_hits(world.dungeon, position, e.position):
 					hit.append(e)
 			var t0: String = world.dmg_tag
 			world.dmg_tag = tag

@@ -436,14 +436,22 @@ func _build_field_floor() -> void:
 			d[k] = 255
 	var lv: ImageTexture = null
 	if not field.hz.is_empty():   # 높은 단: 절벽·가장자리도 바닥으로 두고 (키 큰 벽이 안 그려지게) 그 위에 셰이더가 절벽·계단을 그려요
+		# R = 종류 + 층 × 8 · G = 높이 (2px 눈금) · B = 절벽은 위에서 몇 번째 줄, 바닥은 그늘 진하기. 언덕 둘레만 채워요
 		var g := PackedByteArray()
-		g.resize(d.size() * 2)
-		for k in d.size():
-			if field.hk[k] != 0:
-				d[k] = 255
-				g[k * 2] = field.hk[k] * 32
-				g[k * 2 + 1] = field.hz[k]
-		lv = ImageTexture.create_from_image(Image.create_from_data(field.cw, field.ch, false, Image.FORMAT_RG8, g))
+		g.resize(d.size() * 3)
+		for t in field.ters:
+			if int(t.base) != 0:
+				continue
+			for j in range(maxi(0, t.j0 * Field.TS - 4), mini(field.ch, (t.j0 + t.h + t.z) * Field.TS + 24)):
+				for i in range(maxi(0, t.i0 * Field.TS - 6), mini(field.cw, (t.i0 + t.w) * Field.TS + 24)):
+					var k: int = j * field.cw + i
+					var kd: int = field.hk[k]
+					if kd != 0:
+						d[k] = 255
+					g[k * 3] = kd + int(field.hz[k] * Field.HU / 48.0 + 0.01) * 8
+					g[k * 3 + 1] = field.hz[k]
+					g[k * 3 + 2] = field.hb[k]
+		lv = ImageTexture.create_from_image(Image.create_from_data(field.cw, field.ch, false, Image.FORMAT_RGB8, g))
 	if field.decor == "ice":
 		_mark_holes(d)
 	var hm: ImageTexture = null
@@ -586,6 +594,16 @@ func _exit_tree() -> void:
 	_wall_shapes.clear()
 
 
+## 이 방에 솟은 땅들 (넓은 것부터)
+func _room_tops(rm: Dictionary) -> Array:
+	var out: Array = []
+	for i in field.ters.size():
+		if field.rooms[field.ters[i].room] == rm:
+			out.append(i)
+	out.sort_custom(func(p, q): return int(field.ters[p].n) > int(field.ters[q].n))
+	return out
+
+
 ## 웹판 방별 몬스터 예산(rm.sp) 그대로 배치
 func _populate_field() -> void:
 	for rm in field.rooms:
@@ -597,13 +615,31 @@ func _populate_field() -> void:
 		# 일반 몹은 3~6마리씩 무리지어 서 있어요 (흩어져 있으면 하나씩 잡혀서 위험한 느낌이 안 나요)
 		var pack_c := c
 		var pack_n := 0
+		var pack_i := 0
+		var pack_t := -1   # 이 무리가 설 언덕 (-1 = 땅)
+		var tops := _room_tops(rm)
 		for key in sp:
 			for q in int(sp[key]):
 				if not rm.get("boss", false) and not rm.get("midb", false):
 					if pack_n <= 0:
-						pack_c = dungeon.random_floor_near(c, float(rm.R) * 0.75)
 						pack_n = 3 + dungeon.rng.randi_range(0, 3)
+						pack_c = Vector2.INF
+						# 언덕이 있는 방: 첫 무리는 언덕 위, 다음은 땅, 그다음은 또 언덕 위 (마릿수는 그대로, 자리만 나눠요)
+						pack_t = tops[(pack_i / 2) % tops.size()] if not tops.is_empty() and pack_i % 2 == 0 else -1
+						if pack_t >= 0:
+							pack_c = dungeon.top_point(pack_t, 34.0)
+							pack_n = mini(pack_n, maxi(2, int(field.ters[pack_t].n) / 8))   # 좁은 꼭대기에 몰리지 않게
+						if pack_c == Vector2.INF:
+							pack_t = -1
+							pack_c = dungeon.random_floor_near(c, float(rm.R) * 0.75)
+						pack_i += 1
 					pack_n -= 1
+					if pack_t >= 0:
+						var tp := dungeon.top_point(pack_t, 24.0, pack_c, 120.0)
+						var te := spawn_enemy(key, tp if tp != Vector2.INF else pack_c)
+						if te:
+							mobs.append(te)
+						continue
 					if pack_c.distance_to(c) > float(rm.R) * 1.2:   # 바닥이 없는 방 (못 찾으면 시작 자리로 가요): 몹을 두지 않아요
 						continue
 					var pe := spawn_enemy(key, dungeon.random_floor_near(pack_c, 90.0))

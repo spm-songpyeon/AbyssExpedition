@@ -1,5 +1,6 @@
 class_name EZone
 extends Node2D
+const Height = preload("res://scripts/height.gd")   # class_name 을 쓰면 PC판 뼈대가 바뀌어서 이렇게 불러요
 ## 몬스터(보스) 경고 장판 (웹판 zone owner:'e'): 바닥에 범위가 먼저 보이고, delay 초 뒤 터져요.
 ## kind: circle(원) · ring(고리, r0~r) · line(띠, 방향 a·길이 len·폭 w) · cone(부채꼴, 반각 h)
 ## dur > 0 이면 터진 뒤에도 남아서 tick 초마다 dmg × tick_mul 피해.
@@ -100,7 +101,7 @@ func inside(p: Vector2) -> bool:
 
 func _hit(mult: float) -> void:
 	for o in _targets():
-		if not inside(o.position):
+		if not inside(o.position) or not Height.area_hits(world.dungeon, position, o.position):
 			continue
 		if dmg > 0:
 			Player.pat_hit = pat

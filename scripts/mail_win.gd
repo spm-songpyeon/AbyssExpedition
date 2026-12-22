@@ -78,7 +78,7 @@ func _ready() -> void:
 	var first := -1
 	for i in 3:
 		var d = Meta.peek(i)
-		_slot_opt.add_item(("슬롯 %d · 휘장 %d" % [i + 1, int(d.badges)]) if d != null else "슬롯 %d (비어 있음)" % (i + 1), i)
+		_slot_opt.add_item(("슬롯 %d · %s · 휘장 %d" % [i + 1, Meta.slot_name(i), int(d.badges)]) if d != null else "슬롯 %d (비어 있음)" % (i + 1), i)
 		_slot_opt.set_item_disabled(i, d == null)
 		if d != null and (first < 0 or i == Meta.slot):
 			first = i
@@ -226,7 +226,10 @@ func _claim(ids: Array) -> void:
 	var gids := ids.filter(func(i): return str(i).begins_with("gh:"))
 	var wids := ids.filter(func(i): return not str(i).begins_with("gh:"))
 	if not gids.is_empty():
-		_on_claimed(_gh.claim(gids, _slot))
+		var got: Array = _gh.claim(gids, _slot, Meta.slot_name(_slot))
+		_on_claimed(got)
+		if got.is_empty():
+			_say(false, "이 우편은 다른 원정대 전용이에요. 위의 '받을 슬롯'을 확인해 주세요.")
 		_gbox = _gh.box()
 		_merge()
 	if not wids.is_empty():
@@ -238,9 +241,12 @@ func _reg_code() -> void:
 	var t := _code.text.strip_edges()
 	if t == "":
 		return
-	if _gh.used(t):
+	var who := Meta.slot_name(_slot)   # 이름 전용 쿠폰: 받을 슬롯의 원정대 이름으로 확인해요
+	if _gh.used(t, who):
 		_say(false, "이미 사용한 쿠폰입니다.")
-	elif _gh.code(t):
+	elif _gh.locked(t, who):
+		_say(false, "정해진 원정대만 쓸 수 있는 쿠폰이에요. 위의 '받을 슬롯'을 확인해 주세요.")
+	elif _gh.code(t, who):
 		_on_msg(true, "쿠폰이 등록됐어요. 우편을 확인하세요.", false)
 		_gbox = _gh.box()
 		_merge()
@@ -265,7 +271,7 @@ func _on_claimed(got: Array) -> void:
 		_say(false, "고른 슬롯이 비어 있어요.")
 		return
 	Meta.add_reward(_slot, b, sh, cs)
-	_slot_opt.set_item_text(_slot, "슬롯 %d · 휘장 %d" % [_slot + 1, int(Meta.peek(_slot).badges)])
+	_slot_opt.set_item_text(_slot, "슬롯 %d · %s · 휘장 %d" % [_slot + 1, Meta.slot_name(_slot), int(Meta.peek(_slot).badges)])
 	_say(true, "우편 %d통을 받았어요: %s (슬롯 %d)" % [got.size(), _rew(b, sh, cs), _slot + 1])
 
 

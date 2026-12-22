@@ -345,6 +345,8 @@ func _die(src: Node) -> void:
 	queue_free()
 
 
+var _line_t := 0.0           # 곧장 갈 수 있는지 다시 볼 때까지 (0.1초마다)
+var _line_ok := false
 var air: Height.Air = null   # 뛰어내리는 중·절벽을 기어오르는 중 (scripts/height.gd)
 var hang := 0.0            # 벽에 매달려 있는 높이 (0 = 땅). 가까이 가면 벽을 타고 내려와요 (terrain.gd 가 정해요)
 var _hang_go := false
@@ -517,10 +519,14 @@ func _physics_process(dt: float) -> void:
 	# 쫓아가기: 바로 보이면 직선, 막혔으면 길찾기
 	var dir := to_p.normalized()
 	var goal := p.position
-	if not world.dungeon.line_clear(position, p.position):
+	_line_t -= dt
+	if _line_t <= 0.0:
+		_line_t = 0.1
+		_line_ok = world.dungeon.walk_clear(position, p.position, radius * 0.8)   # 몸통이 지나갈 수 있을 때만 곧장
+	if not _line_ok:
 		_repath -= dt
 		if _repath <= 0 or _path.is_empty():
-			_path = world.dungeon.path(position, p.position, key in CLIMB)
+			_path = world.dungeon.path(position, p.position, key in CLIMB, radius * 0.8)
 			_repath = 0.5
 		while _path.size() > 0 and position.distance_to(_path[0]) < 20:
 			_path.remove_at(0)
@@ -802,7 +808,7 @@ func _special(dt: float, p: Node2D) -> bool:
 				FX.ring(world.fx_layer, position, br, Color(1, 0.75, 0.4), 0.4)
 				world.shake(5.0)
 				for t in _foes():
-					if t.position.distance_to(position) < br + 14.0:
+					if t.position.distance_to(position) < br + 14.0 and Height.area_hits(world.dungeon, position, t.position):
 						Player.pat_hit = true   # 자폭
 						t.take_hit(dmg, true, self)
 						Player.pat_hit = false
@@ -816,7 +822,7 @@ func _special(dt: float, p: Node2D) -> bool:
 			_aura_t = 0.5
 			var au: Dictionary = def.aura
 			for t in _foes():
-				if t.position.distance_to(position) > float(au.r) + 14.0:
+				if t.position.distance_to(position) > float(au.r) + 14.0 or not Height.area_hits(world.dungeon, position, t.position):
 					continue
 				if str(au.k) == "burn":
 					t.take_hit(dmg * float(au.v) * 0.5, true, self)
@@ -1002,7 +1008,7 @@ func elite_hit(p: Node, d: float) -> void:
 		_chain = true
 		FX.ring(world.fx_layer, p.position, 70, Color(1, 0.9, 0.35), 0.3)
 		for t in _foes():
-			if t != p and t.position.distance_to(p.position) < 70.0 + 14.0:
+			if t != p and t.position.distance_to(p.position) < 70.0 + 14.0 and Height.area_hits(world.dungeon, p.position, t.position):
 				t.take_hit(dmg, false, self)
 		_chain = false
 	if "thief" in elite and randf() < 0.05 and (p is Player or p in world.mercs or p is Summon):   # 도둑질하는: 용병·소환수를 때려도 플레이어 골드를 뺏어요 (잡아도 안 돌아와요)
@@ -1138,7 +1144,7 @@ func _elite_tick(dt: float, p: Node2D) -> bool:
 			world.proj_layer.add_child(pr)
 	if ("burn" in elite or "frost" in elite) and _every("aura", 0.5, dt, 0.0):   # 불타는·냉기의: 주변 90
 		for t in _foes():
-			if t.position.distance_to(position) > 90.0 + 14.0:
+			if t.position.distance_to(position) > 90.0 + 14.0 or not Height.area_hits(world.dungeon, position, t.position):
 				continue
 			if "burn" in elite:
 				t.take_hit(dmg / 1.3 * 0.25 * 0.5, true, self)

@@ -47,9 +47,9 @@ var ch := 0
 var a := PackedByteArray()
 var br: Dictionary = {}      # 보스방 {cx, cy, R, sq}
 ## 높이 (scripts/height.gd): 높은 단이 있는 막만. 비어 있으면 평평한 맵
-var hz := PackedByteArray()  # 칸마다 땅 높이 px (0 · 48 …)
+var hz := PackedByteArray()  # 칸마다 땅 높이 (HU = 2px 눈금)
 var hk := PackedByteArray()  # 칸마다 종류 (Height.K_*)
-var ters: Array = []         # 높은 단: {i0, j0, w, h (칸), st: [[시작, 폭] 칸 …]}. 48px 칸 기준
+var ters: Array = []         # 높은 덩어리: {i0, j0, w, h (칸), st: [[시작, 폭] 칸 …], z 위 층, base 밑 층, hill 언덕 번호}. 48px 칸 기준. 위에 쌓은 것이 뒤에 와요
 var _sd := 0
 
 var _rs := 0                 # seeded() 상태
@@ -911,13 +911,22 @@ func _mask_shop() -> void:
 					a[j * cw + i] = 0
 
 
-# ------------------------------------------------------------------ 높은 단 (지금은 1막만)
-const TER_N := 6             # 한 맵에 놓는 높은 단 수 (자리가 없으면 적어져요)
-const TS := 6                # 48px 칸 하나 = 마스크 6칸. 단을 이 칸에 딱 맞춰서 길찾기가 헷갈리지 않아요
+# ------------------------------------------------------------------ 높은 지형 (1~5막)
+## 두 가지예요. 높이는 모두 층 수로 적어요 (땅 = 0)
+##   절벽 지대: 방 북쪽 벽을 등지고 넓게 솟은 땅. 앞은 들쭉날쭉한 절벽 + 계단. 넓으면 위에 언덕이 하나 더 얹혀요
+##   언덕: 네모 덩어리 여러 개를 쌓은 것. 한 층씩 계단식이거나, 한 번에 2~4층을 올라가거나, 섞은 것
+const CLIFF_WANT := [3, 2, 2, 1]   # 한 맵에 만들고 싶은 절벽 지대의 높이. 자리가 없으면 한 층씩 낮춰요
+const TER_WANT := [[4, 0], [3, 0], [2, 1], [1, 1]]   # 언덕 [높이, 가장 작은 크기 (0 작음 · 1 중간 · 2 큼)]
+const CLIFF_D := 12          # 절벽 지대의 가장 깊은 깊이 (칸)
+const TS := 6                # 48px 칸 하나 = 마스크 6칸. 이 칸에 딱 맞춰서 길찾기가 헷갈리지 않아요
+const HU := 2.0              # hz 한 눈금 = 2px (바이트 하나로 10층까지)
+var hb := PackedByteArray()  # 그림용: 절벽 = 위에서 몇 번째 줄 · 바닥 = 그늘 진하기 (0~255)
+var hid := PackedByteArray() # 위 바닥 칸이 몇 번째 덩어리(ters)인지 + 1
 
-## 단을 놓을 방 고르기: 일반 방만. 고른 방은 바위 구멍을 비워 자리를 만들어요
+
+## 언덕을 세울 방 고르기: 일반 방만. 동굴(1막)은 방이 좁아서 고른 방의 바위 구멍을 비워요 (다른 막은 구멍·용암을 그대로 두고 빈자리에)
 func _pick_terraces() -> void:
-	if tut or decor != "cave":
+	if tut or decor == "":
 		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = _sd * 7 + 4801
@@ -927,151 +936,622 @@ func _pick_terraces() -> void:
 		var tmp = c[i]
 		c[i] = c[j]
 		c[j] = tmp
-	for i in mini(TER_N, c.size()):
+	for i in mini(CLIFF_WANT.size() + TER_WANT.size() + (0 if decor == "cave" else 3), c.size()):
 		c[i]["ter"] = true
-		c[i]["holes"] = []
+		if decor == "cave":
+			c[i]["holes"] = []
+
+
+var _no_fit: Array = []
+var _bad := {}   # 절벽 지대로 안 되는 자리 (다시 안 해 봐요)
 
 
 func _mask_terraces() -> void:
 	ters.clear()
+	_no_fit.clear()
+	_bad.clear()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = _sd * 13 + 911
-	for rm in rooms:
-		if rm.get("ter", false):
-			_put_terrace(rm, rng)
+	var rs: Array = []
+	for i in rooms.size():
+		if rooms[i].get("ter", false):
+			var m := _free_map(rooms[i])
+			m["room"] = i
+			rs.append(m)
+	if rs.is_empty():
+		return
+	var hills: Array = []
+	for want in CLIFF_WANT:   # 높은 것부터: 들어가는 방 가운데 넓은 데로
+		for lv in range(want, 0, -1):
+			if _put_cliff(rs, lv, rng, hills):
+				break
+	for want in TER_WANT:
+		for lv in range(want[0], 0, -1):
+			if _put_hill(rs, lv, rng, hills, want[1]):
+				break
+	if ters.is_empty():
+		return
+	for t in ters:
+		_shade(t)
 
 
-func _tile_full(tx: int, ty: int) -> bool:
-	for j in TS:
-		for i in TS:
-			if at(tx * TS + i, ty * TS + j) != 1:
-				return false
-	return true
-
-
-## 둘레에 두 칸(96px)씩 빈 바닥이 남는 자리만 → 단이 길을 막는 일이 없어요
-func _put_terrace(rm: Dictionary, rng: RandomNumberGenerator) -> void:
+## 방 둘레의 빈 칸 지도 (누적 합: 네모 안이 모두 빈 칸인지 한 번에 알아요)
+func _free_map(rm: Dictionary) -> Dictionary:
 	var F := float(FC * TS)
 	var c := Vector2(rm.cx - x0, rm.cy - y0) / F
 	var rr := int(OHF / F) + 1
-	var bx := int(c.x) - rr
-	var by := int(c.y) - rr
 	var n := rr * 2 + 1
-	var full := {}
-	for ty in range(by, by + n):
-		for tx in range(bx, bx + n):
-			full[Vector2i(tx, ty)] = _tile_full(tx, ty)
-	var sizes := [[9, 5], [8, 5], [8, 4], [7, 4], [6, 4], [6, 3], [5, 3]]
-	for si in range(rng.randi_range(0, 2), sizes.size()):
-		var w: int = sizes[si][0]
-		var h: int = sizes[si][1]
-		var spots: Array = []
-		for ty in range(by + 2, by + n - h - 3):
-			for tx in range(bx + 2, bx + n - w - 1):
-				var ok := true
-				for q in range(ty - 2, ty + h + 3):
-					for p in range(tx - 2, tx + w + 2):
-						if not full.get(Vector2i(p, q), false):
-							ok = false
-							break
-					if not ok:
-						break
-				if not ok:
-					continue
-				# 방 한가운데(제단·성소가 놓이는 자리)가 절벽·계단·가장자리에 걸리지 않게
-				var ix := c.x - tx
-				var iy := c.y - ty
-				if ix > -1.6 and ix < w + 1.6 and iy > -1.6 and iy < h + 3.0 and not (ix > 1.2 and ix < w - 1.2 and iy > 1.2 and iy < h - 2.2):
-					continue
-				spots.append(Vector2i(tx, ty))
-		if spots.is_empty():
+	var full := PackedByteArray()
+	full.resize(n * n)
+	for y in n:
+		for x in n:
+			full[y * n + x] = 1 if _tile_full(int(c.x) - rr + x, int(c.y) - rr + y) else 0
+	return _sum_map({"c": c, "x": int(c.x) - rr, "y": int(c.y) - rr, "n": n, "full": full})
+
+
+func _sum_map(m: Dictionary) -> Dictionary:
+	var n: int = m.n
+	var full: PackedByteArray = m.full
+	var sum := PackedInt32Array()
+	sum.resize((n + 1) * (n + 1))
+	for y in n:
+		var row := 0
+		for x in n:
+			row += full[y * n + x]
+			sum[(y + 1) * (n + 1) + x + 1] = sum[y * (n + 1) + x + 1] + row
+	m["sum"] = sum
+	return m
+
+
+func _all_free(m: Dictionary, x: int, y: int, w: int, h: int) -> bool:
+	var n: int = m.n
+	x -= m.x
+	y -= m.y
+	if x < 0 or y < 0 or x + w > n or y + h > n:
+		return false
+	var s: PackedInt32Array = m.sum
+	return s[(y + h) * (n + 1) + x + w] - s[y * (n + 1) + x + w] - s[(y + h) * (n + 1) + x] + s[y * (n + 1) + x] == w * h
+
+
+func _tile_any(tx: int, ty: int) -> bool:   # 바닥이 조금이라도 있는 칸인지
+	return _tile_n(a, tx, ty) > 0
+
+
+func _tile_full(tx: int, ty: int) -> bool:
+	return _tile_n(a, tx, ty) == TS * TS
+
+
+## 48px 칸 안의 바닥 칸 수 (0~36)
+func _tile_n(mask: PackedByteArray, tx: int, ty: int) -> int:
+	if tx < 0 or ty < 0 or (tx + 1) * TS > cw or (ty + 1) * TS > ch:
+		return 0
+	var n := 0
+	var k := ty * TS * cw + tx * TS
+	for j in TS:
+		n += mask.slice(k, k + TS).count(1)
+		k += cw
+	return n
+
+
+## 높이 lv 층짜리 언덕의 덩어리들 (밑에서 위로). 자리는 맨 밑 덩어리 왼쪽 위 기준 칸
+func _hill_plan(lv: int, rng: RandomNumberGenerator, size: int) -> Array:
+	# 층마다 몇 층 높이로 올릴지: [1,1,1] = 계단식, [3] = 높은 대
+	var steps: Array = []
+	var left := lv
+	while left > 0:
+		var d := 1
+		if left >= 2 and rng.randf() < 0.45:
+			d = rng.randi_range(2, mini(left, 4))
+		steps.append(d)
+		left -= d
+	# 맨 위 덩어리부터 크기를 정하고, 아래 덩어리는 그 둘레에 걸을 자리를 더해요
+	var w: int = [rng.randi_range(5, 6), rng.randi_range(7, 8), rng.randi_range(9, 12)][size]
+	var h: int = [3, 4, rng.randi_range(5, 7)][size]
+	var slim := size == 0
+	var out: Array = [{"x": 0, "y": 0, "w": w, "h": h, "dz": steps[steps.size() - 1]}]
+	for k in range(steps.size() - 2, -1, -1):
+		var up: Dictionary = out[0]
+		var g := 2 if size < 2 else 3   # 옆으로 걸을 자리
+		var gl := 0
+		var gr := g
+		match rng.randi_range(0, 2):
+			1:
+				gl = g
+				gr = 0
+			2:
+				gr = 0 if slim else g
+				gl = g
+		var nw: int = up.w + gl + gr
+		var nh: int = up.h + int(up.dz) + rng.randi_range(2, 3) + mini(size, 1)   # 윗덩어리 + 그 절벽 + 앞마당
+		for b in out:
+			b.x += gl
+		out.push_front({"x": 0, "y": 0, "w": nw, "h": nh, "dz": steps[k]})
+	var base := 0
+	for i in out.size():
+		var b: Dictionary = out[i]
+		b["base"] = base
+		base += int(b.dz)
+		b["top"] = base
+		# 계단: 넓으면 두 개
+		var sw := 2 if b.w < 8 else 3
+		if b.w >= 9:
+			var s2 := 2 if b.w < 12 else 3
+			b["st"] = [[1, s2], [b.w - 1 - s2, s2]]
+		else:
+			b["st"] = [[rng.randi_range(1, b.w - sw - 1), sw]]
+	return out
+
+
+## 언덕 하나 세우기. 둘레에 두 칸(96px)씩 빈 바닥이 남는 자리만 → 길을 막는 일이 없어요
+## size0 = 가장 작아도 되는 크기. base·hill 을 주면 절벽 지대 위(base 층)에 얹어요
+func _put_hill(rs: Array, lv: int, rng: RandomNumberGenerator, hills: Array, size0 := 0, base := 0, hill := -1) -> bool:
+	for attempt in (3 - size0) * 2:
+		var plan := _hill_plan(lv, rng, 2 - attempt / 2)
+		var b0: Dictionary = plan[0]
+		var w: int = b0.w
+		var h: int = b0.h
+		var full_h: int = h + int(b0.dz)
+		if hill < 0 and _no_fit.any(func(f): return w >= f.x and full_h >= f.y):   # 이보다 작은 것도 못 들어갔어요
 			continue
-		var s: Vector2i = spots[rng.randi() % spots.size()]
-		_carve_terrace(s.x, s.y, w, h, rng)
-		return
+		var fits := false
+		var spots: Array = []
+		for ri in rs.size():
+			var m: Dictionary = rs[ri]
+			if m.has("used") or m.sum[-1] < (w + 4) * (full_h + 5):
+				continue
+			for ty in range(m.y + 2, m.y + m.n - full_h - 2):
+				for tx in range(m.x + 2, m.x + m.n - w - 1):
+					if _all_free(m, tx - 2, ty - 2, w + 4, full_h + 5):
+						fits = true
+						if _mid_ok(plan, m.c - Vector2(tx, ty)):
+							spots.append([ri, tx, ty])
+		if spots.is_empty():
+			if not fits and hill < 0:
+				_no_fit.append(Vector2i(w, full_h))
+			continue
+		var s: Array = spots[rng.randi() % spots.size()]
+		rs[s[0]]["used"] = true
+		var cut := rng.randi_range(0, 5) if plan.size() == 1 else 9
+		for i in plan.size():
+			plan[i].base += base
+			plan[i].top += base
+			_carve_block(s[1], s[2], plan[i], cut, rng, hills.size() if hill < 0 else hill, int(rs[s[0]].room))
+		if hill < 0:
+			hills.append(lv)
+		return true
+	return false
+
+
+## 방 한가운데(제단·성소가 놓이는 자리)가 절벽·계단·가장자리에 걸리지 않는지. q = 언덕 왼쪽 위에서 잰 칸
+func _mid_ok(plan: Array, q: Vector2) -> bool:
+	for b in plan:
+		var ix: float = q.x - b.x
+		var iy: float = q.y - b.y
+		if ix > -1.6 and ix < b.w + 1.6 and iy > -1.6 and iy < b.h + b.dz + 2.0 and not (ix > 1.2 and ix < b.w - 1.2 and iy > 1.2 and iy < b.h - 1.2):
+			return false
+	return true
 
 
 func _hset(i: int, j: int, kind: int, z: int, walk: int) -> void:
 	var k := j * cw + i
 	a[k] = walk
 	hk[k] = kind
-	hz[k] = z
+	hz[k] = int(z / HU)
+	hb[k] = 0
 
 
-## 단 하나: 위(48) + 옆·뒤 가장자리 돌 + 남쪽 절벽 48px + 계단
-func _carve_terrace(tx: int, ty: int, w: int, h: int, rng: RandomNumberGenerator) -> void:
-	if hz.is_empty():
-		hz.resize(cw * ch)
-		hk.resize(cw * ch)
-	var Z := int(Height.LV)
+## 덩어리 하나: 위 + 옆·뒤 가장자리 돌 + 남쪽 절벽(층 수 × 48px) + 계단
+func _carve_block(hx: int, hy: int, b: Dictionary, cut: int, rng: RandomNumberGenerator, hill: int, room: int) -> void:
+	var tx: int = hx + b.x
+	var ty: int = hy + b.y
+	var w: int = b.w
+	var h: int = b.h
 	var top := {}
 	for q in h:
 		for p in w:
-			top[Vector2i(p, q)] = true
-	# 반쯤은 한 귀퉁이를 잘라 네모 티를 없애요
-	var cut := rng.randi_range(0, 5)
+			top[Vector2i(tx + p, ty + q)] = true
+	# 한 층짜리는 반쯤 한 귀퉁이를 잘라 네모 티를 없애요
 	var cw2 := rng.randi_range(1, 2)
+	var st: Array = b.st
 	if cut < 4 and h > 3 and w > 5:
-		for p in cw2:
-			top.erase(Vector2i(p if cut % 2 == 0 else w - 1 - p, 0 if cut < 2 else h - 1))
-	# 계단: 넓은 단은 두 개
-	var st: Array = []
-	var free0 := cw2 if cut == 2 and h > 3 and w > 5 else 0          # 남쪽이 잘린 쪽은 피해요
-	var free1 := w - (cw2 if cut == 3 and h > 3 and w > 5 else 0)
-	if w >= 9:
-		st = [[free0 + 1, 2], [free1 - 3, 2]]
-	else:
-		var sw := 2 if w < 8 else 3
-		st = [[rng.randi_range(free0 + 1, free1 - sw - 1), sw]]
-	# 모서리 깎기 (48px 칸마다 3칸까지는 길찾기에 바닥으로 남아요)
-	var cells := {}
-	for t in top:
-		var L: bool = not top.has(t + Vector2i(-1, 0))
-		var R: bool = not top.has(t + Vector2i(1, 0))
-		var U: bool = not top.has(t + Vector2i(0, -1))
-		var D: bool = not top.has(t + Vector2i(0, 1))
+		var col0 := 0 if cut % 2 == 0 else w - cw2
+		if cut < 2 or not st.any(func(q): return q[0] - 1 < col0 + cw2 and q[0] + q[1] + 1 > col0):   # 계단이 있는 쪽은 안 잘라요
+			for p in cw2:
+				top.erase(Vector2i(tx + col0 + p, ty + (0 if cut < 2 else h - 1)))
+	_carve_mass(top, {}, st.map(func(q): return [tx + int(q[0]), int(q[1]), ty + h]), b, hill, room)
+
+
+## 솟은 땅 하나 새기기. top = 위 칸들(48px), extra = 벽 틈의 작은 칸들(8px), st = 계단 [시작 칸, 폭, 절벽이 시작하는 줄]
+func _carve_mass(top: Dictionary, extra: Dictionary, st: Array, b: Dictionary, hill: int, room: int) -> void:
+	if hz.is_empty():
+		hz.resize(cw * ch)
+		hk.resize(cw * ch)
+		hb.resize(cw * ch)
+		hid.resize(cw * ch)
+	var Z0 := int(Height.LV) * int(b.base)
+	var Z := int(Height.LV) * int(b.top)
+	var rows: int = TS * int(b.dz)
+	# 모서리 깎기 (48px 칸마다 3칸까지는 길찾기에 바닥으로 남아요). 벽에 붙은 쪽은 안 깎아요
+	var body := {}
+	var box := Rect2i(top.keys()[0], Vector2i.ONE)
+	for t: Vector2i in top:
+		box = box.expand(t).expand(t + Vector2i.ONE)
+		var L := _drop_at(top, extra, t, Vector2i(-1, 0))
+		var R := _drop_at(top, extra, t, Vector2i(1, 0))
+		var U := _drop_at(top, extra, t, Vector2i(0, -1))
+		var D := _drop_at(top, extra, t, Vector2i(0, 1))
 		for j in TS:
 			for i in TS:
-				var l2: int = i
 				var r2: int = TS - 1 - i
-				var u2: int = j
 				var d2: int = TS - 1 - j
-				if (L and U and l2 + u2 < 2) or (R and U and r2 + u2 < 2) or (L and D and l2 + d2 < 2) or (R and D and r2 + d2 < 2):
+				if (L and U and i + j < 2) or (R and U and r2 + j < 2) or (L and D and i + d2 < 2) or (R and D and r2 + d2 < 2):
 					continue
-				cells[Vector2i((tx + t.x) * TS + i, (ty + t.y) * TS + j)] = true
-	# 몸통 = 위 + 옆·뒤 가장자리 두 칸
-	var body := {}
-	for c in cells:
+				body[Vector2i(t.x * TS + i, t.y * TS + j)] = Height.K_TOP
+	for c in extra:
 		body[c] = Height.K_TOP
-	for c in cells:
+	# 몸통 = 위 + 옆·뒤 가장자리 두 칸 (바닥 쪽만. 벽은 그대로 둬요)
+	for c: Vector2i in body.keys():
+		if body.has(c + Vector2i(1, 0)) and body.has(c + Vector2i(-1, 0)) and body.has(c + Vector2i(0, -1)):
+			continue
 		for o in [Vector2i(-1, 0), Vector2i(-2, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, -1), Vector2i(0, -2), Vector2i(-1, -1), Vector2i(1, -1)]:
-			if not body.has(c + o):
-				body[c + o] = Height.K_RIM
-	for c in body:
+			var q: Vector2i = c + o
+			if not body.has(q) and at(q.x, q.y) == 1:
+				body[q] = Height.K_RIM
+	var id := ters.size() + 1
+	var edge: Array = []   # 그늘을 드리우는 칸
+	for c: Vector2i in body:
 		_hset(c.x, c.y, body[c], Z, 1 if body[c] == Height.K_TOP else 0)
-	for c in body:   # 남쪽 절벽
+		hid[c.y * cw + c.x] = id if body[c] == Height.K_TOP else 0
+		if body[c] == Height.K_RIM:
+			edge.append(c)
+	for c: Vector2i in body:   # 남쪽 절벽
 		if body.has(c + Vector2i(0, 1)):
 			continue
-		for q in range(1, TS + 1):
-			if body.has(c + Vector2i(0, q)):
+		for q in range(1, rows + 1):
+			var c2 := c + Vector2i(0, q)
+			if body.has(c2) or (a[c2.y * cw + c2.x] == 0 and hk[c2.y * cw + c2.x] == 0):
 				break
-			_hset(c.x, c.y + q, Height.K_CLIFF, Z, 0)
-	# 계단: 절벽 48px + 앞으로 24px
+			_hset(c2.x, c2.y, Height.K_CLIFF, Z, 0)
+			hb[c2.y * cw + c2.x] = q - 1
+			hid[c2.y * cw + c2.x] = 0
+			edge.append(c2)
+	# 계단: 절벽 높이 + 앞으로 24px
 	for s in st:
-		var i0: int = (tx + int(s[0])) * TS
+		var i0: int = int(s[0]) * TS
 		var n: int = int(s[1]) * TS
-		var j0: int = (ty + h) * TS
-		var L2 := TS + 3
+		var j0: int = int(s[2]) * TS
+		var L2 := rows + 3
 		for q in L2:
-			var z := int(round(Z * (1.0 - (q + 0.5) / L2)))
+			var z := Z0 + int(round((Z - Z0) * (1.0 - (q + 0.5) / L2)))
 			for i in range(-1, n + 1):
 				if i < 0 or i >= n:
-					if q >= TS:   # 앞으로 나온 자락은 옆이 트여 있어요 (절벽에 붙어 걷다가 걸리지 않게)
+					if q >= rows:   # 앞으로 나온 자락은 옆이 트여 있어요 (절벽에 붙어 걷다가 걸리지 않게)
 						continue
 					_hset(i0 + i, j0 + q, Height.K_CHEEK, z, 0)
 				else:
 					_hset(i0 + i, j0 + q, Height.K_STAIR, z, 1)
-	ters.append({"i0": tx, "j0": ty, "w": w, "h": h, "st": st})
+				hid[(j0 + q) * cw + i0 + i] = 0
+				if q == L2 - 1:
+					edge.append(Vector2i(i0 + i, j0 + q))
+	ters.append({"i0": box.position.x, "j0": box.position.y, "w": box.size.x, "h": box.size.y, "st": st, "z": int(b.top), "base": int(b.base), "hill": hill, "room": room, "n": top.size(), "edge": edge})
+
+
+## 칸 t 의 o 쪽이 낮은 바닥인지 (벽이나 같은 땅이면 false)
+func _drop_at(top: Dictionary, extra: Dictionary, t: Vector2i, o: Vector2i) -> bool:
+	if top.has(t + o):
+		return false
+	var c := t * TS + Vector2i(TS / 2, TS / 2) + o * (TS / 2 + (0 if o.x + o.y < 0 else -1) + (1 if o.x + o.y > 0 else 0))
+	return at(c.x, c.y) == 1 and not extra.has(c)
+
+
+# ------------------------------------------------------------------ 절벽 지대
+## 북쪽 벽을 등지고 솟은 넓은 땅. 앞줄(front)을 4~7칸마다 1~2칸씩 어긋나게 해서 진짜 절벽처럼 들쭉날쭉해요
+## 새긴 다음 길이 하나라도 끊기면 되돌리고 다른 자리를 찾아요
+func _put_cliff(rs: Array, lv: int, rng: RandomNumberGenerator, hills: Array) -> bool:
+	for jag in [2, 1]:
+		var cand: Array = []
+		for ri in rs.size():
+			if not rs[ri].has("used"):
+				_cliff_runs(rs[ri], ri, lv, jag, rng, cand)
+		cand.sort_custom(func(p, q): return p[0] > q[0])
+		var tried := 0
+		var last := {}
+		for c in cand:
+			if tried >= 16:
+				break
+			if int(last.get(c[1], 0)) >= 4:   # 방 하나에서 네 번까지
+				continue
+			last[c[1]] = int(last.get(c[1], 0)) + 1
+			tried += 1
+			if _try_cliff(rs[c[1]], c[2], c[3], c[4], lv, jag, rng, hills):
+				rs[c[1]]["used"] = true
+				hills.append(lv)
+				return true
+			_bad[[c[1], c[2], c[3], c[4]]] = true
+	return false
+
+
+## 앞줄로 쓸 수 있는 가로줄 찾기: 위로는 12칸 안에 벽이 있고, 아래로는 절벽 + 싸울 자리(3칸)가 있는 칸이 10칸 넘게 이어진 곳
+func _cliff_runs(m: Dictionary, ri: int, lv: int, jag: int, rng: RandomNumberGenerator, cand: Array) -> void:
+	var n: int = m.n
+	var full: PackedByteArray = m.full
+	var up := PackedByteArray()
+	var dn := PackedByteArray()
+	up.resize(n * n)
+	dn.resize(n * n)
+	for y in n:
+		for x in n:
+			if full[y * n + x]:
+				up[y * n + x] = 99 if y == 0 else mini(99, up[(y - 1) * n + x] + 1)
+	for y in range(n - 1, -1, -1):
+		for x in n:
+			if full[y * n + x]:
+				dn[y * n + x] = 1 if y == n - 1 else dn[(y + 1) * n + x] + 1
+	for y in range(3, n - lv - 4):
+		var x := 1
+		while x < n - 1:
+			var x1 := x
+			var area := 0
+			while x1 < n - 1 and up[y * n + x1] >= 2 and up[y * n + x1] <= CLIFF_D and dn[y * n + x1] >= lv + jag + 4:
+				area += up[y * n + x1]
+				x1 += 1
+			var len := x1 - x
+			if len >= 10 and area >= 40:
+				var w := mini(len, rng.randi_range(16, 24))
+				var off := 0 if rng.randf() < 0.5 else len - w   # 한쪽 끝은 벽에 붙여요
+				# 그대로 · 왼쪽이나 오른쪽을 3칸 비운 것 · 둘 다 비운 것 (옆에 통로가 있으면 지나갈 길을 남겨요)
+				for v in [[0, 0], [3, 0], [0, 3], [3, 3]]:
+					var w2: int = w - v[0] - v[1]
+					var c := [area * w2 / float(w) * rng.randf_range(0.7, 1.3), ri, m.x + x + off + v[0], w2, m.y + y]
+					if w2 >= 9 and not _bad.has([c[1], c[2], c[3], c[4]]):
+						cand.append(c)
+			x = maxi(x1, x + 1)
+
+
+func _try_cliff(m: Dictionary, tx: int, w: int, fy: int, lv: int, jag: int, rng: RandomNumberGenerator, hills: Array) -> bool:
+	# 앞줄 나누기
+	var front := PackedInt32Array()
+	var segs2: Array = []
+	var off := rng.randi_range(0, jag)
+	while front.size() < w:
+		var l := rng.randi_range(4, 7)
+		if w - front.size() - l < 4:
+			l = w - front.size()
+		segs2.append([front.size(), l, off])
+		for i in l:
+			front.append(fy + off)
+		var o2 := off
+		while o2 == off:
+			o2 = rng.randi_range(0, jag)
+		off = o2
+	# 옆이 곧 벽이면 벽까지 붙여요 (절벽과 벽 사이에 좁은 막다른 틈이 안 남게)
+	for side in [-1, 1]:
+		var e := 0
+		for k in range(1, 5):
+			var x: int = tx - k if side < 0 else tx + w - 1 + k
+			var open := false
+			for y in range(fy - CLIFF_D, fy + jag + 1):
+				if _tile_any(x, y):
+					open = true
+					break
+			if not open:
+				e = k - 1
+				break
+			if k == 4:
+				e = 0
+		for k in e:
+			if side < 0:
+				front.insert(0, front[0])
+				tx -= 1
+				for s in segs2:
+					s[0] += 1
+			else:
+				front.append(front[-1])
+			w += 1
+	# 위 칸: 앞줄에서 위로 이어진 바닥 (기둥 뒤까지). 12칸 넘게 뚫려 있으면 통로라서 안 돼요
+	var top := {}
+	var fr: Array = []
+	for i in w:
+		var t := Vector2i(tx + i, front[i])
+		if _tile_full(t.x, t.y):
+			top[t] = true
+			fr.append(t)
+	while not fr.is_empty():
+		var t: Vector2i = fr.pop_back()
+		for o in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]:
+			var q: Vector2i = t + o
+			var i := q.x - tx
+			if i < 0 or i >= w or q.y > front[i] or top.has(q) or not _tile_full(q.x, q.y):
+				continue
+			if q.y < fy - CLIFF_D - 1 or q.y <= m.y:
+				return false
+			top[q] = true
+			fr.append(q)
+	if top.size() < 36:
+		return false
+	# 계단: 앞줄이 곧은 토막 가운데에. 넓으면 멀리 떨어진 두 곳
+	var ok: Array = segs2.filter(func(s): return s[1] >= 4)
+	var st: Array = []
+	var picks: Array = [ok[rng.randi() % ok.size()]] if w < 14 or ok.size() < 2 else [ok[0], ok[-1]]
+	for s in picks:
+		var sw: int = clampi(int(s[1]) - 2, 2, 3)
+		st.append([tx + int(s[0]) + rng.randi_range(1, int(s[1]) - sw - 1), sw, fy + int(s[2]) + 1])
+	if not _pre_linked(top, st, lv):
+		return false
+	# 벽에 걸친 칸의 남은 바닥도 같이 올려요 (낮은 틈이 안 남게)
+	var extra := {}
+	var ef: Array = []
+	for t: Vector2i in top:
+		for o in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]:
+			var q: Vector2i = t + o
+			if top.has(q) or q.x < tx or q.x >= tx + w or q.y > front[q.x - tx]:
+				continue
+			for k in TS:
+				var c: Vector2i = t * TS + (Vector2i(-1 if o.x < 0 else TS, k) if o.x != 0 else Vector2i(k, -1 if o.y < 0 else TS))
+				if at(c.x, c.y) == 1 and not extra.has(c):
+					extra[c] = true
+					ef.append(c)
+	while not ef.is_empty():
+		var c: Vector2i = ef.pop_back()
+		for o in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]:
+			var q: Vector2i = c + o
+			var t := Vector2i(floori(q.x / float(TS)), floori(q.y / float(TS)))
+			if extra.has(q) or top.has(t) or at(q.x, q.y) != 1 or t.x < tx or t.x >= tx + w or t.y > front[t.x - tx]:
+				continue
+			if t.y < fy - CLIFF_D - 1 or t.y <= m.y:
+				return false
+			extra[q] = true
+			ef.append(q)
+	var keep: Array = [a.duplicate(), hk.duplicate(), hz.duplicate(), hb.duplicate(), hid.duplicate()]
+	_carve_mass(top, extra, st, {"base": 0, "top": lv, "dz": lv}, hills.size(), int(m.room))
+	var t2: Dictionary = ters[-1]
+	if not _linked(keep[0], t2, lv) or not _flat_at(m.c * TS, 8):
+		a = keep[0]
+		hk = keep[1]
+		hz = keep[2]
+		hb = keep[3]
+		hid = keep[4]
+		ters.pop_back()
+		return false
+	# 넓은 절벽 위에는 언덕을 하나 더
+	if top.size() >= 70 and rng.randf() < 0.7:
+		var n: int = m.n
+		var full := PackedByteArray()
+		full.resize(n * n)
+		for t: Vector2i in top:
+			full[(t.y - m.y) * n + t.x - m.x] = 1
+		var m2 := _sum_map({"c": m.c, "x": m.x, "y": m.y, "n": n, "full": full, "room": m.room})
+		for l2 in range(mini(2, 4 - lv), 0, -1):
+			if _put_hill([m2], l2, rng, hills, 0, lv, hills.size()):
+				break
+	return true
+
+
+## 새기기 전에 이어져 있던 칸들이 새긴 뒤에도 서로 이어져 있는지 (둘레 5칸까지)
+func _linked(old: PackedByteArray, t: Dictionary, lv: int) -> bool:
+	var X0: int = maxi(0, t.i0 - 5)
+	var Y0: int = maxi(0, t.j0 - 5)
+	var W: int = mini(cw / TS, t.i0 + t.w + 5) - X0
+	var H: int = mini(ch / TS, t.j0 + t.h + lv + 6) - Y0
+	return _same_parts(_label(_walk(old, X0, Y0, W, H), W, H), _label(_walk(a, X0, Y0, W, H), W, H))
+
+
+## 새기기 전에 칸으로만 미리 보기: 솟은 땅·가장자리·절벽을 뺀 나머지 바닥이 서로 이어져 있는지
+func _pre_linked(top: Dictionary, st: Array, lv: int) -> bool:
+	var box := Rect2i(top.keys()[0], Vector2i.ONE)
+	for t: Vector2i in top:
+		box = box.expand(t).expand(t + Vector2i.ONE)
+	var X0: int = maxi(0, box.position.x - 5)
+	var Y0: int = maxi(0, box.position.y - 5)
+	var W: int = mini(cw / TS, box.end.x + 5) - X0
+	var H: int = mini(ch / TS, box.end.y + lv + 6) - Y0
+	var w0 := _walk(a, X0, Y0, W, H)
+	var w1 := w0.duplicate()
+	for t: Vector2i in top:
+		for o in [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1)]:
+			if not top.has(t + o):
+				w1[(t.y + o.y - Y0) * W + t.x + o.x - X0] = 0
+		if not top.has(t + Vector2i(0, 1)):
+			var stair: bool = st.any(func(s): return t.x >= s[0] and t.x < s[0] + s[1] and t.y == s[2] - 1)
+			for q in range(1, lv + 1):
+				if not stair:
+					w1[(t.y + q - Y0) * W + t.x - X0] = 0
+	return _same_parts(_label(w0, W, H), _label(w1, W, H))
+
+
+func _same_parts(la: PackedInt32Array, lb: PackedInt32Array) -> bool:
+	var m := {}
+	for k in la.size():
+		if la[k] > 0 and lb[k] > 0:
+			if m.get(la[k], lb[k]) != lb[k]:
+				return false
+			m[la[k]] = lb[k]
+	return true
+
+
+## 길찾기 칸인지 (dungeon.make_field 와 같은 기준). 1 = 걸을 수 있음
+func _walk(mask: PackedByteArray, X0: int, Y0: int, W: int, H: int) -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(W * H)
+	for y in H:
+		for x in W:
+			out[y * W + x] = 1 if _tile_n(mask, X0 + x, Y0 + y) >= TS * TS - 4 else 0
+	return out
+
+
+## 이어진 덩어리마다 번호 매기기
+func _label(walk: PackedByteArray, W: int, H: int) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	out.resize(W * H)
+	for k in W * H:
+		out[k] = -1 if walk[k] else 0
+	var id := 0
+	for k0 in W * H:
+		if out[k0] != -1:
+			continue
+		id += 1
+		out[k0] = id
+		var fr := PackedInt32Array([k0])
+		while not fr.is_empty():
+			var k := fr[-1]
+			fr.remove_at(fr.size() - 1)
+			var x := k % W
+			if x > 0 and out[k - 1] == -1:
+				out[k - 1] = id
+				fr.append(k - 1)
+			if x < W - 1 and out[k + 1] == -1:
+				out[k + 1] = id
+				fr.append(k + 1)
+			if k >= W and out[k - W] == -1:
+				out[k - W] = id
+				fr.append(k - W)
+			if k < W * (H - 1) and out[k + W] == -1:
+				out[k + W] = id
+				fr.append(k + W)
+	return out
+
+
+## 이 칸 둘레 r 칸이 모두 같은 높이의 바닥인지 (방 가운데 = 제단·성소 자리)
+func _flat_at(c: Vector2, r: int) -> bool:
+	var i0 := int(c.x)
+	var j0 := int(c.y)
+	var k0 := j0 * cw + i0
+	for j in range(-r, r + 1, 2):
+		for i in range(-r, r + 1, 2):
+			var k := (j0 + j) * cw + i0 + i
+			if k < 0 or k >= hk.size() or hz[k] != hz[k0] or not hk[k] in [Height.K_NONE, Height.K_TOP]:
+				return false
+	return true
+
+
+## 그늘 칠하기 (그림용): 절벽 밑과 오른쪽 바닥. 높을수록 길게
+func _shade(t: Dictionary) -> void:
+	var dz: int = int(t.z) - int(t.base)
+	for c: Vector2i in t.edge:
+		var k := c.y * cw + c.x
+		var kd := hk[k]
+		if kd == Height.K_NONE or kd == Height.K_TOP:   # 위에 쌓은 덩어리가 덮은 칸
+			continue
+		if a[k + cw] == 1 and hk[k + cw] != Height.K_STAIR:   # 절벽·계단 밑
+			var stair: bool = kd == Height.K_STAIR
+			var n := 3 if stair else 2 + dz * 2
+			for q in n:
+				_dim(c.x, c.y + 1 + q, (0.2 if stair else 0.58) * (1.0 - q / float(n)), t.z)
+		if kd != Height.K_STAIR and a[k + 1] == 1 and hk[k + 1] != Height.K_STAIR:   # 오른쪽으로 지는 그림자
+			var n := 2 + dz * 3
+			for q in n:
+				_dim(c.x + 1 + q, c.y + 2, 0.44 * (1.0 - q / float(n)), t.z)
+		if kd != Height.K_STAIR and a[k - 1] == 1:   # 왼쪽 틈
+			_dim(c.x - 1, c.y, 0.2, t.z)
+	t.erase("edge")
+
+
+func _dim(i: int, j: int, v: float, z: int) -> void:
+	if i < 0 or j < 0 or i >= cw or j >= ch:
+		return
+	var k := j * cw + i
+	if a[k] == 1 and hk[k] != Height.K_STAIR and hz[k] * HU < z * Height.LV:
+		hb[k] = maxi(hb[k], int(v * 255.0))
 
 
 ## 7·8) 벽 선 (wall_segments 와 같아요)

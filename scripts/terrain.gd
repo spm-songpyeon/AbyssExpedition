@@ -3,7 +3,7 @@ const Height = preload("res://scripts/height.gd")   # class_name 을 쓰면 PC�
 ## 높은 단에 딸린 것들: 짚라인 · 벽에 매달려 있다가 내려오는 거미. 높이 규칙 자체는 scripts/height.gd
 ## 자리는 모두 원정 시드로 정해서 멀티에서도 같은 자리예요
 
-const ZIP_N := 4            # 한 맵 짚라인 수 (자리가 없으면 적어져요)
+const ZIP_N := 3            # 한 맵 짚라인 수 (자리가 없으면 적어져요)
 const TOP_H := 84.0         # 출발 기둥 높이
 const END_H := 66.0         # 도착 기둥 높이
 const HAND := 62.0          # 발밑 자리에서 손까지
@@ -33,10 +33,15 @@ func _build_zips() -> void:
 	var dg: Dungeon = world.dungeon
 	var rng := RandomNumberGenerator.new()
 	rng.seed = Game.run_seed * 41 + Game.act * 557 + 3313
-	for ti in dg.field.ters.size():
+	var ord := range(dg.field.ters.size())   # 높은 데서부터. 언덕 하나에 하나씩
+	ord.sort_custom(func(a, b): return int(dg.field.ters[a].z) * 100 - a > int(dg.field.ters[b].z) * 100 - b)
+	var done := {}
+	for ti in ord:
 		if zips.size() >= ZIP_N:
 			return
 		var t: Dictionary = dg.field.ters[ti]
+		if done.has(t.hill):
+			continue
 		var r := Rect2(t.i0, t.j0, t.w, t.h)
 		var best: Array = []
 		var bd := 0.0
@@ -46,7 +51,7 @@ func _build_zips() -> void:
 			var d := a.distance_to(b)
 			if d < 330.0 or d <= bd or dg.ter_of(a) != ti:
 				continue
-			if not _end_ok(b) or not dg.even(a, 34.0) or not Height.sight(dg, a, b) or dg._shut(a, b):
+			if not _end_ok(b) or not dg.even(a, 34.0) or not Height.air_clear(dg, a, b) or dg._shut(a, b):
 				continue
 			if world.interacts.any(func(q): return q.pos.distance_to(a) < 130.0) or world.haz.any(func(q): return q.pos.distance_to(a) < 120.0):
 				continue
@@ -54,6 +59,7 @@ func _build_zips() -> void:
 			best = [a, b]
 		if best.is_empty():
 			continue
+		done[t.hill] = true
 		var z := {"pos": best[0], "to": best[1], "kind": "zip", "used": false, "lock": true, "ter": ti, "label": "짚라인"}
 		zips.append(z)
 		world.interacts.append(z)

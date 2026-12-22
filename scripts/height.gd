@@ -7,7 +7,8 @@ const Height = preload("res://scripts/height.gd")   # class_name 을 쓰면 PC�
 ## 좌표: position 은 "화면에 보이는 자리"예요. 실제 땅 위 자리는 y 에 높이를 더한 값 (flat())
 ## 막히는 규칙
 ##   걷기: 절벽은 벽과 같아요 (계단으로 오르내리고, 가장자리에서 뛰어내려요)
-##   눈·탄환: 한 단(48) 차이는 넘어가고, 두 단부터 막혀요 (SHOT)
+##   눈·탄환: 한 층(48) 차이는 서로 닿고, 두 층부터는 위에서도 아래에서도 안 닿아요 (SHOT)
+##   범위 공격: 터진 자리에서 두 층 넘게 차이 나면 안 닿아요 (area_hits)
 ##   근접: 높이 차이가 MELEE 넘으면 안 닿아요
 
 const LV := 48.0      # 한 단 높이 (화면 px)
@@ -47,6 +48,11 @@ static func flat(dg, p: Vector2) -> Vector2:
 static func sight(dg, a: Vector2, b: Vector2) -> bool:
 	if not on(dg):
 		return dg.line_clear(a, b)
+	return absf(dg.ground(a) - dg.ground(b)) <= SHOT and air_clear(dg, a, b)
+
+
+## 두 자리 사이 하늘이 트였는지 (높이 차이는 안 따져요: 짚라인 줄)
+static func air_clear(dg, a: Vector2, b: Vector2) -> bool:
 	var top := maxf(dg.ground(a), dg.ground(b)) + SHOT
 	var n := int(a.distance_to(b) / (Dungeon.TILE * 0.4)) + 1
 	for i in n + 1:
@@ -66,6 +72,18 @@ static func shot_ok(dg, p: Vector2, z: float) -> bool:
 	return _open(dg, p, z + SHOT) if on(dg) else dg.walkable(p)
 
 
+## 높이 z 에서 쏜 탄환에 이 자리에 선 것이 맞는지
+static func shot_hits(dg, p: Vector2, z: float) -> bool:
+	return not on(dg) or absf(dg.ground(p) - z) <= SHOT
+
+
+## 자리 c 에서 터진 범위 공격이 p 에 닿는 높이인지 (절벽 면에서 터지면 위아래 모두)
+static func area_hits(dg, c: Vector2, p: Vector2) -> bool:
+	if not on(dg) or dg.kind_at(c) in [K_CLIFF, K_RIM, K_CHEEK]:
+		return true
+	return absf(dg.ground(p) - dg.ground(c)) <= SHOT
+
+
 ## 근접 공격이 닿는 높이인지
 static func reach(dg, a: Vector2, b: Vector2) -> bool:
 	return not on(dg) or absf(dg.ground(a) - dg.ground(b)) <= MELEE
@@ -83,17 +101,17 @@ static func step(n: Node2D, dg, dir: Vector2, goal := Vector2.INF, climb := fals
 	if not on(dg) or dir == Vector2.ZERO:
 		return false
 	var k: int = dg.kind_at(n.position)
-	if k == K_TOP:
-		var l := goal if goal != Vector2.INF and dg.at_ledge(n.position, goal, false) else edge(n, dg, dir, goal)
-		if l != Vector2.INF:
-			hop(n, l)
-			return true
-	elif climb and k == K_NONE and goal != Vector2.INF and dg.kind_at(goal) == K_TOP:
+	if climb and (k == K_NONE or k == K_TOP) and goal != Vector2.INF and dg.kind_at(goal) == K_TOP and dg.ground(goal) > dg.ground(n.position):
 		var u: Vector2 = goal if dg.at_ledge(n.position, goal, true) else dg.climb_to(n.position, dir, _size(n) + 8.0)
 		if u != Vector2.INF:
-			var a := Air.new(n.position, u, 0.55)
+			var a := Air.new(n.position, u, 0.55 * maxf(1.0, (dg.ground(u) - dg.ground(n.position)) / LV * 0.8))
 			a.face = -PI / 2
 			n.air = a
+			return true
+	elif k == K_TOP:
+		var l := edge(n, dg, dir, goal)
+		if l != Vector2.INF:
+			hop(n, l)
 			return true
 	return false
 
@@ -102,8 +120,10 @@ static func step(n: Node2D, dg, dir: Vector2, goal := Vector2.INF, climb := fals
 static func edge(n: Node2D, dg, dir: Vector2, goal := Vector2.INF) -> Vector2:
 	if not on(dg) or dg.kind_at(n.position) != K_TOP:
 		return Vector2.INF
-	if goal != Vector2.INF and dg.ter_of(goal) == dg.ter_of(n.position):
-		return Vector2.INF
+	if goal != Vector2.INF and dg.at_ledge(n.position, goal, false):   # 길찾기가 고른 뛰는 자리: 방향과 상관없이 (높은 데서 옆으로 뛰면 화면에서는 거의 아래쪽이에요)
+		return goal
+	if goal != Vector2.INF and (dg.ter_of(goal) == dg.ter_of(n.position) or dg.ground(goal) > dg.ground(n.position)):
+		return Vector2.INF   # 같은 단이나 더 높은 데로 가는 중이면 안 뛰어요
 	return dg.ledge(n.position, dir, _size(n))
 
 
@@ -113,7 +133,7 @@ static func _size(n: Node2D) -> float:
 
 
 static func hop(n: Node2D, to: Vector2) -> void:
-	var a := Air.new(n.position, to, clampf(n.position.distance_to(to) / 260.0, 0.24, 0.42))
+	var a := Air.new(n.position, to, clampf(n.position.distance_to(to) / 260.0, 0.24, 0.42) + maxf(0.0, n.position.distance_to(to) - 110.0) / 900.0)
 	a.arc = 26.0
 	a.dust = true
 	n.air = a

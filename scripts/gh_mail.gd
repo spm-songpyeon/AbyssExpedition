@@ -7,6 +7,9 @@ extends Node
 ##   ]}
 ## - b 휘장, sh 룬 파편, cs 핵심 룬 파편. at(보이기 시작하는 날)·exp(마지막 날)은 없어도 돼요.
 ## - code 가 있으면 쿠폰: 그 코드를 등록한 사람에게만 보여요. 공개 저장소라 코드 글자 대신 해시만 적어요.
+## - 이름 전용 쿠폰: "code" = hash_code("코드|원정대이름"), "who" = hash_name(이름), "lock" = hash_code("코드").
+##   받는 슬롯의 원정대 이름이 맞아야 등록·받기가 돼요. (이름 확인이 없는 옛 판에서는 code 가 안 맞아서 아예 등록이 안 돼요.
+##   ⚠ who 를 쓸 때 code 를 비우면 옛 판에서 모두에게 보이는 우편이 돼요. 꼭 셋 다 적어요)
 ## - 받은 기록은 이 컴퓨터(브라우저)에 저장돼요: 우편 하나는 한 기기에서 한 번만.
 
 signal loaded(box: Array)
@@ -39,6 +42,26 @@ func _ready() -> void:
 
 static func hash_code(t: String) -> String:
 	return ("abyss-mail:" + t.strip_edges().to_upper()).sha256_text()
+
+
+static func hash_name(n: String) -> String:
+	return ("abyss-name:" + n.strip_edges()).sha256_text()
+
+
+## 이 코드(와 원정대 이름)에 맞는 쿠폰. 없으면 빈 Dictionary
+func _find(t: String, who: String) -> Dictionary:
+	var h := hash_code(t)
+	var h2 := hash_code(t.strip_edges() + "|" + who.strip_edges())
+	for m in items:
+		var c := str(m.get("code", ""))
+		if c != "" and c == (h2 if m.has("who") else h):
+			return m
+	return {}
+
+
+## 코드는 맞는데 다른 원정대 전용인지
+func locked(t: String, who: String) -> bool:
+	return _find(t, who).is_empty() and items.any(func(m): return m.has("who") and str(m.get("lock", "")) == hash_code(t) and _live(m))
 
 
 func _got(txt: String) -> void:
@@ -101,13 +124,13 @@ func box() -> Array:
 	return out
 
 
-## 받기: 받을 수 있는 것만 기록하고 보상 목록을 돌려줘요 [{id, b, sh, cs}]
-func claim(ids: Array, slot: int) -> Array:
+## 받기: 받을 수 있는 것만 기록하고 보상 목록을 돌려줘요 [{id, b, sh, cs}]. who = 받는 슬롯의 원정대 이름
+func claim(ids: Array, slot: int, who := "") -> Array:
 	var got: Array = []
 	for gid in ids:
 		var id := str(gid).trim_prefix("gh:")
 		for m in items:
-			if str(m.id) == id and _mine(m) and _got_of(id) == null:
+			if str(m.id) == id and _mine(m) and _got_of(id) == null and (not m.has("who") or str(m.who) == hash_name(who)):
 				_cf.set_value("got", id, slot)
 				got.append({"id": "gh:" + id, "b": maxi(0, int(m.get("b", 0))), "sh": maxi(0, int(m.get("sh", 0))), "cs": maxi(0, int(m.get("cs", 0)))})
 				break
@@ -117,26 +140,22 @@ func claim(ids: Array, slot: int) -> Array:
 
 
 ## 이 기기에서 이미 받은 쿠폰 코드인지
-func used(t: String) -> bool:
-	var h := hash_code(t)
-	for m in items:
-		if str(m.get("code", "")) == h and _got_of(str(m.id)) != null:
-			return true
-	return false
+func used(t: String, who := "") -> bool:
+	var m := _find(t, who)
+	return not m.is_empty() and _got_of(str(m.id)) != null
 
 
 ## 쿠폰 코드 등록: 맞는 쿠폰이 있으면 true
-func code(t: String) -> bool:
-	var h := hash_code(t)
-	for m in items:
-		if str(m.get("code", "")) == h and _live(m):
-			var c := codes()
-			if not c.has(h):
-				c.append(h)
-				_cf.set_value("codes", "list", c)
-				_save()
-			return true
-	return false
+func code(t: String, who := "") -> bool:
+	var m := _find(t, who)
+	if m.is_empty() or not _live(m):
+		return false
+	var c := codes()
+	if not c.has(str(m.code)):
+		c.append(str(m.code))
+		_cf.set_value("codes", "list", c)
+		_save()
+	return true
 
 
 func _save() -> void:

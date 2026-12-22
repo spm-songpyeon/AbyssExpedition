@@ -116,7 +116,7 @@ func _in(c: Vector2, r: float) -> Array:
 		r *= p.mf.range_k()
 	var out: Array = []
 	for e in w.enemies():
-		if not e.dead and e.position.distance_to(c) < r + e.radius:
+		if not e.dead and e.position.distance_to(c) < r + e.radius and Height.area_hits(w.dungeon, c, e.position):
 			out.append(e)
 	return out
 
@@ -128,7 +128,7 @@ func nearest(c: Vector2, r: float, skip: Array = []) -> Enemy:
 		if e.dead or e in skip or e.guarded():
 			continue
 		var d: float = e.position.distance_to(c)
-		if d < bd:
+		if d < bd and Height.area_hits(w.dungeon, c, e.position):
 			bd = d
 			best = e
 	return best
@@ -1850,13 +1850,16 @@ class Boom extends Node2D:
 	var hit_out: Array = []
 	var hit_back: Array = []
 	var out_t := 0.5
+	var z0 := -1.0   # 던진 자리의 땅 높이
 
 	func _physics_process(dt: float) -> void:
 		t += dt
 		var p: Player = sk.p
+		if z0 < 0.0:
+			z0 = Height.ground(sk.w.dungeon, position)
 		if not back:
 			position += dir * 900 * dt
-			if t > out_t or not Height.shot_ok(sk.w.dungeon, position, 0.0):
+			if t > out_t or not Height.shot_ok(sk.w.dungeon, position, z0):
 				back = true
 		else:
 			var to := p.position - position
@@ -1869,7 +1872,7 @@ class Boom extends Node2D:
 			position += to.normalized() * 1000 * dt
 		var lst: Array = hit_back if back else hit_out
 		for e in sk._in(position, 30):
-			if not e in lst:
+			if not e in lst and Height.shot_hits(sk.w.dungeon, e.position, z0):
 				lst.append(e)
 				sk.hit(e, d, false)
 		if t > 3.0:

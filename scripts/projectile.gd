@@ -79,7 +79,7 @@ func _physics_process(dt: float) -> void:
 			return
 		# 방장 몬스터가 쏜 탄: 내 화면에서 내 캐릭터에 닿으면 맞아요
 		var me: Node = world.player
-		if not from_player and dmg > 0 and me and not me.dead and position.distance_to(me.position) < 14 + radius:
+		if not from_player and dmg > 0 and me and not me.dead and position.distance_to(me.position) < 14 + radius and Height.shot_hits(world.dungeon, me.position, z0):
 			me.take_hit(dmg, magic, shooter if is_instance_valid(shooter) else null)
 			if slow_t > 0:
 				world.status_on(me, "slow", slow_t)
@@ -99,7 +99,7 @@ func _physics_process(dt: float) -> void:
 		for e in world.enemies():
 			if e in _hit or e.dead or e.guarded():   # 무적 부하는 지나가요
 				continue
-			if position.distance_to(e.position) < e.radius + radius:
+			if position.distance_to(e.position) < e.radius + radius and (ghost or Height.shot_hits(world.dungeon, e.position, z0)):
 				_hit.append(e)
 				var t0: String = world.dmg_tag
 				world.dmg_tag = tag
@@ -124,7 +124,7 @@ func _physics_process(dt: float) -> void:
 		if world.has_method("pet_targets"):   # 소환수 (해골 궁수·지옥불 정령)
 			ts.append_array(world.pet_targets())
 		for p in ts:
-			if p and is_instance_valid(p) and not p.dead and position.distance_to(p.position) < 14 + radius:
+			if p and is_instance_valid(p) and not p.dead and position.distance_to(p.position) < 14 + radius and Height.shot_hits(world.dungeon, p.position, z0):
 				Player.pat_hit = pat
 				p.take_hit(dmg, magic, shooter if is_instance_valid(shooter) else null)
 				Player.pat_hit = false

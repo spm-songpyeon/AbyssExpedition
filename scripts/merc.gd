@@ -345,7 +345,7 @@ func _go(to: Vector2, spd: float) -> void:
 			return
 	var dir := (to - position).normalized()
 	var goal := to
-	if not world.dungeon.line_clear(position, to):
+	if not world.dungeon.walk_clear(position, to, 12.0):
 		_repath -= get_physics_process_delta_time()
 		if _repath <= 0 or _path.is_empty():
 			_path = world.dungeon.path(position, to)
@@ -423,7 +423,7 @@ func _sk_dmg(i: int) -> float:
 func _near_n(r: float) -> int:
 	var n := 0
 	for e in world.enemies():
-		if not e.dead and e.position.distance_to(position) < r + e.radius:
+		if not e.dead and e.position.distance_to(position) < r + e.radius and Height.area_hits(world.dungeon, position, e.position):
 			n += 1
 	return n
 
@@ -499,7 +499,7 @@ func _try(i: int, k: Dictionary, ai: Dictionary, e: Node2D) -> bool:
 			if _near_n(r) < (2 if i == 3 else 1):
 				return false
 			for x in world.enemies():
-				if not x.dead and x.position.distance_to(position) < r + x.radius:
+				if not x.dead and x.position.distance_to(position) < r + x.radius and Height.area_hits(world.dungeon, position, x.position):
 					_hit(x, d, magic, false)
 					_fx_hit(x, ai)
 			FX.ring(world.fx_layer, position, r, col, 0.4)
@@ -511,7 +511,7 @@ func _try(i: int, k: Dictionary, ai: Dictionary, e: Node2D) -> bool:
 			var r := v * aoe_k
 			FX.beam(world.fx_layer, c, col, 18)
 			for x in world.enemies():
-				if not x.dead and x.position.distance_to(c) < r + x.radius:
+				if not x.dead and x.position.distance_to(c) < r + x.radius and Height.area_hits(world.dungeon, c, x.position):
 					_hit(x, d, magic, false)
 					_fx_hit(x, ai)
 			FX.ring(world.fx_layer, c, r, col, 0.4)
@@ -591,7 +591,7 @@ func _try(i: int, k: Dictionary, ai: Dictionary, e: Node2D) -> bool:
 			if _near_n(v) == 0:
 				return false
 			for x in world.enemies():
-				if not x.dead and x.position.distance_to(position) < v + x.radius:
+				if not x.dead and x.position.distance_to(position) < v + x.radius and Height.area_hits(world.dungeon, position, x.position):
 					x.taunt_by(self, 3.0 if d > 0 else 2.0)
 					if d > 0:
 						_hit(x, d, true, false)

@@ -107,6 +107,10 @@ func setup(w: Node, h: String) -> void:
 		bdef = bl[0]
 	nbr = str(bdef.get("id", ""))
 	pas = str(bdef.get("pas", {}).get("id", ""))
+	if is_melee():   # 근접 빌드: 사거리·기본 체력 보정 (용병은 그대로예요)
+		def = def.duplicate()
+		def.rng = float(def.rng) + MELEE_RNG
+		def.hp = float(def.hp) + float(MELEE_HP.get(h, 0.0))
 	skills = Skills.new()
 	skills.setup(self)
 	add_child(skills)
@@ -295,6 +299,8 @@ func calc() -> void:
 
 
 const AXE_RNG := 260.0
+const MELEE_RNG := 32.0   # 근접 영웅 사거리 +32: 몬스터가 휘두르는 거리(사거리 + 22) 밖에서 치고 빠질 수 있게
+const MELEE_HP := {"glad": 25.0, "barb": 25.0}   # 검투사(대검·쌍검)·바바리안(광전사) 기본 체력 +25
 func is_melee() -> bool:
 	return int(def.get("melee", 0)) == 1 and pas != "axes"   # 투척 도끼 바바리안은 도끼를 던져요
 
@@ -765,10 +771,11 @@ func _land_attack() -> void:
 		if magic:
 			dmg = (float(stats.ap) * 0.6 + float(stats.ad)) * (1.0 + basic_bonus())
 		var cone := ("glad_great_basic_cone" if Game.build == "great" else "glad_dual_basic") if hero == "glad" else ("pal_swing" if hero == "pal" else "")
+		var far := position.distance_to(atk_to.position)   # 휘두르는 그림이 맞는 자리까지 닿게
 		if cone != "" and SheetFX.has(cone):
-			SheetFX.play(world.fx_layer, cone, position + Vector2(cos(a), sin(a)) * 40 + Vector2(0, -20), 90.0 if Game.build == "great" else 80.0, 0.25, a, 1.0, 0.95)
+			SheetFX.play(world.fx_layer, cone, position + Vector2(cos(a), sin(a)) * clampf(far - 40.0, 40.0, 68.0) + Vector2(0, -20), 106.0 if Game.build == "great" else 96.0, 0.25, a, 1.0, 0.95)
 		else:
-			FX.slash(world.fx_layer, position + Vector2(cos(a), sin(a)) * 26 + Vector2(0, -14), a, 26, Color(1, 0.9, 0.7))
+			FX.slash(world.fx_layer, position + Vector2(cos(a), sin(a)) * clampf(far - 62.0, 26.0, 46.0) + Vector2(0, -14), a, 36, Color(1, 0.9, 0.7))
 		var tg: Enemy = atk_to
 		lifesteal(tg.take_hit(dmg, magic, self, crit_ok, shown))
 		if hero == "pal" and SheetFX.has("pal_basic_hit"):   # 성기사 평타: 빛 별 터짐
@@ -1004,7 +1011,7 @@ func cast(i: int, aim: Vector2) -> void:
 func _enemies_in(c: Vector2, r: float) -> Array:
 	var out: Array = []
 	for e in world.enemies():
-		if not e.dead and e.position.distance_to(c) < r + e.radius:
+		if not e.dead and e.position.distance_to(c) < r + e.radius and Height.area_hits(world.dungeon, c, e.position):
 			out.append(e)
 	return out
 
