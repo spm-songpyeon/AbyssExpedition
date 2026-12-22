@@ -491,6 +491,7 @@ func _to_boss() -> void:
 			(g.body as Node).queue_free()
 		for q in g.cells:
 			world.dungeon.astar.set_point_solid(q, false)
+		world.dungeon.bars.clear()
 	var b: Dictionary = world.field.br
 	var c: Vector2 = world.dungeon.fpos(Vector2(b.cx, b.cy))
 	var from: Vector2 = g.pos if not g.is_empty() else _p().position

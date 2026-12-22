@@ -475,17 +475,18 @@ func keep_out(b: Node2D, safe: Vector2) -> Vector2:
 
 func path(from: Vector2, to: Vector2, climb := false, half := 14.0) -> PackedVector2Array:
 	half = maxf(half, 14.0)
+	# 닫힌 관문(bars) 바로 옆은 길찾기에서 막힌 칸이에요. 거기 서 있거나 거기를 누르면 같은 쪽의 가까운 열린 칸에서 길을 찾아요
 	if walkable(to) and _clear_wide(from, to, half) and not _shut(from, to):   # 앞이 트여 있으면 바로 걸어가요 (칸 단위 길찾기는 좁은 틈을 막힌 길로 봐서, 용병만 지나가고 영웅은 못 지나갔어요)
 		return PackedVector2Array([to])
 	var a := cell_of(from)
 	var b := cell_of(to)
-	if not is_floor(a):
+	if not is_floor(a) or astar.is_point_solid(a):
 		a = _near_cell(from, a)
-	if not is_floor(b):
+	if not is_floor(b) or astar.is_point_solid(b):
 		b = _near_cell(to, b)
 	var pts := astar.get_point_path(a, b, true)
-	if pts.size() > 0:
-		pts[pts.size() - 1] = to if walkable(to) else pts[pts.size() - 1]
+	if pts.size() > 0 and walkable(to) and (bars.is_empty() or cell_of(pts[pts.size() - 1]) == b):   # 닫힌 관문 너머를 누르면 관문 앞까지만 가요
+		pts[pts.size() - 1] = to
 	var out := _smooth(from, pts, half)
 	if not ledges.is_empty() and (kind_at(from) == Height.K_TOP or (climb and kind_at(to) == Height.K_TOP)):
 		var c := _cut(from, to, climb, _plen(from, out) if not out.is_empty() else INF)
@@ -511,12 +512,15 @@ func _smooth(from: Vector2, pts: PackedVector2Array, half := 14.0) -> PackedVect
 	return out
 
 
-## 바닥인데 막아 둔 칸(닫힌 관문·봉인)이 사이에 있는지
+## 닫힌 관문이 사이에 있는지. bars = 닫힌 관문의 창살 자리 (world._build_gate 가 넣고, 열리면 비워요)
+var bars: Array[Rect2] = []
 func _shut(a: Vector2, b: Vector2) -> bool:
-	var n := int(a.distance_to(b) / (TILE * 0.4)) + 1
-	for i in n + 1:
-		var c := cell_of(a.lerp(b, float(i) / n))
-		if is_floor(c) and astar.is_point_solid(c):
+	for r0 in bars:
+		var r := r0.grow(8.0)   # 창살에 몸이 닿은 자리(약 12)는 밖으로 쳐요
+		if r.has_point(a) or r.has_point(b):
+			return true
+		# 네모를 지나는 선은 두 대각선 중 하나를 꼭 지나요
+		if Geometry2D.segment_intersects_segment(a, b, r.position, r.end) != null or Geometry2D.segment_intersects_segment(a, b, Vector2(r.end.x, r.position.y), Vector2(r.position.x, r.end.y)) != null:
 			return true
 	return false
 
@@ -562,7 +566,7 @@ func _near_cell(p: Vector2, c: Vector2i) -> Vector2i:
 			var q := c + Vector2i(ox, oy)
 			if is_floor(q) and not astar.is_point_solid(q):
 				var d := p.distance_squared_to(center_of(q))
-				if d < bd and line_clear(p, center_of(q)):
+				if d < bd and line_clear(p, center_of(q)) and not _shut(p, center_of(q)):
 					bd = d
 					best = q
 	return best if best.x >= 0 else nearest_floor(c)

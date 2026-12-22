@@ -167,6 +167,7 @@ func _ready() -> void:
 			_build_chests()
 			_build_haz()
 			_build_gate()
+			_build_dens()
 		_build_camp_smithy()
 		if not Game.tut:
 			_build_shrine()   # 모닥불·상점·상자를 다 놓은 뒤 (그 근처는 피해요)
@@ -1163,6 +1164,7 @@ func _build_gate() -> void:
 			if dungeon.is_floor(q):
 				dungeon.astar.set_point_solid(q, true)
 				gate.cells.append(q)
+	dungeon.bars = [Rect2(c - size / 2, size)]
 
 
 ## 피해 집계에 더하기 (내 피해는 스킬별, 용병은 용병별)
@@ -1488,6 +1490,7 @@ func _open_gate() -> void:
 	(gate.body as Node).queue_free()
 	for q in gate.cells:
 		dungeon.astar.set_point_solid(q, false)
+	dungeon.bars.clear()
 	var bn := str(DB.enemies[str(act_def.boss)].n)
 	var m: String = GATEMSG[act_i % GATEMSG.size()].replace("{b}", bn)
 	log_msg(m, Color(1, 0.85, 0.42))
@@ -1878,7 +1881,7 @@ func net_enemy_snap() -> PackedFloat32Array:
 	for e in _enemy_list:
 		if e.dead or e.nid < 0:
 			continue
-		var fl := (1 if e.sprite.moving else 0) | (2 if e.sprite.attacking else 0) | (4 if not e.visible else 0)
+		var fl := (1 if e.sprite.moving else 0) | (2 if e.sprite.attacking else 0) | (4 if not e.visible else 0) | (8 if e.rest != "" else 0)
 		var cur := [roundf(e.position.x), roundf(e.position.y), snappedf(e.hp, 0.1), snappedf(e.face, 0.05), fl]
 		if _snap_last.get(e.nid) == cur:
 			still.append(e)
@@ -1893,7 +1896,7 @@ func net_enemy_snap() -> PackedFloat32Array:
 			break
 		_snap_i = (_snap_i + 1) % still.size()
 		var e = still[_snap_i]
-		var fl := (1 if e.sprite.moving else 0) | (2 if e.sprite.attacking else 0) | (4 if not e.visible else 0)
+		var fl := (1 if e.sprite.moving else 0) | (2 if e.sprite.attacking else 0) | (4 if not e.visible else 0) | (8 if e.rest != "" else 0)
 		a.append_array([e.nid, e.position.x, e.position.y, e.hp, e.face, fl])
 		n += 1
 	return a
@@ -1923,6 +1926,13 @@ func net_esnap(d: PackedFloat32Array) -> void:
 			var fl := int(d[i + 5])
 			e.sprite.moving = fl & 1 != 0
 			e.sprite.attacking = fl & 2 != 0
+			if e.rest != "" and fl & 8 == 0:   # 방장 화면에서 싸움이 시작됐어요
+				e.rest = ""
+			elif e.rest == "" and fl & 8 != 0 and seal.is_empty():   # 제자리로 돌아가 다시 기다려요
+				for k in _den:
+					if _den[k].e == e:
+						e.aggro = false
+						e.rest = k
 			e.visible = fl & 4 == 0   # 카심 연막: 숨으면 다른 사람 화면에서도 안 보여요
 			if e.hp < e.mhp:
 				e.aggro = true
@@ -2124,10 +2134,66 @@ func _seal_tick() -> void:
 		var b: Dictionary = q[1]
 		var c := dungeon.fpos(Vector2(b.cx, b.cy))
 		seal = {"c": c, "R": float(b.R), "sq": bool(b.sq)}
-		if in_seal(player.position) and player.position.distance_to(c) <= float(b.R) * 0.85:
+		if in_seal(player.position) and player.position.distance_to(c) <= float(b.R) * DEN_IN:
 			_seal_close(str(q[0]), true)
 			return
 		seal = {}
+
+
+## 보스는 자기 방에서만 싸워요 ------------------------------------------
+## 방에 제대로 들어가기 전(가운데에서 반지름 85% 밖)에는 보스가 어그로도 안 끌리고 맞지도 않아요 (Enemy.rest)
+## 들어가면 방이 닫히면서 싸움 시작. 멀티에서 방 안에 산 사람이 1.5초 동안 없으면 보스는 제자리로 돌아가 다시 기다려요
+const DEN_IN := 0.85
+var _den := {}   # "mid"·"boss" → {e 보스, c 방 가운데, R, sq, at 보스 자리, out 방이 빈 시간, said 안내했는지}
+func _build_dens() -> void:
+	for q in _seal_rooms():
+		var e = q[2]
+		if e == null or not is_instance_valid(e) or e.boss == "":
+			continue
+		var b: Dictionary = q[1]
+		_den[q[0]] = {"e": e, "c": dungeon.fpos(Vector2(b.cx, b.cy)), "R": float(b.R), "sq": bool(b.sq), "at": e.position, "out": 0.0, "said": false}
+		e.aggro = false
+		e.rest = q[0]
+
+
+func _den_wake(k: String) -> void:
+	if _den.has(k) and is_instance_valid(_den[k].e):
+		_den[k].e.rest = ""
+		_den[k].out = 0.0
+
+
+func _den_tick(dt: float) -> void:
+	if _den.is_empty() or player == null:
+		return
+	var ps: Array[Vector2] = []
+	if not player.dead:
+		ps.append(player.position)
+	for o in others.values():
+		if is_instance_valid(o) and o.visible and not o.dead:
+			ps.append(o.position)
+	for k in _den:
+		var d: Dictionary = _den[k]
+		var e = d.e
+		if not is_instance_valid(e) or e.dead:
+			continue
+		var near := INF       # 가운데에서 가장 가까운 사람
+		var inside := false   # 방 안에 산 사람이 있는지
+		for p in ps:
+			var v: Vector2 = p - d.c
+			near = minf(near, v.length())
+			if (maxf(absf(v.x), absf(v.y)) if d.sq else v.length()) <= d.R:
+				inside = true
+		var shut: bool = k == "boss" and not gate.is_empty() and not gate.open   # 관문이 아직 닫힌 보스방
+		if e.rest != "":
+			if near <= d.R * DEN_IN and not shut:
+				_den_wake(k)
+			elif not d.said and not shut and not player.dead and player.position.distance_to(d.c) < d.R + 160.0:
+				d.said = true
+				log_msg("방 안으로 들어가면 %s 싸움이 시작돼요. 밖에서는 공격이 통하지 않아요." % ("중간보스와" if k == "mid" else "보스와"), Color(1, 0.8, 0.5))
+		elif not e.proxy:
+			d.out = 0.0 if inside else d.out + dt
+			if d.out > 1.5 and e.go_rest(k, d.at):
+				d.out = 0.0
 
 
 ## 관문이 닫힌 보스방 안에 들어가 버렸으면 (벽 틈·순간이동 등) 관문 바깥으로 내보내요
@@ -2154,6 +2220,7 @@ func _seal_close(kind: String, mine: bool) -> void:
 	var b: Dictionary = q[1]
 	var c := dungeon.fpos(Vector2(b.cx, b.cy))
 	_unseal()
+	_den_wake(kind)
 	seal = {"c": c, "R": float(b.R), "sq": bool(b.sq), "who": q[2], "kind": kind}
 	if mine:
 		Net.wev("seal", [kind])
@@ -2289,6 +2356,7 @@ func _process(dt: float) -> void:
 	_cold_tick(dt)
 	_jail_pin(dt)
 	_seal_tick()
+	_den_tick(dt)
 	if _shake > 0:
 		_shake = maxf(0.0, _shake - dt * 30)
 		cam.offset = Vector2(randf_range(-_shake, _shake), randf_range(-_shake, _shake))
@@ -3325,6 +3393,7 @@ func _cp_restore() -> void:
 		(gate.body as Node).queue_free()
 		for q in gate.cells:
 			dungeon.astar.set_point_solid(q, false)
+		dungeon.bars.clear()
 	player.lv = int(c.lv)
 	player.xp = float(c.xp)
 	player.gold = c.gold

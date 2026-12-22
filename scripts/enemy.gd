@@ -52,7 +52,12 @@ var _nl: NetLerp = null        # 멀티 참가자: 받은 자리를 보낸 시�
 var _prev: Dictionary = {}     # 그림자: 지난번 상태 값 (새로 걸린 상태만 방장에게 보내요)
 const NET_ST := ["stun", "slow", "vuln_t", "mvuln_t", "marked", "ar_down_t"]
 
-var aggro := false
+## 자기 방에서 기다리는 중간보스·막 보스: "mid"·"boss" = 아직 아무도 방에 제대로 안 들어왔어요 (world._den_tick 이 정해요)
+## 그동안은 어그로가 안 끌리고, 밖에서 때려도 안 맞아요 (조준·탄환·용병도 그냥 지나쳐요)
+var rest := ""
+var aggro := false:
+	set(v):
+		aggro = v and rest == ""
 var asleep := false            # 렉 줄이기: 파티원 모두에게서 멀면 재워요 (안 그리고 안 생각해요). world._sleep_tick 이 정해요
 var elite: Array = []   # 엘리트 접두어 id (berserk·vamp·split·iron·volatile·frost)
 var calm_t := 0.0   # 야영지 모닥불: 이 시간 동안은 눈으로 보고 쫓아오지 않아요
@@ -152,6 +157,10 @@ func setup(w: Node, k: String, ep: int, diff: int, act_i: int) -> void:
 ## fixed = 고정 피해: 방어력·표식·치명타·피해 증가를 모두 무시하고 raw 그대로 (지옥불 정령 화염 오라)
 func take_hit(raw: float, magic: bool, src: Node, crit_ok: bool = true, show_crit: bool = false, fixed: bool = false) -> float:
 	if dead or (_bai != null and _bai.hid > 0):
+		return 0.0
+	if rest != "":   # 방 밖에서 친 것
+		if randf() < 0.15:
+			FX.text_at(world.fx_layer, position + Vector2(0, -sprite.top() - 8), "면역", Color(0.8, 0.8, 0.8), 13)
 		return 0.0
 	if hang > 0.0:   # 벽에 붙은 거미를 맞히면 바로 내려와요
 		_hang_go = true
@@ -255,7 +264,7 @@ func _take(d: float, magic: bool, src: Node, crit: bool, fixed: bool) -> float:
 
 ## 멀티 방장: 다른 사람이 준 피해 (방어력 계산은 그 사람 컴퓨터에서 끝났어요)
 func net_hit(d: float) -> void:
-	if dead:
+	if dead or rest != "":
 		return
 	hp -= d
 	aggro = true
@@ -416,6 +425,9 @@ func _physics_process(dt: float) -> void:
 	if proxy:
 		_proxy_tick(dt)
 		return
+	if rest != "":
+		_rest_still()
+		return
 	if key == "iprison":
 		_jail_tick(dt)
 		return
@@ -541,6 +553,33 @@ func _physics_process(dt: float) -> void:
 	velocity = dir * s
 	move_and_slide()
 	sprite.moving = true
+
+
+## 방에서 기다리는 동안: 제자리에 서 있고, 밖에서 건 밀치기·기절·출혈 등은 남지 않아요
+func _rest_still() -> void:
+	velocity = Vector2.ZERO
+	_knock = Vector2.ZERO
+	_push = Vector2.ZERO
+	_wind = 0.0
+	bleed_t = 0.0
+	taunt_t = 0.0
+	for k in ["stun", "slow", "vuln_t", "cmark_t", "mvuln_t", "marked", "ar_down_t"]:
+		set(k, 0.0)
+	sprite.moving = false
+	sprite.attacking = false
+
+
+## 방 안에 싸울 사람이 없어졌어요: 제자리로 돌아가 다시 기다려요 (체력은 그대로). 연막·하늘·돌진 중이면 끝난 뒤에
+func go_rest(k: String, at: Vector2) -> bool:
+	if _bai != null and (_bai.hid > 0 or _bai.dash_t > 0 or _bai.whirl > 0 or _bai.busy > 0 or (_bai.evo != null and _bai.evo.fly > 0)):
+		return false
+	rest = k
+	aggro = false
+	_tgt = null
+	position = at
+	reset_physics_interpolation()
+	_rest_still()
+	return true
 
 
 ## 멀티 그림자: 방장이 보낸 위치로 부드럽게, 새로 건 상태는 방장에게 보내요
@@ -712,9 +751,9 @@ func untargetable() -> bool:
 	return hide_t > 0 or hang > 0.0 or guarded() or (_bai != null and _bai.evo != null and _bai.evo.untargetable())
 
 
-## 대장이 살아 있는 무적 부하: 우리 투사체·스킬이 그냥 지나가요 (대장 앞을 막지 못해요)
+## 대장이 살아 있는 무적 부하와 방에서 기다리는 보스: 우리 투사체·스킬이 그냥 지나가요 (대장 앞을 막지 못해요)
 func guarded() -> bool:
-	return minion and is_instance_valid(leader) and not leader.dead
+	return rest != "" or minion and is_instance_valid(leader) and not leader.dead
 
 
 ## 이 몬스터가 해칠 수 있는 쪽: 플레이어 · 용병 · 다른 사람 그림자

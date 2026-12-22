@@ -10,6 +10,8 @@ extends Node
 ## - 이름 전용 쿠폰: "code" = hash_code("코드|원정대이름"), "who" = hash_name(이름), "lock" = hash_code("코드").
 ##   받는 슬롯의 원정대 이름이 맞아야 등록·받기가 돼요. (이름 확인이 없는 옛 판에서는 code 가 안 맞아서 아예 등록이 안 돼요.
 ##   ⚠ who 를 쓸 때 code 를 비우면 옛 판에서 모두에게 보이는 우편이 돼요. 꼭 셋 다 적어요)
+## - 아이디 한 명에게만 보내는 우편: "to" = hash_id(아이디). 코드를 안 넣어도 그 아이디로 들어오면 바로 보여요.
+##   ⚠ 옛 판에서 모두에게 보이지 않게 "code" 에 아무도 못 맞히는 값(hash_id("only:" + 우편 번호))도 꼭 같이 적어요.
 ## - 받은 기록은 이 컴퓨터(브라우저)에 저장돼요: 우편 하나는 한 기기에서 한 번만.
 ##   아이디로 들어와 있으면 그 아이디의 저장에 적어요: 어느 기기에서든 아이디 하나에 한 번만.
 
@@ -47,6 +49,10 @@ static func hash_code(t: String) -> String:
 
 static func hash_name(n: String) -> String:
 	return ("abyss-name:" + n.strip_edges()).sha256_text()
+
+
+static func hash_id(id: String) -> String:
+	return ("abyss-id:" + id.strip_edges().to_lower()).sha256_text()
 
 
 ## 이 코드(와 원정대 이름)에 맞는 쿠폰. 없으면 빈 Dictionary
@@ -100,6 +106,8 @@ func codes() -> Array:
 func _mine(m: Dictionary) -> bool:
 	if not _live(m):
 		return false
+	if m.has("to"):   # 아이디 한 명에게만 보낸 우편
+		return Meta.who != "" and str(m.to) == hash_id(Meta.who)
 	var ch := str(m.get("code", ""))
 	return ch == "" or codes().has(ch)
 
@@ -123,7 +131,7 @@ func box() -> Array:
 			continue
 		var id := str(m.id)
 		var g = _got_of(id)
-		if g != null and str(m.get("code", "")) != "":   # 받은 쿠폰은 목록에서 숨겨요
+		if g != null and str(m.get("code", "")) != "" and not m.has("to"):   # 받은 쿠폰은 목록에서 숨겨요
 			continue
 		out.append({"id": "gh:" + id, "title": str(m.get("title", "운영자 우편")).substr(0, 60), "body": str(m.get("body", "")).substr(0, 400),
 			"b": maxi(0, int(m.get("b", 0))), "sh": maxi(0, int(m.get("sh", 0))), "cs": maxi(0, int(m.get("cs", 0))),
