@@ -67,7 +67,7 @@ func _enter_tree() -> void:
 
 
 ## 빌드마다 다른 새 SD 그림: 영웅 → {빌드: data/h2meta.json 의 이름} (없는 빌드는 영웅 기본 v2)
-const V2_BUILD := {"glad": {"great": "gladg"}}
+const V2_BUILD := {"glad": {"great": "gladg"}, "gun": {"cannon": "gunh"}}
 var _v2: Dictionary = {}
 func setup(h: String, b := "") -> void:
 	hero = h
