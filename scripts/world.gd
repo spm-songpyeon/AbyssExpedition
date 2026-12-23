@@ -81,6 +81,8 @@ var _amove := false            # A 를 눌러 공격 이동 클릭을 기다리�
 var _no_hold := false          # 공격 이동 클릭 뒤: 버튼을 뗄 때까지 누르고 있기 이동 안 함
 var _keys_msg_t := 0.0   # 방향키 조작 중 클릭 안내 (너무 자주 안 뜨게)
 var _shake := 0.0
+var _rd := 0.0
+static var WEB := OS.has_feature("web")
 var _seen_t := 0.0
 var _enemy_list: Array = []
 var corpses: Array = []   # 최근에 죽은 몬스터 [{k, pos, t}] (부활의 사제)
@@ -431,12 +433,9 @@ const FIELD_PROPS := {
 
 
 func _build_field_floor() -> void:
-	var d := field.a.duplicate()
-	for k in d.size():
-		if d[k] != 0:
-			d[k] = 255
+	var d := field.fd   # 바닥 255 · 벽 0 (field.gd 9단계에서 미리 만들어 둬요)
 	var lv: ImageTexture = null
-	if not field.hz.is_empty():   # 높은 단: 절벽·가장자리도 바닥으로 두고 (키 큰 벽이 안 그려지게) 그 위에 셰이더가 절벽·계단을 그려요
+	if not field.hz.is_empty():   # 높은 단: 셰이더가 절벽·계단을 그릴 때 쓰는 그림
 		# R = 종류 + 층 × 8 · G = 높이 (2px 눈금) · B = 절벽은 위에서 몇 번째 줄, 바닥은 그늘 진하기. 언덕 둘레만 채워요
 		var g := PackedByteArray()
 		g.resize(d.size() * 3)
@@ -446,21 +445,16 @@ func _build_field_floor() -> void:
 			for j in range(maxi(0, t.j0 * Field.TS - 4), mini(field.ch, (t.j0 + t.h + t.z) * Field.TS + 24)):
 				for i in range(maxi(0, t.i0 * Field.TS - 6), mini(field.cw, (t.i0 + t.w) * Field.TS + 24)):
 					var k: int = j * field.cw + i
-					var kd: int = field.hk[k]
-					if kd != 0:
-						d[k] = 255
-					g[k * 3] = kd + int(field.hz[k] * Field.HU / 48.0 + 0.01) * 8
+					g[k * 3] = field.hk[k] + int(field.hz[k] * Field.HU / 48.0 + 0.01) * 8
 					g[k * 3 + 1] = field.hz[k]
 					g[k * 3 + 2] = field.hb[k]
 		lv = ImageTexture.create_from_image(Image.create_from_data(field.cw, field.ch, false, Image.FORMAT_RGB8, g))
-	if field.decor == "ice":
-		_mark_holes(d)
 	var hm: ImageTexture = null
 	if field.decor == "ice":   # 크레바스만 흰색 → 셰이더가 부드럽게 읽어 테두리를 매끈하게
 		var h := PackedByteArray()
 		h.resize(d.size())
-		for k in d.size():
-			h[k] = 255 if d[k] == 128 else 0
+		for k in field.hole_k:
+			h[k] = 255
 		hm = ImageTexture.create_from_image(Image.create_from_data(field.cw, field.ch, false, Image.FORMAT_R8, h))
 	var mask := Image.create_from_data(field.cw, field.ch, false, Image.FORMAT_R8, d)
 	var spr := Sprite2D.new()
@@ -477,8 +471,8 @@ func _build_field_floor() -> void:
 	if lv:
 		mat.set_shader_parameter("lvl", lv)
 		mat.set_shader_parameter("has_lvl", 1.0)
-	if FIELD_SKIN.get(field.decor, {}).get("ceil_dark", 0.0) > 0.0:
-		mat.set_shader_parameter("cdist", _ceil_dist(d, int(FIELD_SKIN[field.decor].get("wallh", 64.0))))
+	if not field.cd.is_empty():   # 벽 앞면에서 떨어진 거리 → 벽 윗면 띠와 천장 그림자
+		mat.set_shader_parameter("cdist", ImageTexture.create_from_image(Image.create_from_data(field.cw, field.ch, false, Image.FORMAT_R8, field.cd)))
 	var skin: Dictionary = FIELD_SKIN.get(field.decor, {})
 	for k in skin:
 		var v = skin[k]
@@ -492,78 +486,6 @@ func _build_field_floor() -> void:
 		mat.set_shader_parameter("carpet_v", 1.0 if cr.size.y > cr.size.x else 0.0)
 	spr.material = mat
 	floor_layer.add_child(spr)
-
-
-## 바닥·벽 앞면에서 떨어진 거리 (가로세로 10, 대각 14, 최대 255) → 셰이더가 벽 윗면 띠와 천장 그림자를 그려요
-func _ceil_dist(d: PackedByteArray, wallh: int) -> ImageTexture:
-	var W := field.cw
-	var H := field.ch
-	var N := wallh / Field.FC
-	var D := PackedInt32Array()
-	D.resize(W * H)
-	D.fill(255)
-	for i in W:
-		var run := 999
-		for j in range(H - 1, -1, -1):
-			var k := j * W + i
-			run = 0 if d[k] != 0 else run + 1
-			if run <= N:
-				D[k] = 0
-	for j in H:
-		for i in W:
-			var k := j * W + i
-			var v := D[k]
-			if v == 0:
-				continue
-			if i > 0: v = mini(v, D[k - 1] + 10)
-			if j > 0:
-				v = mini(v, D[k - W] + 10)
-				if i > 0: v = mini(v, D[k - W - 1] + 14)
-				if i < W - 1: v = mini(v, D[k - W + 1] + 14)
-			D[k] = v
-	for j in range(H - 1, -1, -1):
-		for i in range(W - 1, -1, -1):
-			var k := j * W + i
-			var v := D[k]
-			if v == 0:
-				continue
-			if i < W - 1: v = mini(v, D[k + 1] + 10)
-			if j < H - 1:
-				v = mini(v, D[k + W] + 10)
-				if i < W - 1: v = mini(v, D[k + W + 1] + 14)
-				if i > 0: v = mini(v, D[k + W - 1] + 14)
-			D[k] = v
-	var b := PackedByteArray()
-	b.resize(W * H)
-	for k in W * H:
-		b[k] = mini(D[k], 255)
-	return ImageTexture.create_from_image(Image.create_from_data(W, H, false, Image.FORMAT_R8, b))
-
-
-## 방 안 구멍(field.gd rm.holes)을 마스크에 128로 표시 → 셰이더가 5막 크레바스로 그려요 (벽 칸만)
-func _mark_holes(d: PackedByteArray) -> void:
-	var F := Field.FC
-	for rm in field.rooms:
-		for hh in rm.get("holes", []):
-			var r0: Rect2
-			if hh.get("rect", false):
-				r0 = Rect2(hh.x, hh.y, hh.w, hh.h)
-			else:
-				r0 = Rect2(hh.x - hh.r * 1.3, hh.y - hh.r * 1.1, hh.r * 2.6, hh.r * 2.2)
-			for j in range(maxi(0, floori((r0.position.y - field.y0) / F)), mini(field.ch, ceili((r0.end.y - field.y0) / F) + 1)):
-				for i in range(maxi(0, floori((r0.position.x - field.x0) / F)), mini(field.cw, ceili((r0.end.x - field.x0) / F) + 1)):
-					var k := j * field.cw + i
-					if d[k] != 0:
-						continue
-					var x := field.x0 + i * F + F / 2.0
-					var y := field.y0 + j * F + F / 2.0
-					var inside := false
-					if hh.get("rect", false):
-						inside = r0.has_point(Vector2(x, y))
-					else:
-						inside = Vector2(x - hh.x, (y - hh.y) * 1.2).length() < hh.r * 1.25
-					if inside:
-						d[k] = 128
 
 
 ## 2막 보스 방 융단: 보스 방 입구에서 가운데(왕좌)까지, Field 좌표
@@ -1047,16 +969,20 @@ func _sleep_tick(dt: float) -> void:
 			ps.append(o.position)
 	var w2 := wake * wake
 	var c2 := chase * chase
+	var fight := false
 	for e in _enemy_list:
 		if not is_instance_valid(e) or e.dead:
 			continue
 		if e.boss != "":
 			e.set_asleep(false)
+			fight = fight or e.aggro
 			continue
 		var d2 := INF
 		for q in ps:
 			d2 = minf(d2, e.position.distance_squared_to(q))
 		e.set_asleep(not (d2 < w2 or (e.aggro and d2 < c2)))
+		fight = fight or (e.aggro and d2 < w2)
+	Game.busy = fight and not in_town
 
 
 func on_enemy_dead(e: Enemy) -> void:
@@ -1957,6 +1883,7 @@ func net_edie(nid: int) -> void:
 		return
 	e.dead = true
 	FX.burst(fx_layer, e.position, e.sprite.col.lightened(0.2), 18, 190)
+	e.sprite.fall(e.get_parent())
 	on_enemy_dead(e)
 	e.queue_free()
 
@@ -2379,8 +2306,11 @@ func _process(dt: float) -> void:
 		_want_smith = false
 		player.path = PackedVector2Array()
 		_smith_open()
-	queue_redraw()
-	_labels.queue_redraw()
+	_rd += dt
+	if not WEB or _rd >= 0.03:   # 웹판은 초당 30번이면 충분해요 (이름표·바닥 빛)
+		_rd = 0.0
+		queue_redraw()
+		_labels.queue_redraw()
 	if in_town:
 		_decor.queue_redraw()
 

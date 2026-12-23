@@ -1279,7 +1279,7 @@ func _code_dlg(i: int, out: bool) -> void:
 	root.get_child(0).add_theme_stylebox_override("panel", psb)
 	var body: VBoxContainer = root.get_meta("body")
 	body.add_child(_label("이 코드를 복사해서 다른 곳(exe ↔ 웹판)의 저장 슬롯 화면에서 '저장 코드로 불러오기'에 붙여 넣으면 이 슬롯이 그대로 옮겨져요." if out
-		else "다른 곳에서 복사한 저장 코드를 아래 칸에 붙여 넣어 주세요 (Ctrl+V). 불러오면 이 슬롯의 기록은 코드 내용으로 바뀌어요.", 14, DIM, false, font_r))
+		else "다른 곳에서 복사한 저장 코드를 아래 칸에 붙여 넣어 주세요. 불러오면 이 슬롯의 기록은 코드 내용으로 바뀌어요.", 14, DIM, false, font_r))
 	body.get_child(-1).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var te := TextEdit.new()
 	te.custom_minimum_size = Vector2(780, 170)
@@ -1308,11 +1308,12 @@ func _code_dlg(i: int, out: bool) -> void:
 			_clip_set(te.text)
 			msg.text = "복사했어요." if OS.has_feature("web") else "복사했어요. 안 되면 칸을 눌러 Ctrl+A, Ctrl+C 로 복사해 주세요."))
 	else:
-		te.placeholder_text = "AE1- 로 시작하는 저장 코드를 여기에 붙여 넣어요"
+		te.placeholder_text = "여기를 누르면 붙여넣기 창이 열려요 (AE1- 로 시작하는 저장 코드)" if OS.has_feature("web") else "AE1- 로 시작하는 저장 코드를 여기에 붙여 넣어요"
 		if not OS.has_feature("web"):
 			row.add_child(_small_btn("클립보드에서 붙여넣기", func(): te.text = DisplayServer.clipboard_get()))
 		else:
-			row.add_child(_small_btn("붙여넣기", func(): _web_paste(te, msg)))
+			row.add_child(_big(_small_btn("붙여넣기", func(): _web_paste(te, msg))))
+			web_paste_tap(te, msg, "붙여 넣었어요. '이 슬롯에 불러오기'를 눌러 주세요.")
 		var armed := [false]
 		var go := _small_btn("이 슬롯에 불러오기", func(): pass)
 		go.add_theme_color_override("font_color", GOLD)
@@ -1332,10 +1333,19 @@ func _code_dlg(i: int, out: bool) -> void:
 			_slot_msg.text = "슬롯 %d에 저장 코드를 불러왔어요" % (i + 1)
 			_fill_slots())
 		row.add_child(go)
-		te.grab_focus.call_deferred()
+		if not OS.has_feature("web"):
+			te.grab_focus.call_deferred()
 	row.add_child(_small_btn("닫기", func():
 		_cdlg.queue_free()
 		_cdlg = null))
+
+
+## 휴대폰 손가락으로 누르기 쉽게 큰 단추
+func _big(b: Button) -> Button:
+	b.custom_minimum_size = Vector2(200, 46)
+	b.add_theme_font_size_override("font_size", 18)
+	b.add_theme_color_override("font_color", GOLD)
+	return b
 
 
 ## 웹판은 iframe 안이라 막힐 수 있어서 옛 방식(execCommand)도 같이 써요
@@ -1346,19 +1356,35 @@ func _clip_set(t: String) -> void:
 		JavaScriptBridge.eval(_COPY_JS % JSON.stringify(t), true)
 
 
-## 웹판(휴대폰 포함) 붙여넣기: 브라우저 클립보드를 읽고, 막히면 길게 눌러 붙여 넣는 칸을 띄워요
-const _PASTE_JS := """(function(){window.__abyssPaste=null;
-function box(){var o=document.createElement('div');o.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center';
-var p=document.createElement('div');p.style.cssText='background:#1a1510;border:2px solid #8c7350;border-radius:8px;padding:16px;width:min(560px,92vw);font:15px sans-serif;color:#eee';
-p.innerHTML='<div style="color:#f2c24f;font-size:18px;margin-bottom:8px">저장 코드 붙여넣기</div><div style="margin-bottom:8px;color:#ccc">아래 칸을 길게 눌러 \\'붙여넣기\\'를 고른 뒤 확인을 눌러 주세요.</div>';
-var t=document.createElement('textarea');t.style.cssText='width:100%;height:140px;box-sizing:border-box;background:#0a0908;color:#eee;border:1px solid #8c7350;font-size:14px';
-var r=document.createElement('div');r.style.cssText='display:flex;gap:10px;margin-top:10px;justify-content:flex-end';
-function bt(n,f){var b=document.createElement('button');b.textContent=n;b.style.cssText='padding:10px 18px;font-size:16px;background:#2a2219;color:#f2c24f;border:1px solid #8c7350;border-radius:6px';b.onclick=f;r.appendChild(b);}
-function end(v){window.__abyssPaste=v;o.remove();var c=document.querySelector('canvas');if(c)c.focus();}
-bt('취소',function(){end('');});bt('확인',function(){end(t.value);});
-['pointerdown','pointerup','mousedown','mouseup','touchstart','touchend','touchmove','click','wheel','keydown','keyup','keypress'].forEach(function(n){o.addEventListener(n,function(e){e.stopPropagation();});});
-p.appendChild(t);p.appendChild(r);o.appendChild(p);document.body.appendChild(o);setTimeout(function(){t.focus();},50);}
-try{navigator.clipboard.readText().then(function(v){if(v&&v.indexOf('AE1-')>=0)window.__abyssPaste=v;else box();}).catch(box);}catch(e){box();}})()"""
+## 웹판(휴대폰 포함) 붙여넣기: 진짜 글칸이 있는 창을 바로 띄워요 (게임 속 칸은 그림이라 길게 눌러도 붙여넣기 메뉴가 안 떠요).
+##  · 창 안의 큰 '붙여넣기' 단추: 브라우저 클립보드를 읽어요 (진짜 단추를 눌러야 허락돼요)
+##  · 칸을 길게 눌러 붙여 넣으면 확인을 누르지 않아도 바로 들어가요
+##  · 자판이 올라와도 가려지지 않게 창과 단추는 화면 위쪽에
+const _PASTE_JS := """(function(){window.__abyssPaste=null;var fin=false;
+var o=document.createElement('div');o.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.75);display:flex;align-items:flex-start;justify-content:center;padding-top:10px;box-sizing:border-box';
+var p=document.createElement('div');p.style.cssText='background:#1a1510;border:2px solid #8c7350;border-radius:8px;padding:12px;width:min(600px,94vw);box-sizing:border-box;font:15px sans-serif;color:#eee';
+var r=document.createElement('div');r.style.cssText='display:flex;gap:8px;margin-bottom:8px;align-items:center';
+var t=document.createElement('textarea');t.placeholder='여기를 길게 눌러 붙여넣기 (AE1- 로 시작하는 저장 코드)';t.style.cssText='width:100%;height:min(120px,26vh);box-sizing:border-box;background:#0a0908;color:#eee;border:2px solid #f2c24f;border-radius:6px;padding:8px;font-size:16px;-webkit-user-select:text;user-select:text';
+var m=document.createElement('div');m.style.cssText='margin-top:6px;color:#ccc;font-size:14px';m.textContent='노란 붙여넣기 단추를 누르거나, 칸을 길게 눌러 붙여 넣으세요. 붙여 넣으면 바로 들어가요.';
+function bt(n,f,big){var b=document.createElement('button');b.type='button';b.textContent=n;b.style.cssText='height:46px;font-size:16px;border-radius:6px;border:1px solid #8c7350;'+(big?'flex:1;background:#f2c24f;color:#1a1510;font-weight:bold':'padding:0 14px;background:#2a2219;color:#f2c24f');b.onclick=f;r.appendChild(b);}
+function end(v){if(fin)return;fin=true;window.__abyssPaste=v;o.remove();var c=document.querySelector('canvas');if(c)c.focus();}
+function look(){var v=t.value.trim();if(v.indexOf('AE1-')>=0&&v.length>60)setTimeout(function(){end(t.value);},120);}
+function read(say){try{navigator.clipboard.readText().then(function(v){if(v&&v.indexOf('AE1-')>=0)end(v);else if(say)m.textContent=v?'복사한 글이 저장 코드(AE1-…)가 아니에요. 저장 코드를 다시 복사해 주세요.':'복사한 글이 없어요. 저장 코드를 먼저 복사해 주세요.';}).catch(function(){if(say){m.textContent='브라우저가 막았어요. 위 칸을 길게 눌러 붙여넣기를 골라 주세요.';t.focus();}});}catch(e){if(say){m.textContent='위 칸을 길게 눌러 붙여넣기를 골라 주세요.';t.focus();}}}
+bt('붙여넣기',function(){read(true);},true);bt('확인',function(){end(t.value);});bt('취소',function(){end('');});
+['pointerdown','pointerup','mousedown','mouseup','touchstart','touchend','touchmove','click','wheel','keydown','keyup','keypress','contextmenu'].forEach(function(n){o.addEventListener(n,function(e){e.stopPropagation();});});
+t.addEventListener('input',look);t.addEventListener('paste',function(){setTimeout(look,30);});
+p.appendChild(r);p.appendChild(t);p.appendChild(m);o.appendChild(p);document.body.appendChild(o);
+if(!('ontouchstart' in window))setTimeout(function(){t.focus();},50);read(false);})()"""
+
+
+## 웹판: 게임 속 코드 칸을 눌러도 붙여넣기 창이 뜨게 (휴대폰에서 단추를 찾지 않아도 되게)
+func web_paste_tap(te: TextEdit, msg: Label, done: String) -> void:
+	if not OS.has_feature("web"):
+		return
+	te.gui_input.connect(func(ev: InputEvent):
+		if ev is InputEventMouseButton and ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed and te.text == "":
+			te.accept_event()
+			_web_paste(te, msg, done))
 
 
 func _web_paste(te: TextEdit, msg: Label, done := "붙여 넣었어요. '이 슬롯에 불러오기'를 눌러 주세요.") -> void:
@@ -1380,15 +1406,18 @@ func _web_paste(te: TextEdit, msg: Label, done := "붙여 넣었어요. '이 슬
 
 
 ## 웹판 복사: 코드가 선택된 칸을 띄우고 바로 복사해요. 막힌 브라우저(휴대폰·iframe)는 그 칸을 길게 눌러 복사하면 돼요
-const _COPY_JS := """(function(v){var o=document.createElement('div');o.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.7);display:flex;align-items:center;justify-content:center';
-['pointerdown','pointerup','mousedown','mouseup','touchstart','touchend','touchmove','click','wheel','keydown','keyup','keypress'].forEach(function(n){o.addEventListener(n,function(e){e.stopPropagation();});});
-var p=document.createElement('div');p.style.cssText='background:#1a1510;border:2px solid #8c7350;border-radius:8px;padding:16px;width:min(560px,92vw);font:15px sans-serif;color:#eee';
+const _COPY_JS := """(function(v){var o=document.createElement('div');o.style.cssText='position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.75);display:flex;align-items:flex-start;padding-top:10px;box-sizing:border-box;justify-content:center';
+['pointerdown','pointerup','mousedown','mouseup','touchstart','touchend','touchmove','click','wheel','keydown','keyup','keypress','contextmenu'].forEach(function(n){o.addEventListener(n,function(e){e.stopPropagation();});});
+var p=document.createElement('div');p.style.cssText='background:#1a1510;border:2px solid #8c7350;border-radius:8px;padding:12px;width:min(600px,94vw);box-sizing:border-box;font:15px sans-serif;color:#eee';
 var h=document.createElement('div');h.style.cssText='color:#f2c24f;font-size:18px;margin-bottom:8px';h.textContent='저장 코드 복사';
 var m=document.createElement('div');m.style.cssText='margin-bottom:8px;color:#ccc';
-var t=document.createElement('textarea');t.readOnly=true;t.value=v;t.style.cssText='width:100%%;height:140px;box-sizing:border-box;background:#0a0908;color:#eee;border:1px solid #8c7350;font-size:14px';
-var b=document.createElement('button');b.textContent='닫기';b.style.cssText='margin-top:10px;float:right;padding:10px 18px;font-size:16px;background:#2a2219;color:#f2c24f;border:1px solid #8c7350;border-radius:6px';
+var t=document.createElement('textarea');t.readOnly=true;t.value=v;t.style.cssText='width:100%%;height:min(140px,30vh);box-sizing:border-box;background:#0a0908;color:#eee;border:1px solid #8c7350;font-size:14px;-webkit-user-select:text;user-select:text';
+var w=document.createElement('div');w.style.cssText='display:flex;gap:8px;margin:0 0 8px';
+var g=document.createElement('button');g.textContent='복사하기';g.style.cssText='flex:1;height:46px;font-size:16px;font-weight:bold;background:#f2c24f;color:#1a1510;border:1px solid #8c7350;border-radius:6px';
+g.onclick=function(){t.focus();t.select();t.setSelectionRange(0,v.length);var k=false;try{k=document.execCommand('copy');}catch(e){}if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(v).then(function(){say(true);}).catch(function(){say(k);});else say(k);};
+var b=document.createElement('button');b.textContent='닫기';b.style.cssText='padding:0 18px;height:46px;font-size:16px;background:#2a2219;color:#f2c24f;border:1px solid #8c7350;border-radius:6px';w.appendChild(g);w.appendChild(b);
 b.onclick=function(){o.remove();var c=document.querySelector('canvas');if(c)c.focus();};
-p.appendChild(h);p.appendChild(m);p.appendChild(t);p.appendChild(b);o.appendChild(p);document.body.appendChild(o);
+p.appendChild(h);p.appendChild(w);p.appendChild(m);p.appendChild(t);o.appendChild(p);document.body.appendChild(o);
 t.focus();t.select();t.setSelectionRange(0,v.length);var ok=false;try{ok=document.execCommand('copy');}catch(e){}
 function say(k){m.textContent=k?'복사됐어요. 다른 곳의 저장 슬롯 화면에서 붙여 넣으세요.':'자동 복사가 막혔어요. 아래 칸을 길게 눌러 전체 선택 → 복사 해 주세요.';}
 say(ok);if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(v).then(function(){say(true);}).catch(function(){});}

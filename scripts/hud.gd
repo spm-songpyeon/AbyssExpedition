@@ -287,6 +287,10 @@ func _big_map() -> void:
 	_txt_c(Vector2(area.get_center().x, area.end.y - 10), "노랑 나 · 파랑 동료 · 금색 마름모 축복 제단 · 하늘 마름모 스킬 강화 제단 · 네모 보물상자 · 주황 모닥불     (M·누르기: 닫기)", 12, Color(0.75, 0.7, 0.62), font_r)
 
 
+var _rd := 0.0
+static var WEB := OS.has_feature("web")
+
+
 func _process(dt: float) -> void:
 	_ft.append(dt)
 	if _ft.size() > 120:
@@ -296,7 +300,10 @@ func _process(dt: float) -> void:
 	_logs = _logs.filter(func(l): return l[2] > 0)
 	_banner[2] = maxf(0.0, _banner[2] - dt)
 	_tip_tick()
-	canvas.queue_redraw()
+	_rd += dt
+	if not WEB or _rd >= 0.03:   # 웹판은 초당 30번만 다시 그려요 (글자·칸 그리기가 무거워요)
+		_rd = 0.0
+		canvas.queue_redraw()
 
 
 func log_msg(s: String, c: Color) -> void:
@@ -341,10 +348,27 @@ func _mini_rect() -> Rect2:
 
 # ------------------------------------------------------------------ 그리기
 func _txt(p: Vector2, s: String, sz: int, c: Color, f: Font = null, outline := true) -> void:
-	var ff := f if f else font
-	if outline:
-		canvas.draw_string_outline(ff, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, 4, Color(0, 0, 0, 0.75 * c.a))
-	canvas.draw_string(ff, p, s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, c)
+	var k := sz if f == null or f == font else sz + 1000
+	if not _tq.has(k):
+		_tq[k] = []
+	_tq[k].append([p, s, c, outline])
+
+
+## 글씨는 모아 뒀다가 같은 크기끼리 한꺼번에 그려요: 테두리와 글자를 번갈아 그리면 그래픽 카드에 보내는 횟수가 몇 배로 늘어요
+var _tq := {}   # 글씨 크기(가는 글씨는 +1000) → [[자리, 글, 색, 테두리], ...]
+func _txt_flush() -> void:
+	for k: int in _tq:
+		var l: Array = _tq[k]
+		if l.is_empty():
+			continue
+		var ff := font_r if k >= 1000 else font
+		var sz := k % 1000
+		for t in l:
+			if t[3]:
+				canvas.draw_string_outline(ff, t[0], t[1], HORIZONTAL_ALIGNMENT_LEFT, -1, sz, 4, Color(0, 0, 0, 0.75 * t[2].a))
+		for t in l:
+			canvas.draw_string(ff, t[0], t[1], HORIZONTAL_ALIGNMENT_LEFT, -1, sz, t[2])
+		l.clear()
 
 
 func _txt_c(p: Vector2, s: String, sz: int, c: Color, f: Font = null) -> void:
@@ -432,7 +456,9 @@ func _on_draw() -> void:
 		var a := clampf(_banner[2] / 0.6, 0, 1) * clampf((3.2 - _banner[2]) / 0.3, 0, 1)
 		_txt_c(Vector2(s.x / 2, s.y * 0.36), _banner[0], 46, Color(GOLD, a))
 		_txt_c(Vector2(s.x / 2, s.y * 0.36 + 34), _banner[1], 16, Color(0.9, 0.85, 0.75, a), font_r)
-	_big_map()
+	_txt_flush()
+	_big_map()   # 큰 지도는 글씨까지 다 덮어요
+	_txt_flush()
 
 
 func _pill(pos: Vector2, s: String, c: Color, w := 96.0) -> void:
@@ -882,9 +908,10 @@ func _bottom_bar(p: Player) -> void:
 		else:
 			var col := Color(0.85, 0.7, 0.45) if i < 4 else (Color(0.5, 0.9, 0.6) if i < 6 else Color(0.9, 0.5, 0.5))
 			canvas.draw_rect(Rect2(cr.position + Vector2(4, 4), Vector2(48, 36)), Color(col, 0.22 if not locked else 0.06))
-		_txt(cr.position + Vector2(6, 18), keys[i], 14, Color.WHITE if not locked else Color(0.5, 0.5, 0.5))
+		var dk := 0.45 if cdv > cdmax * 0.28 else 1.0   # 재사용 대기 그늘에 덮인 글씨
+		_txt(cr.position + Vector2(6, 18), keys[i], 14, (Color.WHITE if not locked else Color(0.5, 0.5, 0.5)).darkened(1.0 - dk))
 		if extra != "":
-			_txt(cr.position + Vector2(52 - font.get_string_size(extra, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x, 18), extra, 12, GOLD)
+			_txt(cr.position + Vector2(52 - font.get_string_size(extra, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x, 18), extra, 12, GOLD.darkened(1.0 - dk))
 		_txt_c(cr.position + Vector2(28, 61), _short(nm), 10, Color(0.85, 0.82, 0.75) if not locked else Color(0.45, 0.45, 0.45), font_r)
 		if cdv > 0:
 			canvas.draw_rect(Rect2(cr.position, Vector2(cr.size.x, cr.size.y * cdv / cdmax)), Color(0, 0, 0, 0.6))

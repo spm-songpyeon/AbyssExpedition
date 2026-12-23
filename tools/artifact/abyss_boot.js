@@ -3,6 +3,19 @@
 // 그래서 엔진(index.wasm)·게임 묶음(index.pck)은 압축한 뒤 base64 글자로 바꿔 data/*.txt 조각으로 올리고, 여기서 다시 붙여 풀어요.
 // 조각 수는 data/manifest.json 에 적혀 있어요.
 // 배경음악은 bgm/<이름>.txt (mp3 를 base64 글자로) 로 따로 올려요: 게임이 abyssFetchB64 로 하나씩 받아 가요.
+// 그리는 픽셀 수 제한: 요즘 휴대폰은 화면이 아주 촘촘해서(가로 2500 이상) 그대로 그리면 컴퓨터보다 3배 넘게 그려요.
+// 휴대폰·태블릿은 약 110만, 컴퓨터는 약 210만(1080p) 픽셀까지만 그리고 화면에 맞게 늘려요. 게임이 보여 주는 넓이는 그대로예요
+(function () {
+	try {
+		const d = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+		const real = d && d.get ? function () { return d.get.call(window) || 1; } : (function (v) { return function () { return v; }; })(window.devicePixelRatio || 1);
+		const phone = navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches;
+		const MAX = phone ? 1.1e6 : 2.1e6;
+		Object.defineProperty(window, 'devicePixelRatio', { configurable: true, get: function () {
+			return Math.min(real(), Math.sqrt(MAX / Math.max(1, window.innerWidth * window.innerHeight)));
+		} });
+	} catch (_) {}
+})();
 (function () {
 	'use strict';
 	const realFetch = window.fetch.bind(window);

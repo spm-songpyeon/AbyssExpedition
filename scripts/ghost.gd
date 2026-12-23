@@ -31,6 +31,7 @@ func setup(w: Node, id: int, h: String, name_s: String, b := "") -> void:
 	hero = h
 	nm = name_s
 	sprite = HeroSprite.new()
+	sprite.remote = true
 	sprite.setup(h, b)
 	add_child(sprite)
 	ice = IceBox.new()

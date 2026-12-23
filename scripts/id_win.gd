@@ -149,7 +149,7 @@ func _build_code(id: String) -> void:
 	_code = TextEdit.new()
 	_code.custom_minimum_size = Vector2(W, 62)
 	_code.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
-	_code.placeholder_text = "AE1- 로 시작하는 저장 코드"
+	_code.placeholder_text = "여기를 누르면 붙여넣기 창이 열려요 (AE1- 로 시작하는 저장 코드)" if OS.has_feature("web") else "AE1- 로 시작하는 저장 코드"
 	_code.add_theme_font_size_override("font_size", 13)
 	_code.add_theme_font_override("font", menu.font_r)
 	var sb := StyleBoxFlat.new()
@@ -168,6 +168,9 @@ func _build_code(id: String) -> void:
 			menu._web_paste(_code, _msg, "")
 		else:
 			_code.text = DisplayServer.clipboard_get())
+	if OS.has_feature("web"):
+		menu._big(pb)
+		menu.web_paste_tap.call_deferred(_code, info, "")
 	h.add_child(pb)
 	h.add_child(info)
 	body.add_child(h)

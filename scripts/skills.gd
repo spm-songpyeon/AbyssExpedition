@@ -485,7 +485,11 @@ func cast(i: int, aim: Vector2) -> void:
 				_mul = keep
 			spin.call()
 			for n in _glad_more():   # 핵심 룬 투기장의 함성: 0.4초마다 한 번 더
-				later(0.4 * (n + 1), spin)
+				later(0.4 * (n + 1), func():
+					if not p.dead:
+						p.sprite.play_skill(0, true)
+						Net.anim(1, 0)
+					spin.call())
 		"glad_iron":
 			p.buff["iron"] = 3.0 + V("gl_wd")
 			FX.ring(w.fx_layer, p.position, 50, Color(0.75, 0.8, 0.9), 0.5)
@@ -502,11 +506,14 @@ func cast(i: int, aim: Vector2) -> void:
 						e.stun = maxf(e.stun, 1.0)})
 		"glad_slam":
 			var wind := 0.45 * (1.0 - V("gl_rw") / 100.0)
+			p.sprite.slam = wind
 			FX.ring(w.fx_layer, p.position, 320, Color(1, 0.6, 0.3, 0.5), wind)
 			later(wind, func():
 				SheetFX.area(w.fx_layer, "glad_slam", p.position, 320.0, 0.6, true, 0.85)
+				p.heavy = true
 				for e in aoe(p.position, 320, d, false, Color(1, 0.6, 0.3)):
 					e.stun = maxf(e.stun, 1.0)
+				p.heavy = false
 				FX.burst(w.fx_layer, p.position, Color(0.6, 0.45, 0.3), 30, 260)
 				w.shake(8))
 		# ------------------------------------------------ 검투사 · 쌍검
@@ -1691,7 +1698,7 @@ func _dance(n: int, gap: float, r: float, d: float, splash := 0.0) -> void:
 			teleport(e.position + side)
 			p.face = (e.position - p.position).angle()
 			p.sprite.face = p.face
-			p.sprite.play_attack(0.15)
+			p.sprite.play_air(s % 3 if splash > 0 else 0, 0.18 if splash > 0 else 0.13)
 			var keep := _mul
 			_mul = m
 			if splash > 0:

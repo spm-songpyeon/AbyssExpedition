@@ -122,11 +122,7 @@ func make_field(f: Field, seed_v: int) -> void:
 	grid.fill(0)
 	for y in h:
 		for x in w:
-			var n := 0
-			for j in sub:
-				for i in sub:
-					n += f.at(x * sub + i, y * sub + j)
-			if n >= sub * sub - 4:             # 거의 다 바닥인 칸만 길찾기에 써요 (벽에 안 붙게)
+			if f._tile_n(f.a, x, y) >= sub * sub - 4:             # 거의 다 바닥인 칸만 길찾기에 써요 (벽에 안 붙게)
 				grid[y * w + x] = 1
 	rooms.clear()
 	for rm in f.rooms:

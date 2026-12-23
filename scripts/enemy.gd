@@ -239,9 +239,13 @@ func _take(d: float, magic: bool, src: Node, crit: bool, fixed: bool) -> float:
 	if proxy:   # 멀티 그림자: 숫자는 바로 보이고, 실제 체력은 방장이 깎아요
 		Net.edmg(nid, d)
 	hp -= d
-	sprite.hurt = 0.12
-	if src is Node2D and is_instance_valid(src) and not proxy and not dummy and d > 0.0:
-		_hit_push(position - (src as Node2D).position, crit)
+	var from := position - (src as Node2D).position if src is Node2D and is_instance_valid(src) else Vector2.ZERO
+	var heavy: bool = crit or (src is Player and src.heavy)   # 치명타 · 대검 3타 · 대검 R
+	sprite.hit(from, heavy, src == null or str(world.get("dmg_tag")) == "bleed")
+	if heavy and src is Player and src.is_melee():   # 히트스탑: 때린 사람 그림도 잠깐 멈춤
+		src.sprite.hitstop(0.09 if src.heavy else 0.06)
+	if from != Vector2.ZERO and not proxy and not dummy and d > 0.0:
+		_hit_push(from, crit)
 	if src != null:   # 피격음 (피해를 준 쪽이 없는 독·불 틱은 소리 없이): 치명타 / 큰 몹·보스 / 보통
 		Sfx.play("hit_crit" if crit else ("hit_big" if boss != "" or radius >= 40.0 else "hit"), position)
 	aggro = true
@@ -268,7 +272,7 @@ func net_hit(d: float) -> void:
 		return
 	hp -= d
 	aggro = true
-	sprite.hurt = 0.12
+	sprite.hit(Vector2.ZERO, false)
 	if hp <= 0:
 		_die(null)
 
@@ -348,6 +352,7 @@ func _die(src: Node) -> void:
 	Net.mute += 1   # 죽는 그림은 각자 그려요
 	FX.burst(world.fx_layer, position, sprite.col.lightened(0.2), 18, 190)
 	Net.mute -= 1
+	sprite.fall(get_parent())
 	if Net.online and Net.is_host and nid >= 0:
 		Net.edie(world, nid)
 	world.on_enemy_dead(self)
@@ -763,6 +768,7 @@ func set_asleep(v: bool) -> void:
 		return
 	asleep = v
 	visible = not v
+	sprite.set_process(not v)
 	if not proxy:
 		set_physics_process(not v)
 		if not v:
@@ -840,7 +846,7 @@ func _special(dt: float, p: Node2D) -> bool:
 			_fuse -= dt
 			velocity = Vector2.ZERO
 			sprite.moving = false
-			sprite.hurt = 0.05 if fmod(_fuse, 0.16) < 0.08 else 0.0
+			sprite.blink = fmod(_fuse, 0.16) < 0.08
 			if _fuse <= 0:
 				var br := float(def.bomb.r)
 				FX.burst(world.fx_layer, position, Color(1, 0.6, 0.25), 30, 260)
@@ -1122,7 +1128,7 @@ func _elite_guard(raw: float, src: Node) -> float:
 func _elite_tick(dt: float, p: Node2D) -> bool:
 	if _undy_t > 0:   # 불사의: 버티는 중
 		_undy_t -= dt
-		sprite.hurt = 0.05 if fmod(_undy_t, 0.3) < 0.15 else 0.0
+		sprite.blink = fmod(_undy_t, 0.3) < 0.15
 		if _undy_t <= 0:
 			_undy_t = 0.0
 			hp = 0.0

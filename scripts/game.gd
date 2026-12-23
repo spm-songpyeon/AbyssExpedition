@@ -60,6 +60,7 @@ var pre_boost := false         # 로딩 화면이 떠 있으면 크게 (한 화�
 const PRE_BUDGET := 3000       # 평소: 한 화면에 3ms만 (게임이 끊기지 않게)
 const PRE_BUDGET_WEB := 6000   # 웹판: 계산이 몇 배 느려서 마을에 있는 동안 조금 더 (포털 앞에서 덜 기다리게)
 const PRE_BOOST := 40000
+var busy := false              # 싸우는 중 (world 가 0.2초마다 알려 줘요): 웹판은 이때 맵 미리 만들기를 쉬어요
 
 
 ## 조작 방식: "mouse" = 마우스 이동 + QWER (스킬은 커서 쪽), "keys" = 방향키 + QWER (스킬은 가까운 적 자동 조준)
@@ -92,10 +93,23 @@ func set_lite(v: int) -> void:
 		cf.save(LITE_FILE)
 
 
+## 번쩍임 약하게 (설정 창 · 그래픽): 맞은 몬스터가 하얗게 번쩍이는 것을 40%로
+var weak_flash := false
+func set_weak_flash(v: bool) -> void:
+	weak_flash = v
+	if OS.has_environment("AE_TEST"):   # 시험 중엔 저장하지 않아요
+		return
+	var cf := ConfigFile.new()
+	cf.load(LITE_FILE)
+	cf.set_value("gfx", "weak_flash", v)
+	cf.save(LITE_FILE)
+
+
 func _ready() -> void:
 	var lcf := ConfigFile.new()
 	if lcf.load(LITE_FILE) == OK:
 		lite = int(lcf.get_value("gfx", "lite", -1))
+		weak_flash = bool(lcf.get_value("gfx", "weak_flash", false))
 	_setup_input()
 	touch = OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
 	var tf := Node.new()   # 터치 도우미: 두 번 톡 = 더블클릭, 손가락으로 목록 끌어 스크롤
@@ -192,9 +206,23 @@ func _threads() -> bool:
 	return not OS.has_feature("web") and not force_slice
 
 
+## 이번 화면에 맵 미리 만들기를 얼마나 할지 (마이크로초). 웹판은 게임이 느려지지 않게:
+## 싸우는 중 0 · 막 안에서는 3ms · 마을 6ms · 이미 느린 기기(초당 42장 아래)는 그 1/3
+func _pre_budget(dt: float) -> int:
+	if pre_boost:
+		return PRE_BOOST
+	if not OS.has_feature("web"):
+		return PRE_BUDGET
+	if in_town:
+		return PRE_BUDGET_WEB / (3 if dt > 0.024 else 1)
+	return 0 if busy else PRE_BUDGET / (3 if dt > 0.024 else 1)
+
+
 func _process(_dt: float) -> void:
 	if _pre_f != null and _pre_task == -1 and not _pre_f.done():
-		_pre_f.step(PRE_BOOST if pre_boost else (PRE_BUDGET_WEB if OS.has_feature("web") else PRE_BUDGET))
+		var b := _pre_budget(_dt)
+		if b > 0:
+			_pre_f.step(b)
 	_ime_guard()
 
 
@@ -273,6 +301,7 @@ func show_loading(title: String, a: int) -> void:
 ## 새 장면 준비가 끝나면 (world._ready 끝)
 func loading_done() -> void:
 	pre_boost = false
+	busy = false
 	if _loading != null and is_instance_valid(_loading):
 		_loading.finish()
 	_loading = null

@@ -71,6 +71,7 @@ func _ready() -> void:
 	_lite_tip.custom_minimum_size = Vector2(430, 0)
 	v.add_child(_lite_tip)
 	_lite_tip.text = LITE_TIPS[Game.lite + 1]
+	v.add_child(_flash_row())
 	v.add_child(_head("소리"))
 	for r in ROWS:
 		v.add_child(_row(str(r[0]), str(r[1])))
@@ -200,6 +201,18 @@ func _lite_row() -> Control:
 			_lite_tip.text = LITE_TIPS[lv + 1])
 		h.add_child(b)
 	return h
+
+
+## 번쩍임 약하게: 맞은 몬스터가 하얗게 번쩍이는 것을 줄여요 (눈이 부시거나 어지러운 사람용)
+func _flash_row() -> Control:
+	var b := CheckButton.new()
+	b.text = "번쩍임 약하게 (몬스터가 맞을 때 하얀 빛)"
+	b.button_pressed = Game.weak_flash
+	b.focus_mode = Control.FOCUS_NONE
+	b.add_theme_font_override("font", font)
+	b.add_theme_font_size_override("font_size", 15)
+	b.toggled.connect(func(on: bool): Game.set_weak_flash(on))
+	return b
 
 
 ## Alt+Enter 등으로 밖에서 바뀌어도 버튼이 따라가게

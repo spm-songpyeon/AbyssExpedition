@@ -49,6 +49,7 @@ var res_n := 0                     # 공명 스택
 var overflow_k := 0.0              # 오버플로우 공격력·주문력 증가 비율
 var atk_n := 0                     # 평타 횟수 (도끼 투척·신성한 무게)
 var _dash_hits := 0
+var heavy := false         # 지금 때리는 것이 묵직한 한 방인가 (대검 3타·R): 몬스터가 더 하얗게 번쩍이고 멈춰요
 var br_as_n := 0                 # 광란의 리듬 중첩
 var axes: Array = []               # 떨어진 도끼 위치
 
@@ -773,11 +774,15 @@ func _land_attack() -> void:
 		var cone := ("glad_great_basic_cone" if Game.build == "great" else "glad_dual_basic") if hero == "glad" else ("pal_swing" if hero == "pal" else "")
 		var far := position.distance_to(atk_to.position)   # 휘두르는 그림이 맞는 자리까지 닿게
 		if cone != "" and SheetFX.has(cone):
-			SheetFX.play(world.fx_layer, cone, position + Vector2(cos(a), sin(a)) * clampf(far - 40.0, 40.0, 68.0) + Vector2(0, -20), 106.0 if Game.build == "great" else 96.0, 0.25, a, 1.0, 0.95)
+			# 대검: 1·2타는 위에서 아래로, 3타는 아래에서 위로 (왼쪽을 볼 때는 그림이 뒤집혀서 반대로)
+			var up := Game.build == "great" and (sprite.combo == 2) != (cos(a) < 0.0)
+			SheetFX.play(world.fx_layer, cone, position + Vector2(cos(a), sin(a)) * clampf(far - 40.0, 40.0, 68.0) + Vector2(0, -20), 106.0 if Game.build == "great" else 96.0, 0.25, a, -1.0 if up else 1.0, 0.95)
 		else:
 			FX.slash(world.fx_layer, position + Vector2(cos(a), sin(a)) * clampf(far - 62.0, 26.0, 46.0) + Vector2(0, -14), a, 36, Color(1, 0.9, 0.7))
 		var tg: Enemy = atk_to
+		heavy = hero == "glad" and Game.build == "great" and sprite.combo == 2
 		lifesteal(tg.take_hit(dmg, magic, self, crit_ok, shown))
+		heavy = false
 		if hero == "pal" and SheetFX.has("pal_basic_hit"):   # 성기사 평타: 빛 별 터짐
 			SheetFX.area(world.fx_layer, "pal_basic_hit", tg.position + Vector2(0, -24), 26, 0.35, false, 0.9, 0)
 		if buff.has("slowsong"):
