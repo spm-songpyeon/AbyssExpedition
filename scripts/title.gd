@@ -65,7 +65,7 @@ func _ready() -> void:
 	for h in ORDER:
 		var b := Button.new()
 		var hd: Dictionary = DB.heroes[h]
-		b.text = str(hd.name) + ("" if DB.has_h2(h) else "\n(임시 그림)")
+		b.text = "%s\n%s" % [hd.name, hd.who]   # 직업 이름 아래에 영웅 이름
 		b.custom_minimum_size = Vector2(170, 58)
 		b.toggle_mode = true
 		b.add_theme_font_override("font", font)
@@ -254,7 +254,7 @@ func _refresh() -> void:
 	var bn: Array = []
 	for b in DB.builds.get(_hero, []):
 		bn.append(str(b.n))
-	_info.text = "%s — %s · %s\n빌드: %s  (원정 시작을 누르면 빌드를 골라요)" % [hd.name, hd.role, hd.desc, " / ".join(bn)]
+	_info.text = "%s %s — %s\n%s\n빌드: %s  (원정 시작을 누르면 빌드를 골라요)" % [hd.name, hd.who, hd.role, hd.bio, " / ".join(bn)]
 	_info.text += "\n" + Meta.reward_hint(_ep, _diff)
 	if _ep + 1 < DB.episodes.size() and not Meta.ep_open(_ep + 1):
 		_info.text += "  ·  어려움을 깨면 %s 열림" % DB.episodes[_ep + 1].n

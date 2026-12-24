@@ -106,13 +106,17 @@ var _cc_acc := 0.0             # 보스가 군중제어에 묶여 있던 시간 
 var _stun_c := false
 
 
+## 미믹 체력: 1막을 1로 놓고 막마다 곱해요 (사용자 지정: 2막 2배 · 3막 2.5배 · 4막 3배 · 5막 3.5배)
+const MIMIC_HP := [1.0, 2.0, 2.5, 3.0, 3.5]
+
+
 func setup(w: Node, k: String, ep: int, diff: int, act_i: int) -> void:
 	world = w
 	key = k
 	def = DB.enemies[k]
 	display_name = str(def.get("n", k))
 	var m := DB.mob_mul(ep, diff)
-	mhp = round(float(def.get("hp", 10)) * m["hp"])
+	mhp = round(float(def.get("hp", 10)) * m["hp"] * (MIMIC_HP[clampi(act_i, 0, 4)] if k == "mimic" else 1.0))
 	hp = mhp
 	ar = float(def.get("ar", 0)) * m["ar"]
 	dmg = float(def.get("dmg", 1)) * m["dmg"]

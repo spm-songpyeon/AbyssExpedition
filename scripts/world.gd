@@ -359,11 +359,39 @@ func _spawn_player() -> void:
 	cam.process_callback = Camera2D.CAMERA2D_PROCESS_PHYSICS   # 물리 보간과 맞춤
 	cam.position_smoothing_enabled = true
 	cam.position_smoothing_speed = 9.0
-	cam.zoom = Vector2.ONE * 1.15 * small_k()
+	_cam_zoom()
 	player.add_child(cam)
 	get_viewport().size_changed.connect(func():   # 폰을 돌리거나 창 크기가 바뀌면 다시 맞춰요
 		if is_instance_valid(cam):
-			cam.zoom = Vector2.ONE * 1.15 * small_k())
+			_cam_zoom())
+
+
+## 보스전 화면: 막 보스와 싸우는 동안 카메라가 조금 멀어지고 보스 쪽으로 살짝 움직여요 (큰 보스의 머리가 화면 밖으로 잘리지 않게).
+## 휴대폰은 평소에 당겨져 있어서(small_k) 더 많이 멀어져요. 싸움이 끝나면 천천히 돌아와요
+var _bz := 1.0   # 보스전 배율 (1 = 평소)
+func _cam_zoom() -> void:
+	cam.zoom = Vector2.ONE * 1.15 * small_k() * _bz
+
+
+func _physics_process(dt: float) -> void:
+	if cam == null or player == null:
+		return
+	var to := Vector2.ZERO
+	var z := 1.0
+	var b = boss_ref
+	if b != null and is_instance_valid(b) and not b.dead and b.aggro and b.position.distance_to(player.position) < 900.0:
+		z = 0.87 - 0.24 * (small_k() - 1.0)
+		var mid: Vector2 = b.position - Vector2(0, b.sprite.top() * b.sprite.scale.y * 0.5)
+		to = ((mid - player.position) * 0.35).limit_length(110.0)
+	var k := 1.0 - exp(-dt * 3.0)
+	if cam.position != to:
+		cam.position = to if cam.position.distance_to(to) < 0.05 else cam.position.lerp(to, k)
+	if _bz != z:
+		_bz = z if absf(_bz - z) < 0.001 else lerpf(_bz, z, k * 0.7)
+		_cam_zoom()
+	for e in [mid_ref, boss_ref]:
+		if e != null and is_instance_valid(e) and not e.dead:
+			e.sprite.veil(player.position - e.position, not player.dead, dt)
 
 
 ## 작은 화면(폰 가로 화면 등)이면 카메라를 더 당겨서 캐릭터가 작게 보이지 않게 해요
@@ -1961,6 +1989,9 @@ func net_help(kind: String, v: float, peer: int) -> void:
 	if kind == "heal":
 		player.hp = minf(player.stats.hp, player.hp + v)
 		FX.text_at(fx_layer, player.position + Vector2(0, -62), "+%d" % int(v), Color(0.5, 1, 0.6), 14)
+	elif kind == "mana":   # 성직자 은하의 마력: 파티 전체 마나
+		player.mp = minf(player.stats.mp, player.mp + v)
+		FX.text_at(fx_layer, player.position + Vector2(0, -78), "마나 +%d (%s)" % [maxi(1, roundi(v)), who], Color(0.5, 0.75, 1), 13)
 	else:
 		player.shield += v
 		FX.text_at(fx_layer, player.position + Vector2(0, -62), "보호막 %d (%s)" % [int(v), who], Color(0.7, 0.85, 1), 13)

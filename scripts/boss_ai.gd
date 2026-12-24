@@ -226,13 +226,13 @@ func tick(dt: float, p: Node2D) -> bool:
 func _patterns(p: Node2D, sp: float, enr: bool, half: bool) -> void:
 	var free := busy <= 0 and dash_t <= 0 and whirl <= 0 and hid <= 0
 	match e.key:
-		"grak":   # 고블린 족장: 경고 띠 뒤 돌진
+		"grak":   # 실케라의 맏딸 세리카: 경고 띠 뒤 돌진 · 깡충거미 부르기
 			if t.a <= 0 and free:
 				t.a = 7.0 * sp
 				_dash_line(p, 440.0, 0.9, 1.6, 1.25, "#ff4a3a")
 			if half:
 				spawn("gwar", 2, 60)
-				_log("그락: \"녀석들, 나와라!\"", "#ffb38a")
+				_log("세리카: \"동생들아, 나와라!\"", "#ff9aa0")
 		"silk":   # 거미 여왕: 독 웅덩이 · 거미줄 탄(둔화) · 새끼 거미
 			if t.a <= 0:
 				t.a = 6.0 * sp

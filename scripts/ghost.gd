@@ -152,6 +152,11 @@ func heal_by(v: float) -> void:
 	FX.text_at(world.fx_layer, position + Vector2(0, -62), "+%d" % int(v), Color(0.5, 1, 0.6), 14)
 
 
+func add_mana(v: float) -> void:
+	Net.help(peer, "mana", v)
+	FX.text_at(world.fx_layer, position + Vector2(0, -78), "마나 +%d" % maxi(1, roundi(v)), Color(0.5, 0.75, 1), 13)
+
+
 func add_shield(v: float) -> void:
 	Net.help(peer, "shield", v)
 	FX.text_at(world.fx_layer, position + Vector2(0, -62), "보호막 %d" % int(v), Color(0.7, 0.85, 1), 13)

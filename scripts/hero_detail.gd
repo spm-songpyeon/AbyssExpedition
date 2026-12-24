@@ -72,8 +72,11 @@ func _ready() -> void:
 	art.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	Fit.msize(art, Vector2(440, 520), Vector2(300, 260))
 	left.add_child(art)
-	left.add_child(_label(str(hd.name), 34, GOLD))
-	left.add_child(_label(str(hd.role), 16, Color(0.85, 0.8, 0.7)))
+	left.add_child(_label(str(hd.who), 34, GOLD))
+	left.add_child(_label("%s  ·  %s" % [hd.name, hd.role], 16, Color(0.85, 0.8, 0.7)))
+	var bio := _label(str(hd.bio), 15, Color(0.95, 0.86, 0.66))
+	bio.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	left.add_child(bio)
 	var desc := _label(str(hd.desc), 14, Color(0.75, 0.72, 0.66))
 	desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	left.add_child(desc)

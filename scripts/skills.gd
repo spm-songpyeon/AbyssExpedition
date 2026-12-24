@@ -6,6 +6,9 @@ const Height = preload("res://scripts/height.gd")   # class_name 을 쓰면 PC�
 ## 숫자(재사용·마나·피해 공식)는 data/builds.json, 움직임은 여기. 스킬은 id 로 찾아요.
 ## 설계: docs/build-design.md
 
+## 성직자 은하의 마력: 파티 전체 마나 회복 = 성직자 최대 마나 × PRI_MP + 주문력 × PRI_MP_AP (사용자 지정, 2026-12-24)
+const PRI_MP := 0.002
+const PRI_MP_AP := 0.2
 ## 강령술사 소환수 체력 = 강령술사 최대 체력 × 이 값 (밴시는 무적)
 const SKEL_HP := 0.35          # 해골 궁수 체력 = 30 + 강령술사 최대 체력 × 0.35
 const SKEL_HP0 := 30.0
@@ -362,6 +365,15 @@ func heal_ally(a: Node2D, v: float) -> void:
 		if p.mf:
 			p.mf.on_support(a)
 		a.heal_by(v * p.res_mul() * (1.0 + float(p.stats.get("healp", 0.0))))
+
+
+## 아군 마나 채우기 (나 · 용병 · 멀티의 다른 사람)
+func mana_ally(a: Node2D, v: float) -> void:
+	if a == p:
+		p.mp = minf(p.stats.mp, p.mp + v)
+		FX.text_at(w.fx_layer, p.position + Vector2(0, -78), "마나 +%d" % maxi(1, roundi(v)), Color(0.5, 0.75, 1), 13)
+	else:
+		a.add_mana(v)
 
 
 func shield_ally(a: Node2D, v: float) -> void:
@@ -790,7 +802,9 @@ func cast(i: int, aim: Vector2) -> void:
 				SheetFX.attach(lo, "pri_heal", 120.0, 0.8, Vector2(0, -30), 0.85)
 			else:
 				FX.ring(w.fx_layer, lo.position, 40, Color(1, 0.95, 0.6), 0.5)
-			p.mp = minf(p.stats.mp, p.mp + p.stats.mp * (V("ph_qmp") / 100.0 if A("ph_qmp") > 0 else 0.15))
+			var mv: float = (p.stats.mp * PRI_MP + _ap() * PRI_MP_AP) * (1.0 + (V("ph_qmp") / 100.0 if A("ph_qmp") > 0 else 0.0))
+			for al in allies(99999):   # 파티 전체 (거리 상관없이)
+				mana_ally(al, mv)
 		"pri_shield":
 			for al in allies(320):
 				shield_ally(al, (20.0 + _ap()) * (1.0 + V("ph_wsh") / 100.0))   # 마법공학 방어막: 20 + 주문력 100%

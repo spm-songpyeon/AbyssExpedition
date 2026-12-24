@@ -99,7 +99,7 @@ func _fill() -> void:
 	var b: Dictionary = p.bdef
 	var head := HBoxContainer.new()
 	_box.add_child(head)
-	var t := _rt(("[b][font_size=22][color=#f2c14e]%s[/color][/font_size][/b]" + ("\n" if Fit.tall else "   ") + "%s · 빌드 %s  ·  Lv %d") % [{"char": "캐릭터", "skill": "스킬", "bag": "가방"}.get(mode, ""), DB.heroes[p.hero].name, b.get("n", "-"), p.lv], 14)
+	var t := _rt(("[b][font_size=22][color=#f2c14e]%s[/color][/font_size][/b]" + ("\n" if Fit.tall else "   ") + "%s · 빌드 %s  ·  Lv %d") % [{"char": "캐릭터", "skill": "스킬", "bag": "가방"}.get(mode, ""), "%s %s" % [DB.heroes[p.hero].name, DB.heroes[p.hero].who], b.get("n", "-"), p.lv], 14)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(t)
 	for m in [["char", "캐릭터 (C)"], ["skill", "스킬 (K)"], ["bag", "가방 (I)"]]:

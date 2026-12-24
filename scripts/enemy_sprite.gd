@@ -101,8 +101,17 @@ static func mat() -> ShaderMaterial:
 
 func top() -> float:
 	if _tex:
-		return _tex.get_height() * float(_cfg.get("sc", 1.0)) * big * 0.92 - radius * 0.55
+		return _tex.get_height() * float(_cfg.get("sc", 1.0)) * big * 0.92 - radius * 0.55 - float(_cfg.get("dy", 0.0)) * big
 	return radius * 2.2
+
+
+## 내 영웅이 큰 보스 그림 뒤에 가려지면 보스가 비쳐 보여요 (내 화면에서만). v: 보스 → 영웅
+func veil(v: Vector2, on: bool, dt: float) -> void:
+	if _body == null or _tex == null:
+		return
+	var w := float(_tex.get_width()) / int(_cfg.get("n", 8)) * float(_cfg.get("sc", 1.0)) * big * scale.x
+	var hid := on and v.y < -4.0 and v.y > 25.0 - top() * scale.y and absf(v.x) < w * 0.3 + 12.0
+	_body.modulate.a = move_toward(_body.modulate.a, 0.5 if hid else 1.0, dt * 3.0)
 
 
 func _process(dt: float) -> void:
@@ -289,7 +298,8 @@ func _draw_body() -> void:
 	var fw := float(_tex.get_width()) / int(_cfg.get("n", 8))
 	var fh := float(_tex.get_height())
 	var src := Rect2(_dir() * fw, 0, fw, fh)
-	var dst := Rect2(-fw * sc / 2, -fh * sc, fw * sc, fh * sc)
+	# dy: 다리를 넓게 벌린 큰 거미는 맨 앞발이 아니라 발 전체의 가운데가 그림자에 오게 내려 그려요
+	var dst := Rect2(-fw * sc / 2, -fh * sc + float(_cfg.get("dy", 0.0)) * big, fw * sc, fh * sc)
 	if _cfg.has("glow"):
 		var g: Array = _cfg["glow"]
 		_body.draw_texture_rect_region(_tex, dst.grow(2), src, Color(g[0], g[1], g[2], float(g[3]) * 0.35))
@@ -302,7 +312,7 @@ func _draw_body() -> void:
 # ---------------------------------------------------------------- 쓰러지기
 static var _falls := 0
 const FALL_MAX := 24        # 한꺼번에 많이 죽어도 이만큼만 (렉 방지)
-const SPIDER := ["cspider", "spitter", "huntsp", "silksp", "quillsp", "fangsp", "boltsp", "venomsp", "shellsp", "babysp", "leadsp", "bombsp", "silk"]
+const SPIDER := ["cspider", "spitter", "huntsp", "silksp", "quillsp", "fangsp", "boltsp", "venomsp", "shellsp", "babysp", "leadsp", "bombsp", "gwar", "grak", "silk"]
 
 
 ## 죽을 때: 사람 모양은 옆으로 쓰러지고, 거미는 뒤집히고, 건물은 주저앉아요. 그리고 흐려져요
@@ -318,7 +328,7 @@ func fall(layer: Node) -> void:
 	f.kind = 2 if fixed else (1 if kind in SPIDER else 0)
 	f.big = radius >= 40.0
 	f.flash = 0.4 if Game.weak_flash else 1.0
-	f.position = get_parent().position + Vector2(0, radius * 0.55 * scale.y - lift)
+	f.position = get_parent().position + Vector2(0, (radius * 0.55 + float(_cfg.get("dy", 0.0)) * big) * scale.y - lift)
 	layer.add_child(f)
 
 

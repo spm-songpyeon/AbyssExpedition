@@ -11,7 +11,7 @@
  },
  "vold": {
   "src": "res://art/enemies/vold8.png",
-  "sc": 0.9,
+  "sc": 0.72,
   "shw": 0.42,
   "shy": 0.05,
   "glow": [
@@ -47,8 +47,9 @@
  },
  "grak": {
   "src": "res://art/enemies/grak8.png",
-  "sc": 1.05,
-  "shw": 0.36,
+  "sc": 0.57,
+  "dy": 22,
+  "shw": 0.4,
   "shy": 0.05
  },
  "nest": {

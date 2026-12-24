@@ -226,7 +226,7 @@ func _grak(p: Node2D, cd: float, free: bool, now_awk: bool) -> void:
 					"on_fire": func(_z):
 						b.dash_t = 0.3
 						b.dash_a = a}))
-		w().log_msg("피의 군주 그락이 연속 돌진을 준비합니다!", Color.html("#ff8a7a"))
+		w().log_msg("핏빛 사냥꾼 세리카가 연속 돌진을 준비합니다!", Color.html("#ff8a7a"))
 	if now_awk:
 		for j in 4:
 			_spawn("gwar", e.position + Vector2(randf_range(-80, 80), randf_range(-80, 80)))
@@ -236,7 +236,7 @@ func _grak(p: Node2D, cd: float, free: bool, now_awk: bool) -> void:
 				o.atk_spd *= 1.3
 		FX.ring(w().fx_layer, e.position, 260, col, 0.5)
 		w().shake(8.0)
-		w().log_msg("그락: \"피를 보여라!\" — 부하들의 공격 속도가 오릅니다", Color.html("#ff8a7a"))
+		w().log_msg("세리카: \"어머니를 위해!\" — 부하들의 공격 속도가 오릅니다", Color.html("#ff8a7a"))
 
 
 func _silk(p: Node2D, cd: float, now_awk: bool) -> void:
