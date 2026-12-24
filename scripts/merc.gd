@@ -117,6 +117,7 @@ func calc() -> void:
 		"aoe": float(b.get("aoe", 1.0)),
 		"bd": 0.0,
 		"thf": 0.0,
+		"ls": 0.0,   # 생명력 흡수 (전에는 이 칸이 없어서 흡혈 아이템을 사도 버려졌어요)
 	}
 	# 대장간 아이템 (용병 골드로 산 것): 용병이 쓰는 능력치만 더해요
 	if slot < Game.mercs.size():
@@ -381,9 +382,23 @@ func _go(to: Vector2, spd: float) -> void:
 			place_near_player()
 
 
-func _hit(e: Node2D, d: float, magic: bool, crit_ok := true) -> void:
+func _hit(e: Node2D, d: float, magic: bool, crit_ok := true) -> float:
 	if e and is_instance_valid(e) and not e.dead:
-		e.take_hit(d, magic, self, crit_ok)
+		return e.take_hit(d, magic, self, crit_ok)
+	return 0.0
+
+
+## 생명력 흡수: 기본 공격으로 준 피해 × (아이템 + 피의 갈증 15%). 플레이어와 같은 규칙이에요
+var _ls_sum := 0.0
+func _lifesteal(d: float) -> void:
+	var ls := float(stats.get("ls", 0.0)) + (0.15 if buff.has("thirst") else 0.0)
+	if ls <= 0.0 or d <= 0.0 or dead or hp >= float(stats.hp):
+		return
+	hp = minf(stats.hp, hp + d * ls)
+	_ls_sum += d * ls
+	if _ls_sum >= 1.0:   # 1 이상 모이면 초록 숫자로 보여 줘요
+		FX.text_at(world.fx_layer, position + Vector2(14, -52), "+%d" % int(_ls_sum), HEAL_COL, 11)
+		_ls_sum = fmod(_ls_sum, 1.0)
 
 
 func _basic(e: Node2D) -> void:
@@ -392,7 +407,7 @@ func _basic(e: Node2D) -> void:
 	var magic := h in ["pri", "nec", "bard", "ele"]
 	var d: float = (float(stats.ap) * 0.9 + 1.0) if magic else float(stats.ad)
 	if melee():
-		_hit(e, d, magic)
+		_lifesteal(_hit(e, d, magic))
 		FX.slash(world.fx_layer, e.position, face, 50, Color(1, 0.95, 0.85))
 		return
 	var pr := Projectile.new()
@@ -405,7 +420,11 @@ func _basic(e: Node2D) -> void:
 	pr.col = Color(0.75, 0.6, 1) if magic else Color(1, 0.85, 0.5)
 	pr.max_dist = rng() + 80
 	pr.home = e
-	pr.hit_fn = func(x): return x.take_hit(d, magic, self)
+	pr.hit_fn = func(x):
+		var got: float = x.take_hit(d, magic, self)
+		if is_instance_valid(self):
+			_lifesteal(got)
+		return got
 	world.proj_layer.add_child(pr)
 
 
@@ -474,7 +493,10 @@ func _use_skills(e: Node2D, p: Player) -> void:
 		if _try(i, k, ai, e):
 			mp -= _cost(i)
 			_cd[i] = float(k.get("cd", 8)) * float(cdm.get(str(i), 1.0))
-			sprite.play_attack(0.3)
+			if h == "glad":
+				sprite.play_attack(0.3)
+			else:
+				sprite.play_skill(i)
 			Sfx.skill(str(k.get("id", "")), position, Sfx.MATE)
 			FX.text_at(world.fx_layer, position + Vector2(0, -78), str(k.n), Color(0.56, 0.89, 1), 12)
 			return
@@ -580,6 +602,8 @@ func _try(i: int, k: Dictionary, ai: Dictionary, e: Node2D) -> bool:
 			if e == null:
 				return false
 			buff["haste"] = v
+			if h == "barb":   # 피의 갈증: 공격 속도와 함께 생명력 흡수 +15%
+				buff["thirst"] = v
 			if h == "bard":   # 선율: 플레이어와 다른 용병도
 				for a in allies(400):
 					a.buff["haste" if a is Merc else "vigor"] = v

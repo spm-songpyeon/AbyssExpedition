@@ -54,6 +54,7 @@ var face := 0.0
 var _mv := false
 var _lx := Vector2.INF
 var _fT := -99.0               # 공격한 때 (공격 모션 0.42초)
+var from := Vector2.INF        # 포탑: 던진 사람 손 자리 (여기서 상자로 날아와요)
 var _meta: Dictionary = {}
 var _tex: Texture2D
 var _cmd_t := 0.0             # R 강제 이동 남은 시간
@@ -421,6 +422,9 @@ func _draw() -> void:
 ## 그림 속 포탑은 오른쪽을 봐요 → 왼쪽 적을 쏘면 좌우를 뒤집어요. 칸마다 포탑 크기가 달라서 칸별로 그릴 폭을 맞춰요
 const TURRET_W := [353.0, 240.0, 231.0, 205.0, 205.0, 205.0, 236.0, 238.0]   # 포탑 몸이 늘 60px 쯤 되게 (칸마다 몸 크기가 달라요)
 func _draw_turret(a: float) -> bool:
+	var t2 := DB.tex("res://art/fx/sni_turret.png")
+	if t2 != null:
+		return _draw_turret_box(t2, a)
 	var tx := DB.tex("res://art/fx/mag_turret_summon.png")
 	if tx == null:
 		return false
@@ -437,6 +441,43 @@ func _draw_turret(a: float) -> bool:
 	var h := w * fh / fw
 	draw_set_transform(Vector2(0, -14), 0, Vector2(-1 if cos(face) < 0 else 1, 1))
 	draw_texture_rect_region(tx, Rect2(-w / 2, -h / 2, w, h), Rect2(i * fw, 0, fw, fh), Color(1, 1, 1, a))
+	draw_set_transform(Vector2.ZERO)
+	return true
+
+
+## 새 포탑 (art/fx/sni_turret.png 8칸): 1~2칸 날아오는 상자 · 3~6칸 다리를 펴고 총이 올라옴 · 7~8칸 서서 쏘기. 끝날 때는 다시 접혀요
+const T_FLY := 0.22
+func _draw_turret_box(tx: Texture2D, a: float) -> bool:
+	var t := _t if from != Vector2.INF else _t + T_FLY
+	var at := Vector2(0, -30)
+	var rot := 0.0
+	var i := 0
+	var sq := 0.0
+	if t < T_FLY:
+		var u := t / T_FLY
+		at = (from - position).lerp(at + Vector2(0, 14), u) + Vector2(0, -46.0 * sin(u * PI))
+		rot = u * TAU * (1.0 if from.x < position.x else -1.0)
+		i = int(t / 0.05) % 2
+	elif life > 0 and life - _t < 0.3:
+		i = [0, 3, 4, 5][clampi(int((life - _t) / 0.075), 0, 3)]
+	elif t < T_FLY + 0.36:
+		i = 2 + int((t - T_FLY) / 0.09)
+		sq = 0.18 * maxf(0.0, 1.0 - (t - T_FLY) / 0.12)
+	else:
+		i = 6 + int(_t / 0.45) % 2
+	var shot := clampf(1.0 - (_t - _fT) / 0.14, 0.0, 1.0) if i >= 5 else 0.0
+	var fw := tx.get_width() / 8.0
+	var fh := float(tx.get_height())
+	var wd := 74.0
+	var h := wd * fh / fw
+	var fl := -1.0 if cos(face) < 0 and i >= 3 else 1.0
+	draw_set_transform(at + Vector2(-3.0 * shot * fl, 0), rot, Vector2(fl * (1.0 + sq), 1.0 - sq))
+	draw_texture_rect_region(tx, Rect2(-wd / 2, -h / 2, wd, h), Rect2(i * fw, 0, fw, fh), Color(1, 1, 1, maxf(a, 0.7)))
+	if shot > 0.3:   # 총구 불꽃
+		var fx := DB.tex("res://art/fx/sni_charge.png")
+		if fx != null:
+			var cw := fx.get_width() / 8.0
+			draw_texture_rect_region(fx, Rect2(wd * 0.27 - 15, -h * 0.32 - 15, 30, 30), Rect2(6 * cw, 0, cw, fx.get_height()))
 	draw_set_transform(Vector2.ZERO)
 	return true
 

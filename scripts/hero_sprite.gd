@@ -1,5 +1,6 @@
 class_name HeroSprite
 extends Node2D
+const Pose := preload("res://scripts/hero_pose.gd")   # 검투사 말고 나머지 영웅의 자세
 ## 웹판 drawH2 를 옮긴 영웅 그림. data/h2meta.json 의 프레임 정보를 써요.
 ## 프레임 = [x, y, w, h, 기준점x, 기준점y, (뒤집힘)]
 
@@ -28,6 +29,8 @@ var _t := 0.0
 var _atk_t0 := -99.0
 var _atk_dur := 0.3
 var _sk_key := ""
+var sid := ""              # 지금 스킬 이름 (예: trk_rain)
+var _sids: Array = []      # 이 빌드의 스킬 이름 4개
 var _sk_t0 := -99.0
 var _sk_dur := 0.5
 var _meta: Dictionary = {}
@@ -44,7 +47,7 @@ const POP_A := 0.8
 const POP_LIGHT := 1.14
 const POP_SHADOW := 0.62
 
-# ---- 공격·스킬 자세 (검투사): data/h2meta.json 의 v2.act = {tex, p: {자세 이름: 8방향 프레임}}
+# ---- 공격·스킬 자세: data/h2meta.json 의 v2.act = {tex, p: {자세 이름: 8방향 프레임}}
 var _act_tex: Texture2D
 var _act: Dictionary = {}
 var combo := -1            # 평타 동작 번호 (0~2). 때릴 때마다 무작위
@@ -69,6 +72,10 @@ const BACK := 0.14
 var _cur: Array = []       # 지금 자세 그림 · 바로 앞 자세 그림 (바뀔 때 앞 그림이 아주 잠깐 옅게 남아요)
 var _prev: Array = []
 var _swap_t := -99.0
+var _leap_a := Vector2.ZERO # 도약: 몸 그림이 여기서 저기로 날아가요 (자리는 착지할 때 한 번에 옮겨져요)
+var _leap_b := Vector2.ZERO
+var _leap_t0 := -99.0
+var _leap_dur := 0.0
 var _act_t := -99.0        # 자세를 마지막으로 그린 때 (끝나면 선 자세가 살짝 눌렸다 펴져요)
 
 
@@ -97,6 +104,11 @@ const V2_BUILD := {"glad": {"great": "gladg"}, "gun": {"cannon": "gunh"}}
 var _v2: Dictionary = {}
 func setup(h: String, b := "") -> void:
 	hero = h
+	nbr = b
+	_sids = []
+	for x in DB.builds.get(h, []):
+		if str(x.id) == b or _sids.is_empty():
+			_sids = (x.sk as Array).map(func(k): return str(k.id))
 	_meta = DB.h2meta.get(h, {})
 	_tex = DB.tex("res://art/heroes/%s.png" % h) if _meta.has("a") else null   # 예전 그림 (새 SD 그림만 있는 영웅은 없어요)
 	var key: String = (V2_BUILD.get(h, {}) as Dictionary).get(b, h)
@@ -118,7 +130,7 @@ func dancing() -> bool:
 
 ## pick: 몇 번째 동작인지 (0~2). -1 이면 무작위 (같은 동작이 이어져도 돼요). 피해는 어느 동작이든 같아요
 func play_attack(dur: float, pick := -1) -> void:
-	if dancing():
+	if dancing() or (hero != "glad" and Pose.busy(self)):
 		return
 	combo = pick % 3 if pick >= 0 else randi() % 3
 	_sk_key = ""
@@ -150,6 +162,7 @@ func play_skill(i: int, again := false) -> void:
 	_air_t0 = -99.0
 	slam = 0.45
 	_sk_key = ["q", "w", "e", "r"][i]
+	sid = _sids[i] if i < _sids.size() else ""
 	_sk_t0 = _t
 	var d: Array = SKILL_DUR.get(hero, [0.5, 0.5, 0.5, 0.8])
 	_sk_dur = d[i]
@@ -200,10 +213,11 @@ func _draw() -> void:
 func _draw_main() -> void:
 	var ps: Dictionary = _pose() if not _act.is_empty() else {}
 	_hop = float(ps.get("hop", 0.0)) * scale_k
-	shift = Vector2(0, -_hop)
+	var fly := _leap_off()
+	shift = Vector2(0, -_hop) + fly
 	# 그림자
 	var v2p := pop and _v2_tex != null
-	draw_set_transform(Vector2(0, 14 + lift + drop), 0, Vector2(1, 0.36) * (1.0 - minf(0.4, (lift + _hop) / 200.0)))
+	draw_set_transform(Vector2(fly.x, 14 + lift + drop + fly.y), 0, Vector2(1, 0.36) * (1.0 - minf(0.4, (lift + _hop) / 200.0)))
 	draw_circle(Vector2.ZERO, 22.0 if v2p else 20.0, Color(0, 0, 0, POP_SHADOW if v2p else 0.42))
 	draw_set_transform(Vector2.ZERO)
 	if _v2_tex:
@@ -289,6 +303,8 @@ func _draw_main() -> void:
 ## 지금 보여 줄 자세. 비어 있으면 평소처럼 걷기·대기
 ## n 자세 이름 · d 방향(0~7) · fl 좌우 뒤집기 · hop 뜬 높이 · fwd 앞으로 내민 거리 · sx, sy 찌그러짐 · tr 잔상 남기기
 func _pose() -> Dictionary:
+	if hero != "glad":
+		return Pose.pose(self)
 	var d := _dir8(face)
 	var great := _act.has("spin")
 	# 쌍검 E·R: 적 위에서 베기
@@ -423,7 +439,7 @@ func _air_pose(kind: int, k: float, d: int) -> Dictionary:
 	var up := 15.0 * (1.0 - clampf((k - 1.0) / 1.0, 0.0, 1.0))
 	match kind:
 		0:
-			return {"n": "a1", "d": d, "hop": up, "fwd": 5.0, "tr": k < 0.4}
+			return {"n": "a1" if k < 0.3 or not _act.has("a0") else "a0", "d": d, "hop": up, "fwd": 5.0, "tr": k < 0.4}
 		1:
 			return {"n": "xr" if k < 0.4 else "xd", "d": d, "hop": up + (4.0 if k < 0.4 else 0.0), "fwd": 0.0 if k < 0.4 else 6.0}
 	return {"n": "a3", "d": d, "hop": up, "fwd": 8.0}
@@ -448,7 +464,8 @@ func _draw_act(ps: Dictionary) -> void:
 		_cur = fr
 		_swap_t = _t
 	_act_t = _t
-	var here := _here() - Vector2(0, _hop)
+	var fly := _leap_off()
+	var here := _here() - Vector2(0, _hop) + fly
 	if ps.get("tr", false) and _t - _trail_t > 0.04:
 		_trail_t = _t
 		_trail.append([here, fr, _t])
@@ -456,7 +473,7 @@ func _draw_act(ps: Dictionary) -> void:
 	var K: float = float(_v2.s) * scale_k
 	var o := Vector2.from_angle(int(ps.d) * PI / 4.0) * float(ps.get("fwd", 0.0)) * scale_k
 	var tilt: float = float(ps.get("rot", 0.0)) * [1.0, 0.7, 0.0, -0.7, -1.0, -0.7, 0.0, 0.7][int(ps.d)]   # 보는 쪽으로 기울기 (앞·뒤를 볼 때는 안 기울어요)
-	draw_set_transform(Vector2(o.x, 16 * scale_k - _hop + o.y * 0.6), tilt, Vector2(float(ps.get("sx", 1.0)), float(ps.get("sy", 1.0))))
+	draw_set_transform(Vector2(o.x, 16 * scale_k - _hop + o.y * 0.6) + fly, tilt, Vector2(float(ps.get("sx", 1.0)), float(ps.get("sy", 1.0))))
 	var g := 1.0 - (_t - _swap_t) / 0.07
 	if g > 0.0 and not _prev.is_empty():   # 자세가 바뀌는 순간: 앞 자세가 옅게 남아 뚝 끊겨 보이지 않아요
 		draw_texture_rect_region(_act_tex, Rect2(-float(_prev[4]) * K, -float(_prev[5]) * K, float(_prev[2]) * K, float(_prev[3]) * K), Rect2(_prev[0], _prev[1], _prev[2], _prev[3]), Color(1.15, 1.15, 1.15, float(ps.get("gh", 0.3)) * g))
@@ -466,6 +483,28 @@ func _draw_act(ps: Dictionary) -> void:
 	var lt := POP_LIGHT if pop else 1.0
 	draw_texture_rect_region(_act_tex, dst, src, Color(1.8, 1.8, 1.8) if hurt > 0.04 else Color(lt, lt, lt))
 	draw_set_transform(Vector2.ZERO)
+
+
+## 도약 (바바리안 E): dur 초 동안 몸 그림이 a → b 로 날아가요. 착지하면 leap_end
+func leap(a: Vector2, b: Vector2, dur: float) -> void:
+	_leap_a = a
+	_leap_b = b
+	_leap_t0 = _t
+	_leap_dur = dur
+
+
+func leap_end() -> void:
+	_leap_dur = 0.0
+	if _sk_key != "" and sid == "barb_leap":
+		_sk_t0 = _t - 0.3
+	_pa = global_position
+	_pb = global_position
+
+
+func _leap_off() -> Vector2:
+	if _leap_dur <= 0.0 or _t - _leap_t0 > _leap_dur + 0.1:
+		return Vector2.ZERO
+	return _leap_a.lerp(_leap_b, clampf((_t - _leap_t0) / _leap_dur, 0.0, 1.0)) - _here()
 
 
 ## 대지 분쇄: 땅이 터지는 바로 그 순간 몸도 땅에 닿게 (타격 멈춤이 먼저 걸려 공중에 떠 있었어요)

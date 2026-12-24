@@ -1,0 +1,254 @@
+{
+ "trk": {
+  "ref": "추적자_기준.png",
+  "p": {
+   "draw": {
+    "f": "Gemini_Generated_Image_0e0737f29071c53d.png"
+   },
+   "loose": {
+    "f": "Gemini_Generated_Image_4428e995ed484aa6.png",
+    "flip": {
+     "3": 1,
+     "7": 5
+    }
+   },
+   "sky": {
+    "f": "Gemini_Generated_Image_2cf9ca546f8e48c5.png"
+   },
+   "roll1": {
+    "f": "Gemini_Generated_Image_44a050bce2785a75.png",
+    "feet": 0
+   },
+   "roll2": {
+    "f": "Gemini_Generated_Image_e2deb7fb0d873c6d.png",
+    "feet": 0
+   },
+   "roll3": {
+    "f": "Gemini_Generated_Image_2a0df8e3b11fa267.png",
+    "flip": {
+     "3": 1,
+     "7": 5
+    }
+   },
+   "bless": {
+    "f": "Gemini_Generated_Image_a0fe0e7cfbe31873.png"
+   }
+  }
+ },
+ "sni": {
+  "ref": "저격수_기준.png",
+  "p": {
+   "aim": {
+    "f": "Gemini_Generated_Image_5b5591af9ea54319.png",
+    "k": 0.9
+   },
+   "kick": {
+    "f": "Gemini_Generated_Image_c262d984d5660318.png"
+   },
+   "cloak": {
+    "f": "Gemini_Generated_Image_6aaf982804012905.png"
+   },
+   "radio": {
+    "f": "Gemini_Generated_Image_d844914b48547b11.png"
+   },
+   "toss": {
+    "f": "Gemini_Generated_Image_d747b34a922ac789.png",
+    "feet": 0.3
+   },
+   "throw": {
+    "f": "Gemini_Generated_Image_f42b901ccec07d3d.png"
+   }
+  }
+ },
+ "ele": {
+  "ref": "원소술사_기준.png",
+  "p": {
+   "hold": {
+    "f": "Gemini_Generated_Image_80ddd131084adb4d.png",
+    "k": 0.85
+   },
+   "push": {
+    "f": "Gemini_Generated_Image_31094ce59015ea01.png"
+   },
+   "rise": {
+    "f": "Gemini_Generated_Image_fc5ff8617e7fd7f3.png"
+   },
+   "land": {
+    "f": "Gemini_Generated_Image_54d7cb80c83f19fd.png",
+    "k": 0.92,
+    "feet": 0.3
+   },
+   "sword": {
+    "f": "Gemini_Generated_Image_eec504c159451c37.png"
+   },
+   "calm": {
+    "f": "Gemini_Generated_Image_2bafa35410baf88b.png"
+   }
+  }
+ },
+ "nec": {
+  "hole": [
+   215,
+   150
+  ],
+  "ref": "강령술사_기준.png",
+  "p": {
+   "pull": {
+    "f": "Gemini_Generated_Image_ddc0426e42e6bb95.png"
+   },
+   "push": {
+    "f": "Gemini_Generated_Image_0ad1683be19997c6.png"
+   },
+   "lift": {
+    "f": "Gemini_Generated_Image_9733630e9c037753.png"
+   }
+  }
+ },
+ "pri": {
+  "ref": "성직자_기준.png",
+  "p": {
+   "lift": {
+    "f": "Gemini_Generated_Image_65bc084e40e4e015.png"
+   },
+   "push": {
+    "f": "Gemini_Generated_Image_27fa20e247537cd3.png"
+   },
+   "pray": {
+    "f": "Gemini_Generated_Image_afb2a519c6a97c6f.png",
+    "feet": 0.3
+   }
+  }
+ },
+ "barb": {
+  "ref": "바바리안_기준.png",
+  "p": {
+   "up": {
+    "f": "Gemini_Generated_Image_ccb4762c1a938729.png"
+   },
+   "down": {
+    "f": "Gemini_Generated_Image_83a79fb432b153b8.png"
+   },
+   "swing": {
+    "f": "Gemini_Generated_Image_8a84bf29c6de6fab.png"
+   },
+   "spin": {
+    "f": "Gemini_Generated_Image_3d040434a862a99a.png"
+   },
+   "roar": {
+    "f": "Gemini_Generated_Image_7de686b37abd113d.png"
+   },
+   "wind": {
+    "f": "Gemini_Generated_Image_c6631afed03c27e1.png",
+    "flip": {
+     "7": 5
+    }
+   },
+   "throw": {
+    "f": "Gemini_Generated_Image_b0909bc79bfad5c4.png"
+   }
+  }
+ },
+ "pal": {
+  "ref": "성기사_기준.png",
+  "p": {
+   "up": {
+    "f": "Gemini_Generated_Image_8b19d1dfd0acfb64.png"
+   },
+   "down": {
+    "f": "Gemini_Generated_Image_80a44398e09c9c1f.png"
+   },
+   "palm": {
+    "f": "Gemini_Generated_Image_58d93cc99de084e0.png"
+   },
+   "charge": {
+    "f": "Gemini_Generated_Image_6333906197ce6964.png"
+   },
+   "shout": {
+    "f": "Gemini_Generated_Image_0bd158de064da064.png"
+   },
+   "plant": {
+    "f": "Gemini_Generated_Image_af014af5ab8b9295.png",
+    "feet": 0.3
+   }
+  }
+ },
+ "bard": {
+  "hole": [
+   80,
+   60,
+   1
+  ],
+  "ref": "바드_기준.png",
+  "p": {
+   "p1": {
+    "f": "Gemini_Generated_Image_345203be0295af72.png",
+    "flip": {
+     "7": 5
+    }
+   },
+   "p2": {
+    "f": "Gemini_Generated_Image_6e06ae045c65313a.png",
+    "flip": {
+     "7": 5
+    }
+   },
+   "fly": {
+    "f": "Gemini_Generated_Image_9b80f7ac5326fa85.png",
+    "flip": {
+     "7": 5
+    }
+   }
+  }
+ },
+ "gun": {
+  "ref": "건슬링거_쌍권총_기준.png",
+  "p": {
+   "aim": {
+    "f": "Gemini_Generated_Image_1fa529f1a32fbfb5.png",
+    "k": 0.86
+   },
+   "kick": {
+    "f": "Gemini_Generated_Image_868f0ca6f91f9c89.png"
+   },
+   "roll1": {
+    "f": "Gemini_Generated_Image_c63d3d94b986a9b9.png",
+    "feet": 0
+   },
+   "roll2": {
+    "f": "Gemini_Generated_Image_fbd778d35a96eec0.png",
+    "feet": 0
+   },
+   "roll3": {
+    "f": "Gemini_Generated_Image_861a70732caf4e99.png",
+    "k": 0.75,
+    "feet": 0.3
+   },
+   "wide": {
+    "f": "Gemini_Generated_Image_6b7354cafa20fa1d.png"
+   },
+   "flash": {
+    "f": "Gemini_Generated_Image_adf32318e7afeef2.png"
+   }
+  }
+ },
+ "gunh": {
+  "ref": "건슬링거_핸드캐논_기준.png",
+  "p": {
+   "aim": {
+    "f": "Gemini_Generated_Image_ff431f018eeaecc4.png"
+   },
+   "kick": {
+    "f": "Gemini_Generated_Image_93658a5618c75b87.png"
+   }
+  }
+ },
+ "glad": {
+  "ref": "검투사_쌍검_기준.png",
+  "keep": 1,
+  "p": {
+   "a0": {
+    "f": "Gemini_Generated_Image_f22bbdc7ba618f94.png"
+   }
+  }
+ }
+}

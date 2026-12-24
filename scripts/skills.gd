@@ -110,6 +110,57 @@ func later(t: float, f: Callable) -> void:
 	_later.append([t, f, w.dmg_tag])   # 나중에 터져도 어느 스킬 피해인지 기억해요
 
 
+## 자세를 잡은 뒤(t 초) 쏘기: 피해 배율은 스킬을 쓴 순간의 것으로
+func _wind(t: float, f: Callable) -> void:
+	if t <= 0.0:
+		f.call()
+		return
+	var m := _mul
+	later(t, func():
+		var keep := _mul
+		_mul = m
+		f.call()
+		_mul = keep)
+
+
+# ---------------------------------------------------------------- 자세에 붙는 그림
+## 몸에 붙어 한 번 재생 (멀티: 다른 사람 화면에는 그 자리에)
+func _on_body(n: Node2D, id: String, wd: float, life_s: float, off: Vector2, alpha := 1.0, behind := false) -> void:
+	if not SheetFX.has(id):
+		return
+	SheetFX.attach(n, id, wd, life_s, off, alpha, behind, 0.0)
+	if Net.send_ok():
+		Net.fx("sheet", [id, n.position + off, wd, life_s, 0.0, 1.0, alpha, 0, SheetFX.N - 1, behind])
+
+
+## 저격수 Q: 총 끝에 기운이 모였다가 (0.15초) 크게 터지며 나가요
+const CHARGE := 0.15
+func _charge(dir: Vector2) -> void:
+	if not SheetFX.has("sni_charge"):
+		return
+	SheetFX.play(w.fx_layer, "sni_charge", p.position + dir * Vector2(43, 26) + Vector2(0, -29), 46.0, CHARGE + 0.02, 0.0, 1.0, 1.0, 0, 5)
+	later(CHARGE, func(): SheetFX.play(w.fx_layer, "sni_charge", p.position + dir * Vector2(50, 32) + Vector2(0, -29), 92.0, 0.18, 0.0, 1.0, 1.0, 6, 7))
+
+
+## 추적자 R: 하늘에서 내려온 빛이 활을 축복해요
+func _bless() -> void:
+	if SheetFX.has("trk_bless"):
+		_on_body(p, "trk_bless", 100.0, 1.0, Vector2(0, -116), 0.9, true)   # 몸 뒤로: 활을 든 모습이 가려지지 않게
+	else:
+		SheetFX.area(w.fx_layer, "trk_focus_cast", p.position, 70.0, 0.8, false, 0.9, 1)
+
+
+## 추적자 E: 걸린 적의 몸을 덩굴이 휘감아요 (적 크기에 맞춰)
+func _bind(e: Enemy) -> void:
+	var wd := clampf(maxf(e.sprite.top() * 1.3, e.radius * 3.0), 64.0, 210.0)
+	_on_body(e, "trk_bind", wd, 1.0, Vector2(0, -wd * 0.5 + 8.0 + e.radius * 0.35))
+
+
+## 바드 R: 등 뒤에 하프 날개 (뒷모습일 때는 몸 앞에)
+func _wings(life_s: float) -> void:
+	_on_body(p, "bard_wings", 124.0, life_s, Vector2(0, -42), 0.95, sin(p.face) > -0.3)
+
+
 # ================================================================ 공통 도구
 func _in(c: Vector2, r: float) -> Array:
 	if casting and p.mf:
@@ -571,33 +622,36 @@ func cast(i: int, aim: Vector2) -> void:
 						FX.burst(w.fx_layer, hp2, Color(1, 0.9, 0.6), 6, 90))
 		"trk_pierce":
 			var dm := d
-			if p.buff.has("focus"):
+			var quick: bool = p.buff.has("focus")   # 집중 사격 중에는 모으지 않고 바로 쏴요
+			if quick:
 				p.cd[1] = p.skill_cd(1) * 0.05
 				p.mp += float(k.mp)
 				dm *= 1.0 + float(p.stats.ha)
-			var pr := shoot(a, dm, false, "trk_pierce" if SheetFX.has("trk_pierce_proj") else "arrow", 950, 850, 99, 12.0 * (1.8 if A("ts_wwide") > 0 else 1.0))
-			pr.scale_k = 1.0
-			pr.hit_fx = "trk_pierce_hit"
-			pr.hit_fx_r = 40.0
-			if p.pas == "mark":
-				var mv := V("ts_mark") / 100.0 if A("ts_mark") > 0 else 0.10
-				var mt := V("ts_markd") if A("ts_markd") > 0 else 4.0
-				pr.on_hit = func(e):
-					e.vuln = maxf(e.vuln, mv)
-					e.vuln_t = mt
-					trk_mark(e)
-			else:
-				pr.on_hit = trk_mark
-			if A("ts_wsplit") > 0:
-				pr.on_end = func(at: Vector2):
-					for s in [-1, 1]:
-						var p2 := _shoot_from(at, a + s * 0.35, dm * 0.5, false, 380)
-						p2.spr = "arrow"
+			_wind(0.0 if quick else 0.1, func():   # 활을 한껏 당겼다가 쏴요
+				var pr := shoot(a, dm, false, "trk_pierce" if SheetFX.has("trk_pierce_proj") else "arrow", 950, 850, 99, 12.0 * (1.8 if A("ts_wwide") > 0 else 1.0))
+				pr.scale_k = 1.0
+				pr.hit_fx = "trk_pierce_hit"
+				pr.hit_fx_r = 40.0
+				if p.pas == "mark":
+					var mv := V("ts_mark") / 100.0 if A("ts_mark") > 0 else 0.10
+					var mt := V("ts_markd") if A("ts_markd") > 0 else 4.0
+					pr.on_hit = func(e):
+						e.vuln = maxf(e.vuln, mv)
+						e.vuln_t = mt
+						trk_mark(e)
+				else:
+					pr.on_hit = trk_mark
+				if A("ts_wsplit") > 0:
+					pr.on_end = func(at: Vector2):
+						for s in [-1, 1]:
+							var p2 := _shoot_from(at, a + s * 0.35, dm * 0.5, false, 380)
+							p2.spr = "arrow")
 		"trk_snare":
 			var c := clamp_to(p.position, aim, 500)
 			SheetFX.area(w.fx_layer, "trk_snare_area", c, 140.0, 0.6, true, 0.9)
 			for e in aoe(c, 140, d, true, Color(0.6, 1, 0.6)):
 				e.stun = maxf(e.stun, 1.0)
+				_bind(e)
 			var tick := d * 0.1 * _mul
 			var zl := 4.0
 			if A("tr_ez") > 0:
@@ -611,7 +665,7 @@ func cast(i: int, aim: Vector2) -> void:
 			later(0.5, func(): SheetFX.area(w.fx_layer, "trk_thorn_area", c, 140.0, maxf(0.5, zl - 0.5), true, 0.75))
 		"trk_focus":
 			p.buff["focus"] = 6.0 + V("ts_rd")
-			SheetFX.area(w.fx_layer, "trk_focus_cast", p.position, 70.0, 0.8, false, 0.9, 1)
+			_bless()
 			say("집중 사격")
 		"trk_roll":
 			SheetFX.area(w.fx_layer, "trk_roll_land", p.position, 55.0, 0.4, false, 0.9, 1)
@@ -623,6 +677,7 @@ func cast(i: int, aim: Vector2) -> void:
 				say("은신", Color(0.7, 0.8, 0.9))
 		"trk_volley":
 			p.buff["volley"] = 6.0
+			_bless()
 			SheetFX.attach(p, "trk_volley", 125.0, 6.0, Vector2(0, -30), 0.7)
 			say("집중 사격")
 		# ------------------------------------------------ 저격수
@@ -631,8 +686,9 @@ func cast(i: int, aim: Vector2) -> void:
 			var e0 := nearest(aim, 200)
 			var qcr := float(p.stats.cr) + V("sn_qcr") / 100.0
 			var qcd := 1.5 + float(p.stats.cdm) + V("sn_qcd") / 100.0
+			_charge(dir)
 			for s in n:
-				later(0.12 * s, func():
+				later(CHARGE + 0.12 * s, func():
 					var aa := a if e0 == null or e0.dead else (e0.position - p.position).angle()
 					var dd := d * p.range_mul(e0)
 					var pr := shoot(aa, dd, false, "sni_aim" if SheetFX.has("sni_aim_proj") else "bullet", 1300, 900, 0, 10)
@@ -643,7 +699,7 @@ func cast(i: int, aim: Vector2) -> void:
 						pr.hit_fn = func(e):
 							var cr := randf() < qcr
 							return e.take_hit(dd * (qcd if cr else 1.0), false, p, false, cr))
-			w.shake(2)
+			later(CHARGE, func(): w.shake(3))
 		"sni_cloak":
 			p.buff["cloak"] = 2.0 + V("sn_wd")
 			SheetFX.attach(p, "sni_cloak", 120.0, 2.0 + V("sn_wd"), Vector2(0, -30), 0.75)
@@ -671,31 +727,34 @@ func cast(i: int, aim: Vector2) -> void:
 						FX.beam(w.fx_layer, c, Color(1, 0.7, 0.3), 18)
 						aoe(c, 80, d, bool(k.get("magic", 0)), Color(1, 0.6, 0.3)))
 		"mag_bullet":
-			var pr := shoot(a, d, true, "mag_bullet" if SheetFX.has("mag_bullet_proj") else "bullet", 1100, 800, 99, 12)
-			pr.col = Color(0.5, 0.85, 1)
-			pr.hit_fx = "mag_bullet_hit"
-			pr.hit_fx_r = 38.0
-			var first := [true]
-			pr.on_hit = func(e):
-				if e.marked <= 0.0:
-					SheetFX.area(w.fx_layer, "mag_bullet_mark", e.position, 40.0, 0.6, true, 0.9)
-				e.marked = 4.0
-				if A("sm_mark") > 0:
-					e.vuln = maxf(e.vuln, V("sm_mark") / 100.0)
-					e.vuln_t = 4.0
-				if A("sm_split") > 0 and first[0]:
-					first[0] = false
-					var nn := int(V("sm_split"))
-					for s in nn:
-						var p2 := _shoot_from(e.position, a + deg_to_rad(-40.0 + 80.0 * s / maxf(1, nn - 1)), d * 0.4, true, 320)
-						p2.col = Color(0.5, 0.85, 1)
-						p2._hit = [e]
+			_charge(dir)
+			_wind(CHARGE, func():
+				var pr := shoot(a, d, true, "mag_bullet" if SheetFX.has("mag_bullet_proj") else "bullet", 1100, 800, 99, 12)
+				pr.col = Color(0.5, 0.85, 1)
+				pr.hit_fx = "mag_bullet_hit"
+				pr.hit_fx_r = 38.0
+				var first := [true]
+				pr.on_hit = func(e):
+					if e.marked <= 0.0:
+						SheetFX.area(w.fx_layer, "mag_bullet_mark", e.position, 40.0, 0.6, true, 0.9)
+					e.marked = 4.0
+					if A("sm_mark") > 0:
+						e.vuln = maxf(e.vuln, V("sm_mark") / 100.0)
+						e.vuln_t = 4.0
+					if A("sm_split") > 0 and first[0]:
+						first[0] = false
+						var nn := int(V("sm_split"))
+						for s in nn:
+							var p2 := _shoot_from(e.position, a + deg_to_rad(-40.0 + 80.0 * s / maxf(1, nn - 1)), d * 0.4, true, 320)
+							p2.col = Color(0.5, 0.85, 1)
+							p2._hit = [e])
 		"mag_turret":
 			turrets = turrets.filter(func(x): return is_instance_valid(x))
 			if turrets.size() >= (2 if A("sm_twin") > 0 else 1):
 				turrets[0].queue_free()
 				turrets.remove_at(0)
 			turret = _summon("turret", clamp_to(p.position, aim, 300))
+			turret.from = p.position + Vector2(0, -44)   # 접힌 상자를 던지면 날아가서 펴져요
 			turrets.append(turret)
 			turret.still = true
 			turret.life = V("sm_tlife") if A("sm_tlife") > 0 else 10.0
@@ -1009,8 +1068,10 @@ func cast(i: int, aim: Vector2) -> void:
 			var c := clamp_to(p.position, aim, 380)
 			var lr := 140.0 * (1.0 + V("br_ea") / 100.0)
 			p.buff["inv"] = 0.35
+			p.sprite.leap(p.position, c, 0.3)   # 몸 그림은 0.3초 동안 날아가요
 			later(0.3, func():
 				teleport(c)
+				p.sprite.leap_end()
 				if SheetFX.has("barb_leap_hit"):   # 착지: 갈라진 땅 + 붉은 폭발
 					SheetFX.area(w.fx_layer, "barb_leap_crack", c, lr, 1.0, true, 0.9, 1)
 					SheetFX.area(w.fx_layer, "barb_leap_hit", c, lr, 0.5)
@@ -1263,6 +1324,7 @@ func cast(i: int, aim: Vector2) -> void:
 			say("느림의 선율", Color(0.6, 0.8, 1))
 		"bard_choir":
 			var half := V("bh_rfull") / 100.0 if A("bh_rfull") > 0 else 0.5
+			_wings(1.8)
 			var gap := 2.0 * (1.0 - Meta.core_v("c_bard"))   # 핵심 룬 앙코르: 간격 2초 → 최대 50% 짧게
 			if SheetFX.has("bard_choir"):   # 날개 달린 분홍 마법진
 				SheetFX.area(w.fx_layer, "bard_choir", p.position, 170, 1.0, true, 0.85, 1)
@@ -1301,6 +1363,7 @@ func cast(i: int, aim: Vector2) -> void:
 				_sonic(a + deg_to_rad(-15.0 * (nc - 1) / 2.0 + 15.0 * n), d, "bard_chord")
 		"dis_finale":
 			FX.ring(w.fx_layer, p.position, 320, Color(0.85, 0.6, 1, 0.5), 1.5)
+			_wings(1.8)
 			var per := V("bd_rst") / 100.0 if A("bd_rst") > 0 else 0.2
 			later(1.5, func():
 				var got: Array = []
@@ -1416,7 +1479,10 @@ func cast(i: int, aim: Vector2) -> void:
 			var got := _in(p.position, cr)
 			FX.ring(w.fx_layer, p.position, cr, Color(0.7, 0.6, 1), 0.4)
 			SheetFX.area(w.fx_layer, "arc_crush", p.position, cr, 0.5, true, 0.9)   # 마나의 검이 휘돌며 벰
-			FX.slash(w.fx_layer, p.position, a, 150, Color(0.75, 0.65, 1))
+			if SheetFX.has("ele_sword"):   # 등 뒤에서 나타난 마나의 검이 크게 휘둘러요
+				SheetFX.play(w.fx_layer, "ele_sword", p.position + Vector2(0, -34) + dir * 46.0, 150.0, 0.5, a, -1.0 if cos(a) < 0 else 1.0, 1.0, 0, SheetFX.N - 1, true)   # 몸 뒤로
+			else:
+				FX.slash(w.fx_layer, p.position, a, 150, Color(0.75, 0.65, 1))
 			var d2 := 2 + 0.8 * _ad() + 2 + 0.8 * _ap()
 			for e in got:
 				hit(e, d, true, true)
