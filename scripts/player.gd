@@ -58,6 +58,7 @@ var path := PackedVector2Array()
 var amove := false             # 공격 이동 (A 클릭): 가다가 사거리 안에 적이 보이면 멈추고 쳐요
 var atk_to: Enemy = null           # 지금 휘두르는/쏘는 기본 공격의 대상 (무빙샷이면 target 과 달라요)
 var _atk_cd := 0.0
+var _stab := 0.0           # 쌍검 1타: 첫 번째 검을 찌를 때까지 남은 시간 (_swing 이 이만큼 남았을 때)
 var _swing := 0.0          # 평타 휘두르는 중 (근접: 맞는 순간까지)
 var _dash: Dictionary = {}
 var sprite: HeroSprite
@@ -604,6 +605,9 @@ func _physics_process(dt: float) -> void:
 	# (무빙샷은 뺐어요: 이동 중에는 공격하지 않고, 공격 키를 누르거나 멈춰 있을 때만 쳐요)
 	if _swing > 0:
 		_swing -= dt
+		if _stab > 0.0 and _swing <= _stab:   # 두 번 찌르기의 첫 번째 검 (피해는 두 번째 검이 닿을 때 한 번에)
+			_stab = 0.0
+			SheetFX.stab(world.fx_layer, position + sprite.stab_tip(false), face, false)
 		if _swing <= 0:
 			_land_attack()
 	if moving and velocity.length() > 5.0:   # 턱 끝에서 바깥쪽으로 가면 뛰어내려요
@@ -686,8 +690,10 @@ func _start_attack(e: Enemy) -> void:
 	_atk_cd = _attack_interval()
 	var dur := minf(0.35, _atk_cd * 0.7)
 	sprite.play_attack(dur)
-	Net.anim(0, dur)
+	# 다른 사람 화면에도 같은 동작이 나오게, 소수 셋째 자리에 동작 번호(1~3)를 실어 보내요
+	Net.anim(0, snappedf(dur, 0.01) + 0.001 * (sprite.combo + 1) if hero == "glad" else dur)
 	_swing = dur * 0.55
+	_stab = dur * 0.35 if hero == "glad" and Game.build == "dual" and sprite.combo == 0 and not sprite.dancing() else 0.0
 
 
 ## 야수의 본능 증강: 피의 사냥꾼 효과 배율
@@ -731,10 +737,8 @@ func basic_bonus() -> float:
 
 
 ## 평타 소리 (audio/ 아래 파일 이름) — 영웅·빌드별
-const BASIC_SFX := {"glad/great": "swing_heavy", "glad/dual": "swing_light", "trk": "bow_shot", "sni": "rifle_shot", "pri": "holy_bolt",
-	"nec": "dark_bolt", "barb": "axe_chop", "gun": "pistol_shot", "pal": "blunt_smash", "bard": "lute_note", "ele": "magic_bolt"}
 func basic_sfx() -> String:
-	return str(BASIC_SFX.get("%s/%s" % [hero, Game.build], BASIC_SFX.get(hero, "")))
+	return Sfx.basic(hero, Game.build)
 
 
 func _land_attack() -> void:
@@ -775,8 +779,19 @@ func _land_attack() -> void:
 		var far := position.distance_to(atk_to.position)   # 휘두르는 그림이 맞는 자리까지 닿게
 		if cone != "" and SheetFX.has(cone):
 			# 대검: 1·2타는 위에서 아래로, 3타는 아래에서 위로 (왼쪽을 볼 때는 그림이 뒤집혀서 반대로)
-			var up := Game.build == "great" and (sprite.combo == 2) != (cos(a) < 0.0)
-			SheetFX.play(world.fx_layer, cone, position + Vector2(cos(a), sin(a)) * clampf(far - 40.0, 40.0, 68.0) + Vector2(0, -20), 106.0 if Game.build == "great" else 96.0, 0.25, a, -1.0 if up else 1.0, 0.95)
+			# 몸과 얼굴을 덮지 않게 손 앞에서 시작해요. 대검 3타(올려 베기)는 칼끝이 있는 위쪽으로 조금 더
+			var at := position + Vector2(cos(a), sin(a)) * (clampf(far - 40.0, 40.0, 68.0) + (8.0 if hero == "glad" else 0.0)) + Vector2(0, -20)
+			if hero == "glad" and Game.build != "great" and sprite.combo <= 0:   # 두 번째 검 (첫 번째 검은 _start_attack 이 정한 때에 먼저 나와요)
+				SheetFX.stab(world.fx_layer, position + sprite.stab_tip(true), a, true)
+			elif hero == "glad" and Game.build != "great":
+				SheetFX.dual(world.fx_layer, clampi(sprite.combo, 0, 2), at, a)
+			else:
+				var great := hero == "glad"
+				var up := great and (sprite.combo == 2) != (cos(a) < 0.0)
+				if great and SheetFX.sweep(world.fx_layer, position + Vector2(0, 16) + Vector2.from_angle(a) * 8.0, a, sprite.combo):
+					pass   # 대검: 칼끝이 지나간 길을 그대로 따라가는 전용 그림
+				else:
+					SheetFX.play(world.fx_layer, cone, at - Vector2(0, 12.0 if great and sprite.combo == 2 else 0.0), 106.0 if great else 96.0, 0.25, a, -1.0 if up else 1.0, 0.95)
 		else:
 			FX.slash(world.fx_layer, position + Vector2(cos(a), sin(a)) * clampf(far - 62.0, 26.0, 46.0) + Vector2(0, -14), a, 36, Color(1, 0.9, 0.7))
 		var tg: Enemy = atk_to
@@ -1009,6 +1024,8 @@ func cast(i: int, aim: Vector2) -> void:
 	skills.casting = true
 	skills.cast(i, aim)
 	skills.casting = false
+	var sid := str(k.get("id", ""))
+	Sfx.skill(sid, position, 0.0, sprite.slam if sid == "glad_slam" else -1.0)
 	world.dmg_tag = ""
 	if mf:
 		mf.on_cast(i, cost, aim)
@@ -1113,6 +1130,7 @@ func drink(i: int) -> void:
 		return
 	pots[i] -= 1
 	pot_cd[i] = POT_CD
+	Sfx.play("potion")
 	if i == 0:
 		hp = minf(stats.hp, hp + stats.hp * 0.4)
 		FX.text_at(world.fx_layer, position + Vector2(0, -60), "체력 물약", Color(1, 0.45, 0.45), 14)

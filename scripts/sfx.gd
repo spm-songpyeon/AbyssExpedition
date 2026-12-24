@@ -17,10 +17,63 @@ const NEAR := 350.0          # 이 안은 원래 크기
 const FADE := 0.06           # 끊을 때 줄어드는 시간
 const TAIL := 0.08           # 소리 끝 뒤로 조금 더 남기기
 ## 소리별 동시 개수·간격 (없으면 3개 · 0.03초)
-const LIMIT := {"hit": 4, "hit_crit": 2, "hit_big": 2, "player_hurt": 1}
-const GAP := {"hit": 0.045, "hit_crit": 0.06, "hit_big": 0.08, "player_hurt": 0.25}
+const LIMIT := {"hit": 4, "hit_crit": 2, "hit_big": 2, "player_hurt": 1, "gold": 2, "ui_click": 1, "explosion_big": 2, "explosion_small": 2}
+const GAP := {"hit": 0.045, "hit_crit": 0.06, "hit_big": 0.08, "player_hurt": 0.25, "gold": 0.15, "ui_click": 0.05, "explosion_big": 0.12, "explosion_small": 0.1}
 ## 소리별 크기 조절 (dB, 고르게 맞춘 뒤 더하기). 피격음은 자주 나서 조금 작게
-const VOL := {"hit": -5.0, "hit_crit": -3.0, "hit_big": -4.0, "player_hurt": -4.0}
+const VOL := {"hit": -5.0, "hit_crit": -3.0, "hit_big": -4.0, "player_hurt": -4.0, "gold": -10.0, "ui_click": -9.0, "turret_shot": -6.0, "roll": -4.0}
+const MATE := -7.0           # 동료·용병이 내는 소리는 내 것보다 작게
+
+## 스킬 → 소리 이름
+const SKILL := {
+	"glad_spin": "swing_heavy", "glad_iron": "buff_on", "glad_charge": "dash", "glad_slam": "glad_earth_smash", "dual_thrust": "dash",
+	"dual_evade": "roll", "dual_dance": "whirl", "dual_storm": "glad_blade_storm", "trk_rain": "arrow_rain", "trk_pierce": "bow_shot",
+	"trk_snare": "snare", "trk_focus": "trk_focus", "trk_roll": "roll", "trk_volley": "trk_focus", "sni_aim": "rifle_shot",
+	"sni_cloak": "stealth", "sni_mine": "place", "mag_carpet": "sni_carpet_bomb", "mag_bullet": "rifle_shot", "mag_mine": "place",
+	"mag_turret": "place", "sni_bomb": "sni_strategic_bomb", "pri_heal": "holy_heal", "pri_shield": "shield_on", "pri_save": "pri_salvation",
+	"pri_pray": "pri_salvation", "jdg_spear": "holy_bolt", "jdg_brand": "holy_burst", "jdg_purge": "holy_burst", "jdg_wrath": "pri_judgement",
+	"nec_breath": "dark_spell", "nec_rot": "dark_bolt", "nec_bone": "shield_on", "nec_lances": "nec_bone_barrage", "nec_skel": "summon",
+	"nec_rite": "dark_spell", "nec_banshee": "summon", "nec_hell": "nec_hellfire", "barb_cleave": "axe_chop", "barb_thirst": "buff_on",
+	"barb_leap": "leap_land", "barb_whirl": "barb_whirlwind", "axe_boom": "throw", "axe_storm": "barb_axe_storm", "gun_spray": "shotgun_spray",
+	"gun_burst": "gun_burst", "gun_flash": "explosion_small", "gun_cannon": "gun_cannon", "gun_roll": "roll", "gun_barrage": "gun_barrage",
+	"pal_throw": "throw", "pal_taunt_h": "taunt", "pal_bash_h": "dash", "pal_judge_h": "pal_holy_judgement", "pal_flail": "blunt_smash",
+	"pal_taunt_g": "taunt", "pal_bash": "dash", "pal_judge_g": "pal_holy_judgement", "bard_vigor": "song_buff", "bard_chord": "shield_on",
+	"bard_slow": "song_buff", "bard_choir": "bard_chorus", "dis_tune": "sonic_wave", "dis_chord": "sonic_wave", "bard_sonic": "sonic_wave",
+	"dis_finale": "bard_finale", "ele_fire": "fire_ball", "ele_frost": "frost_nova", "ele_chain": "lightning", "ele_meteor": "ele_meteor",
+	"arc_missile": "magic_bolt", "arc_shield": "shield_on", "arc_crush": "arcane_slash", "arc_overflow": "ele_overflow"}
+## 쓰고 나서 이만큼 뒤에 나는 스킬 (초): 땅을 찍는 순간·터지는 순간에 맞춰요
+const SKILL_WAIT := {"glad_slam": 0.45, "gun_flash": 0.2}
+## 평타 소리 (영웅/빌드 또는 영웅)
+const BASIC := {"glad/great": "swing_heavy", "glad/dual": "swing_light", "trk": "bow_shot", "sni": "rifle_shot", "pri": "holy_bolt",
+	"nec": "dark_bolt", "barb": "axe_chop", "gun": "pistol_shot", "pal": "blunt_smash", "bard": "lute_note", "ele": "magic_bolt"}
+## 몬스터 무리: mon_<무리>_attack · mon_<무리>_death
+const MON := {
+	"spider": ["cspider", "spitter", "huntsp", "silksp", "quillsp", "fangsp", "boltsp", "venomsp", "shellsp", "cocoon", "babysp", "leadsp", "bombsp"],
+	"goblin": ["gwar", "gsham"],
+	"skeleton": ["skel", "skarch", "dknight", "wraithsol", "skelxbow", "bonethr", "rskel", "rskarch", "gravegd"],
+	"caster": ["priest", "cultist", "sunpr", "cursr", "funpr", "glarepr", "oasisw", "sstormsh", "coldsh", "aurorah", "raisepr", "painpr", "fshaman", "hailcast", "blizsh", "lavacst", "phoenixd", "flamefan"],
+	"ghoul": ["mummy", "ghoul", "icecorp", "rdesert"],
+	"fire": ["imp", "flamewr"],
+	"beast": ["hound", "fwolf", "dfox", "snowwea", "sparkrat"],
+	"insect": ["scarab", "scorp", "sworm"],
+	"golem": ["golem", "fgiant", "dunecol", "sgolem", "lavabst", "glacbrk", "icewall"],
+	"warrior": ["javel", "bandit", "execu", "flamewar", "embthr", "arson", "raider", "sandarch", "frostwar", "icearch", "shadowas", "magarm", "rsandarch"],
+	"ice": ["wraith", "frostwr", "elqc"],
+	"object": ["nest", "tomb", "gate", "wormh", "fcrys", "ftower", "iprison", "segg", "dummy"],
+	"mimic": ["mimic"]}
+## 아직 파일이 없는 소리의 대역: [있는 소리, 높낮이, 크기 dB]. 진짜 파일을 넣으면 저절로 그 파일이 나요
+const FALL := {
+	"dash": ["swing_light", 0.8, -2.0], "whirl": ["swing_light", 1.1, -1.0], "roll": ["swing_light", 1.25, -7.0], "throw": ["swing_heavy", 1.2, -2.0],
+	"leap_land": ["blunt_smash", 0.8, 0.0], "arrow_rain": ["bow_shot", 0.9, -1.0], "snare": ["bow_shot", 1.3, -4.0],
+	"shotgun_spray": ["pistol_shot", 0.8, 0.0], "gun_burst": ["pistol_shot", 1.0, -1.0], "turret_shot": ["pistol_shot", 1.35, -8.0],
+	"explosion_small": ["hit_big", 0.75, 1.0], "explosion_big": ["hit_big", 0.6, 3.0],
+	"fire_ball": ["magic_bolt", 0.75, 0.0], "frost_nova": ["magic_bolt", 1.2, 0.0], "lightning": ["magic_bolt", 1.4, 0.0], "arcane_slash": ["swing_heavy", 1.15, 0.0],
+	"holy_heal": ["holy_bolt", 0.85, 0.0], "holy_burst": ["holy_bolt", 0.75, 0.0], "shield_on": ["holy_bolt", 1.2, -3.0],
+	"dark_spell": ["dark_bolt", 0.75, 0.0], "summon": ["dark_bolt", 0.65, 0.0], "sonic_wave": ["lute_note", 1.2, 0.0], "song_buff": ["lute_note", 0.8, 0.0],
+	"glad_earth_smash": ["blunt_smash", 0.7, 2.0], "glad_blade_storm": ["swing_light", 0.9, 1.0], "trk_focus": ["bow_shot", 0.8, 0.0],
+	"sni_carpet_bomb": ["hit_big", 0.6, 3.0], "sni_strategic_bomb": ["hit_big", 0.6, 3.0], "pri_salvation": ["holy_bolt", 0.65, 2.0], "pri_judgement": ["holy_bolt", 0.65, 2.0],
+	"nec_bone_barrage": ["dark_bolt", 0.85, 2.0], "nec_hellfire": ["dark_bolt", 0.6, 2.0], "barb_whirlwind": ["swing_heavy", 0.8, 2.0], "barb_axe_storm": ["axe_chop", 0.85, 2.0],
+	"gun_cannon": ["rifle_shot", 0.75, 2.0], "gun_barrage": ["pistol_shot", 1.05, 1.0], "pal_holy_judgement": ["blunt_smash", 0.7, 2.0],
+	"bard_chorus": ["lute_note", 0.7, 2.0], "bard_finale": ["lute_note", 0.6, 2.0], "ele_meteor": ["hit_big", 0.55, 3.0], "ele_overflow": ["magic_bolt", 0.7, 2.0]}
 
 static var _me: Sfx = null
 var _files := {}             # 이름 → [경로...]
@@ -35,6 +88,65 @@ static func play(key: String, pos = null, vol_db := 0.0) -> void:
 	var me := _inst()
 	if me:
 		me._play(key, pos, vol_db)
+
+
+## 스킬 소리. wait < 0 이면 표(SKILL_WAIT)대로 기다렸다가 나요
+static func skill(id: String, pos = null, vol_db := 0.0, wait := -1.0) -> void:
+	var key := str(SKILL.get(id, ""))
+	if key == "":
+		return
+	var t: float = wait if wait >= 0.0 else float(SKILL_WAIT.get(id, 0.0))
+	var tree := Engine.get_main_loop() as SceneTree
+	if t > 0.0 and tree != null:
+		tree.create_timer(t, false).timeout.connect(func(): Sfx.play(key, pos, vol_db))
+	else:
+		play(key, pos, vol_db)
+
+
+static func basic(hero: String, build: String) -> String:
+	return str(BASIC.get("%s/%s" % [hero, build], BASIC.get(hero, "")))
+
+
+## 몬스터 소리. what: "attack" · "death"
+static var _grp := {}   # 몬스터 이름 → 무리
+static func mon(key: String, what: String, pos = null) -> void:
+	if _grp.is_empty():
+		for g in MON:
+			for k in MON[g]:
+				_grp[k] = g
+	if _grp.has(key):
+		play("mon_%s_%s" % [_grp[key], what], pos, -5.0)
+
+
+static func _limit(key: String) -> int:
+	return int(LIMIT.get(key, 1 if key.begins_with("boss_") else 3))
+
+
+## 같은 소리를 다시 낼 때까지 (초): 보스 예고·신음은 가끔만, 몬스터 무리는 한꺼번에 안 겹치게
+static func _gap(key: String) -> float:
+	if GAP.has(key):
+		return float(GAP[key])
+	if key.begins_with("boss_"):
+		return 6.0 if key.ends_with("_hurt") else (2.5 if key.ends_with("_warn") else 1.0)
+	if key.begins_with("mon_"):
+		return 0.25 if key.ends_with("_attack") else 0.08
+	return 0.03
+
+
+## 버튼을 누르면 딸깍: 화면에 생기는 모든 버튼에 저절로 달려요
+func _on_node(n: Node) -> void:
+	if n is BaseButton and not n.pressed.is_connected(_click):
+		n.pressed.connect(_click)
+
+
+func _click() -> void:
+	_play("ui_click", null, 0.0)
+
+
+func _hook(n: Node) -> void:
+	_on_node(n)
+	for c in n.get_children():
+		_hook(c)
 
 
 static func _inst() -> Sfx:
@@ -56,6 +168,8 @@ func _ready() -> void:
 		add_child(p)
 		_voices.append({"p": p, "key": "", "end": 0.0, "base": 0.0})
 	_scan(DIR)
+	get_tree().node_added.connect(_on_node)
+	_hook(get_tree().root)
 	_warm()
 
 
@@ -107,7 +221,7 @@ func _measure(path: String) -> Dictionary:
 			var peak := 0.0
 			for i in range(0, buf.size(), win):
 				var mx := 0.0
-				for j in range(i, mini(i + win, buf.size())):
+				for j in range(i, mini(i + win, buf.size()), 3):   # 3칸마다 하나씩만 봐도 크기는 거의 같아요 (느린 기기 배려)
 					mx = maxf(mx, maxf(absf(buf[j].x), absf(buf[j].y)))
 				env.append(mx)
 				peak = maxf(peak, mx)
@@ -127,8 +241,15 @@ func _measure(path: String) -> Dictionary:
 
 
 func _play(key: String, pos, vol_db: float) -> void:
-	if not _files.has(key):
-		return
+	var src := key
+	var tone := 1.0
+	if not _files.has(key):   # 아직 없는 소리: 비슷한 소리를 대역으로 (FALL)
+		var f: Array = FALL.get(key, [])
+		if f.is_empty() or not _files.has(f[0]):
+			return
+		src = str(f[0])
+		tone = float(f[1])
+		vol_db += float(f[2])
 	var cam_pos = _listener()
 	var dist_db := 0.0
 	if pos != null and cam_pos != null:
@@ -136,15 +257,15 @@ func _play(key: String, pos, vol_db: float) -> void:
 		if d > FAR:
 			return
 		dist_db = -12.0 * clampf((d - NEAR) / (FAR - NEAR), 0.0, 1.0)
-	if _now - float(_last.get(key, -9.0)) < float(GAP.get(key, 0.03)):
+	if _now - float(_last.get(key, -9.0)) < _gap(key):
 		return
 	var busy := 0
 	for v in _voices:
 		if v.key == key and v.p.playing:
 			busy += 1
-	if busy >= int(LIMIT.get(key, 3)):
+	if busy >= _limit(key):
 		return
-	var arr: Array = _files[key]
+	var arr: Array = _files[src]
 	var inf := _measure(arr[randi() % arr.size()])
 	if inf.s == null:
 		return
@@ -152,7 +273,7 @@ func _play(key: String, pos, vol_db: float) -> void:
 	var p: AudioStreamPlayer = v.p
 	p.stream = inf.s
 	p.bus = Music.BUS_MON if key.begins_with("mon_") or key.begins_with("boss_") else Music.BUS_SFX
-	p.pitch_scale = randf_range(0.94, 1.06)
+	p.pitch_scale = tone * randf_range(0.94, 1.06)
 	v.base = float(inf.db) + float(VOL.get(key, 0.0)) + dist_db + vol_db
 	p.volume_db = v.base
 	p.play(float(inf.st))

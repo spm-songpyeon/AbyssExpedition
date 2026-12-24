@@ -47,7 +47,7 @@ const POP_SHADOW := 0.62
 # ---- 공격·스킬 자세 (검투사): data/h2meta.json 의 v2.act = {tex, p: {자세 이름: 8방향 프레임}}
 var _act_tex: Texture2D
 var _act: Dictionary = {}
-var combo := -1            # 평타 몇 타째 (0~2). 1.4초 쉬면 처음부터
+var combo := -1            # 평타 동작 번호 (0~2). 때릴 때마다 무작위
 var _nq := -1              # 쌍검 Q 몇 번째 (0~2)
 var _nq_t := -99.0
 var _atk_end := true       # 평타 자세가 끝났는가 (걷다가 멈췄을 때 다시 나오지 않게)
@@ -56,11 +56,19 @@ var slam := 0.45           # 대검 R: 뛰어올라 내려찍을 때까지 (skil
 var remote := false        # 다른 사람 캐릭터: 쌍검 E·R 연속 베기를 스스로 이어 가요
 var _air_t0 := -99.0       # 쌍검 E·R: 적 위에서 베는 한 번
 var _air_dur := 0.15
+var _air_d := 0            # 벨 때 보던 방향 (그사이 자동 공격이 다른 쪽을 봐도 그대로)
 var _air_k := 0            # 0 가로 베기 · 1 교차 베기 · 2 두 검 찌르기
 var _stop := 0.0           # 히트스탑: 이 동안 그림만 멈춰요 (게임은 그대로)
 var _hop := 0.0            # 동작 때문에 떠 있는 높이 (그림자는 땅에)
 var _trail: Array = []     # 잔상 [자리, 프레임, 뒤집힘, 시각]
 var _trail_t := 0.0
+# 평타: 맞은 뒤 멈추는 시간 · 칼을 거두는 시간 (초). 전에는 때린 자세로 0.47초 굳어 있었어요
+const HOLD := 0.13
+const BACK := 0.14
+var _cur: Array = []       # 지금 자세 그림 · 바로 앞 자세 그림 (바뀔 때 앞 그림이 아주 잠깐 옅게 남아요)
+var _prev: Array = []
+var _swap_t := -99.0
+var _act_t := -99.0        # 자세를 마지막으로 그린 때 (끝나면 선 자세가 살짝 눌렸다 펴져요)
 
 
 static func outline_mat() -> ShaderMaterial:
@@ -100,8 +108,18 @@ func setup(h: String, b := "") -> void:
 		_act = {}
 
 
-func play_attack(dur: float) -> void:
-	combo = (combo + 1) % 3 if _t - _atk_t0 < 1.4 else 0
+## 쌍검 E·R 로 베는 중인가: 이때 끼어든 평타는 자세를 바꾸지 않아요 (피해는 그대로 들어가요)
+func dancing() -> bool:
+	if _t - _air_t0 < _air_dur + 0.16:
+		return true
+	return remote and _act.has("a1") and (_sk_key == "e" and _t - _sk_t0 < 0.45 or _sk_key == "r" and _t - _sk_t0 < 2.5)
+
+
+## pick: 몇 번째 동작인지 (0~2). -1 이면 무작위 (같은 동작이 이어져도 돼요). 피해는 어느 동작이든 같아요
+func play_attack(dur: float, pick := -1) -> void:
+	if dancing():
+		return
+	combo = pick % 3 if pick >= 0 else randi() % 3
 	_sk_key = ""
 	_air_t0 = -99.0
 	_atk_t0 = _t
@@ -112,6 +130,7 @@ func play_attack(dur: float) -> void:
 ## 쌍검 E·R: 적 바로 위에서 한 번 베기 (skills.gd 의 _dance 가 순간이동할 때마다)
 func play_air(k: int, dur: float) -> void:
 	_air_k = k
+	_air_d = _dir8(face)
 	_air_t0 = _t
 	_air_dur = dur
 
@@ -273,7 +292,9 @@ func _pose() -> Dictionary:
 	# 쌍검 E·R: 적 위에서 베기
 	var at := _t - _air_t0
 	if at < _air_dur + 0.16:
-		return _air_pose(_air_k, at / _air_dur, d)
+		return _air_pose(_air_k, at / _air_dur, _air_d)
+	if at < _air_dur + 0.28 and not moving:   # 내려서며 자세 잡기
+		return {"n": "xd", "d": _air_d, "sx": 1.04, "sy": 0.95}
 	# 스킬
 	var st := _t - _sk_t0
 	match _sk_key:
@@ -289,8 +310,10 @@ func _pose() -> Dictionary:
 						return {}
 					n = -2.0 + 4.0 * minf(1.0, st / 0.15) + (6.0 * clampf((st - 0.19) / 0.31, 0.0, 1.0))
 				return {"n": "spin", "d": posmod(d + int(roundf(n)), 8), "hop": 3.0 * sin(minf(1.0, st / 0.5) * PI), "sx": 1.05}
-			if st < 0.34:   # 섬광 찌르기: 1 교차하며 숙이기 · 2 위로 풀기 · 3 사선으로 긋기
-				return {"n": ["q1", "q2", "q3"][maxi(0, _nq)], "d": d, "fwd": 4.0, "tr": st < 0.2}
+			if st < 0.28:   # 섬광 찌르기: 1 교차하며 숙이기 · 2 위로 풀기 · 3 사선으로 긋기
+				return {"n": ["q1", "q2", "q3"][maxi(0, _nq)], "d": d, "fwd": 8.0 - 14.0 * st, "rot": 0.08 * (1.0 - st / 0.28), "tr": st < 0.2}
+			if st < 0.4 and not moving:   # 발을 딛고 자세 잡기
+				return {"n": "xd", "d": d, "fwd": 4.0 * (0.4 - st) / 0.12, "sx": 1.03, "sy": 0.96}
 		"w":
 			if great:   # 패링: 칼을 세워 막아요
 				if st < 0.6 and (st < 0.3 or not moving):
@@ -304,11 +327,13 @@ func _pose() -> Dictionary:
 				var fly := dsh is Dictionary and not (dsh as Dictionary).is_empty()
 				if st < 0.24 or (fly and st < 0.6):
 					return {"n": "air", "d": d, "hop": 34.0 * sin(clampf(st / 0.27, 0.0, 0.9) * PI), "tr": true}
-				if st < 0.62 and (st < 0.4 or not moving):
+				if st < 0.5 and (st < 0.4 or not moving):
 					var q := minf(1.0, (st - 0.24) / 0.12)
 					return {"n": "land", "d": d, "sx": 1.1 - 0.1 * q, "sy": 0.86 + 0.14 * q}
+				if st < 0.62 and not moving:   # 칼을 세우며 일어서기
+					return {"n": "parry", "d": d, "fwd": 4.0 * (0.62 - st) / 0.12, "sy": 1.0 - 0.05 * (0.62 - st) / 0.12}
 			elif remote and st < 0.45:
-				return _air_pose(0, fmod(st, 0.15) / 0.15, posmod(d + int(st / 0.15) * 3, 8))
+				return _air_pose(0, fmod(st, 0.15) / 0.15, [0, 4, 1, 3][int(st / 0.15) % 4])
 		"r":
 			if great:   # 높이 뛰어올라 내려찍기
 				var u := st / maxf(0.05, slam)
@@ -318,36 +343,77 @@ func _pose() -> Dictionary:
 					var v := (u - 0.14) / 0.86
 					return {"n": "air", "d": d, "hop": 105.0 * (1.0 - pow(1.0 - v / 0.6, 2.0) if v < 0.6 else 1.0 - pow((v - 0.6) / 0.4, 2.0)), "tr": v > 0.6}
 				var w := st - slam
-				if w < 0.5 and (w < 0.16 or not moving):
+				if w < 0.4 and (w < 0.16 or not moving):
 					var q := minf(1.0, w / 0.14)
 					return {"n": "land", "d": d, "sx": 1.14 - 0.14 * q, "sy": 0.8 + 0.2 * q}
+				if w < 0.54 and not moving:   # 칼을 세우며 일어서기
+					return {"n": "parry", "d": d, "fwd": 4.0 * (0.54 - w) / 0.14, "sy": 1.0 - 0.05 * (0.54 - w) / 0.14}
 			elif remote and st < 2.5:
 				var i := int(st / 0.3125)
-				return _air_pose(i % 3, fmod(st, 0.3125) / 0.18, posmod(d + i * 3, 8))
+				return _air_pose(i % 3, fmod(st, 0.3125) / 0.18, [0, 4, 1, 3][i % 4])   # 얼굴이 보이는 쪽으로만
 	_sk_key = ""   # 여기까지 왔으면 스킬 자세는 끝났어요
 	if _atk_end:
 		return {}
-	# 평타 3타 (맞는 순간은 0.55). 마지막 자세를 잠깐 이어 줘서 다음 타와 이어져요
+	# 평타 3타 (맞는 순간은 0.55): 당기기 → 휘두르기 → 잠깐 멈춤 → 칼 거두기 → 서기
 	var ad := _t - _atk_t0
 	var k := ad / _atk_dur
-	if k < 1.0 or (ad < _atk_dur + 0.3 and not moving):
-		var hit := clampf((k - 0.5) / 0.3, 0.0, 1.0)      # 휘두른 직후 0 → 1
-		var pull := -3.0 * clampf(k / 0.3, 0.0, 1.0)       # 휘두르기 전 뒤로 당김
-		var push := 9.0 * (1.0 - hit * 0.6)
-		var sq := 0.07 * (1.0 - hit)
-		var pre := k < 0.5
-		if great:
-			var a: String = [["raise", "h1"], ["h1", "h2"], ["h2", "h3"]][maxi(0, combo)][0 if pre else 1]
-			return {"n": a, "d": d, "fwd": pull if pre else push, "sx": 1.0 if pre else 1.0 + sq, "sy": 0.96 if pre else 1.0 - sq * (1.0 if combo < 2 else -1.0), "hop": 5.0 * (1.0 - hit) if combo == 2 and not pre else 0.0}
-		match maxi(0, combo):
-			0:   # 두 번 빠르게 찌르기
-				return {"n": "t1" if k < 0.42 else "t2", "d": d, "fwd": 8.0 * (1.0 - clampf((k if k < 0.42 else k - 0.42) / 0.42, 0.0, 1.0) * 0.6)}
-			1:   # 두 검을 교차했다가 내려 긋기
-				return {"n": "xr" if pre else "xd", "d": d, "fwd": pull if pre else push, "sy": 1.0 if pre else 1.0 - sq, "sx": 1.0 if pre else 1.0 + sq}
-			_:   # 사선으로 번갈아 긋기
-				return {"n": "s1" if k < 0.45 else "s2", "d": d, "fwd": 7.0 * (1.0 - clampf((k if k < 0.45 else k - 0.45) / 0.45, 0.0, 1.0) * 0.6)}
+	var af := ad - _atk_dur * 0.55
+	if k < 1.0 or (af < HOLD + BACK and not moving):
+		return _swing_pose(maxi(0, combo), k, af, great, d)
 	_atk_end = true
 	return {}
+
+
+## 평타 한 번 (c 몇 타째 0~2 · k 0 → 1 이 휘두르기 · af 맞은 뒤 흐른 시간)
+## 자세 그림은 몇 장뿐이라, 앞뒤로 밀고 기울이는 움직임이 끊기지 않게 이어 줘요
+func _swing_pose(c: int, k: float, af: float, great: bool, d: int) -> Dictionary:
+	var pre := k < 0.5
+	var p := {"d": d}
+	if pre:   # 뒤로 당기며 몸을 젖혀요
+		var q := 1.0 - pow(1.0 - k / 0.5, 2.0)
+		p.fwd = -5.0 * q
+		p.rot = -0.06 * q
+		p.sy = 1.0 - 0.04 * q
+	else:     # 앞으로 확 나갔다가 → 멈춤 → 거두면서 제자리로
+		var go := clampf((k - 0.5) / 0.1, 0.0, 1.0)
+		var bk := smoothstep(HOLD, HOLD + BACK, af)
+		var sq := 0.08 * (1.0 - clampf(af / 0.1, 0.0, 1.0)) * go
+		p.fwd = lerpf(-5.0, 11.0, go) * (1.0 - 0.25 * clampf(af / HOLD, 0.0, 1.0)) * (1.0 - bk)
+		p.rot = lerpf(-0.06, 0.09, go) * (1.0 - bk)
+		p.sx = 1.0 + sq
+		p.sy = 1.0 - sq
+	var back := not pre and af > HOLD
+	p.gh = 0.22 if back else 0.5   # 앞 자세가 옅게 남는 정도 (칼을 거둘 때는 아주 조금만)
+	if great:
+		p.n = (["raise", "parry", "h2"] if pre else (["parry", "raise", "raise"] if back else ["h1", "h2", "h3"]))[c]
+		if c == 2 and not pre and not back:   # 올려 베기: 몸이 살짝 떠요
+			p.hop = 7.0 * sin(clampf((af + 0.02) / (HOLD + 0.02), 0.0, 1.0) * PI)
+			p.sy = 2.0 - p.sy
+			p.sx = 2.0 - p.sx
+		return p
+	if back:
+		p.n = "xd"
+		return p
+	match c:
+		0:   # 두 번 빠르게 찌르기: 칼을 뒤로 뺐다가 한 번, 다시 한 번
+			p.n = "w" if k < 0.18 else ("t1" if pre else "t2")
+			if pre and k >= 0.18:
+				var q := (k - 0.18) / 0.32
+				p.fwd = 9.0 - 12.0 * q
+				p.rot = 0.06 - 0.08 * q
+		1:   # 두 검을 머리 위로 교차했다가 내려 긋기
+			p.n = "xr" if pre else "xd"
+		_:   # 사선으로 긋기: 한 칼을 들었다가 → 두 검을 모두 내려 그어요
+			p.n = "s1" if pre else "s2"
+	return p
+
+
+## 쌍검 1타의 칼끝 자리 (발밑 가운데 기준, 방향 8개): 자세 그림에서 잰 값. 그림을 바꾸면 다시 재요 (first t1 · second t2)
+const TIP1 := [[43, -27], [33, -15], [-2, 5], [-39, -15], [-43, -27], [-35, -42], [15, -65], [39, -42]]
+const TIP2 := [[48, -27], [45, -10], [1, 5], [-45, -10], [-48, -27], [-43, -47], [10, -76], [42, -47]]
+func stab_tip(second: bool) -> Vector2:
+	var q: Array = (TIP2 if second else TIP1)[_dir8(face)]
+	return Vector2(q[0], q[1] + 16) * scale_k + Vector2.from_angle(face) * (8.0 if second else 5.0)
 
 
 ## 적보다 살짝 위에서 베는 자세 (k: 0 → 1 이 한 번)
@@ -375,6 +441,11 @@ func _here() -> Vector2:
 
 func _draw_act(ps: Dictionary) -> void:
 	var fr: Array = _act[ps.n][ps.d]
+	if fr != _cur:
+		_prev = _cur if _t - _act_t < 0.05 else []
+		_cur = fr
+		_swap_t = _t
+	_act_t = _t
 	var here := _here() - Vector2(0, _hop)
 	if ps.get("tr", false) and _t - _trail_t > 0.04:
 		_trail_t = _t
@@ -382,7 +453,11 @@ func _draw_act(ps: Dictionary) -> void:
 	_draw_trail()
 	var K: float = float(_v2.s) * scale_k
 	var o := Vector2.from_angle(int(ps.d) * PI / 4.0) * float(ps.get("fwd", 0.0)) * scale_k
-	draw_set_transform(Vector2(o.x, 16 * scale_k - _hop + o.y * 0.6), 0, Vector2(float(ps.get("sx", 1.0)), float(ps.get("sy", 1.0))))
+	var tilt: float = float(ps.get("rot", 0.0)) * [1.0, 0.7, 0.0, -0.7, -1.0, -0.7, 0.0, 0.7][int(ps.d)]   # 보는 쪽으로 기울기 (앞·뒤를 볼 때는 안 기울어요)
+	draw_set_transform(Vector2(o.x, 16 * scale_k - _hop + o.y * 0.6), tilt, Vector2(float(ps.get("sx", 1.0)), float(ps.get("sy", 1.0))))
+	var g := 1.0 - (_t - _swap_t) / 0.07
+	if g > 0.0 and not _prev.is_empty():   # 자세가 바뀌는 순간: 앞 자세가 옅게 남아 뚝 끊겨 보이지 않아요
+		draw_texture_rect_region(_act_tex, Rect2(-float(_prev[4]) * K, -float(_prev[5]) * K, float(_prev[2]) * K, float(_prev[3]) * K), Rect2(_prev[0], _prev[1], _prev[2], _prev[3]), Color(1.15, 1.15, 1.15, float(ps.get("gh", 0.3)) * g))
 	var src := Rect2(fr[0], fr[1], fr[2], fr[3])
 	var dst := Rect2(-float(fr[4]) * K, -float(fr[5]) * K, float(fr[2]) * K, float(fr[3]) * K)
 	_stamp8(_act_tex, dst, src)
@@ -428,7 +503,8 @@ func _draw_v2(d: int) -> void:
 		if act >= 0.0:
 			sc = 1.0 + sin(act * PI) * 0.08
 	var K: float = float(V.s) * scale_k
-	draw_set_transform(Vector2(0, 16 * scale_k), 0, Vector2(sc, sc))
+	var st := clampf(1.0 - (_t - _act_t) / 0.16, 0.0, 1.0) * 0.045   # 자세가 끝난 직후: 살짝 눌렸다 펴져요
+	draw_set_transform(Vector2(0, 16 * scale_k), 0, Vector2(sc * (1.0 + st * 0.6), sc * (1.0 - st)))
 	var src := Rect2(fr[0], fr[1], fr[2], fr[3])
 	var dst := Rect2(-float(fr[4]) * K, -float(fr[5]) * K, float(fr[2]) * K, float(fr[3]) * K)
 	if pop:

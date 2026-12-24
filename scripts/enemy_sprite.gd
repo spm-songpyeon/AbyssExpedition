@@ -5,7 +5,11 @@ extends Node2D
 var kind := ""
 var face := 0.0
 var moving := false
-var attacking := false
+var attacking := false:     # 공격 준비를 시작할 때 소리 (멀티에서 받은 몬스터도 같아요)
+	set(v):
+		if v and not attacking and is_inside_tree():
+			Sfx.mon(kind, "attack", global_position)
+		attacking = v
 var hurt := 0.0
 var radius := 16.0
 var big := 1.0

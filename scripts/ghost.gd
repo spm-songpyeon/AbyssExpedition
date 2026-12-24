@@ -19,6 +19,7 @@ var buff: Dictionary = {}     # 바드 노래 같은 것이 써 넣어도 되게
 var taunt := false
 var buffs: Array = []        # 그 사람이 보내 준 버프 목록 (머리 위 아이콘)
 var sprite: HeroSprite
+var bid := ""                # 빌드 이름 (소리 고르기)
 var _to := Vector2.ZERO
 var _nl := NetLerp.new()      # 받은 자리를 보낸 시각과 함께 (고르게 이어 그리기)
 var _pets: Array = []         # 소환수 그림자 (Summon.puppet)
@@ -30,6 +31,7 @@ func setup(w: Node, id: int, h: String, name_s: String, b := "") -> void:
 	peer = id
 	hero = h
 	nm = name_s
+	bid = b if b != "" else str(DB.builds[h][0].id) if DB.builds.has(h) else ""
 	sprite = HeroSprite.new()
 	sprite.remote = true
 	sprite.setup(h, b)
@@ -100,10 +102,15 @@ func apply(d: Array) -> void:
 	queue_redraw()
 
 
+## 동료의 평타·스킬 소리 (내 것보다 작게)
 func play(kind: int, v: float) -> void:
 	if kind == 0:
-		sprite.play_attack(v)
+		Sfx.play(Sfx.basic(hero, bid), position, Sfx.MATE)
+		sprite.play_attack(v, clampi(int(round(v * 1000.0)) % 10, 0, 3) - 1 if v < 10.0 else -1)   # 셋째 자리 = 검투사 동작 번호 (없으면 무작위)
 	else:
+		for b in DB.builds.get(hero, []):
+			if str(b.id) == bid and int(v) < b.sk.size():
+				Sfx.skill(str(b.sk[int(v)].id), position, Sfx.MATE)
 		sprite.play_skill(int(v))
 
 

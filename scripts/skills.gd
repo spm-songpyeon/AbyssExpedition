@@ -529,7 +529,7 @@ func cast(i: int, aim: Vector2) -> void:
 					p.cd[0] = 0.0
 					thrust_re = 3.0
 					say("한 번 더!", Color(1, 0.9, 0.5))})
-			FX.slash(w.fx_layer, p.position + dir * 40, a, 40, Color(0.9, 0.95, 1))
+			SheetFX.dual(w.fx_layer, [1, 3, 2][clampi(p.sprite._nq, 0, 2)], p.position + dir.normalized() * 60.0 + Vector2(0, -24), a, 1.15)   # 1 교차 · 2 양쪽으로 풀기 · 3 사선 (자세와 같게)
 		"dual_evade":
 			SheetFX.beam(w.fx_layer, "dual_evade_dash", p.position + Vector2(0, -30), p.position + dir.normalized() * 170.0 + Vector2(0, -30), 0.3, 60.0)
 			dash(dir, 170, 1200, 0.0, {"inv": true, "end": func(): SheetFX.area(w.fx_layer, "dual_evade_land", p.position, 55.0, 0.35, false, 0.9, 1)})   # 구르기류: 마우스(방향키면 나아가던) 방향으로
@@ -1682,6 +1682,18 @@ func _cone(a: float, length: float, half: float, d: float, magic: bool, col: Col
 	return got
 
 
+## 쌍검 E·R 로 적 옆에 내려서는 자리: 왼쪽·오른쪽을 번갈아 (적보다 조금 위까지) → 얼굴이 보여요
+## 아무 방향이나 고르면 적 아래쪽에 서서 등만 보이는 때가 절반이었어요. 벽이면 반대쪽, 둘 다 벽이면 아무 데나
+func _dance_side(e: Enemy, s: int) -> Vector2:
+	var r: float = e.radius + 18
+	for i in 2:
+		var a := randf_range(-0.7, 0.15)
+		var v := Vector2(cos(a) * (1.0 if (s + i) % 2 == 0 else -1.0), sin(a)) * r
+		if w.can_land(e.position + v):
+			return v
+	return Vector2.from_angle(randf() * TAU) * r
+
+
 ## 칼춤·천검난무: 가까운 적에게 차례로 순간이동하며 베기
 func _dance(n: int, gap: float, r: float, d: float, splash := 0.0) -> void:
 	var c0 := p.position
@@ -1692,12 +1704,13 @@ func _dance(n: int, gap: float, r: float, d: float, splash := 0.0) -> void:
 			if got.is_empty():
 				return
 			var e: Enemy = got[randi() % got.size()]
-			var side := Vector2.from_angle(randf() * TAU) * (e.radius + 18)
+			var side := _dance_side(e, s)
 			FX.line(w.fx_layer, p.position + Vector2(0, -20), e.position + side + Vector2(0, -20), Color(0.85, 0.95, 1, 0.8), 2, 0.2)
 			teleport(e.position + side)
 			p.face = (e.position - p.position).angle()
 			p.sprite.face = p.face
-			p.sprite.play_air(s % 3 if splash > 0 else 0, 0.18 if splash > 0 else 0.13)
+			var kd := s % 3 if splash > 0 else (1 if s == n - 1 else 0)   # 0 가로 · 1 교차해 내려 긋기 · 2 두 검 찌르기. 칼춤 마지막은 내려 긋기
+			p.sprite.play_air(kd, 0.18 if splash > 0 or s == n - 1 else 0.13)
 			var keep := _mul
 			_mul = m
 			if splash > 0:
@@ -1712,7 +1725,8 @@ func _dance(n: int, gap: float, r: float, d: float, splash := 0.0) -> void:
 				SheetFX.area(w.fx_layer, "dual_dance_last", e.position + Vector2(0, -20), 70.0, 0.4, false, 0.9, 0)
 			else:
 				SheetFX.area(w.fx_layer, "dual_dance_hit", e.position + Vector2(0, -20), 55.0, 0.3, false, 0.9, 0)
-			FX.slash(w.fx_layer, e.position + Vector2(0, -14), randf() * TAU, 30 + splash * 0.5, Color(0.9, 0.95, 1)))
+			if splash > 0:   # 몸동작과 같은 모양의 칼자국을 적 위에 (전에는 흰 줄이 아무 방향으로나 나왔어요)
+				SheetFX.dual(w.fx_layer, [3, 1, 0][kd], e.position + Vector2.from_angle(p.face) * 10.0 + Vector2(0, -22), p.face, 0.9))
 
 
 func _mine(c: Vector2, d: float) -> void:
@@ -1737,6 +1751,7 @@ func _mine(c: Vector2, d: float) -> void:
 		for e in aoe(c, 110.0 * (1.0 + V("sn_ea") / 100.0), d, true, Color(1, 0.55, 0.3)):
 			e.stun = maxf(e.stun, 1.0 + (0.5 if A("sn_est") > 0 else 0.0))
 		_mul = keep
+		Sfx.play("explosion_small", c)
 		if SheetFX.has("sni_mine_hit"):
 			SheetFX.area(w.fx_layer, "sni_mine_hit", c, 110.0 * (1.0 + V("sn_ea") / 100.0), 0.5)
 		else:

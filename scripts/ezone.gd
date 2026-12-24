@@ -33,6 +33,8 @@ var _next := 0.0
 
 func _ready() -> void:
 	z_index = -4
+	if pat and is_instance_valid(src) and src is Enemy and src.boss != "":   # 보스가 큰 기술을 준비하는 소리
+		Sfx.play("boss_%s_warn" % src.key, src.position)
 	if not visual and Net.online and Net.is_host:   # 다른 사람 화면에도 경고가 보이게
 		var sn: int = src.nid if src is Enemy else -1
 		Net.wev("ez", [kind, position, r, r0, a, len, w, h, delay, dur, col.to_html(), Net.now_s(), dmg, slow, stun_t, tick, tick_mul, sn])
@@ -118,6 +120,8 @@ func _physics_process(dt: float) -> void:
 	_t += dt
 	if not _fired and _t >= delay:
 		_fired = true
+		if pat and is_instance_valid(src) and src is Enemy and src.boss != "":   # 보스 기술이 터지는 소리
+			Sfx.play("explosion_big" if kind != "circle" or r >= 150.0 else "explosion_small", position, -4.0)
 		_hit(1.0)
 		if on_fire.is_valid() and not visual:
 			on_fire.call(self)

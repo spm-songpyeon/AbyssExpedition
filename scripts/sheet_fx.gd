@@ -147,6 +147,41 @@ static func play(parent: Node, id: String, p: Vector2, w: float, life_s: float =
 	SheetBatch.on(parent, -24 if low else -5).add(tx, p, w, life_s, rot, sy, alpha, a0, a1)
 
 
+## 쌍검이 베는 자국: 자세와 같은 모양으로 (평타 · 섬광 찌르기 · 칼춤 · 천검난무가 같이 써요)
+## kind 0 두 줄 찌르기 · 1 교차해 내려 긋기 (X) · 2 위에서 아래로 사선 · 3 가로로 길게 · at 가운데 · a 보는 방향 · k 크기
+static func dual(parent: Node, kind: int, at: Vector2, a: float, k := 1.0) -> void:
+	var lf := -1.0 if cos(a) < 0.0 else 1.0   # 왼쪽을 볼 때는 그림이 뒤집혀서 반대로
+	match kind:
+		0: play(parent, "glad_dual_basic", at, 96.0 * k, 0.25, a, lf, 0.95)
+		1: play(parent, "glad_dual_cross", at, 104.0 * k, 0.28, 0.0, 1.0, 0.95, 1, 7)   # 돌리지 않아요 (대각선에서 + 모양이 돼서). 어느 쪽을 봐도 위에서 X자로
+		2:   # 머리 위에서 앞 아래로 몸을 감싸는 곡선. b 는 곡선이 볼록한 쪽
+			var diag: bool = absf(sin(a * 2.0)) > 0.7071   # 대각선을 볼 때는 그 방향 그대로, 상하좌우일 때는 비스듬하게 (어느 쪽이든 사선으로 보여요)
+			var b: float = a if diag else a - PI / 4.0 * lf
+			play(parent, "glad_dual_slash", at, 108.0 * k, 0.26, b + PI * 0.75 * lf, -lf, 0.95)
+		_: play(parent, "glad_great_basic_cone", at, 112.0 * k, 0.22, a, 0.36 * lf, 0.95, 1, 7)
+
+
+## 대검이 베는 자국: 자세 그림의 칼끝이 지나가는 길대로 그린 그림 (도구: pose/sweep.js). 그림이 없으면 false
+## foot 발밑 가운데 · c 몇 번째 동작인지. 왼쪽은 오른쪽 그림을 뒤집어 써요. 위쪽을 벨 때는 칼이 몸 너머로 지나가니 캐릭터 뒤에 그려요
+## 방향 0 오른쪽 · 1 오른쪽 아래 · 2 아래 · 3 왼쪽 아래 · 4 왼쪽 · 5 왼쪽 위 · 6 위 · 7 오른쪽 위 → [그림, 그림 가운데 높이]
+const SWEEP := [["sd", -45], ["df", -38], ["dn", -35], ["df", -38], ["sd", -45], ["ub", -52], ["up", -55], ["ub", -52]]
+static func sweep(parent: Node, foot: Vector2, a: float, c: int) -> bool:
+	var d := posmod(int(round(a / (PI / 4.0))), 8)
+	var id := "glad_great_%s%d" % [SWEEP[d][0], clampi(c, 0, 2)]
+	if not has(id):
+		return false
+	var fl := d >= 3 and d <= 5   # 반 바퀴 돌리고 위아래를 뒤집으면 좌우만 뒤집혀요
+	play(parent, id, foot + Vector2(0, SWEEP[d][1]), 170.0, 0.27, PI if fl else 0.0, -1.0 if fl else 1.0, 1.0, 0, N - 1, d >= 5)
+	return true
+
+
+## 쌍검 1타: 검 하나가 찌를 때마다 한 줄씩. at 칼끝 자리 · a 찌르는 방향 · second 두 번째 검(조금 더 길고 세게)
+static func stab(parent: Node, at: Vector2, a: float, second: bool) -> void:
+	var lf := (-1.0 if cos(a) < 0.0 else 1.0) * (-1.0 if second else 1.0)   # 두 번째는 위아래를 뒤집어 다르게 보여요
+	var w := 92.0 if second else 80.0
+	play(parent, "glad_dual_stab", at + Vector2.from_angle(a) * w * 0.14, w, 0.22 if second else 0.17, a, lf * (1.6 if second else 1.35), 1.0)
+
+
 ## 상태이상 표시: 몬스터·영웅 그림이 매 프레임 불러요 (켜진 것만). 반복 그림을 발밑·몸·머리 위에 그려요
 ## feet: 발 위치(y) · top: 머리 높이 · r: 몸 반지름 · st: {burn, poison, ice, shock, stun, discord} 중 켜진 것 true
 const ST_FOOT := [["burn", "st_burn", 3.0], ["poison", "st_poison", 3.0], ["ice", "st_ice", 2.8]]

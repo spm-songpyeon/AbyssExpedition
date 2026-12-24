@@ -681,6 +681,7 @@ func _try_buy(id: String) -> void:
 			world.log_msg(why2, Color(1, 0.5, 0.45))
 			return
 		var c2: Array = Game.as_merc(i, func(): return Game.buy(id))
+		Sfx.play("buy")
 		Game.mercs[i].gold = float(Game.mercs[i].get("gold", 0.0)) - int(c2[0])
 		if i < world.mercs.size():
 			world.mercs[i].calc()
@@ -692,6 +693,7 @@ func _try_buy(id: String) -> void:
 		world.log_msg(why, Color(1, 0.5, 0.45))
 		return
 	var cost: Array = Game.buy(id)
+	Sfx.play("buy")
 	p.gold -= int(cost[0])
 	p.stones -= int(cost[1])
 	p.calc()
@@ -774,6 +776,7 @@ func _util_tab(p: Player) -> void:
 					return
 				p.stones -= 1
 			p.gold += price
+			Sfx.play("buy")
 			world.log_msg("%s 판매 +%dG" % [nm, price], GOLD)
 			refresh(), "팔아요")
 		rs.add_child(b)

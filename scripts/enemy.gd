@@ -224,6 +224,14 @@ func _dmg_num(txt: String, col: Color, sz: int, magic: bool) -> void:
 		_num_p = f
 
 
+## 죽는 소리 (멀티: 다른 사람 화면에서는 world.net_edie 가 불러요)
+func cry_death() -> void:
+	if boss != "":
+		Sfx.play("boss_%s_death" % key, position)
+	else:
+		Sfx.mon(key, "death", position)
+
+
 ## 실제로 체력을 깎고 숫자를 띄워요 (fixed = 고정 피해, 주황색)
 func _take(d: float, magic: bool, src: Node, crit: bool, fixed: bool) -> float:
 	if esh > 0:   # 보호막이 먼저 막아요
@@ -250,6 +258,8 @@ func _take(d: float, magic: bool, src: Node, crit: bool, fixed: bool) -> float:
 		_hit_push(from, crit)
 	if src != null:   # 피격음 (피해를 준 쪽이 없는 독·불 틱은 소리 없이): 치명타 / 큰 몹·보스 / 보통
 		Sfx.play("hit_crit" if crit else ("hit_big" if boss != "" or radius >= 40.0 else "hit"), position)
+		if boss != "" and hp > 0.0:
+			Sfx.play("boss_%s_hurt" % key, position)   # 가끔만 (Sfx._gap)
 	aggro = true
 	var txt := ("%.1f" % d) if d < 10 else str(int(round(d)))
 	if fixed:
@@ -337,6 +347,7 @@ func _die(src: Node) -> void:
 	dead = true
 	if _bai != null and _bai.evo != null:
 		_bai.evo.cleanup()
+	cry_death()
 	if not proxy and boss == "" and elite.is_empty() and not minion and not spawner and not def.has("prop") and xp > 0:
 		world.corpses.append({"k": key, "pos": position, "t": Time.get_ticks_msec() / 1000.0})   # 부활의 사제가 되살릴 수 있어요
 		if world.corpses.size() > 30:

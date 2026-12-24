@@ -388,6 +388,7 @@ func _hit(e: Node2D, d: float, magic: bool, crit_ok := true) -> void:
 
 func _basic(e: Node2D) -> void:
 	sprite.play_attack(0.3)
+	Sfx.play(Sfx.basic(h, str(bdef().get("id", ""))), position, Sfx.MATE)
 	var magic := h in ["pri", "nec", "bard", "ele"]
 	var d: float = (float(stats.ap) * 0.9 + 1.0) if magic else float(stats.ad)
 	if melee():
@@ -474,6 +475,7 @@ func _use_skills(e: Node2D, p: Player) -> void:
 			mp -= _cost(i)
 			_cd[i] = float(k.get("cd", 8)) * float(cdm.get(str(i), 1.0))
 			sprite.play_attack(0.3)
+			Sfx.skill(str(k.get("id", "")), position, Sfx.MATE)
 			FX.text_at(world.fx_layer, position + Vector2(0, -78), str(k.n), Color(0.56, 0.89, 1), 12)
 			return
 

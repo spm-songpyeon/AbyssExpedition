@@ -1003,6 +1003,8 @@ func on_enemy_dead(e: Enemy) -> void:
 	if player.stats.km > 0:
 		player.mp = minf(player.stats.mp, player.mp + player.stats.km * (10.0 + player.stats.mp * 0.1))
 	player.gold += g
+	if g > 0:
+		Sfx.play("gold")
 	_auto_last = minf(_auto_last, time - AUTO_T + 1.0)   # 몹을 잡으면 1초 안에 저장 (잡은 몹은 이어해도 다시 안 나와요)
 	Game.merc_earn(e.gold * rn)   # 용병: 골드 획득 증가 전 골드의 50%
 	player.gain_xp(e.xp * DB.XPM * rn)
@@ -1230,6 +1232,7 @@ func _use_camp() -> void:
 		if is_instance_valid(m) and not m.dead:
 			m.hp = float(m.stats.hp)
 			m.mp = float(m.stats.mp)
+	Sfx.play("altar")
 	FX.ring(fx_layer, camp_fire, FIRE_R, Color(1, 0.7, 0.4), 0.6)
 	FX.burst(fx_layer, camp_fire, Color(1, 0.7, 0.4), 24, 200)
 	log_msg("모닥불: 체력·마나가 가득 찼어요 (남은 횟수 %d)" % (CAMP_MAX - camp_uses), Color(1, 0.75, 0.45))
@@ -1541,6 +1544,7 @@ func _use_altar(a: Dictionary, remote: bool) -> void:
 		Net.wev("alt", [interacts.find(a), str(a.kind)])
 	else:
 		log_msg("동료가 %s을(를) 활성화했어요. 나도 축복을 골라요" % ("축복의 정수" if a.kind == "orb" else "축복의 제단"), Color(1, 0.85, 0.45))
+	Sfx.play("altar")
 	FX.ring(fx_layer, a.pos, 70, Color(0.8, 0.7, 1), 0.5)
 	if a.has("cry"):
 		(a.cry as Sprite2D).modulate = Color(0.35, 0.35, 0.4)
@@ -1610,6 +1614,7 @@ func _drop_act_orb() -> void:
 
 func _use_act_orb(a: Dictionary) -> void:
 	a.used = true
+	Sfx.play("altar")
 	FX.burst(fx_layer, a.pos, Color(0.8, 0.6, 1), 24, 200)
 	hud.show_boons("막을 돌파한 보상", _boons_done)
 	if Net.online:   # 멀티는 안 멈춰서 고르는 동안 무적
@@ -1719,6 +1724,7 @@ func _on_level(lv: int) -> void:
 			Game.aug_pick += 1
 		aug_later = 0.0
 		log_msg("스킬 증강을 고를 수 있습니다 (주변에 적이 없으면 열려요 · G)", Color(0.55, 0.85, 1))
+	Sfx.play("level_up")
 	FX.ring(fx_layer, player.position, 80, Color(0.8, 0.7, 1), 0.6)
 	FX.text_at(fx_layer, player.position + Vector2(0, -70), "레벨 업! Lv %d" % lv, Color(0.8, 0.7, 1), 18)
 	log_msg("레벨이 올랐습니다! (Lv %d)" % lv, Color(0.8, 0.7, 1))
@@ -1883,6 +1889,7 @@ func net_edie(nid: int) -> void:
 	if e == null or e.dead:
 		return
 	e.dead = true
+	e.cry_death()
 	FX.burst(fx_layer, e.position, e.sprite.col.lightened(0.2), 18, 190)
 	e.sprite.fall(e.get_parent())
 	on_enemy_dead(e)
@@ -1954,6 +1961,7 @@ func _aug_check(dt: float) -> void:
 
 
 func _on_player_died() -> void:
+	Sfx.play("player_down")
 	if Net.online:   # 멀티: 저절로 일어나지 않아요. 동료가 부활의 성소를 쓰면 되살아나요 (모두 쓰러지면 끝)
 		_all_dead_t = 0.0
 		log_msg("쓰러졌습니다 — 동료가 부활의 성소에서 되살려 줄 때까지 기다려요", Color(1, 0.5, 0.45))
@@ -2150,6 +2158,7 @@ func _seal_close(kind: String, mine: bool) -> void:
 	_unseal()
 	_den_wake(kind)
 	seal = {"c": c, "R": float(b.R), "sq": bool(b.sq), "who": q[2], "kind": kind}
+	Sfx.play("boss_%s_intro" % q[2].key)   # 보스방 문이 닫히는 순간
 	if mine:
 		Net.wev("seal", [kind])
 	elif not player.dead:   # 다른 사람이 들어감 → 나도 방 안으로
@@ -2636,6 +2645,7 @@ func _use_portal(forced := false) -> void:
 	if Net.online and Net.is_host:
 		Net.portal(self)
 	_leaving = true
+	Sfx.play("portal")
 	if hud.augs_open():   # 열려 있던 증강 창은 닫고 (게임이 멈춘 채로 다음 장면에 가지 않게)
 		hud._aug.visible = false
 	get_tree().paused = false
@@ -2855,6 +2865,7 @@ func _open_chest(a: Dictionary, remote := false) -> void:
 	if not remote:
 		Net.wev("chest", [interacts.find(a)])
 	a.st = 1
+	Sfx.play("chest_open")
 	a.t0 = Time.get_ticks_msec()
 	(a.node as Node2D).queue_redraw()
 	player.buff["inv"] = maxf(float(player.buff.get("inv", 0.0)), 1.0)
@@ -2902,6 +2913,7 @@ func _chest_resolve(a: Dictionary) -> void:
 	player.buff["inv"] = maxf(float(player.buff.get("inv", 0.0)), 1.0)
 	if k == "mimic":
 		a.st = 3
+		Sfx.play("mon_mimic_attack")
 		shake(8.0)
 		FX.text_at(fx_layer, pos + Vector2(0, -50), "므엑~!", Color(1, 0.42, 0.29), 26)
 		FX.burst(fx_layer, pos, Color(0.79, 0.64, 0.29), 30, 240)
@@ -3128,6 +3140,7 @@ func _use_shrine(remote := false) -> void:
 	if not remote:
 		Net.wev("rez", [])
 		log_msg("부활의 성소: 쓰러진 동료가 되살아납니다!", Color(0.6, 1, 0.7))
+	Sfx.play("altar")
 	FX.ring(fx_layer, p, 120, Color(0.6, 1, 0.7), 0.7)
 	var n := 0
 	for m in mercs:
@@ -3432,6 +3445,7 @@ func _use_salt(a: Dictionary, remote := false) -> void:
 			Net.wev("salt", [interacts.find(a)])
 		player.calc()
 		log_msg("스킬 강화 제단: " + tx[1], Color(0.56, 0.89, 1))
+		Sfx.play("altar")
 		FX.ring(fx_layer, a.pos, 70, Color(0.56, 0.89, 1), 0.5)
 		FX.burst(fx_layer, a.pos + Vector2(0, -30), Color(0.56, 0.89, 1), 26, 260)
 		autosave()

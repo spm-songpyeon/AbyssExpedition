@@ -252,6 +252,7 @@ func _patterns(p: Node2D, sp: float, enr: bool, half: bool) -> void:
 			if t.a <= 0 and free:
 				t.a = 9.0 * sp
 				whirl = 2.6
+				Sfx.play("boss_belmor_warn", e.position)   # 바닥 예고가 없는 기술이라 따로
 				_wt = 0.0
 				_log("벨모어가 칼날 폭풍을 일으킵니다!", "#ffb38a")
 			if half:
@@ -283,6 +284,7 @@ func _patterns(p: Node2D, sp: float, enr: bool, half: bool) -> void:
 			if t.a <= 0 and free:
 				t.a = 8.0 * sp
 				hid = 1.1
+				Sfx.play("boss_kasim_warn", e.position)
 				busy = 1.4
 				e.visible = false
 				FX.burst(_w().fx_layer, e.position, Color(0.54, 0.5, 0.44), 30, 200)

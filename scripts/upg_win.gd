@@ -157,6 +157,7 @@ func buy(id: String) -> void:
 	Meta.data.badges = Meta.badges() - int(u.c[lv])
 	up[id] = lv + 1
 	Meta.save()
+	Sfx.play("buy")
 	refresh()
 
 

@@ -334,6 +334,8 @@ func _die() -> void:
 
 func _attack(e: Node2D) -> void:
 	_flash = 0.15
+	if kind == "turret":
+		Sfx.play("turret_shot", position)
 	_fT = _t
 	face = (e.position - position).angle()
 	var pr := Projectile.new()
