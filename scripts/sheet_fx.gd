@@ -15,6 +15,24 @@ var f1 := N - 1
 var loop_fps := 0.0     # > 0 이면 반복 재생 (몸에 붙는 방패·오라). life < 0 이면 지울 때까지
 var mv_a := Vector2.INF  # 날아가는 그림: a 에서 b 로 (life 동안)
 var mv_b := Vector2.ZERO
+var base := Vector2.INF  # 몸에 붙은 그림: 원래 자리 (캐릭터가 뛰어오르면 같이 올라가요. 발밑 장판은 땅에 남아요)
+
+
+## 때리는 이펙트의 박자 (유튜브에서 잰 참고 게임: 맞고 0.07초 안에 가장 커지고, 한두 칸 버틴 뒤 천천히 흩어져요)
+## 우리 그림은 거의 다 4번째 칸이 가장 커서, 똑같은 간격으로 넘기면 맞은 뒤 0.11~0.22초나 지나 터졌어요
+## 칸마다 머무는 시간의 비율. 오래 깔리는 장판(PACE_MAX 보다 긴 것)은 예전처럼 똑같은 간격으로 넘겨요
+const PACE := [0.05, 0.06, 0.07, 0.24, 0.17, 0.15, 0.14, 0.12]
+const PACE_MAX := 0.62
+static func pace_at(u: float, a0: int, a1: int) -> int:
+	var sum := 0.0
+	for i in range(a0, a1 + 1):
+		sum += float(PACE[i])
+	var c := 0.0
+	for i in range(a0, a1 + 1):
+		c += float(PACE[i]) / sum
+		if u < c:
+			return i
+	return a1
 
 
 static var _fill := {}   # 그림 이름 → 가장 크게 퍼진 칸에서 내용이 차지하는 가로 비율 (칸 폭 = 1)
@@ -102,6 +120,8 @@ static func attach(node: Node2D, id: String, w: float, life_s: float, off := Vec
 	var f := SheetFX.new()
 	f.tex = tx
 	f.position = off
+	if off.y <= -20.0:
+		f.base = off
 	f.wpx = w
 	f.life = life_s
 	f.loop_fps = fps
@@ -134,6 +154,23 @@ static func beam(parent: Node, id: String, a: Vector2, b: Vector2, life_s: float
 	play(parent, id, (a + b) / 2.0, w, life_s, (b - a).angle(), thick / maxf(1.0, h), 1.0, a0, a1)
 
 
+## 돌진 자국: 시작한 자리에서 캐릭터 뒤로 길어지고, 멈추면 흩어져요. 캐릭터를 가리지 않게 뒤에 그려요
+## (전에는 달리기도 전에 도착할 곳까지 한꺼번에 그려져서, 몸보다 자국이 먼저 갔어요)
+## who: 따라갈 플레이어 (다른 사람 화면에서는 null → 빠르기로 계산)
+const RUN_OUT := 0.2   # 멈춘 뒤 흩어지는 시간
+static func run(parent: Node, id: String, a: Vector2, ang: float, dist: float, spd: float, thick: float, who: Node2D = null) -> void:
+	var tx := DB.tex(PATH % id)
+	if tx == null:
+		return
+	if Net.send_ok():
+		Net.fx("sheetrun", [id, a, ang, dist, spd, thick])
+	if skip():
+		return
+	var w := dist / fill(id)
+	var h := w * tx.get_height() / (tx.get_width() / float(N))
+	SheetBatch.on(parent, -24).add(tx, a, w, dist / spd + RUN_OUT, ang, thick / maxf(1.0, h), 1.0, 0, N - 1, Vector2.INF, Vector2.ZERO, false, [dist, spd, who, 0.0, -1.0])
+
+
 ## 한 번 재생하는 그림은 SheetBatch 가 한꺼번에 그려요 (렉 줄이기: 노드를 따로 만들지 않아요)
 static func play(parent: Node, id: String, p: Vector2, w: float, life_s: float = 0.5, rot: float = 0.0, sy: float = 1.0, alpha: float = 1.0, a0: int = 0, a1: int = N - 1, low: bool = false) -> void:
 	var tx := DB.tex(PATH % id)
@@ -144,7 +181,8 @@ static func play(parent: Node, id: String, p: Vector2, w: float, life_s: float =
 	if skip():
 		return
 	# 효과 층(20) 안: 바닥 그림은 캐릭터(0) 아래 · 나머지도 보스 경고 장판(-4)보다 아래
-	SheetBatch.on(parent, -24 if low else -5).add(tx, p, w, life_s, rot, sy, alpha, a0, a1)
+	var hit := life_s <= PACE_MAX and not id.begins_with("glad_great_")   # 대검 평타 자국은 그림이 이미 2번째 칸에서 가장 커요
+	SheetBatch.on(parent, -24 if low else -5).add(tx, p, w, life_s, rot, sy, alpha, a0, a1, Vector2.INF, Vector2.ZERO, hit)
 
 
 ## 쌍검이 베는 자국: 자세와 같은 모양으로 (평타 · 섬광 찌르기 · 칼춤 · 천검난무가 같이 써요)
@@ -226,6 +264,10 @@ static func draw_loop(c: CanvasItem, tx: Texture2D, time_s: float, fps: float, w
 
 func _process(dt: float) -> void:
 	t += dt
+	if base != Vector2.INF:
+		var sp = get_parent().get("sprite")
+		if sp is HeroSprite:
+			position = base + (sp as HeroSprite).shift
 	if loop_fps > 0:
 		if life >= 0 and t >= life:
 			queue_free()

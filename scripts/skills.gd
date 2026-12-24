@@ -498,17 +498,18 @@ func cast(i: int, aim: Vector2) -> void:
 		"glad_charge":
 			var er := 130.0 * (1.0 + V("gl_ea") / 100.0)
 			var cdist := 230.0 * (1.3 if A("gl_er") > 0 else 1.0)
-			SheetFX.beam(w.fx_layer, "glad_charge_dash", p.position + Vector2(0, -30), p.position + dir.normalized() * cdist + Vector2(0, -30), 0.35, 80.0)
 			dash(dir, cdist, 900, d, {"stun": 0.0, "end": func():
 				SheetFX.area(w.fx_layer, "glad_charge_land", p.position, er, 0.45, true, 0.9)
 				for e in aoe(p.position, er, d, false, Color(1, 0.8, 0.5)):
 					if A("gl_es") > 0:
 						e.stun = maxf(e.stun, 1.0)})
+			SheetFX.run(w.fx_layer, "glad_charge_dash", p.position + Vector2(0, -30), dir.angle(), cdist, 900.0, 80.0, p)
 		"glad_slam":
 			var wind := 0.45 * (1.0 - V("gl_rw") / 100.0)
 			p.sprite.slam = wind
 			FX.ring(w.fx_layer, p.position, 320, Color(1, 0.6, 0.3, 0.5), wind)
 			later(wind, func():
+				p.sprite.land_now()
 				SheetFX.area(w.fx_layer, "glad_slam", p.position, 320.0, 0.6, true, 0.85)
 				p.heavy = true
 				for e in aoe(p.position, 320, d, false, Color(1, 0.6, 0.3)):
@@ -522,17 +523,17 @@ func cast(i: int, aim: Vector2) -> void:
 			thrust_re = 0.0
 			thrust_n = thrust_n + 1 if again else 0
 			var max_re := (2 if A("du_q2") > 0 else 1) + _glad_more()   # 핵심 룬 투기장의 함성: 다시 쓸 수 있는 횟수 +
-			SheetFX.beam(w.fx_layer, "dual_thrust", p.position + Vector2(0, -30), p.position + dir.normalized() * 250.0 + Vector2(0, -30), 0.3, 70.0)
 			dash(dir, 250, 1300, d, {"end": func():
 				SheetFX.area(w.fx_layer, "dual_thrust_land", p.position, 60.0, 0.35, false, 0.9, 1)
 				if thrust_n < max_re and p._dash_hits > 0:
 					p.cd[0] = 0.0
 					thrust_re = 3.0
 					say("한 번 더!", Color(1, 0.9, 0.5))})
+			SheetFX.run(w.fx_layer, "dual_thrust", p.position + Vector2(0, -30), dir.angle(), 250.0, 1300.0, 70.0, p)
 			SheetFX.dual(w.fx_layer, [1, 3, 2][clampi(p.sprite._nq, 0, 2)], p.position + dir.normalized() * 60.0 + Vector2(0, -24), a, 1.15)   # 1 교차 · 2 양쪽으로 풀기 · 3 사선 (자세와 같게)
 		"dual_evade":
-			SheetFX.beam(w.fx_layer, "dual_evade_dash", p.position + Vector2(0, -30), p.position + dir.normalized() * 170.0 + Vector2(0, -30), 0.3, 60.0)
 			dash(dir, 170, 1200, 0.0, {"inv": true, "end": func(): SheetFX.area(w.fx_layer, "dual_evade_land", p.position, 55.0, 0.35, false, 0.9, 1)})   # 구르기류: 마우스(방향키면 나아가던) 방향으로
+			SheetFX.run(w.fx_layer, "dual_evade_dash", p.position + Vector2(0, -30), dir.angle(), 170.0, 1200.0, 60.0, p)
 			p.buff["inv"] = 0.5
 			p.buff["crit_next"] = 99.0
 			p.crit_n = int(V("du_wcrit")) if A("du_wcrit") > 0 else 2
@@ -1329,6 +1330,7 @@ func cast(i: int, aim: Vector2) -> void:
 				var c: Vector2 = e.position
 				var fr := 95.0 * (1.0 + V("ee_big") / 100.0)
 				aoe(c, fr, d, true, Color(1, 0.55, 0.2))
+				Sfx.play("fire_burst", c)
 				SheetFX.area(w.fx_layer, "ele_fire_hit", c, fr, 0.5)
 				if A("ee_split") > 0:   # 분열 화염구: 불씨 3개
 					for s in 3:
@@ -1340,7 +1342,11 @@ func cast(i: int, aim: Vector2) -> void:
 		"ele_frost":
 			var frr := 170.0 * (1.0 + V("ee_wr") / 100.0)
 			SheetFX.area(w.fx_layer, "ele_frost_burst", p.position, frr, 0.7, true, 0.85)
-			for e in aoe(p.position, frr, d, true, Color(0.6, 0.85, 1)):
+			var froz := aoe(p.position, frr, d, true, Color(0.6, 0.85, 1))
+			if not froz.is_empty():   # 맞은 적이 있으면 얼음이 갈라지는 소리를 살짝 늦게
+				var fpos: Vector2 = p.position
+				later(0.12, func(): Sfx.play("frost_hit", fpos, -2.0))
+			for e in froz:
 				if A("ee_ice") > 0:
 					e.stun = maxf(e.stun, 1.0)
 				else:
@@ -1705,12 +1711,14 @@ func _dance(n: int, gap: float, r: float, d: float, splash := 0.0) -> void:
 				return
 			var e: Enemy = got[randi() % got.size()]
 			var side := _dance_side(e, s)
-			FX.line(w.fx_layer, p.position + Vector2(0, -20), e.position + side + Vector2(0, -20), Color(0.85, 0.95, 1, 0.8), 2, 0.2)
+			FX.line(w.fx_layer, p.position + Vector2(0, -20), e.position + side + Vector2(0, -20), Color(0.85, 0.95, 1, 0.4), 2, 0.12)
+			var was: Vector2 = p.sprite.global_position
 			teleport(e.position + side)
 			p.face = (e.position - p.position).angle()
 			p.sprite.face = p.face
 			var kd := s % 3 if splash > 0 else (1 if s == n - 1 else 0)   # 0 가로 · 1 교차해 내려 긋기 · 2 두 검 찌르기. 칼춤 마지막은 내려 긋기
 			p.sprite.play_air(kd, 0.18 if splash > 0 or s == n - 1 else 0.13)
+			p.sprite.streak(was, p.sprite.global_position)   # 지나온 길에 잔상 (전에는 흰 막대기만 길게 남았어요)
 			var keep := _mul
 			_mul = m
 			if splash > 0:

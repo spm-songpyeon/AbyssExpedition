@@ -1544,7 +1544,7 @@ func _use_altar(a: Dictionary, remote: bool) -> void:
 		Net.wev("alt", [interacts.find(a), str(a.kind)])
 	else:
 		log_msg("동료가 %s을(를) 활성화했어요. 나도 축복을 골라요" % ("축복의 정수" if a.kind == "orb" else "축복의 제단"), Color(1, 0.85, 0.45))
-	Sfx.play("altar")
+	Sfx.play("bless")
 	FX.ring(fx_layer, a.pos, 70, Color(0.8, 0.7, 1), 0.5)
 	if a.has("cry"):
 		(a.cry as Sprite2D).modulate = Color(0.35, 0.35, 0.4)
@@ -1614,7 +1614,7 @@ func _drop_act_orb() -> void:
 
 func _use_act_orb(a: Dictionary) -> void:
 	a.used = true
-	Sfx.play("altar")
+	Sfx.play("bless")
 	FX.burst(fx_layer, a.pos, Color(0.8, 0.6, 1), 24, 200)
 	hud.show_boons("막을 돌파한 보상", _boons_done)
 	if Net.online:   # 멀티는 안 멈춰서 고르는 동안 무적
@@ -3140,7 +3140,7 @@ func _use_shrine(remote := false) -> void:
 	if not remote:
 		Net.wev("rez", [])
 		log_msg("부활의 성소: 쓰러진 동료가 되살아납니다!", Color(0.6, 1, 0.7))
-	Sfx.play("altar")
+	Sfx.play("bless")
 	FX.ring(fx_layer, p, 120, Color(0.6, 1, 0.7), 0.7)
 	var n := 0
 	for m in mercs:

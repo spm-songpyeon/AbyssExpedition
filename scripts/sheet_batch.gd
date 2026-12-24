@@ -29,13 +29,14 @@ static func on(parent: Node, z: int) -> SheetBatch:
 	return nb
 
 
-func add(tx: Texture2D, p: Vector2, w: float, life: float, rot: float, sy: float, alpha: float, f0: int, f1: int, mv_a := Vector2.INF, mv_b := Vector2.ZERO) -> void:
+## pace: 때리는 박자로 넘기기 (SheetFX.PACE) · run: 돌진 자국 [길이, 빠르기, 따라갈 캐릭터(없으면 null), 지금까지 간 거리, 멈춘 때]
+func add(tx: Texture2D, p: Vector2, w: float, life: float, rot: float, sy: float, alpha: float, f0: int, f1: int, mv_a := Vector2.INF, mv_b := Vector2.ZERO, pace := false, run := []) -> void:
 	var g: Array = groups.get(tx, [])
 	if g.size() >= MAX_SAME or _n >= MAX_ALL:
 		return
 	if g.is_empty():
 		groups[tx] = g
-	g.append([tx, p, w, maxf(0.01, life), 0.0, rot, sy, alpha, f0, f1, mv_a, mv_b])
+	g.append([tx, p, w, maxf(0.01, life), 0.0, rot, sy, alpha, f0, f1, mv_a, mv_b, pace, run])
 	_n += 1
 
 
@@ -51,6 +52,8 @@ func _process(dt: float) -> void:
 				continue
 			if it[10] != Vector2.INF:
 				it[1] = (it[10] as Vector2).lerp(it[11], minf(1.0, it[4] / it[3]))
+			if not (it[13] as Array).is_empty():
+				_run(it, dt)
 			keep.append(it)
 		if keep.is_empty():
 			groups.erase(tx)
@@ -58,6 +61,22 @@ func _process(dt: float) -> void:
 			groups[tx] = keep
 			_n += keep.size()
 	queue_redraw()
+
+
+## 돌진 자국: 앞머리가 캐릭터를 따라가요. 벽에 막혀 멈추면 자국도 거기서 멈춰요
+func _run(it: Array, dt: float) -> void:
+	var r: Array = it[13]
+	if float(r[4]) >= 0.0:
+		return
+	var n = r[2]
+	if n != null and is_instance_valid(n):
+		r[3] = clampf((n.position - (it[1] as Vector2)).dot(Vector2.from_angle(it[5])), float(r[3]), float(r[0]))
+		if (n._dash as Dictionary).is_empty():
+			r[4] = it[4]
+	else:
+		r[3] = minf(float(r[0]), float(r[3]) + float(r[1]) * dt)
+	if float(r[3]) >= float(r[0]):
+		r[4] = it[4]
 
 
 func _draw() -> void:
@@ -76,8 +95,17 @@ func _draw() -> void:
 				continue
 			var f0: int = it[8]
 			var f1: int = it[9]
-			var i := mini(f1, f0 + int(it[4] / it[3] * (f1 - f0 + 1)))
 			var h := w * fh / fw
+			if not (it[13] as Array).is_empty():   # 돌진 자국: 간 만큼만 그려요 (달리는 동안은 가장 긴 칸, 멈춘 뒤 다음 칸들로 흩어짐)
+				var r: Array = it[13]
+				var k := clampf(float(r[3]) / float(r[0]), 0.0, 1.0)
+				if k < 0.04:
+					continue
+				var j := 3 if float(r[4]) < 0.0 else mini(6, 3 + int((float(it[4]) - float(r[4])) / SheetFX.RUN_OUT * 4.0))
+				draw_set_transform(p, it[5], Vector2(1, it[6]))
+				draw_texture_rect_region(tx, Rect2(-(w - float(r[0])) / 2.0, -h / 2, w * k, h), Rect2((j + 1.0 - k) * fw, 0, fw * k, fh), Color(1, 1, 1, it[7]))
+				continue
+			var i := SheetFX.pace_at(it[4] / it[3], f0, f1) if it[12] else mini(f1, f0 + int(it[4] / it[3] * (f1 - f0 + 1)))
 			draw_set_transform(p, it[5], Vector2(1, it[6]))
 			draw_texture_rect_region(tx, Rect2(-w / 2, -h / 2, w, h), Rect2(i * fw, 0, fw, fh), Color(1, 1, 1, it[7]))
 	draw_set_transform(Vector2.ZERO)

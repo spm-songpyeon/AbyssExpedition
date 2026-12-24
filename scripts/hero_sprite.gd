@@ -60,6 +60,7 @@ var _air_d := 0            # 벨 때 보던 방향 (그사이 자동 공격이 �
 var _air_k := 0            # 0 가로 베기 · 1 교차 베기 · 2 두 검 찌르기
 var _stop := 0.0           # 히트스탑: 이 동안 그림만 멈춰요 (게임은 그대로)
 var _hop := 0.0            # 동작 때문에 떠 있는 높이 (그림자는 땅에)
+var shift := Vector2.ZERO  # 몸 그림이 뛰어오른 만큼 (몸에 붙은 이펙트가 따라가요)
 var _trail: Array = []     # 잔상 [자리, 프레임, 뒤집힘, 시각]
 var _trail_t := 0.0
 # 평타: 맞은 뒤 멈추는 시간 · 칼을 거두는 시간 (초). 전에는 때린 자세로 0.47초 굳어 있었어요
@@ -199,6 +200,7 @@ func _draw() -> void:
 func _draw_main() -> void:
 	var ps: Dictionary = _pose() if not _act.is_empty() else {}
 	_hop = float(ps.get("hop", 0.0)) * scale_k
+	shift = Vector2(0, -_hop)
 	# 그림자
 	var v2p := pop and _v2_tex != null
 	draw_set_transform(Vector2(0, 14 + lift + drop), 0, Vector2(1, 0.36) * (1.0 - minf(0.4, (lift + _hop) / 200.0)))
@@ -464,6 +466,21 @@ func _draw_act(ps: Dictionary) -> void:
 	var lt := POP_LIGHT if pop else 1.0
 	draw_texture_rect_region(_act_tex, dst, src, Color(1.8, 1.8, 1.8) if hurt > 0.04 else Color(lt, lt, lt))
 	draw_set_transform(Vector2.ZERO)
+
+
+## 대지 분쇄: 땅이 터지는 바로 그 순간 몸도 땅에 닿게 (타격 멈춤이 먼저 걸려 공중에 떠 있었어요)
+func land_now() -> void:
+	if _sk_key == "r" and _t - _sk_t0 < slam:
+		_sk_t0 = _t - slam
+
+
+## 순간이동한 길에 잔상을 띄엄띄엄 남겨요 (출발한 쪽부터 먼저 사라져요)
+func streak(a: Vector2, b: Vector2) -> void:
+	if _cur.is_empty() or a.distance_to(b) < 40.0:
+		return
+	for i in 3:
+		var k := (i + 0.6) / 3.4
+		_trail.append([a.lerp(b, k), _cur, _t - TRAIL_LIFE * (0.62 - 0.2 * i)])
 
 
 ## 잔상: 지나온 자리에 옅은 그림이 0.3초 동안 남아요

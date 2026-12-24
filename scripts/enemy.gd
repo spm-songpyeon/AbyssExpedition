@@ -256,8 +256,8 @@ func _take(d: float, magic: bool, src: Node, crit: bool, fixed: bool) -> float:
 		src.sprite.hitstop(0.09 if src.heavy else 0.06)
 	if from != Vector2.ZERO and not proxy and not dummy and d > 0.0:
 		_hit_push(from, crit)
-	if src != null:   # 피격음 (피해를 준 쪽이 없는 독·불 틱은 소리 없이): 치명타 / 큰 몹·보스 / 보통
-		Sfx.play("hit_crit" if crit else ("hit_big" if boss != "" or radius >= 40.0 else "hit"), position)
+	if src != null:   # 피격음 (피해를 준 쪽이 없는 독·불 틱은 소리 없이): 치명타 / 큰 몹·보스 / 재질별 보통
+		Sfx.hit(key, crit, boss != "" or radius >= 40.0, position)
 		if boss != "" and hp > 0.0:
 			Sfx.play("boss_%s_hurt" % key, position)   # 가끔만 (Sfx._gap)
 	aggro = true

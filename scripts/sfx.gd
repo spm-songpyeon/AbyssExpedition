@@ -17,10 +17,10 @@ const NEAR := 350.0          # 이 안은 원래 크기
 const FADE := 0.06           # 끊을 때 줄어드는 시간
 const TAIL := 0.08           # 소리 끝 뒤로 조금 더 남기기
 ## 소리별 동시 개수·간격 (없으면 3개 · 0.03초)
-const LIMIT := {"hit": 4, "hit_crit": 2, "hit_big": 2, "player_hurt": 1, "gold": 2, "ui_click": 1, "explosion_big": 2, "explosion_small": 2}
-const GAP := {"hit": 0.045, "hit_crit": 0.06, "hit_big": 0.08, "player_hurt": 0.25, "gold": 0.15, "ui_click": 0.05, "explosion_big": 0.12, "explosion_small": 0.1}
+const LIMIT := {"hit": 4, "hit_crit": 2, "hit_big": 2, "player_hurt": 1, "gold": 1, "ui_click": 1, "explosion_big": 2, "explosion_small": 2}
+const GAP := {"hit": 0.045, "hit_crit": 0.06, "hit_big": 0.08, "player_hurt": 0.25, "gold": 0.4, "ui_click": 0.05, "explosion_big": 0.12, "explosion_small": 0.1}
 ## 소리별 크기 조절 (dB, 고르게 맞춘 뒤 더하기). 피격음은 자주 나서 조금 작게
-const VOL := {"hit": -5.0, "hit_crit": -3.0, "hit_big": -4.0, "player_hurt": -4.0, "gold": -10.0, "ui_click": -9.0, "turret_shot": -6.0, "roll": -4.0}
+const VOL := {"hit": -5.0, "hit_crit": -3.0, "hit_big": -4.0, "player_hurt": -4.0, "gold": -13.0, "ui_click": -9.0, "turret_shot": -6.0, "roll": -4.0}
 const MATE := -7.0           # 동료·용병이 내는 소리는 내 것보다 작게
 
 ## 스킬 → 소리 이름
@@ -60,6 +60,14 @@ const MON := {
 	"ice": ["wraith", "frostwr", "elqc"],
 	"object": ["nest", "tomb", "gate", "wormh", "fcrys", "ftower", "iprison", "segg", "dummy"],
 	"mimic": ["mimic"]}
+## 맞는 소리의 재질: 몬스터 무리 → hit_<재질>. 여기 없거나 파일이 아직 없으면 보통 hit
+const HIT := {"skeleton": "bone", "spider": "shell", "insect": "shell", "ghoul": "rot", "fire": "flame", "mimic": "wood",
+	"warrior": "armor", "golem": "stone", "object": "stone", "ice": "ice"}
+## 무리와 재질이 다른 몬스터
+const HIT_ONE := {"dummy": "wood", "nest": "shell", "segg": "shell", "fcrys": "ice", "iprison": "ice", "icewall": "ice", "glacbrk": "ice", "fgiant": "ice",
+	"bandit": "", "raider": "", "arson": "", "shadowas": "", "embthr": "", "javel": "", "sandarch": "", "icearch": "", "rsandarch": ""}
+## 골렘은 몸이 무엇이냐에 따라 무너지는 소리가 달라요: mon_golem_<불·모래·얼음>_death
+const GOLEM := {"golem": "fire", "lavabst": "fire", "dunecol": "sand", "sgolem": "sand", "fgiant": "ice", "glacbrk": "ice", "icewall": "ice"}
 ## 아직 파일이 없는 소리의 대역: [있는 소리, 높낮이, 크기 dB]. 진짜 파일을 넣으면 저절로 그 파일이 나요
 const FALL := {
 	"dash": ["swing_light", 0.8, -2.0], "whirl": ["swing_light", 1.1, -1.0], "roll": ["swing_light", 1.25, -7.0], "throw": ["swing_heavy", 1.2, -2.0],
@@ -110,12 +118,39 @@ static func basic(hero: String, build: String) -> String:
 ## 몬스터 소리. what: "attack" · "death"
 static var _grp := {}   # 몬스터 이름 → 무리
 static func mon(key: String, what: String, pos = null) -> void:
+	if what == "death" and GOLEM.has(key):
+		play("mon_golem_%s_death" % GOLEM[key], pos, -5.0)
+	elif _group(key) != "":
+		play("mon_%s_%s" % [_grp[key], what], pos, -5.0)
+
+
+static func _group(key: String) -> String:
 	if _grp.is_empty():
 		for g in MON:
 			for k in MON[g]:
 				_grp[k] = g
-	if _grp.has(key):
-		play("mon_%s_%s" % [_grp[key], what], pos, -5.0)
+	return str(_grp.get(key, ""))
+
+
+## 몬스터가 맞는 소리: 뼈·껍데기·갑옷·바위… 재질마다 달라요.
+## 치명타와 큰 몬스터는 원래의 묵직한 소리가 나고, 재질 소리는 그 밑에 살짝 깔려요
+static func hit(key: String, crit: bool, big: bool, pos = null) -> void:
+	var mat := str(HIT_ONE.get(key, HIT.get(_group(key), "")))
+	var s := _inst()
+	var k := "hit_" + mat
+	if mat == "" or s == null or not s.has(k):
+		k = "hit"
+	if crit or big:
+		play("hit_crit" if crit else "hit_big", pos)
+		if k != "hit":
+			play(k, pos, -6.0)
+	else:
+		play(k, pos)
+
+
+## 재질별 피격음은 모두 합쳐서 "hit" 하나로 세요 (동시 개수·간격·크기)
+static func _fam(key: String) -> String:
+	return "hit" if key.begins_with("hit_") and key != "hit_crit" and key != "hit_big" else key
 
 
 static func _limit(key: String) -> int:
@@ -257,13 +292,14 @@ func _play(key: String, pos, vol_db: float) -> void:
 		if d > FAR:
 			return
 		dist_db = -12.0 * clampf((d - NEAR) / (FAR - NEAR), 0.0, 1.0)
-	if _now - float(_last.get(key, -9.0)) < _gap(key):
+	var fam := _fam(key)
+	if _now - float(_last.get(fam, -9.0)) < _gap(fam):
 		return
 	var busy := 0
 	for v in _voices:
-		if v.key == key and v.p.playing:
+		if _fam(v.key) == fam and v.p.playing:
 			busy += 1
-	if busy >= _limit(key):
+	if busy >= _limit(fam):
 		return
 	var arr: Array = _files[src]
 	var inf := _measure(arr[randi() % arr.size()])
@@ -274,12 +310,12 @@ func _play(key: String, pos, vol_db: float) -> void:
 	p.stream = inf.s
 	p.bus = Music.BUS_MON if key.begins_with("mon_") or key.begins_with("boss_") else Music.BUS_SFX
 	p.pitch_scale = tone * randf_range(0.94, 1.06)
-	v.base = float(inf.db) + float(VOL.get(key, 0.0)) + dist_db + vol_db
+	v.base = float(inf.db) + float(VOL.get(fam, 0.0)) + dist_db + vol_db
 	p.volume_db = v.base
 	p.play(float(inf.st))
 	v.key = key
 	v.end = _now + (float(inf.en) - float(inf.st)) / p.pitch_scale
-	_last[key] = _now
+	_last[fam] = _now
 
 
 func _free_voice() -> Dictionary:
