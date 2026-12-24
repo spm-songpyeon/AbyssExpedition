@@ -207,7 +207,7 @@ func _status() -> void:
 	var e := get_parent()
 	if not (e is Enemy):
 		return
-	var on: bool = not e.dead and (e.stun > 0.0 or e.slow > 0.0 or e.bleed_t > 0.0 or e.dis > 0 or int(e.get_meta("shock_ms", 0)) > Time.get_ticks_msec())
+	var on: bool = not e.dead and (e.stun > 0.0 or e.slow > 0.0 or e.slow2 > 0.0 or e.bleed_t > 0.0 or e.dis > 0 or int(e.get_meta("shock_ms", 0)) > Time.get_ticks_msec())
 	if on and _over == null:
 		_over = Node2D.new()
 		_over.draw.connect(_draw_status)
@@ -221,7 +221,7 @@ func _draw_status() -> void:
 	var e := get_parent()
 	var st := {}
 	if e.stun > 0.0: st["stun"] = true
-	if e.slow > 0.0: st["ice"] = true
+	if e.slow > 0.0 or e.slow2 > 0.0: st["ice"] = true
 	if e.bleed_t > 0.0: st["burn"] = true
 	if e.dis > 0: st["discord"] = true
 	if int(e.get_meta("shock_ms", 0)) > Time.get_ticks_msec(): st["shock"] = true

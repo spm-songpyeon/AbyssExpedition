@@ -559,8 +559,8 @@ func cast(i: int, aim: Vector2) -> void:
 				later(0.3 * n + 0.1, func():
 					for e in _in(c, 150):
 						e.take_hit(d * m, false, p, false)
-						if A("tr_qsl") > 0:
-							e.slow = maxf(e.slow, 1.0)
+						if A("tr_qsl") > 0:   # 레벨마다 20 / 30 / 40%
+							e.slow_by(V("tr_qsl") / 100.0, 1.0)
 						if A("tr_qar") > 0:
 							e.shred(V("tr_qar"), 4.0)
 					var hp2 := c + Vector2(randf_range(-80, 80), randf_range(-50, 50))

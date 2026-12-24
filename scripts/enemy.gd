@@ -23,7 +23,9 @@ var dummy := false        # 훈련장 짚인형: 움직이지 않고, 죽지 않
 var dead := false
 var _hits: Array = []     # 짚인형이 받은 피해 [시각, 피해]
 var stun := 0.0
-var slow := 0.0
+var slow := 0.0          # 둔화 남은 시간 (40%)
+var slow2 := 0.0         # 세기가 다른 둔화 (끈끈이 화살비 20 / 30 / 40%): 남은 시간과 세기
+var slow2_k := 0.0
 var vuln := 0.0          # 받는 피해 증가 (표식·낙인)
 var vuln_t := 0.0
 var cmark := 0.0         # 핵심 룬 사냥꾼의 표식 (받는 피해 증가)
@@ -50,7 +52,7 @@ var proxy := false             # 멀티: 방장이 아닌 컴퓨터의 그림자
 var _net_to := Vector2.ZERO
 var _nl: NetLerp = null        # 멀티 참가자: 받은 자리를 보낸 시각과 함께 (고르게 이어 그리기)
 var _prev: Dictionary = {}     # 그림자: 지난번 상태 값 (새로 걸린 상태만 방장에게 보내요)
-const NET_ST := ["stun", "slow", "vuln_t", "mvuln_t", "marked", "ar_down_t"]
+const NET_ST := ["stun", "slow", "slow2", "vuln_t", "mvuln_t", "marked", "ar_down_t"]
 
 ## 자기 방에서 기다리는 중간보스·막 보스: "mid"·"boss" = 아직 아무도 방에 제대로 안 들어왔어요 (world._den_tick 이 정해요)
 ## 그동안은 어그로가 안 끌리고, 밖에서 때려도 안 맞아요 (조준·탄환·용병도 그냥 지나쳐요)
@@ -464,6 +466,7 @@ func _physics_process(dt: float) -> void:
 		return
 	stun = maxf(0.0, stun - dt)
 	slow = maxf(0.0, slow - dt)
+	_slow2_tick(dt)
 	vuln_t = maxf(0.0, vuln_t - dt)
 	cmark_t = maxf(0.0, cmark_t - dt)
 	mvuln_t = maxf(0.0, mvuln_t - dt)
@@ -510,7 +513,7 @@ func _physics_process(dt: float) -> void:
 	if false and def.has("kite") and dist < 190 and _wind <= 0:
 		face = to_p.angle()
 		sprite.face = face
-		velocity = -to_p.normalized() * spd * (0.6 if slow > 0 else 1.0)
+		velocity = -to_p.normalized() * spd * slow_mul()
 		move_and_slide()
 		sprite.moving = true
 		return
@@ -550,7 +553,7 @@ func _physics_process(dt: float) -> void:
 		if _path.size() > 0:
 			dir = (_path[0] - position).normalized()
 			goal = _path[0]
-	var s := spd * (0.6 if slow > 0 else 1.0)
+	var s := spd * slow_mul()
 	if _flinch > 0.0:   # 맞아서 움찔하는 동안 걸음 멈춤
 		s = 0.0
 	elif Height.step(self, world.dungeon, dir, goal, key in CLIMB):
@@ -568,7 +571,7 @@ func _rest_still() -> void:
 	_wind = 0.0
 	bleed_t = 0.0
 	taunt_t = 0.0
-	for k in ["stun", "slow", "vuln_t", "cmark_t", "mvuln_t", "marked", "ar_down_t"]:
+	for k in ["stun", "slow", "slow2", "slow2_k", "vuln_t", "cmark_t", "mvuln_t", "marked", "ar_down_t"]:
 		set(k, 0.0)
 	sprite.moving = false
 	sprite.attacking = false
@@ -594,6 +597,7 @@ func _proxy_tick(dt: float) -> void:
 		var v: float = get(k)
 		if v > float(_prev.get(k, 0.0)) + 0.05:
 			st[k] = v
+	if st.has("slow2"): st["slow2_k"] = slow2_k
 	if st.has("vuln_t"): st["vuln"] = vuln
 	if st.has("mvuln_t"): st["mvuln"] = mvuln
 	if st.has("ar_down_t"): st["ar_down"] = ar_down
@@ -601,6 +605,7 @@ func _proxy_tick(dt: float) -> void:
 		Net.estat(nid, st)
 	stun = maxf(0.0, stun - dt)
 	slow = maxf(0.0, slow - dt)
+	_slow2_tick(dt)
 	vuln_t = maxf(0.0, vuln_t - dt)
 	cmark_t = maxf(0.0, cmark_t - dt)
 	mvuln_t = maxf(0.0, mvuln_t - dt)
@@ -1138,6 +1143,7 @@ func _elite_tick(dt: float, p: Node2D) -> bool:
 	if "immune" in elite:   # 면역의: 상태 이상 풀기
 		stun = 0.0
 		slow = 0.0
+		slow2 = 0.0
 		_knock = Vector2.ZERO
 		taunt_t = 0.0
 		bleed_t = 0.0
@@ -1326,6 +1332,23 @@ func _elite_death() -> void:
 		world.elite_blast(position, 120.0, dmg / 1.3 * 1.5)
 
 
+## 세기가 정해진 둔화: k 만큼(0.2 = 20%) t초 동안 느리게 (겹치면 더 센 쪽)
+func slow_by(k: float, t: float) -> void:
+	slow2_k = maxf(slow2_k if slow2 > 0 else 0.0, k)
+	slow2 = maxf(slow2, t)
+
+
+## 둔화까지 넣은 걸음 배율: 일반 둔화(40%)와 세기가 정해진 둔화 중 센 쪽
+func slow_mul() -> float:
+	return 1.0 - maxf(0.4 if slow > 0 else 0.0, slow2_k if slow2 > 0 else 0.0)
+
+
+func _slow2_tick(dt: float) -> void:
+	slow2 = maxf(0.0, slow2 - dt)
+	if slow2 <= 0.0:
+		slow2_k = 0.0
+
+
 func shred(v: float, t: float) -> void:
 	ar_down = maxf(ar_down if ar_down_t > 0 else 0.0, v)
 	ar_down_t = maxf(ar_down_t, t)
@@ -1402,14 +1425,16 @@ func _boss_cc(dt: float) -> void:
 		cc_imm -= dt
 		stun = 0.0
 		slow = 0.0
+		slow2 = 0.0
 		return
-	if stun > 0 or slow > 0:
+	if stun > 0 or slow > 0 or slow2 > 0:
 		_cc_acc += dt
 		if _cc_acc >= 5.0:
 			_cc_acc = 0.0
 			cc_imm = 10.0
 			stun = 0.0
 			slow = 0.0
+			slow2 = 0.0
 			FX.text_at(world.fx_layer, position + Vector2(0, -sprite.top() - 30), "광폭화! (군중제어 면역)", Color(1, 0.35, 0.29), 20)
 			FX.ring(world.fx_layer, position, radius + 60, Color(1, 0.35, 0.29), 0.6)
 			world.shake(8.0)
