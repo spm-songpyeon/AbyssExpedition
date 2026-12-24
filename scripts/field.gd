@@ -233,7 +233,7 @@ func _over(t0: int, b: int) -> bool:
 	return b > 0 and Time.get_ticks_usec() - t0 > b
 
 
-## 막에 안 어울리는 몬스터를 다른 몬스터로 (acts.json 의 swap): 거미굴의 고블린 → 거미
+## 막에 안 어울리는 몬스터를 다른 몬스터로 (acts.json 의 swap): 거미굴의 고블린 주술사 → 거미
 ## 뽑는 순서(난수)와 마릿수는 그대로라서 맵 모양·하던 원정의 저장은 안 바뀌어요
 static func swapped(a: Dictionary, sp: Dictionary, room: int) -> Dictionary:
 	var sw: Dictionary = a.get("swap", {})

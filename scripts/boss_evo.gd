@@ -25,7 +25,7 @@ var _aura: Node2D = null                # 보스 발밑 진화 오라
 # 보스별 상태
 var was_whirl := false                  # 벨모어
 var oath: Array = []                    # 벨모어: 맹세한 기사
-var fort := 0.0                         # 볼드런: 성채
+var fort := 0.0                         # 볼드런: 대검을 꽂고 버티기
 var _fr := 0.0
 var core_t := 0.0                       # 이그나르: 불꽃 핵 폭발까지
 var cores: Array = []
@@ -236,7 +236,7 @@ func _grak(p: Node2D, cd: float, free: bool, now_awk: bool) -> void:
 				o.atk_spd *= 1.3
 		FX.ring(w().fx_layer, e.position, 260, col, 0.5)
 		w().shake(8.0)
-		w().log_msg("그락: \"피를 보여라!\" — 고블린들의 공격 속도가 오릅니다", Color.html("#ff8a7a"))
+		w().log_msg("그락: \"피를 보여라!\" — 부하들의 공격 속도가 오릅니다", Color.html("#ff8a7a"))
 
 
 func _silk(p: Node2D, cd: float, now_awk: bool) -> void:
@@ -271,22 +271,22 @@ func _belmor(p: Node2D, now_awk: bool) -> void:
 
 
 func _vold(p: Node2D, dt: float, cd: float, now_awk: bool) -> void:
-	if td <= 0 and b.busy <= 0 and fort <= 0:   # 강철 망치: 긴 띠 + 3초 둔화 자국
+	if td <= 0 and b.busy <= 0 and fort <= 0:   # 대검 내려치기: 긴 띠 + 3초 둔화 자국
 		td = 9.0 * cd
 		b.busy = 1.2
 		var a := b._ang(p)
-		b.zone("line", e.position, {"a": a, "len": 520.0, "w": 90.0, "delay": 0.9, "dmg": e.dmg * 1.4, "col": Color.html("#ffb36b"),
+		b.zone("line", e.position, {"a": a, "len": 520.0, "w": 90.0, "delay": 0.9, "dmg": e.dmg * 1.4, "col": Color.html("#9fd0ff"),
 			"on_fire": func(z):
 				w().shake(7.0)
 				for q in 12:
 					FX.burst(w().fx_layer, z.position + Vector2.from_angle(a) * q * 43.0, Color.html("#a08a70"), 3, 120)
 				b.zone("line", z.position, {"a": a, "len": 520.0, "w": 90.0, "delay": 0.02, "dur": 3.0, "tick": 0.5, "tick_mul": 0.06, "slow": true, "col": Color.html("#8a7a6a")})})
-		w().log_msg("볼드런이 강철 망치를 치켜듭니다!", Color.html("#ffb38a"))
+		w().log_msg("볼드런이 대검을 치켜듭니다!", Color.html("#9fd0ff"))
 	if now_awk:
 		fort = 6.0
 		b.busy = 6.0
 		_fr = 0.0
-		w().log_msg("볼드런이 성채가 됩니다! 낙석이 쏟아집니다", Color.html("#ffb38a"))
+		w().log_msg("볼드런이 대검을 꽂고 버팁니다! 투석이 쏟아집니다", Color.html("#9fd0ff"))
 	if fort > 0:
 		fort -= dt
 		_fr -= dt

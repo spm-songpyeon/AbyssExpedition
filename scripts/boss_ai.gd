@@ -257,17 +257,17 @@ func _patterns(p: Node2D, sp: float, enr: bool, half: bool) -> void:
 				_log("벨모어가 칼날 폭풍을 일으킵니다!", "#ffb38a")
 			if half:
 				spawn("skel", 3, 80)
-		"vold":   # 철갑 거인: 세 겹 충격파 · 낙석
+		"vold":   # 망자의 왕: 세 겹 충격파 · 투석기 돌
 			if t.a <= 0 and free:
 				t.a = 8.5 * sp
 				busy = 2.4
-				_rings([[0.0, 160.0, 0.9, 1.3], [160.0, 310.0, 1.5, 1.1], [310.0, 460.0, 2.1, 0.9]], "#ff7a3a")
+				_rings([[0.0, 160.0, 0.9, 1.3], [160.0, 310.0, 1.5, 1.1], [310.0, 460.0, 2.1, 0.9]], "#8fc4ff")
 			if t.b <= 0:
 				t.b = 6.0 * sp
 				_blasts(p, 3, 100, 1.1, 0.0, 0.9, "#c9a27a", 180)
 			if half:
 				spawn("dknight", 3, 120)
-				_log("볼드런: \"기사들이여, 일어나라!\"", "#ffb38a")
+				_log("볼드런: \"기사들이여, 일어나라!\"", "#9fd0ff")
 		"ignar":   # 화염 군주: 세 겹 화염 · 운석
 			if t.a <= 0 and free:
 				t.a = 7.0 * sp
