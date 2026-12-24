@@ -112,6 +112,7 @@ func _ready() -> void:
 	# 새 장면은 절대 멈춘 채로 시작하지 않아요: 마을의 증강 창이 로딩 화면 뒤에서 게임을 멈춘 채로 넘어오면
 	# 막에서는 아무것도 움직이지 않고 창도 안 떠서 화면이 굳어 버렸어요 (0.1.3 웹판 버그)
 	get_tree().paused = false
+	_no_hold = Game.touch and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)   # 휴대폰: 앞 맵에서부터 대고 있던 손가락으로 엉뚱한 곳에 걸어가지 않게
 	in_town = Game.in_town
 	act_i = Game.act
 	var oc: Array = OUTLINE.get("town" if Game.in_town else str(DB.acts[Game.act].get("decor", "cave")), OUTLINE.cave)
@@ -2444,6 +2445,8 @@ func _ptr_world() -> Vector2:
 func _input(ev: InputEvent) -> void:
 	if ev is InputEventMouse or ev is InputEventScreenTouch or ev is InputEventScreenDrag:
 		_ptr = ev.position
+	if ev is InputEventMouseButton and not ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT:   # 어디서 떼든 (지도를 닫고 미니맵 위에서 떼도)
+		_no_hold = false
 
 
 func _unhandled_input(ev: InputEvent) -> void:

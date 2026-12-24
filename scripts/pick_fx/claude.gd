@@ -79,10 +79,11 @@ func hover(card: Control, on: bool, tint: Color) -> void:
 	card.pivot_offset = card.size / 2.0
 	var g := _glow(card, tint)
 	var t := _keep(card.create_tween().set_parallel())
-	t.tween_property(card, "position:y", -10.0 if on else 0.0, 0.12).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	var up := -10.0 if on and not Game.touch else 0.0   # 휴대폰은 떠오르지 않아요 (누르는 순간 카드가 올라가면 아래쪽이 안 눌려요)
+	t.tween_property(card, "position:y", up, 0.12).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	t.tween_property(card, "scale", Vector2(1.05, 1.05) if on else Vector2.ONE, 0.12).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
 	t.tween_property(g, "modulate:a", 0.9 if on else 0.0, 0.12)
-	t.tween_property(g, "position:y", -10.0 if on else 0.0, 0.12)
+	t.tween_property(g, "position:y", up, 0.12)
 
 
 # ------------------------------------------------------------------ 3. 고른 뒤 (창 안)

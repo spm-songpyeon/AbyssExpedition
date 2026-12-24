@@ -1465,8 +1465,7 @@ func _after_cast(k: Dictionary, faith_boom: bool) -> void:
 				p.buff["gale"] = 3.0
 		"overcharge":
 			p.charge_n += 1
-			var need := (2 if A("sm_ch") > 0 else 3) - (1 if A("sn_rp") > 0 and p.buff.has("bomb") else 0)   # 전술 지휘: 폭격 중 −1
-			if p.charge_n >= maxi(1, need):
+			if p.charge_n >= charge_need():
 				p.charge_n = 0
 				p.buff["charged"] = 99.0
 				say("과충전!", Color(0.5, 0.85, 1))
@@ -1784,6 +1783,11 @@ func add_dis(e: Enemy) -> void:
 
 func res_cap() -> int:
 	return 7 if A("bh_max") > 0 else 5
+
+
+## 과충전에 필요한 스킬 수 (전술 지휘 증강: 폭격 중 −1)
+func charge_need() -> int:
+	return maxi(1, (2 if A("sm_ch") > 0 else 3) - (1 if A("sn_rp") > 0 and p.buff.has("bomb") else 0))
 
 
 func faith_cap() -> int:

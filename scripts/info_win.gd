@@ -102,7 +102,8 @@ func _fill() -> void:
 	head.add_child(t)
 	for m in [["char", "캐릭터 (C)"], ["skill", "스킬 (K)"], ["bag", "가방 (I)"]]:
 		var tb := Button.new()
-		tb.text = m[1]
+		tb.text = str(m[1]).get_slice(" (", 0) if Game.touch else m[1]
+		tb.custom_minimum_size = Vector2(Game.th(0, 90), Game.th(0))   # 휴대폰: 손가락에 맞게 크게
 		tb.toggle_mode = true
 		tb.button_pressed = mode == m[0]
 		tb.add_theme_font_override("font", font)
@@ -111,7 +112,8 @@ func _fill() -> void:
 			_fill())
 		head.add_child(tb)
 	var x := Button.new()
-	x.text = "닫기 (Esc)"
+	x.text = "닫기" if Game.touch else "닫기 (Esc)"
+	x.custom_minimum_size = Vector2(Game.th(0, 90), Game.th(0))
 	x.add_theme_font_override("font", font)
 	x.pressed.connect(close)
 	head.add_child(x)
@@ -202,18 +204,9 @@ func _fill_bag(p: Player) -> void:
 	v.add_child(_rt(bl.strip_edges() if bl != "" else "[color=#9c958a]아직 축복이 없어요[/color]", 13))
 
 
-## 패시브 칸: 이름 + 설명 + 지금 상태(쌓인 스택 등)
+const PasInfo := preload("res://scripts/passive_info.gd")
+## 패시브 칸: 아이콘 + 이름 + 설명 + 지금 상태(쌓인 스택 등)
 func _passive_box(p: Player) -> Control:
-	var pas: Dictionary = p.bdef.get("pas", {})
-	var now := ""
-	match p.pas:
-		"gale": now = "칼바람 %d/3" % p.gale_n
-		"overcharge": now = "과충전 %d/3%s" % [p.charge_n, " · 다음 평타 폭발" if p.buff.has("charged") else ""]
-		"faith": now = "신앙 %d/5" % p.faith
-		"resonance": now = "공명 %d/5 · 보호막·회복 +%d%%" % [p.res_n, int((p.res_mul() - 1.0) * 100)]
-		"blood": now = "지금 공속 +%d%% · 흡혈 +%d%%" % [int(40 * p.blood_k()), int(10 * p.blood_k())]
-		"grit": now = "주변 적 %d명 → 방어력 +%d" % [mini(5, p.skills._in(p.position, 200).size()), 2 * mini(5, p.skills._in(p.position, 200).size())]
-		"lord": now = "최대 마나 %d · 열린 능력: %s" % [int(p.stats.mp), _lord_open(float(p.stats.mp))]
 	var pc := PanelContainer.new()
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.16, 0.12, 0.06, 0.9)
@@ -222,16 +215,27 @@ func _passive_box(p: Player) -> Control:
 	sb.set_corner_radius_all(6)
 	sb.set_content_margin_all(10)
 	pc.add_theme_stylebox_override("panel", sb)
-	pc.add_child(_rt("[b][color=#f2c14e]패시브 · %s[/color][/b]%s\n%s" % [pas.get("n", "-"), ("   [color=#9fd27a]%s[/color]" % now) if now != "" else "", pas.get("d", "")], 14))
+	var h := HBoxContainer.new()
+	h.add_theme_constant_override("separation", 10)
+	pc.add_child(h)
+	var ic := TextureRect.new()
+	ic.texture = PasInfo.icon(p.hero, str(p.bdef.get("id", "")))
+	ic.custom_minimum_size = Vector2(44, 44)
+	ic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	ic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	ic.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	h.add_child(ic)
+	var r := _rt(passive_text(p, false), 14)
+	r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	h.add_child(r)
 	return pc
 
 
-func _lord_open(mp: float) -> String:
-	var o: Array = []
-	if mp >= 600: o.append("해골 +1")
-	if mp >= 900: o.append("불화살")
-	if mp >= 1200: o.append("밴시 비명")
-	return "없음" if o.is_empty() else ", ".join(o)
+## 패시브 설명: 이름 · 설명 · 지금 적용되는 값 (· 패시브 증강). 아래 바 패시브 칸 설명도 이걸 써요
+func passive_text(p: Player, with_aug := true) -> String:
+	var pas: Dictionary = p.bdef.get("pas", {})
+	var now: String = PasInfo.state(p).now
+	return "[b][color=#f2c14e]%s[/color][/b]  [color=#9c958a]패시브 · 누르지 않아도 저절로 적용돼요[/color]\n[color=#cfc6b4]%s[/color]" % [pas.get("n", "-"), pas.get("d", "")] + ("\n[color=#9fd27a]지금: %s[/color]" % now if now != "" else "") + (_aug_lines("pas") if with_aug else "")
 
 
 func _fill_char(p: Player) -> void:

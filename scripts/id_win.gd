@@ -135,7 +135,7 @@ func _build_in(id: String) -> void:
 	var code := _btn("저장 코드 옮기기", func(): _show("code"))
 	for b in [forgot, code]:
 		b.add_theme_font_size_override("font_size", 13)
-		b.custom_minimum_size.y = 34
+		b.custom_minimum_size.y = Game.th(34, 44)
 	_row(body, [forgot, code])
 	if Meta.guest_saves().any(func(d): return d != null):
 		body.add_child(_text("지금까지 한 저장은 이 기기에 그대로 있어요. 아이디로 들어가면 옮길 수 있어요.", 13, GOOD))

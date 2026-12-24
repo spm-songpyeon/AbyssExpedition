@@ -111,7 +111,7 @@ func _ready() -> void:
 		lite = int(lcf.get_value("gfx", "lite", -1))
 		weak_flash = bool(lcf.get_value("gfx", "weak_flash", false))
 	_setup_input()
-	touch = OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios")
+	touch = OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios") or _web_finger()
 	var tf := Node.new()   # 터치 도우미: 두 번 톡 = 더블클릭, 손가락으로 목록 끌어 스크롤
 	tf.set_script(load("res://scripts/touch_fix.gd"))
 	add_child(tf)
@@ -129,6 +129,20 @@ func _ready() -> void:
 	var cf := ConfigFile.new()
 	if cf.load(SETTINGS) == OK:
 		ctrl = str(cf.get_value("play", "ctrl", "mouse"))
+
+
+## 웹판: 아이패드는 자기를 맥 컴퓨터라고 알려 주고, 태블릿·"데스크톱 사이트"로 연 폰은 리눅스 컴퓨터라고 알려 줘요
+## → 이름 대신 "손가락으로 쓰는 화면인지"를 봐요 (마우스가 기본인 터치 노트북은 빼요)
+func _web_finger() -> bool:
+	if not OS.has_feature("web"):
+		return false
+	var v = JavaScriptBridge.eval("navigator.maxTouchPoints > 1 && (/Macintosh/.test(navigator.userAgent) || matchMedia('(pointer: coarse)').matches) ? 1 : 0", true)   # 참·거짓은 숫자로 넘어와서 처음부터 숫자로 받아요
+	return v != null and int(v) == 1
+
+
+## 휴대폰에서는 버튼을 손가락에 맞게 키워요 (PC 는 원래 크기 그대로)
+func th(h: float, big := 48.0) -> float:
+	return maxf(h, big) if touch else h
 
 
 ## 튜토리얼 (검투사, 1분짜리 길): 끝나면 tut_next 로 ("title" = 캐릭터 선택, "slots" = 슬롯 고르기)

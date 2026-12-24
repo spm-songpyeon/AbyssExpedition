@@ -75,6 +75,9 @@ func _ready() -> void:
 	sr.add_child(_lbl("받을 슬롯", 15, Color.WHITE, font))
 	_slot_opt = OptionButton.new()
 	_slot_opt.add_theme_font_override("font", font_r)
+	_slot_opt.custom_minimum_size.y = Game.th(0, 44)
+	if Game.touch:   # 펼친 목록도 손가락으로 누르기 좋게
+		_slot_opt.get_popup().add_theme_constant_override("v_separation", 22)
 	var first := -1
 	for i in 3:
 		var d = Meta.peek(i)
@@ -107,7 +110,7 @@ func _ready() -> void:
 	_code = LineEdit.new()
 	_code.placeholder_text = "쿠폰 코드"
 	_code.max_length = 24
-	_code.custom_minimum_size = Vector2(200, 36)
+	_code.custom_minimum_size = Vector2(200, Game.th(36))
 	_code.add_theme_font_override("font", font_r)
 	cr.add_child(_code)
 	cr.add_child(_btn("코드 등록", _reg_code))
@@ -444,7 +447,7 @@ func _lbl(s: String, sz: int, c: Color, f: Font) -> Label:
 func _btn(t: String, cb: Callable) -> Button:
 	var b := Button.new()
 	b.text = "  %s  " % t
-	b.custom_minimum_size = Vector2(0, 36)
+	b.custom_minimum_size = Vector2(Game.th(0, 100), Game.th(36))
 	b.focus_mode = Control.FOCUS_NONE
 	b.add_theme_font_override("font", font)
 	b.add_theme_font_size_override("font_size", 15)

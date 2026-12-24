@@ -535,6 +535,9 @@ window.abyssNet = (function () {
 		document.body.appendChild(b);
 		setTimeout(function () { b.style.opacity = '.4'; }, 6000);   // 잠시 뒤 흐리게 (게임을 가리지 않게)
 		const upd = function () { b.style.display = isFull() ? 'none' : ''; };
+		// 막 이름 칸(게임 화면 기준 높이 83) 바로 아래: 화면이 큰 태블릿에서는 그만큼 더 내려요
+		const put = function () { b.style.top = Math.max(48, Math.round(88 * Math.min(innerWidth / 1280, innerHeight / 720))) + 'px'; };
+		put(); window.addEventListener('resize', put);
 		document.addEventListener('fullscreenchange', upd);
 		document.addEventListener('webkitfullscreenchange', upd);
 	}

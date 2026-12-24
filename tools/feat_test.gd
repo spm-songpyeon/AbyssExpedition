@@ -110,13 +110,19 @@ func _process(dt: float) -> bool:
 			step = 6
 			t = 0.0
 		6:
-			if t < 0.3: return false
-			var s0: Dictionary = G.salt.duplicate(true)
+			if t < 1.0: return false   # 카드가 다 뜰 때까지는 안 눌려요
 			var rr: Button = cs.hud._boon_box.get_child(cs.hud._boon_box.get_child_count() - 1)
 			rr.emit_signal("pressed")   # 다시 뽑기
 			_ok(cs.player.stones == 1, "다시 뽑기에 마법의 돌 1개")
-			var card: Button = cs.hud._boon_box.get_child(2)
+			step = 61
+			t = 0.0
+		61:
+			if t < 1.0: return false
+			var s0: Dictionary = G.salt.duplicate(true)
+			var card: Button = cs.hud._boon_box.find_children("*", "Button", true, false).filter(func(b): return b.size.y > 100 and not b.is_queued_for_deletion())[0]
 			card.emit_signal("pressed")
+			_ok(str(G.salt) == str(s0), "카드만 누르면 아직 안 받음 (선택만)")
+			cs.hud._pk.salt.ok.emit_signal("pressed")
 			_ok(str(G.salt) != str(s0), "받기: 강화가 적용됨 %s" % G.salt)
 			_ok(get_meta("salt").used, "제단을 다 씀")
 			# 엘리트 사진

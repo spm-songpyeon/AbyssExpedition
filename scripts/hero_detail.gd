@@ -189,7 +189,8 @@ func _pick_build(id: String) -> void:
 	for k in _tabs:
 		_tabs[k].button_pressed = k == id
 	var b := _bdef(id)
-	_pas.text = "[color=#cfc6b4]%s[/color]\n[b][color=#f2c14e]패시브 · %s[/color][/b]  %s" % [b.d, b.pas.n, b.pas.d]
+	var pi := "res://art/icons/skill/%s_%s_p.png" % [hero, id]
+	_pas.text = "[color=#cfc6b4]%s[/color]\n%s[b][color=#f2c14e]패시브 · %s[/color][/b]  %s" % [b.d, "[img=26]%s[/img] " % pi if ResourceLoader.exists(pi) else "", b.pas.n, b.pas.d]
 	for c in _rows.get_children():
 		c.queue_free()
 	for i in 4:

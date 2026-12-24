@@ -644,7 +644,7 @@ func _refresh_room() -> void:
 	cv.add_child(_label("채팅", 15, DIM, false))
 	# 정해진 높이 안에서 스크롤 (말이 많아져도 아래 버튼이 밀려나지 않게)
 	_chat_sc = ScrollContainer.new()
-	_chat_sc.custom_minimum_size = Vector2(376, 96)
+	_chat_sc.custom_minimum_size = Vector2(376, 64 if Game.touch else 96)   # 휴대폰: 고르는 칸이 커진 만큼 줄여요
 	_chat_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	cv.add_child(_chat_sc)
 	var vb := _chat_sc.get_v_scroll_bar()
@@ -810,7 +810,9 @@ func _option(items: Array, sel: int, cb: Callable) -> OptionButton:
 	for it in items:
 		ob.add_item(str(it))
 	ob.select(clampi(sel, 0, items.size() - 1))
-	ob.custom_minimum_size = Vector2(220, 34)
+	ob.custom_minimum_size = Vector2(220, Game.th(34, 42))
+	if Game.touch:   # 펼친 목록도 손가락으로 누르기 좋게
+		ob.get_popup().add_theme_constant_override("v_separation", 22)
 	ob.add_theme_font_override("font", font_r)
 	ob.add_theme_font_size_override("font_size", 15)
 	ob.focus_mode = Control.FOCUS_NONE
@@ -875,7 +877,12 @@ func _panel_root(sz: Vector2, title: String) -> Control:
 	p.add_theme_stylebox_override("panel", sb)
 	p.set_anchors_preset(Control.PRESET_CENTER)
 	p.custom_minimum_size = sz
-	p.position = -sz / 2
+	p.offset_left = -sz.x / 2
+	p.offset_right = sz.x / 2
+	p.offset_top = -sz.y / 2
+	p.offset_bottom = sz.y / 2
+	p.grow_horizontal = Control.GROW_DIRECTION_BOTH   # 내용이 정한 크기보다 커지면 위아래로 고르게 (아래로만 밀려 화면을 넘지 않게)
+	p.grow_vertical = Control.GROW_DIRECTION_BOTH
 	root.add_child(p)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
@@ -1073,7 +1080,7 @@ func _slot_card(i: int) -> Control:
 		v.add_child(_wide_btn("새로 시작", func(): _name_dlg(i, true), true))
 		var im := _small_btn("저장 코드로 불러오기", func(): _code_dlg(i, false))
 		im.add_theme_font_size_override("font_size", 13)
-		im.custom_minimum_size = Vector2(0, 30)
+		im.custom_minimum_size = Vector2(Game.th(0, 200), Game.th(30, 44))
 		v.add_child(im)
 		return p
 	var nm := HBoxContainer.new()
@@ -1084,7 +1091,7 @@ func _slot_card(i: int) -> Control:
 	nm.add_child(nl)
 	var rn := _small_btn("이름 바꾸기", func(): _name_dlg(i, false))
 	rn.add_theme_font_size_override("font_size", 12)
-	rn.custom_minimum_size = Vector2(0, 28)
+	rn.custom_minimum_size = Vector2(0, Game.th(28, 40))
 	rn.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	nm.add_child(rn)
 	v.add_child(nm)
@@ -1147,7 +1154,7 @@ func _slot_card(i: int) -> Control:
 	for it in [["저장 코드 복사", true], ["코드로 덮어쓰기", false]]:
 		var cb := _small_btn(it[0], func(): _code_dlg(i, it[1]))
 		cb.add_theme_font_size_override("font_size", 13)
-		cb.custom_minimum_size = Vector2(0, 30)
+		cb.custom_minimum_size = Vector2(0, Game.th(30, 42))
 		cb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		cr.add_child(cb)
 	v.add_child(cr)
@@ -1163,7 +1170,7 @@ func _slot_card(i: int) -> Control:
 		_fill_slots())
 	del.add_theme_color_override("font_color", Color(1, 0.55, 0.45) if _arm == dk else Color(0.7, 0.62, 0.55))
 	del.add_theme_font_size_override("font_size", 13)
-	del.custom_minimum_size = Vector2(0, 30)
+	del.custom_minimum_size = Vector2(Game.th(0, 160), Game.th(30, 42))
 	v.add_child(del)
 	return p
 

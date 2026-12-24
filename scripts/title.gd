@@ -103,6 +103,7 @@ func _ready() -> void:
 	var back := Button.new()
 	back.text = "  ← 메인 화면  " if not Practice.on() else "  테스트 서버 끄기  "
 	back.position = Vector2(20, 20)
+	back.custom_minimum_size = Vector2(0, Game.th(0))
 	back.add_theme_font_override("font", font)
 	back.add_theme_font_size_override("font_size", 16)
 	back.pressed.connect(func():

@@ -317,17 +317,17 @@ func has_skill(id: String) -> bool:
 	return false
 
 
-## 공명(바드 조화): 스택당 보호막·회복 +10%
+## 공명(바드 조화): 스택당 보호막·회복 +10% (증강 깊은 공명: 레벨마다 12 / 14 / 16%)
 func res_mul() -> float:
-	return 1.0 + (0.12 if Game.al("bh_res") > 0 else 0.1) * res_n if pas == "resonance" and buff.has("res") else 1.0
+	return 1.0 + (Game.av("bh_res") / 100.0 if Game.al("bh_res") > 0 else 0.1) * res_n if pas == "resonance" and buff.has("res") else 1.0
 
 
 ## 거리 비례 피해 (저격수 정밀 총열): 400~450 +15%, 451~500 +20%, 501 이상 +25%. 폭격 중에는 항상 최대 × 1.5
 func range_mul(e: Node2D) -> float:
 	if pas != "range":
 		return 1.0
-	# 증강: 정밀 탄도학 구간마다 +5%p, 근거리 저격 구간 50 앞으로, 전술 지휘 폭격 배율 1.7 (모두 더하기)
-	var add := 0.05 if Game.al("sn_p1") > 0 else 0.0
+	# 증강: 정밀 탄도학 구간마다 레벨에 따라 +5 / 10 / 15%p, 근거리 저격 구간 50 앞으로, 전술 지휘 폭격 배율 1.7 (모두 더하기)
+	var add := Game.av("sn_p1") / 100.0
 	if buff.has("bomb"):
 		return 1.0 + (0.25 + add) * 1.5
 	if e == null or not is_instance_valid(e):
@@ -947,12 +947,17 @@ func barb_vamp() -> void:
 	if hero != "barb" or dead or _vamp_cd > 0.0 or skills == null:
 		return
 	_vamp_cd = VAMP_CD
+	if hp < float(stats.hp):
+		skills.heal(vamp_amt())
+
+
+## 피의 본능 한 번에 회복하는 양
+func vamp_amt() -> float:
 	var pct := Game.av("br_vamp") / 100.0 if Game.al("br_vamp") > 0 else 0.03
 	var v := 10.0 + float(stats.hp) * pct
 	if Game.al("br_vamp2") > 0 and hp <= float(stats.hp) * 0.5:
 		v *= Game.av("br_vamp2")
-	if hp < float(stats.hp):
-		skills.heal(v)
+	return v
 
 
 ## 생명력 흡수: 평타로 준 피해 × ls (웹판: src 'atk'일 때만)

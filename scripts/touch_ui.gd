@@ -10,6 +10,10 @@ var _touch: Dictionary = {}      # 손가락 번호 → 잡은 것 ("joy" 또는
 var _joy_c := Vector2.ZERO       # 조이스틱 가운데 (누른 자리)
 var _joy_v := Vector2.ZERO       # -1~1
 var _flash: Dictionary = {}      # 버튼 → 눌린 반짝임 남은 시간
+var _act := false                # 바로 앞 프레임에도 조작을 받고 있었는지 (창을 눌러 닫은 그 손가락으로 밑의 버튼까지 눌리지 않게)
+var _eat := -1                   # 창을 닫느라 쓴 손가락: 뗄 때까지 걷기에도 안 써요
+var _joy_p := Vector2.ZERO       # 조이스틱을 잡은 손가락 자리
+var _lost := -1                  # 창이 열려서 조이스틱을 놓게 된 손가락: 창이 닫힐 때까지 그대로 대고 있으면 이어서 걸어요
 
 const JOY_R := 78.0
 ## 버튼: 이름 → [입력 동작, 반지름, 하단 바 칸 번호(-1 없음), 글자]
@@ -63,18 +67,31 @@ func _layout() -> Dictionary:
 	if w.in_town or (w.town_npc != Vector2.INF and w.player.position.distance_to(w.town_npc) < 160):
 		out.shop = Vector2(s.x - 34, 338)
 	out.map = Vector2(s.x - 34, 392)
-	# 포탈 이동: G 버튼 위에 큰 버튼 두 개 (상점으로 · 보스 앞 모닥불로)
+	# 포탈 이동: G 버튼 왼쪽에 큰 버튼 두 개 (상점으로 · 보스 앞 모닥불로). 위에 두면 미니맵과 겹쳐요
 	if tk.contains("S "):
-		out.tps = A + Vector2(-190, -400)
+		out.tps = A + Vector2(-330, -290)
 	if tk.contains("B "):
-		out.tpb = A + Vector2(-90, -400)
+		out.tpb = A + Vector2(-236, -290)
 	if Net.online:
 		out.chat = Vector2(40, 300)
 	return out
 
 
 func active() -> bool:
-	return Game.touch and visible and hud.world.player != null and not hud.windows_open() and not hud.chat_open()
+	return Game.touch and visible and hud.world.player != null and not get_tree().paused and not hud.windows_open() and not hud.chat_open()
+
+
+## 이 자리의 버튼 (손가락은 두꺼워서 10 만큼 넉넉히, 겹치면 가까운 쪽)
+func _btn_at(p: Vector2) -> String:
+	var lay := _layout()
+	var best := ""
+	var bd := 10.0
+	for k in lay:
+		var d: float = p.distance_to(lay[k]) - float(BTN[k][1])
+		if d < bd:
+			bd = d
+			best = k
+	return best
 
 
 ## 이 자리(화면 좌표)가 터치 조작이 쓰는 곳인가 (마우스 흉내 클릭을 게임이 무시하게)
@@ -83,13 +100,7 @@ func owns(p: Vector2) -> bool:
 		return false
 	if not _touch.is_empty():
 		return true
-	if _joy_zone().has_point(p):
-		return true
-	var lay := _layout()
-	for k in lay:
-		if p.distance_to(lay[k]) < float(BTN[k][1]) + 10.0:
-			return true
-	return false
+	return _joy_zone().has_point(p) or _btn_at(p) != ""
 
 
 func _joy_zone() -> Rect2:
@@ -97,20 +108,30 @@ func _joy_zone() -> Rect2:
 
 
 func _input(ev: InputEvent) -> void:
-	if not active():
+	if ev is InputEventScreenTouch and not ev.pressed:
+		if ev.index == _eat:
+			_eat = -1
+			hud.world._no_hold = false
+		if ev.index == _lost:
+			_lost = -1
+	if ev is InputEventScreenDrag and ev.index == _lost:
+		_joy_p = ev.position
+	if not active() or not _act:
 		if not _touch.is_empty():
 			_release_all()
+		if active() and ev is InputEventScreenTouch and ev.pressed:   # 지도·보물상자를 눌러서 막 닫은 손가락
+			_eat = ev.index
+			hud.world._no_hold = true
 		return
 	if ev is InputEventScreenTouch:
 		var p: Vector2 = ev.position
 		if ev.pressed:
-			var lay := _layout()
-			for k in lay:
-				if p.distance_to(lay[k]) < float(BTN[k][1]) + 10.0:
-					_touch[ev.index] = k
-					_press(k)
-					get_viewport().set_input_as_handled()
-					return
+			var b := _btn_at(p)
+			if b != "":
+				_touch[ev.index] = b
+				_press(b)
+				get_viewport().set_input_as_handled()
+				return
 			if _joy_zone().has_point(p) and not _touch.values().has("joy"):
 				_touch[ev.index] = "joy"
 				_joy_c = _joy_home()   # 조이스틱은 늘 같은 자리 (손가락을 따라 움직이지 않아요)
@@ -123,8 +144,14 @@ func _input(ev: InputEvent) -> void:
 				if k == "joy":
 					_joy_v = Vector2.ZERO
 					_apply_joy()
+				elif k == "atk":
+					_hold_atk(false)
 				get_viewport().set_input_as_handled()
 	elif ev is InputEventScreenDrag:
+		# 맵을 옮기기 전부터 대고 있던 손가락이 조이스틱 자리에서 움직이면: 이어서 조이스틱으로
+		if not _touch.has(ev.index) and hud.world._no_hold and not _touch.values().has("joy") and _joy_zone().has_point(ev.position):
+			_touch[ev.index] = "joy"
+			_joy_c = _joy_home()
 		if _touch.get(ev.index) == "joy":
 			_joy_to(ev.position)
 			get_viewport().set_input_as_handled()
@@ -137,6 +164,7 @@ func _joy_home() -> Vector2:
 
 ## 손가락 자리 → 방향. 가운데에서 조금만 벗어나도 늘 최고 속도로 걸어요 (점점 느려지지 않게)
 func _joy_to(p: Vector2) -> void:
+	_joy_p = p
 	var d: Vector2 = p - _joy_c
 	if d.length() < JOY_R * 0.18:
 		_joy_v = Vector2.ZERO
@@ -161,9 +189,27 @@ func _set_axis(a: String, s: float) -> void:
 
 
 func _release_all() -> void:
+	for i in _touch:
+		if _touch[i] == "joy":
+			_lost = i
+		elif _touch[i] == "atk":
+			_hold_atk(false)
 	_touch.clear()
 	_joy_v = Vector2.ZERO
 	_apply_joy()
+
+
+## 맵을 옮기면 이 버튼들도 새로 만들어져요: 눌러 둔 신호를 놓고 가요 (안 그러면 새 맵에서 저절로 걸어가요)
+func _exit_tree() -> void:
+	_release_all()
+
+
+## 공격 버튼: 손가락을 대고 있는 동안 계속 눌린 것으로 (PC 의 Z 키와 같아요)
+func _hold_atk(on: bool) -> void:
+	var a := InputEventAction.new()
+	a.action = "basic_attack"
+	a.pressed = on
+	Input.parse_input_event(a)
 
 
 ## 버튼 누름: 키보드와 같은 입력 동작을 한 번 보내요
@@ -174,6 +220,9 @@ func _press(k: String) -> void:
 		return
 	if k == "map":
 		hud.map_open = true
+		return
+	if k == "atk":
+		_hold_atk(true)
 		return
 	var a := InputEventAction.new()
 	a.action = str(BTN[k][0])
@@ -187,6 +236,15 @@ func _press(k: String) -> void:
 
 func _process(dt: float) -> void:
 	visible = Game.touch
+	var a := active()
+	if not a and not _touch.is_empty():   # 손가락을 댄 채 창이 열림
+		_release_all()
+	if a and not _act and _lost >= 0:   # 창이 닫혔는데 조이스틱 손가락이 그대로: 이어서 걸어요
+		_touch[_lost] = "joy"
+		_lost = -1
+		_joy_c = _joy_home()
+		_joy_to(_joy_p)
+	_act = a
 	for k in _flash.keys():
 		_flash[k] -= dt
 		if _flash[k] <= 0:

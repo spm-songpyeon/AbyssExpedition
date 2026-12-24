@@ -201,6 +201,7 @@ func _input(ev: InputEvent) -> void:
 			return
 		if map_open:
 			map_open = false
+			world._no_hold = true   # 지도를 닫으려고 누른 것이라 그 자리로 걸어가지 않아요 (손을 뗄 때까지)
 			get_viewport().set_input_as_handled()
 		elif free_screen() and not chat_open() and _mini_rect().has_point(ev.position):
 			if Game.ctrl == "mouse" and not Game.touch and not world.keys_only():
@@ -300,6 +301,7 @@ func _process(dt: float) -> void:
 	_logs = _logs.filter(func(l): return l[2] > 0)
 	_banner[2] = maxf(0.0, _banner[2] - dt)
 	_tip_tick()
+	_pick_tick(dt)
 	_rd += dt
 	if not WEB or _rd >= 0.03:   # 웹판은 초당 30번만 다시 그려요 (글자·칸 그리기가 무거워요)
 		_rd = 0.0
@@ -337,7 +339,7 @@ func mouse_on_ui() -> bool:
 
 func _bar_rect() -> Rect2:
 	var s := canvas.size
-	var bw := 1010 if Player.SPELLS_ON else 886   # 스펠 칸 2개(124)만큼 좁게
+	var bw := 1072 if Player.SPELLS_ON else 948   # 스펠 칸 2개(124)만큼 좁게
 	return Rect2(s.x / 2 - bw / 2, s.y - 96, bw, 88)   # 오른쪽 끝: 장비 칸
 
 
@@ -868,7 +870,7 @@ func _bottom_bar(p: Player) -> void:
 	var keys := ["Q", "W", "E", "R", "D", "F", "1", "2"]
 	if _icons.is_empty():
 		_load_icons(p)
-	var sx := bx + 206
+	_pas_slot(p)
 	for i in 8:
 		if not Player.SPELLS_ON and (i == 4 or i == 5):
 			continue
@@ -924,7 +926,7 @@ func _bottom_bar(p: Player) -> void:
 const INV_COLS := 6
 func _inv_rect(k: int) -> Rect2:
 	var r := _bar_rect()
-	var x0 := r.position.x + 92 + 206 + (8 if Player.SPELLS_ON else 6) * 62 + 4
+	var x0 := r.position.x + 92 + 206 + (9 if Player.SPELLS_ON else 7) * 62 + 4
 	return Rect2(x0 + (k % INV_COLS) * 33, r.position.y + 12 + (k / INV_COLS) * 33, 30, 30)
 
 
@@ -953,7 +955,58 @@ func _slot_rect(i: int) -> Rect2:
 	var r := _bar_rect()
 	if not Player.SPELLS_ON and i >= 4:   # 스펠 칸(D·F)을 빼서 물약이 그 자리로 와요
 		i = maxi(4, i - 2)
-	return Rect2(r.position.x + 92 + 206 + i * 62, r.position.y + 12, 56, 64)
+	return Rect2(r.position.x + 92 + 206 + (i + 1) * 62, r.position.y + 12, 56, 64)   # 맨 앞 칸은 패시브
+
+
+# ------------------------------------------------------------------ 패시브 칸 (롤처럼 Q 왼쪽에, 스킬보다 조금 작게)
+## 어두움 = 지금은 효과 없음 · 금빛 = 최대로 쌓였거나 다음 한 번이 특별함 · 아래 점 = 쌓인 수 · 아래 글 = 지금 적용되는 값
+const PasInfo := preload("res://scripts/passive_info.gd")
+const PAS_I := 50            # 설명 창에서 쓰는 칸 번호
+var _pas_icon: Texture2D = null
+var _pas_st: Dictionary = {}
+var _pas_ms := -1000
+var _pas_pop := 0.0          # 막 금빛이 된 순간 번쩍 (1 → 0)
+func _pas_rect() -> Rect2:
+	var r := _bar_rect()
+	return Rect2(r.position.x + 92 + 206, r.position.y + 12, 56, 64)
+
+
+func _pas_slot(p: Player) -> void:
+	if p.skills == null or not p.bdef.has("pas"):
+		return
+	var ms := Time.get_ticks_msec()
+	if ms - _pas_ms >= 100 or _pas_st.is_empty():   # 1초에 10번만 계산해요
+		var was: bool = _pas_st.get("hot", false)
+		_pas_ms = ms
+		_pas_st = PasInfo.state(p)
+		if _pas_st.hot and not was:
+			_pas_pop = 1.0
+	var s := _pas_st
+	var cr := _pas_rect()
+	canvas.draw_rect(cr, Color(0.13, 0.11, 0.1))
+	var ir := Rect2(cr.position + Vector2(8, 4), Vector2(40, 40))
+	if s.hot:   # 준비됨: 금빛이 숨 쉬듯
+		var a := 0.35 + 0.25 * sin(ms / 160.0)
+		canvas.draw_rect(ir.grow(4), Color(1, 0.82, 0.35, a * 0.5))
+		canvas.draw_rect(ir.grow(2.5), Color(1, 0.82, 0.35, a + 0.35))
+	if _pas_icon:
+		canvas.draw_texture_rect(_pas_icon, ir, false, Color.WHITE if s.on else Color(0.42, 0.42, 0.42))
+	else:
+		canvas.draw_rect(ir, Color(0.6, 0.57, 0.5, 0.35))
+		_txt_c(ir.get_center() + Vector2(0, 6), "P", 18, Color(0.95, 0.9, 0.8))
+	if _pas_pop > 0.0:
+		canvas.draw_rect(ir, Color(1, 1, 0.85, _pas_pop * 0.8))
+		_pas_pop = maxf(0.0, _pas_pop - 0.08)
+	canvas.draw_rect(ir, GOLD if s.hot else (EDGE if s.on else Color(0.3, 0.3, 0.3)), false, 1)
+	if s.max > 0:   # 쌓인 수: 작은 점
+		var w := minf(7.0, (48.0 - (s.max - 1) * 2.0) / s.max)
+		var x0: float = cr.get_center().x - (s.max * w + (s.max - 1) * 2.0) / 2.0
+		for i in int(s.max):
+			canvas.draw_rect(Rect2(x0 + i * (w + 2.0), cr.position.y + 49, w, 3), GOLD if i < s.n else Color(0.32, 0.3, 0.27))
+	if s.left >= 0.0:   # 남은 시간: 아이콘 아래 끝의 줄
+		canvas.draw_rect(Rect2(ir.position.x, ir.end.y - 3, ir.size.x * clampf(s.left, 0.0, 1.0), 3), Color(0.55, 0.9, 1))
+	_txt_c(cr.position + Vector2(28, 61), str(s.s), 10, Color(1, 0.86, 0.45) if s.hot else (Color(0.72, 0.9, 0.62) if s.on else Color(0.5, 0.48, 0.45)), font_r)
+	canvas.draw_rect(cr, Color(EDGE, 0.55), false, 1)
 
 
 # ------------------------------------------------------------------ 스킬 칸 마우스 설명 (K 창 기본 정보, 미리보기 없이)
@@ -997,6 +1050,8 @@ func _tip_tick() -> void:
 			if _slot_rect(i).has_point(m):
 				hit = i
 				break
+		if _pas_rect().has_point(m) and p.skills != null and p.bdef.has("pas"):
+			hit = PAS_I
 		for k in Game.inv_cap() + 1:
 			if _inv_rect(k).has_point(m) and (k < Game.inv.size() or (k == Game.inv_cap() and Game.boots != "")):
 				hit = 100 + k
@@ -1014,7 +1069,7 @@ func _tip_tick() -> void:
 		_tip_i = hit
 		_tip_txt.text = _tip_text(p, hit)
 		_tip.reset_size()
-	var sr: Rect2 = _buff_rects[hit - 200][0] if hit >= 200 else (_slot_rect(hit) if hit < 100 else _inv_rect(hit - 100))
+	var sr: Rect2 = _buff_rects[hit - 200][0] if hit >= 200 else (_pas_rect() if hit == PAS_I else (_slot_rect(hit) if hit < 100 else _inv_rect(hit - 100)))
 	var ts := _tip.get_combined_minimum_size()
 	var x := clampf(sr.get_center().x - ts.x / 2.0, 8.0, canvas.size.x - ts.x - 8.0)
 	_tip.position = Vector2(x, sr.position.y - ts.y - 14)
@@ -1022,6 +1077,8 @@ func _tip_tick() -> void:
 
 
 func _tip_text(p: Player, i: int) -> String:
+	if i == PAS_I:
+		return info.passive_text(p)
 	if i >= 200:   # 버프
 		if i - 200 >= _buff_rects.size():
 			return ""
@@ -1061,6 +1118,8 @@ func _tip_text(p: Player, i: int) -> String:
 ## 하단 칸 아이콘 (docs/icons.md 규칙: 빌드 전용 아이콘이 있으면 그것, 없으면 영웅 기본)
 func _load_icons(p: Player) -> void:
 	_icons = []
+	_pas_icon = PasInfo.icon(p.hero, str(p.bdef.get("id", "")))
+	_pas_st = {}
 	for k in ["q", "w", "e", "r"]:
 		var a := "res://art/icons/skill/%s_%s_%s.png" % [Game.hero, p.nbr, k]
 		var b := "res://art/icons/skill/%s_%s.png" % [Game.hero, k]
@@ -1380,7 +1439,7 @@ func _fill_boons(cards: Array) -> void:
 	t.add_theme_color_override("font_color", Color(0.8, 0.7, 1))
 	_boon_box.add_child(t)
 	var sub := Label.new()
-	sub.text = "%s — 하나를 고르세요. 이번 원정 동안 유지됩니다." % _boon_why
+	sub.text = "%s — 하나를 고르고 확인을 누르세요. 이번 원정 동안 유지됩니다." % _boon_why
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_font_override("font", font_r)
 	sub.add_theme_color_override("font_color", Color(0.85, 0.8, 0.75))
@@ -1436,10 +1495,13 @@ func _fill_boons(cards: Array) -> void:
 			v.add_child(h)
 		for c in v.get_children():
 			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		btn.pressed.connect(_fx_pick.bind(btn, "boon", str(b.id), str(b.n)))
+		btn.pressed.connect(_pick_card.bind("boon", btn, str(b.n), _fx_pick.bind(btn, "boon", str(b.id), str(b.n))))
 		row.add_child(_fx_slot(btn, BOON_TINT))
+	_pick_open("boon", _boon_box)
 	if Game.rerolls > 0:
 		var rr := _btn("새로고침 (%d)" % Game.rerolls, func():
+			if _pick_wait("boon"):
+				return
 			Game.rerolls -= 1
 			_fill_boons(Game.boon_pool(3))
 			world.autosave())
@@ -1561,7 +1623,10 @@ func show_runes(got: Array, cb: Callable) -> void:
 		cl.add_theme_font_override("font", font)
 		cl.add_theme_color_override("font_color", Color(0.95, 0.7, 1))
 		_boon_box.add_child(cl)
-	var ok := _btn("확인", close_runes)
+	_pk["rune"] = {"t": PICK_LOCK}
+	var ok := _btn("확인", func():
+		if not _pick_wait("rune"):
+			close_runes())
 	ok.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	ok.custom_minimum_size = Vector2(200, 46)
 	_boon_box.add_child(ok)
@@ -1668,7 +1733,7 @@ func _fill_augs() -> void:
 	t.add_theme_color_override("font_color", Color(0.55, 0.85, 1))
 	_aug_box.add_child(t)
 	var sub := Label.new()
-	sub.text = "하나를 고르세요. 가진 증강을 또 고르면 강화돼요 (스킬 피해 +20%%, 재사용 대기 -8%%).%s" % ("  ·  남은 선택 %d" % Game.aug_pick if Game.aug_pick > 1 else "")
+	sub.text = "하나를 고르고 확인을 누르세요. 가진 증강을 또 고르면 강화돼요 (스킬 피해 +20%%, 재사용 대기 -8%%).%s" % ("  ·  남은 선택 %d" % Game.aug_pick if Game.aug_pick > 1 else "")
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_font_override("font", font_r)
 	sub.add_theme_color_override("font_color", Color(0.8, 0.82, 0.88))
@@ -1736,14 +1801,17 @@ func _fill_augs() -> void:
 		for c in v.get_children():
 			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		btn.pressed.connect(_fx_pick.bind(btn, "aug", str(x.id), str(x.n)))
+		btn.pressed.connect(_pick_card.bind("aug", btn, str(x.n), _fx_pick.bind(btn, "aug", str(x.id), str(x.n))))
 		row.add_child(_fx_slot(btn, AUG_TINT))
+	_pick_open("aug", _aug_box)
 	var bar := HBoxContainer.new()
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	bar.add_theme_constant_override("separation", 14)
 	_aug_box.add_child(bar)
 	var free := Game.free_rr > 0   # 휘장 강화 '운명 개척': 원정마다 1번 무료
 	var rr := _btn("다시 뽑기 · 무료 (%d)" % Game.free_rr if free else "다시 뽑기 (마법의 돌 1 · 보유 %d)" % world.player.stones, func():
+		if _pick_wait("aug"):
+			return
 		if Game.free_rr > 0:
 			Game.free_rr -= 1
 		elif world.player.stones >= 1:
@@ -1757,9 +1825,85 @@ func _fill_augs() -> void:
 	rr.custom_minimum_size = Vector2(320, 44)
 	rr.disabled = not free and world.player.stones < 1
 	bar.add_child(rr)
-	bar.add_child(_btn("나중에 (G로 다시 열기)", close_augs))
+	bar.add_child(_btn("나중에 (%s로 다시 열기)" % ("G 버튼으" if Game.touch else "G"), func():
+		if not _pick_wait("aug"):
+			close_augs()))
 	_fx_switch(bar, _fill_augs)
 	_fx_begin(AUG_TINT)
+
+
+## ---- 잘못 눌러서 골라지지 않게 (증강 · 축복 · 강화 제단 · 룬 보상)
+## ① 창이 뜨고 카드가 다 나타날 때까지(PICK_LOCK 초) 아무것도 안 눌려요: 이동하려고 누르던 클릭이 카드에 닿아도 괜찮게
+## ② 카드를 누르면 선택만 돼요 (다른 카드를 누르면 바뀌어요)  ③ 아래 확인 버튼을 눌러야 받아요
+const PICK_LOCK := 0.7
+var _pk := {}   # 창("aug" · "boon" · "salt" · "rune") → {t 남은 잠금 시간, ok 확인 버튼, btn 고른 카드, act 받을 때 할 일}
+
+
+func _pick_tick(dt: float) -> void:
+	for k in _pk:
+		if _pk[k].t > 0.0:
+			_pk[k].t -= minf(dt, 0.1)   # 창이 뜨며 잠깐 끊겨도 잠금이 한꺼번에 풀리지 않게
+
+
+func _pick_wait(kind: String) -> bool:
+	return _pk.has(kind) and _pk[kind].t > 0.0
+
+
+## 카드 줄 아래에 확인 버튼을 붙이고 잠금을 시작해요
+func _pick_open(kind: String, box: Container) -> void:
+	var ok := _btn("카드를 고르세요", _pick_ok.bind(kind))
+	ok.disabled = true
+	ok.focus_mode = Control.FOCUS_NONE
+	ok.custom_minimum_size = Vector2(360, 54)
+	ok.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	for st in ["normal", "hover", "pressed", "disabled"]:
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = {"normal": Color(0.42, 0.31, 0.1), "hover": Color(0.55, 0.41, 0.14), "pressed": Color(0.3, 0.22, 0.08), "disabled": Color(0.06, 0.06, 0.07, 0.85)}[st]
+		sb.border_color = GOLD if st != "disabled" else Color(0.4, 0.38, 0.34)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(6)
+		ok.add_theme_stylebox_override(st, sb)
+	box.add_child(ok)
+	_pk[kind] = {"t": PICK_LOCK, "ok": ok, "btn": null, "act": Callable()}
+
+
+## 카드 누름: 선택만 (고른 카드는 금색 굵은 테두리, 나머지는 어둡게)
+func _pick_card(kind: String, btn: Button, title: String, act: Callable) -> void:
+	if _pick_wait(kind):
+		return
+	if _fx_busy:   # 고른 뒤 연출 중에 또 누르면 연출 건너뛰기
+		_fx.skip()
+		return
+	var s: Dictionary = _pk[kind]
+	if s.btn == btn:
+		return
+	if s.btn != null and is_instance_valid(s.btn):
+		for st in ["normal", "hover"]:
+			s.btn.add_theme_stylebox_override(st, s.btn.get_meta("pk_" + st))
+	s.btn = btn
+	s.act = act
+	for st in ["normal", "hover"]:
+		var sb: StyleBoxFlat = btn.get_theme_stylebox(st)
+		btn.set_meta("pk_" + st, sb)
+		sb = sb.duplicate()
+		sb.bg_color = sb.bg_color.lightened(0.12)
+		sb.border_color = GOLD
+		sb.set_border_width_all(5)
+		btn.add_theme_stylebox_override(st, sb)
+	if kind != "salt":
+		for c in _fx_now:
+			if is_instance_valid(c) and (_aug_box if kind == "aug" else _boon_box).is_ancestor_of(c):
+				c.modulate = Color.WHITE if c == btn else Color(0.6, 0.6, 0.6)
+	s.ok.text = "확인 · %s" % title
+	s.ok.disabled = false
+
+
+func _pick_ok(kind: String) -> void:
+	var s: Dictionary = _pk[kind]
+	if _pick_wait(kind) or s.btn == null or not is_instance_valid(s.btn):
+		return
+	s.ok.disabled = true
+	s.act.call()
 
 
 ## ---- 카드 고르기 연출 연결 (고르기 전 intro · 고를 때 hover · 고른 뒤 outro/after)
@@ -1872,7 +2016,7 @@ func show_salt(title: String, desc: String, stones: int, ok: Callable, reroll: C
 	t.add_theme_color_override("font_color", Color(0.56, 0.89, 1))
 	_boon_box.add_child(t)
 	var sub := Label.new()
-	sub.text = "막마다 한 번, 무작위 강화 효과 하나를 얻습니다 (나에게만 적용).\n마음에 들지 않으면 마법의 돌로 다시 뽑을 수 있어요."
+	sub.text = "막마다 한 번, 무작위 강화 효과 하나를 얻습니다 (나에게만 적용).\n카드를 누르고 확인을 누르세요. 마음에 들지 않으면 마법의 돌로 다시 뽑을 수 있어요."
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_font_override("font", font_r)
 	sub.add_theme_color_override("font_color", Color(0.85, 0.8, 0.75))
@@ -1897,7 +2041,7 @@ func show_salt(title: String, desc: String, stones: int, ok: Callable, reroll: C
 	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_theme_constant_override("separation", 10)
 	btn.add_child(v)
-	for x in [[title, font_r, 14, Color(0.6, 0.8, 0.95)], [desc, font, 20, GOLD], ["눌러서 받기", font_r, 13, Color(0.7, 0.68, 0.62)]]:
+	for x in [[title, font_r, 14, Color(0.6, 0.8, 0.95)], [desc, font, 20, GOLD], ["눌러서 선택", font_r, 13, Color(0.7, 0.68, 0.62)]]:
 		var l := Label.new()
 		l.text = x[0]
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -1907,11 +2051,14 @@ func show_salt(title: String, desc: String, stones: int, ok: Callable, reroll: C
 		l.add_theme_color_override("font_color", x[3])
 		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		v.add_child(l)
-	btn.pressed.connect(func():
+	btn.pressed.connect(_pick_card.bind("salt", btn, desc, func():
 		_close_salt()
-		ok.call())
+		ok.call()))
 	_boon_box.add_child(btn)
+	_pick_open("salt", _boon_box)
 	var rr := _btn("다시 뽑기 · 마법의 돌 1 (보유 %d)" % stones, func():
+		if _pick_wait("salt"):
+			return
 		_close_salt()
 		reroll.call())
 	rr.custom_minimum_size = Vector2(320, 44)
