@@ -82,7 +82,7 @@ func set_screen(m: String) -> void:
 
 
 func _apply_screen() -> void:
-	if DisplayServer.get_name() == "headless":
+	if DisplayServer.get_name() == "headless" or OS.has_feature("mobile"):   # 휴대폰 앱은 늘 꽉 찬 화면
 		return
 	# 웹판: 게임 화면 칸(canvas)만 전체화면으로 하면 한글 조합칸·채팅 글칸이 밖에 남아 영어만 쳐져요 → 페이지 전체를 전체화면으로
 	if OS.has_feature("web"):

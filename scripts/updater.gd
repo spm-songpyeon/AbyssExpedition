@@ -74,6 +74,10 @@ func _on_manifest(res: int, code: int, _h, body: PackedByteArray) -> void:
 		need_exe = true
 		_finish()
 		return
+	if Packs.info().get("log", []).any(func(t): return str(t).ends_with("붙이기: false")):   # 받아 둔 묶음을 못 붙이는 기기: 같은 업데이트를 되풀이하지 않아요
+		Packs._say("받아 둔 묶음을 못 붙여서 가진 판으로 계속해요")
+		_finish()
+		return
 	# 바뀐 묶음만 골라요: exe 에 있거나 이미 받아 둔 묶음은 건너뛰어요
 	var st := Packs.state()
 	var files: Dictionary = st.get("files", {})
@@ -172,6 +176,12 @@ func _apply() -> void:
 	st["files"] = files
 	Packs.save_state(st)
 	Packs._say("새 판 %d 준비 끝 → 다시 켜요" % int(_m.seq))
+	if OS.has_feature("mobile"):
+		_title.text = "업데이트 완료!"
+		_bar.value = 100
+		_info.text = "앱을 닫았다가 다시 열면 새 판으로 시작해요."
+		_info.get_parent().add_child(_btn("앱 닫기", Packs.restart))
+		return
 	if _title:
 		_title.text = "업데이트 완료! 다시 켜는 중…"
 		_bar.value = 100
@@ -187,13 +197,17 @@ func _fail(why: String) -> void:
 		return
 	_title.text = "업데이트를 받지 못했어요"
 	_info.text = why + "\n지금 판으로 계속할 수 있어요. 다음에 켤 때 다시 받아요."
+	_info.get_parent().add_child(_btn("지금 판으로 계속", _finish))
+
+
+func _btn(t: String, cb: Callable) -> Button:
 	var b := Button.new()
-	b.text = "  지금 판으로 계속  "
+	b.text = "  %s  " % t
 	b.custom_minimum_size = Vector2(220, 46)
 	b.add_theme_font_override("font", font)
 	b.add_theme_font_size_override("font_size", 18)
-	b.pressed.connect(_finish)
-	_info.get_parent().add_child(b)
+	b.pressed.connect(cb)
+	return b
 
 
 func _process(_dt: float) -> void:

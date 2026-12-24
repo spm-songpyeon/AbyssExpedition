@@ -74,6 +74,10 @@ static func save_state(st: Dictionary) -> void:
 
 ## 받은 판으로 바꿔 켜요 (exe 를 다시 켜면 boot.gd 가 받아 둔 묶음을 붙여요). 실행 옵션은 그대로 넘겨요
 static func restart() -> void:
+	if OS.has_feature("mobile"):   # 휴대폰 앱은 스스로 다시 켤 수 없어요: 끄기만 하고, 다시 열면 새 판이에요
+		restarting = true
+		Engine.get_main_loop().quit()
+		return
 	var args := Array(OS.get_cmdline_args())
 	var ua := Array(OS.get_cmdline_user_args())
 	if not ua.is_empty():

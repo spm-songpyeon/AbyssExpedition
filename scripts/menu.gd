@@ -1306,7 +1306,7 @@ func _code_dlg(i: int, out: bool) -> void:
 		row.add_child(_small_btn("복사하기", func():
 			te.select_all()
 			_clip_set(te.text)
-			msg.text = "복사했어요." if OS.has_feature("web") else "복사했어요. 안 되면 칸을 눌러 Ctrl+A, Ctrl+C 로 복사해 주세요."))
+			msg.text = "복사했어요." if OS.has_feature("web") or OS.has_feature("mobile") else "복사했어요. 안 되면 칸을 눌러 Ctrl+A, Ctrl+C 로 복사해 주세요."))
 	else:
 		te.placeholder_text = "여기를 누르면 붙여넣기 창이 열려요 (AE1- 로 시작하는 저장 코드)" if OS.has_feature("web") else "AE1- 로 시작하는 저장 코드를 여기에 붙여 넣어요"
 		if not OS.has_feature("web"):

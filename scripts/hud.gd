@@ -288,7 +288,7 @@ func _big_map() -> void:
 
 
 var _rd := 0.0
-static var WEB := OS.has_feature("web")
+static var WEB := OS.has_feature("web") or OS.has_feature("mobile")   # 휴대폰 앱도 웹판처럼 가볍게
 
 
 func _process(dt: float) -> void:

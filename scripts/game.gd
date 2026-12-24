@@ -122,6 +122,10 @@ func _ready() -> void:
 	rot.layer = 300
 	rot.set_script(load("res://scripts/rotate_hint.gd"))
 	add_child(rot)
+	if OS.has_feature("mobile"):   # 휴대폰 앱(APK): 뒤로 가기 · 자판이 글칸을 가리지 않게
+		var mb := Node.new()
+		mb.set_script(load("res://scripts/mobile.gd"))
+		add_child(mb)
 	var cf := ConfigFile.new()
 	if cf.load(SETTINGS) == OK:
 		ctrl = str(cf.get_value("play", "ctrl", "mouse"))

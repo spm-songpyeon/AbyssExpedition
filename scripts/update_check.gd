@@ -60,7 +60,7 @@ func _got(txt: String) -> void:
 		return
 	var cur := str(ProjectSettings.get_setting("application/config/version", "0"))
 	if Updater.need_exe and newer(str(j.version), cur):   # 보통은 자동 업데이트가 알아서 받아서, 새로 받으라는 창이 필요 없어요
-		_show(str(j.version), cur, str(j.get("url", "")), str(j.get("note", "")))
+		_show(str(j.version), cur, str(j.get("apk" if OS.has_feature("mobile") else "url", "")), str(j.get("note", "")))
 	else:
 		PatchWin.auto(get_parent())
 		_notice(str(j.get("news", "")))

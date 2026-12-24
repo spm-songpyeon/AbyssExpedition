@@ -57,8 +57,9 @@ func _ready() -> void:
 	t.add_theme_font_size_override("font_size", 26)
 	t.add_theme_color_override("font_color", GOLD)
 	v.add_child(t)
-	v.add_child(_head("화면"))
-	v.add_child(_screen_row())
+	if not OS.has_feature("mobile"):   # 휴대폰 앱은 늘 꽉 찬 화면이라 고를 게 없어요
+		v.add_child(_head("화면"))
+		v.add_child(_screen_row())
 	v.add_child(_head("조작"))
 	v.add_child(_ctrl_row())
 	v.add_child(_head("그래픽 · 스킬 효과 (렉이 심하면 줄여 보세요)"))
