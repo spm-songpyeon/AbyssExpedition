@@ -108,10 +108,12 @@ func play(kind: int, v: float) -> void:
 		Sfx.play(Sfx.basic(hero, bid), position, Sfx.MATE)
 		sprite.play_attack(v, clampi(int(round(v * 1000.0)) % 10, 0, 3) - 1 if v < 10.0 else -1)   # 셋째 자리 = 검투사 동작 번호 (없으면 무작위)
 	else:
+		var ct := snappedf((v - int(v)) * 10.0, 0.001)   # 소수 자리 = 시전시간
 		for b in DB.builds.get(hero, []):
 			if str(b.id) == bid and int(v) < b.sk.size():
-				Sfx.skill(str(b.sk[int(v)].id), position, Sfx.MATE)
-		sprite.play_skill(int(v))
+				var id := str(b.sk[int(v)].id)
+				Sfx.skill(id, position, Sfx.MATE, ct if id == "glad_slam" else ct + float(Sfx.SKILL_WAIT.get(id, 0.0)) if id != "dis_finale" else 0.0)
+		sprite.play_skill(int(v), false, ct)
 
 
 var _lift := 0.0

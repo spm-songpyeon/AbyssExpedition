@@ -41,7 +41,7 @@ var kills := 0
 var salt: Dictionary = {}
 const MOVESK := {"glad": [2], "barb": [2], "gun": [1], "pal": [2]}
 var run_time := 0.0
-const PHYS := ["glad", "trk", "sni", "barb", "gun", "pal"]   # 물리 영웅 ('영창 가속' 안 나옴)
+const CastT := preload("res://scripts/cast_time.gd")
 const STONE_COST := [0, 0, 1, 3, 10]                  # 등급별 마법의 돌 (t2 1, t3 3, t4 10)
 const MODC_G := [[250, 450, 700], [250, 450, 700], [250, 450, 700], [400, 650, 900]]
 const MODC_S := [[1, 1, 2], [1, 1, 2], [1, 1, 2], [1, 2, 3]]
@@ -469,9 +469,9 @@ func sell(id: String) -> int:
 	return v
 
 
-## 축복 카드 n장 (꺼진 것·물리 영웅의 '영창 가속' 빼고 무작위)
+## 축복 카드 n장 (꺼진 것·공격력 영웅의 '영창 가속' 빼고 무작위)
 func boon_pool(n: int) -> Array:
-	var pool: Array = DB.boons.filter(func(b): return not b.has("off") and not (b.id == "cs" and hero in PHYS) \
+	var pool: Array = DB.boons.filter(func(b): return not b.has("off") and not (b.id == "cs" and not CastT.is_ap(hero, build)) \
 		and not (b.id == "petd" and not (hero == "nec" and build == "summon")))   # 군단의 맹약(소환물 피해): 강령술사 소환 빌드만
 	pool.shuffle()
 	return pool.slice(0, n)

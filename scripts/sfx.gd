@@ -41,7 +41,7 @@ const SKILL := {
 	"dis_finale": "bard_finale", "ele_fire": "fire_ball", "ele_frost": "frost_nova", "ele_chain": "lightning", "ele_meteor": "ele_meteor",
 	"arc_missile": "magic_bolt", "arc_shield": "shield_on", "arc_crush": "arcane_slash", "arc_overflow": "ele_overflow"}
 ## 쓰고 나서 이만큼 뒤에 나는 스킬 (초): 땅을 찍는 순간·터지는 순간에 맞춰요
-const SKILL_WAIT := {"glad_slam": 0.45, "gun_flash": 0.2, "sni_aim": 0.15, "mag_bullet": 0.15, "trk_pierce": 0.1}
+const SKILL_WAIT := {"glad_slam": 0.45, "gun_flash": 0.2}
 ## 평타 소리 (영웅/빌드 또는 영웅)
 const BASIC := {"glad/great": "swing_heavy", "glad/dual": "swing_light", "trk": "bow_shot", "sni": "rifle_shot", "pri": "holy_bolt",
 	"nec": "dark_bolt", "barb": "axe_chop", "gun": "pistol_shot", "pal": "blunt_smash", "bard": "lute_note", "ele": "magic_bolt"}

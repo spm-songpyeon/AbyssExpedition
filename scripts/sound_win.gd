@@ -64,6 +64,13 @@ func _ready() -> void:
 		v.add_child(_screen_row())
 	v.add_child(_head("조작"))
 	v.add_child(_ctrl_row())
+	if not Game.touch:
+		var kt := Label.new()
+		kt.text = "Tab 우리 팀 장비 · M 지도 · C 캐릭터 · Enter 채팅(멀티)"
+		kt.add_theme_font_override("font", font_r)
+		kt.add_theme_font_size_override("font_size", 13)
+		kt.add_theme_color_override("font_color", Color(0.7, 0.66, 0.6))
+		v.add_child(kt)
 	v.add_child(_head("그래픽 · 스킬 효과 (렉이 심하면 줄여 보세요)"))
 	v.add_child(_lite_row())
 	_lite_tip = Label.new()

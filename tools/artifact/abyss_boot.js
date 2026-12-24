@@ -134,6 +134,10 @@ window.abyssNet = (function () {
 	let ackAt = {}, bgT = 0;
 	// 이어 보내기: 답을 기다리지 않고 sent 다음 것을 계속 실어 보내요. 답(ack)이 RTO 동안 안 늘면 안 받은 데부터 다시 보내요
 	const RTO = 900;
+	// 연결이 끊겨도 바로 나간 걸로 보지 않아요 (scripts/relay_net.gd 와 같은 약속): 내 연결이 끊기면 KEEP 동안 스스로 다시 붙고,
+	// 남들도 그 사람을 KEEP 동안 기다려 줘요. h = 방장인지 · x = 일부러 나감 · k = 내가 이미 나간 걸로 친 사람들
+	const KEEP = 25000, RETRY = 1500;
+	let isHost = false, goneAt = {}, dropped = {}, hostOf = {};
 	let sent = 0, progAt = 0, lastMin = -1;
 	let dirty = false;
 	// 렉 측정기 (게임 화면 구석): 1초마다 새로 세요
@@ -142,6 +146,7 @@ window.abyssNet = (function () {
 	function reset() {
 		sent = 0; progAt = 0; lastMin = -1;
 		seq = 0; outbox = []; unrel = []; state = {}; uc = 0; last = {}; lastU = {}; ackOf = {}; seenPr = {}; known = new Set(); part = {}; ackAt = {};
+		goneAt = {}; dropped = {}; hostOf = {};
 	}
 
 	// 내 컴퓨터 시험용 방: 같은 브라우저 탭끼리 BroadcastChannel
@@ -168,31 +173,56 @@ window.abyssNet = (function () {
 	function relayRoom(name) {
 		return new Promise((resolve, reject) => {
 			let ws;
-			try { ws = new WebSocket(RELAY_WS + '/room/' + encodeURIComponent(name) + nsq()); } catch (e) { reject({ code: 'connect' }); return; }
 			const others = {};
-			let mine = {}, snap = Object.freeze([]), done = false, beat = 0, sentAt = 0;
+			let mine = {}, snap = Object.freeze([]), done = false, ok = false, left = false, beat = 0, sentAt = 0, downAt = 0, redialT = 0, openT = 0;
 			const rebuild = () => { snap = Object.freeze(Object.keys(others).map((k) => ({ peer: k, sameTab: false, isMe: false, presence: others[k] }))); };
 			const sendMine = () => { if (ws.readyState === 1) { try { ws.send(JSON.stringify(mine)); sentAt = Date.now(); } catch (e) { } } };
 			const api = {
 				presence(p) { mine = Object.freeze(Object.assign({}, mine, p)); sendMine(); return Promise.resolve(); },
 				peers() { return snap; },
-				leave() { clearInterval(beat); try { ws.close(1000); } catch (e) { } return Promise.resolve(); },
+				down() { return downAt > 0; },
+				leave() { left = true; clearInterval(beat); clearTimeout(redialT); clearTimeout(openT); try { ws.close(1000); } catch (e) { } return Promise.resolve(); },
 			};
 			const fail = (c) => { if (done) return; done = true; clearTimeout(to); try { ws.close(); } catch (e) { } reject({ code: c }); };
 			const to = setTimeout(() => fail('timeout'), 8000);
-			ws.onmessage = (m) => {
-				let d;
-				try { d = JSON.parse(m.data); } catch (e) { return; }
-				if (d.err) { fail(d.err); return; }
-				if (d.hello) {
-					for (const e of d.all || []) others[e[0]] = e[1];
-					rebuild();
-					if (!done) { done = true; clearTimeout(to); beat = setInterval(() => { if (Date.now() - sentAt > 1500) sendMine(); }, 1000); resolve(api); }
-					return;
-				}
-				if (d.f) { if (d.bye) delete others[d.f]; else others[d.f] = d.p; rebuild(); }
+			// 같은 사람이 새 표식으로 다시 붙었으면 옛 표식은 버려요 (늦게 끊기는 옛 연결이 남아 있을 수 있어요)
+			const put = (f, p) => { if (!(f in others)) for (const k in others) if (others[k] && p && others[k].id === p.id) delete others[k]; others[f] = p; };
+			// 들어가 있다가 끊김: KEEP 동안 스스로 다시 붙어요
+			const redial = () => {
+				if (left) return;
+				if (!downAt) { downAt = Date.now(); ev({ t: 'down' }); }
+				if (Date.now() - downAt > KEEP) { left = true; downAt = 0; clearInterval(beat); ev({ t: 'lost' }); return; }
+				clearTimeout(redialT);
+				redialT = setTimeout(dial, Date.now() - downAt < 300 ? 300 : RETRY);
 			};
-			ws.onclose = () => { clearInterval(beat); for (const k in others) delete others[k]; rebuild(); fail('connect'); };
+			function dial() {
+				if (left) return;
+				let w;
+				try { w = new WebSocket(RELAY_WS + '/room/' + encodeURIComponent(name) + nsq()); } catch (e) { if (ok) redial(); else fail('connect'); return; }
+				ws = w;
+				let shut = false;
+				const dead = () => { if (shut) return; shut = true; clearTimeout(openT); if (w !== ws) return; if (ok) redial(); else fail('connect'); };
+				clearTimeout(openT);
+				if (ok) openT = setTimeout(() => { try { w.close(); } catch (e) { } dead(); }, 5000);
+				w.onmessage = (m) => {
+					if (w !== ws) return;
+					let d;
+					try { d = JSON.parse(m.data); } catch (e) { return; }
+					if (d.err) { if (ok) { try { w.close(); } catch (e) { } dead(); } else fail(d.err); return; }
+					if (d.hello) {
+						clearTimeout(openT);
+						for (const k in others) delete others[k];   // 다시 붙었을 때: 표식이 모두 새로 와요
+						for (const e of d.all || []) put(e[0], e[1]);
+						rebuild();
+						if (!done) { done = true; ok = true; clearTimeout(to); beat = setInterval(() => { if (Date.now() - sentAt > 1500) sendMine(); }, 1000); resolve(api); }
+						else if (downAt) { downAt = 0; dirty = true; sendMine(); ev({ t: 'up' }); }
+						return;
+					}
+					if (d.f) { if (d.bye) { const op = (others[d.f] || {}).presence; if (op && op.x && known.has(op.id)) goneAt[op.id] = 1; delete others[d.f]; } else put(d.f, d.p); rebuild(); }
+				};
+				w.onclose = dead;
+			}
+			dial();
 		});
 	}
 
@@ -224,8 +254,8 @@ window.abyssNet = (function () {
 		if (flushT) clearInterval(flushT);
 		if (bgT) clearInterval(bgT);
 		flushT = 0; bgT = 0;
-		const r = R; R = null; joined = '';
-		if (r) { try { await r.leave(); } catch (e) { } }
+		const r = R; R = null; joined = ''; isHost = false;
+		if (r) { try { r.presence({ x: 1 }).catch(() => { }); } catch (e) { } try { await r.leave(); } catch (e) { } }   // x: 일부러 나가요 (남들이 기다리지 않게)
 	}
 
 	// 보낼 것 넣기: to 0 = 모두, reliable 이면 번호를 붙여 보낼 함에
@@ -250,10 +280,10 @@ window.abyssNet = (function () {
 	}
 
 	function flush() {
-		if (!R || !dirty) return;
+		if (!R || !dirty || (R.down && R.down())) return;
 		dirty = false;
 		const a = Object.keys(last).map((k) => [+k, last[k]]);
-		const pr = { id: myId, n: myName, q: seq, a, f: outbox.length ? outbox[0][0] : seq + 1 };
+		const pr = { id: myId, n: myName, q: seq, a, f: outbox.length ? outbox[0][0] : seq + 1, h: isHost ? 1 : 0, k: Object.keys(dropped).map(Number) };
 		let used = new TextEncoder().encode(JSON.stringify(pr)).length + 96;   // 한글 이름은 글자당 3바이트라 바이트로 재요
 		const u = [];
 		for (const k in state) { u.push(state[k]); used += state[k][1].length + 16; }   // 위치는 언제나 먼저
@@ -282,14 +312,19 @@ window.abyssNet = (function () {
 	function deliver(pid, d) { ev({ t: 'pkt', f: pid, d }); }
 
 	function pump() {
-		if (!R) return;
+		if (!R || (R.down && R.down())) return;
 		const alive = new Set();
 		for (const p of R.peers()) {
 			if (p.sameTab) continue;
 			const pr = p.presence || {};
 			const pid = pr.id | 0;
 			if (!pid || pid === myId) continue;
+			if (pid in dropped) { if (!dropped[pid]) { dropped[pid] = true; dirty = true; } continue; }   // 이미 나간 걸로 친 사람: 새 번호로 다시 들어와야 해요
+			if (pr.x) { if (known.has(pid)) goneAt[pid] = 1; continue; }   // 일부러 나갔어요: 기다리지 않아요
+			if (Array.isArray(pr.k) && pr.k.includes(myId)) { const r = R; R = null; clearInterval(flushT); clearInterval(bgT); flushT = 0; bgT = 0; try { r.leave(); } catch (e) { } ev({ t: 'lost' }); return; }   // 저쪽은 나를 이미 나간 걸로 쳤어요
 			alive.add(pid);
+			delete goneAt[pid];
+			if (known.has(pid) && (pr.h | 0) !== (hostOf[pid] | 0)) { hostOf[pid] = pr.h | 0; ev({ t: 'host', id: pid, h: hostOf[pid] }); }   // 방장이 바뀜
 			if (seenPr[pid] === pr) continue;
 			seenPr[pid] = pr;
 			M.cnt[pid] = (M.cnt[pid] || 0) + 1;
@@ -299,7 +334,8 @@ window.abyssNet = (function () {
 				ackAt[pid] = Date.now();
 				last[pid] = pr.f ? (pr.f | 0) - 1 : (r.length ? (r[0][0] | 0) - 1 : (pr.q | 0));
 				lastU[pid] = Array.isArray(pr.u) ? pr.u[0] : 0;
-				ev({ t: 'peer', id: pid, on: true, n: String(pr.n || '').slice(0, 24) });
+				hostOf[pid] = pr.h | 0;
+				ev({ t: 'peer', id: pid, on: true, n: String(pr.n || '').slice(0, 24), h: hostOf[pid] });
 			}
 			for (const e of r) {
 				const s = e[0] | 0;
@@ -320,7 +356,9 @@ window.abyssNet = (function () {
 		}
 		for (const pid of [...known]) {
 			if (alive.has(pid)) continue;
-			known.delete(pid);
+			if (!goneAt[pid]) { goneAt[pid] = Date.now(); ev({ t: 'away', id: pid }); }   // 바로 나간 걸로 보지 않고 다시 붙기를 기다려요
+			if (goneAt[pid] !== 1) { if (Date.now() - goneAt[pid] < KEEP) continue; dropped[pid] = false; }
+			known.delete(pid); delete goneAt[pid]; delete hostOf[pid];
 			delete last[pid]; delete lastU[pid]; delete ackOf[pid]; delete seenPr[pid]; delete part[pid]; delete ackAt[pid];
 			ev({ t: 'peer', id: pid, on: false });
 		}
@@ -492,10 +530,14 @@ window.abyssNet = (function () {
 		return JSON.stringify(M.out);
 	}
 
+	// 창을 닫거나 새로 고치면: 일부러 나가는 것으로 알려요 (방장이면 다른 사람이 바로 이어받게)
+	if (window.addEventListener) window.addEventListener('pagehide', (e) => { if (!e.persisted) leave(); });
+
 	return {
 		setNs: (s) => { NS = String(s || '').toLowerCase().replace(/[^a-z0-9.\-]/g, '').slice(0, 24); },
 		join: (code, id, name) => { join(String(code), id | 0, String(name)); },
 		leave: () => { leave(); },
+		setHost: (v) => { isHost = !!v; dirty = true; },
 		send: (to, rel, d, ch) => send(to, !!rel, String(d), ch | 0),
 		stats: () => netStats(),
 		dbg: () => JSON.stringify({ ob: outbox.length, seq, ackOf, known: [...known], hidden: document.hidden, q: Q.length }),

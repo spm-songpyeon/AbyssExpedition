@@ -183,9 +183,16 @@ func command(to: Vector2) -> void:
 	FX.ring(world.fx_layer, to, 30, col, 0.4)
 
 
+## 지옥불 정령: 주인과 이만큼 넘게 멀어지면 (화면 밖) 싸우는 중이든 강제 이동(R) 중이든 주인 곁으로 순간이동해요
+const HELL_FAR := 700.0
+
+
 ## 지옥불 정령 혼자 움직이기: 강제 이동(R) 중이면 그 곳으로, 주인과 너무 멀어지면(520) 주인에게,
 ## 아니면 보이는 적(600 안)에게 다가가요. 적이 없으면 주인 곁(110)으로 따라와요.
 func _free_move(dt: float, tgt: Node2D, owner: Node2D) -> void:
+	if position.distance_to(owner.position) > HELL_FAR:
+		_follow_jump(owner)
+		return
 	var goal := position
 	if _cmd_t > 0:
 		_cmd_t -= dt

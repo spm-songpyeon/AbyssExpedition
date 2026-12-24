@@ -107,7 +107,7 @@ func pump() -> void:
 				is_ready = true
 				has_db = bool(e.get("db", false))
 				is_owner = bool(e.get("owner", false))
-			"pkt", "peer", "joined", "joinfail", "gap":
+			"pkt", "peer", "joined", "joinfail", "gap", "down", "up", "lost", "host", "away":
 				if peer != null:
 					peer.feed(e)
 			"lobby":
@@ -136,6 +136,15 @@ func join(code: String, id: int, nm: String) -> void:
 func leave() -> void:
 	if rooms:
 		_net.leave()
+
+
+## 내가 방장인지 (바뀔 때마다): 새로 들어오는 사람이 방장을 찾게
+func set_host(v: bool) -> void:
+	if on:
+		if _net.setHost != null:
+			_net.setHost(v)
+	elif rooms:
+		_net.set_host(v)
 
 
 ## ch: 1 이상이면 "가장 새 것만 중요한 상태" (위치·몬스터) — 브라우저 쪽이 채널마다 최신 하나만 먼저 실어요

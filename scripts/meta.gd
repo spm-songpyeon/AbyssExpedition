@@ -628,16 +628,31 @@ func ep_open(e: int) -> bool:
 	return e <= 0 or int(data.get("epClr", {}).get(str(e - 1), 0)) >= 3
 
 
+## 에피소드를 깬 기록. 마지막 보스를 잡은 순간 바로 저장해요: 정산 창을 누르기 전에 나가거나 끊겨도 남아요.
+## 혼자 하든 멀티로 하든 같은 기록이라, 멀티에서 어려움을 깨면 혼자 할 때도 다음 에피소드가 열려요.
+## 돌려주는 값: 이번에 새로 열린 에피소드 번호 (없으면 -1)
+func mark_clear() -> int:
+	if slot < 0 or Game.tut:
+		return -1
+	var e: int = clampi(Game.ep, 0, DB.episodes.size() - 1)
+	var d: int = clampi(Game.diff, 0, 2)
+	var clr: Dictionary = data.get("epClr", {})
+	if not ep_open(e) or int(clr.get(str(e), 0)) >= d + 1:   # 내가 아직 안 연 에피소드는 기록하지 않아요 (건너뛰기 막기)
+		return -1
+	var had := ep_open(e + 1)
+	clr[str(e)] = d + 1
+	data.epClr = clr
+	save()
+	return e + 1 if e + 1 < DB.episodes.size() and not had and ep_open(e + 1) else -1
+
+
 ## 원정 성공 룬 보상 (웹판 offerRunes, 무작위) → [{id, core, from, lv, sh}]
 func offer_runes() -> Array:
 	if slot < 0:
 		return []
 	var e: int = clampi(Game.ep, 0, CORECH.size() - 1)
 	var d: int = clampi(Game.diff, 0, 2)
-	var clr: Dictionary = data.get("epClr", {})
-	if ep_open(e) and int(clr.get(str(e), 0)) < d + 1:   # 내가 아직 안 연 에피소드는 기록하지 않아요 (건너뛰기 막기)
-		clr[str(e)] = d + 1
-	data.epClr = clr
+	mark_clear()
 	# 개수 (사용자 규칙): 쉬움 1 · 보통 1 + 파편 · 어려움 2 + 파편. 같은 룬이 이미 최대면 파편으로 바꿔 줘요
 	var n := 2 if d == 2 else 1
 	var got: Array = []
@@ -728,7 +743,10 @@ func has_run() -> bool:
 
 
 func resume() -> void:
-	var r: Dictionary = run
+	apply_run(run)
+
+
+func apply_run(r: Dictionary) -> void:
 	for k in RUN_KEYS:
 		if r.has(k):
 			Game.set(k, _copy(r[k]))

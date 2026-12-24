@@ -16,7 +16,7 @@ const KEYS := ["Q", "W", "E", "R"]
 const STAT_ROWS := [
 	["hp", "최대 체력", "%d"], ["mp", "최대 마나", "%d"], ["ad", "공격력", "%.1f"], ["ap", "주문력", "%.1f"],
 	["ar", "방어력", "%.1f"], ["as", "공격 속도", "%.2f/초"], ["cr", "치명타 확률", "%%"], ["cdm", "치명타 피해 추가", "%%"],
-	["ha", "스킬 가속", "%%"], ["ls", "생명력 흡수", "%%"], ["spd", "이동 속도", "%d"], ["rng", "사거리", "%d"],
+	["ha", "스킬 가속", "%%"], ["cs", "시전속도 증가", "%%"], ["ls", "생명력 흡수", "%%"], ["spd", "이동 속도", "%d"], ["rng", "사거리", "%d"],
 	["rg", "체력 재생", "%.2f/초"], ["mr", "마나 재생", "%.2f/초"], ["bd", "엘리트·보스 피해", "%%"], ["th", "가시", "%%"],
 ]
 
@@ -310,7 +310,7 @@ func skill_text(p: Player, i: int) -> String:
 	var k := p.skill_def(i)
 	var lock := "" if p.skill_unlocked(i) else "  [color=#d27a7a](Lv %d에 해금)[/color]" % int(DB.unl[i])
 	var up := int(Game.sk_up[i])
-	var txt := "[b]%s %s[/b]%s%s\n[color=#cfc6b4]%s[/color]\n%s[color=#9c958a]재사용 %.1f초 · 마나 %s[/color]" % [KEYS[i], k.n, ("  [color=#9fd27a]연마 %d[/color]" % up) if up > 0 else "", lock, k.d, SkillText.dmg_line(k, p.stats), p.skill_cd(i), SkillText._n(float(k.mp))]
+	var txt := "[b]%s %s[/b]%s%s\n[color=#cfc6b4]%s[/color]\n%s[color=#9c958a]재사용 %.1f초 · 마나 %s · %s[/color]" % [KEYS[i], k.n, ("  [color=#9fd27a]연마 %d[/color]" % up) if up > 0 else "", lock, k.d, SkillText.dmg_line(k, p.stats), p.skill_cd(i), SkillText._n(float(k.mp)), p.CastT.text(p, str(k.get("id", "")))]
 	if Game.aug_dmg(i) != 0.0:
 		txt += "  [color=#8cd9ff](증강 피해 %+d%%)[/color]" % int(round(Game.aug_dmg(i) * 100))
 	return txt + _aug_lines(i)

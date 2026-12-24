@@ -149,6 +149,27 @@ var _lobby_open := false
 var away := {}                       # 웹판: 창이 가려진(알트탭) 사람 번호 → true
 const CODE_CHARS := "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
+## 방장은 바뀔 수 있어요 (방 코드 방식만): 방장이 나가면 바로, 연결이 끊기면 5초, 멈춰서 소식이 없으면 8초 뒤에 남은 사람 중 번호가 가장 작은 사람이 이어받아요.
+## term = 방장이 바뀐 횟수. 방장이라는 사람이 둘이면 term 이 큰 쪽(같으면 번호가 작은 쪽)이 진짜예요
+const HOST_WAIT := 8000
+const DROP_WAIT := 5000              # 연결이 끊긴 걸 확실히 알 때 (전에는 12초를 기다려서 다 같이 튕긴 것처럼 보였어요)
+const TURN := 3000                   # 첫 번째 사람도 답이 없으면 3초 뒤 다음 사람
+var host_id := 1
+var term := 0
+var uid := ""                        # 이 원정에서 나를 알아보는 표 (끊겼다가 새 번호로 돌아와도 나인 줄 알게)
+var gone: Dictionary = {}            # 원정 도중 나간 사람: 표 → roster 한 줄 (돌아오면 그대로 받아 줘요)
+var running := false                 # 이 방의 원정이 시작됐는지
+var _tick_at := 0
+var _host_gone_at := 0               # 방장이 방에서 사라진 걸 안 시각
+var _away_at: Dictionary = {}        # 연결이 끊긴 사람 → 시각 (다시 붙기를 기다리는 중)
+var _in_room := false                # 방에 들어왔는지 (방장을 찾아 인사했거나 내가 방장)
+var _down_at := 0                    # 내 연결이 끊긴 시각 (0 = 이어져 있음)
+var _who_at := 0
+var _need_sync := false              # 방장에게 지금 상황을 물어봐야 함 (다시 들어옴·방장이 바뀜·놓친 메시지)
+var _sync_at := 0
+var _mis_at := 0                     # 방장이 나와 다른 장면에 있는 걸 안 시각
+var _hello_at := 0
+
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -215,28 +236,37 @@ func _host_room(nm: String) -> String:
 	online = true
 	is_host = true
 	me = 1
+	_in_room = true
 	my_name = nm
+	uid = _new_uid()
 	opts["rn"] = room_name
-	roster = {1: {"n": nm, "h": "glad", "b": "", "r": false, "e": my_ep()}}
+	roster = {1: {"n": nm, "h": "glad", "b": "", "r": false, "e": my_ep(), "u": uid}}
 	_lobby_open = true
 	_lobby_push()
 	roster_changed.emit()
 	return ""
 
 
-func join_room(code: String, nm: String) -> String:
+func join_room(code: String, nm: String, back := false) -> String:
 	leave()
 	code = code.strip_edges().to_upper()
 	if code.length() != 4:
 		return "방 코드 4글자를 넣어 주세요"
+	if not back and str(can_rejoin().get("code", "")) == code:   # 하던 원정의 방 코드예요 → 하던 그대로 다시 들어가요
+		return rejoin(nm)
 	(multiplayer as SceneMultiplayer).server_relay = false
+	uid = str(_rj.uid) if back else _new_uid()
 	var p := RoomPeer.new()
+	if back:   # 다시 들어가기: 방장이 바뀌는 중일 수 있어서 더 기다리고, 아무도 방장이 아니면 내가 이어서 열어요
+		p.wait = 45.0
+		p.reopen = true
 	p.start(false, code, nm)
 	multiplayer.multiplayer_peer = p
 	online = true
 	is_host = false
 	my_name = nm
 	room_code = code
+	_back = back
 	return ""
 
 
@@ -266,19 +296,27 @@ func _watch_away() -> void:
 	var p := multiplayer.multiplayer_peer as RoomPeer
 	if p == null:
 		return
-	if not p.gaps.is_empty():
-		var from_host: bool = p.gaps.has(1)
-		p.gaps.clear()
-		if from_host and not is_host:
-			_on_server_gone()
-			last_error = "창을 오래 가려 두는 동안 방장이 보낸 내용을 놓쳐서 방에서 나왔어요. (게임 창이 보이게 두어야 계속 이어져요)"
-			net_error.emit(last_error)
-			return
-	if not _started():
-		return
 	var now := Time.get_ticks_msec()
+	if _tick_at > 0 and now - _tick_at > 1500:   # 내 게임이 얼어 있었어요 (맵 만들기·가려진 창): 못 들은 것이지 남이 사라진 게 아니에요
+		for id in p.last_from:
+			p.last_from[id] = now
+		for id in _away_at:
+			_away_at[id] = now
+		_who_at = now + 3000
+	_tick_at = now
+	_conn_evs(p, now)
+	if not online or _down_at > 0:
+		return
+	if not p.gaps.is_empty():   # 너무 오래 끊겨서 놓친 메시지가 있어요 → 방장에게 지금 상황을 통째로 받아요
+		p.gaps.clear()
+		if not is_host and _started():
+			_need_sync = true
+	_watch_host(p, now)
+	if not online or not _started():
+		return
+	_sync_tick(now)
 	for id in roster:
-		if id == me or not p.last_from.has(id):
+		if id == me or not p.last_from.has(id) or _away_at.has(id):
 			continue
 		var on: bool = now - int(p.last_from[id]) > 2500
 		if bool(away.get(id, false)) == on:
@@ -288,13 +326,32 @@ func _watch_away() -> void:
 		away[id] = on
 		var nm := str(roster[id].get("n", "누군가"))
 		if on:
-			_chat_local(("— 방장 %s 님이 잠시 자리를 비웠어요 (창이 가려져 있으면 몬스터가 멈춰요)" if id == 1 else "— %s 님이 잠시 자리를 비웠어요") % nm)
+			_chat_local(("— 방장 %s 님이 잠시 자리를 비웠어요 (8초 안에 안 돌아오면 다른 사람이 방장을 이어받아요)" if id == host_id else "— %s 님이 잠시 자리를 비웠어요") % nm)
 		else:
 			_chat_local("— %s 님이 돌아왔어요" % nm)
 
 
 func leave() -> void:
+	if online:
+		rj_save()   # 나갔다가 다시 들어올 수 있게
 	away.clear()
+	_away_at.clear()
+	gone = {}
+	running = false
+	_in_room = false
+	term = 0
+	_tick_at = 0
+	_host_gone_at = 0
+	_down_at = 0
+	_mis_at = 0
+	_hello_at = 0
+	_need_sync = false
+	_back = false
+	_dmg_buf.clear()
+	_pend.clear()
+	dmg_acks.clear()
+	_show_wait("")
+	_note("")
 	if Web.rooms and is_host and room_code != "" and _lobby_open:
 		Web.lobby_close(room_code)
 	_lobby_open = false
@@ -307,11 +364,16 @@ func leave() -> void:
 	is_host = false
 	me = 1
 	roster = {}
+	host_id = 1
+	host_pid = 1
+	set_multiplayer_authority(1)
 
 
 func _on_connected() -> void:
+	if room_code != "":   # 방 코드: 방장 번호가 1이 아닐 수 있어서 _on_peer_connected 에서 인사해요
+		return
 	me = multiplayer.get_unique_id()
-	_hello.rpc_id(1, my_name, my_ep(), join_pw)
+	_hello.rpc_id(1, my_name, my_ep(), join_pw, "")
 
 
 ## 웹판: 방에 못 들어갔으면 그 까닭
@@ -322,8 +384,22 @@ func _fail_msg() -> String:
 
 func _on_failed() -> void:
 	var fm := _fail_msg()
+	var in_w := get_tree().current_scene != null and get_tree().current_scene.has_method("net_pstate")
+	var nm := my_name
 	leave()
-	if fm != "":
+	if in_w and Time.get_ticks_msec() < _retry_until:   # 아직 인터넷이 안 돌아왔어요 → 1분 동안 3초마다 다시 해 봐요
+		_show_wait("인터넷이 돌아오기를 기다리는 중…\n1분 안에 돌아오면 저절로 다시 들어가요")
+		get_tree().create_timer(3.0).timeout.connect(func():
+			if online or _retry_until == 0 or world() == null:
+				return
+			if rejoin(nm) != "":
+				_to_menu("인터넷 연결이 끊겨서 방에서 나왔어요.")
+			else:
+				_show_wait("방에 다시 들어가는 중…"))
+		return
+	if in_w:   # 원정 중에 끊겨서 다시 들어가려다 못 들어갔어요
+		_to_menu("방에 다시 들어가지 못했어요. 인터넷이 돌아오면 '하던 원정에 다시 들어가기'를 눌러 주세요.")
+	elif fm != "":
 		net_error.emit(fm)
 	elif by_code():
 		net_error.emit("방을 찾지 못했어요. 방 코드가 맞는지, 방장이 아직 방에 있는지 확인해 주세요.")
@@ -342,26 +418,41 @@ func _on_server_gone() -> void:
 		tr.change_scene_to_file("res://scenes/menu.tscn")
 
 
-func _on_peer_connected(_id: int) -> void:
-	pass
+func _on_peer_connected(id: int) -> void:
+	var p := multiplayer.multiplayer_peer as RoomPeer
+	if p == null or _in_room or id != p.host_id:
+		return
+	_in_room = true
+	me = multiplayer.get_unique_id()
+	_set_host(id)
+	_hello_at = Time.get_ticks_msec()
+	_hello.rpc_id.call_deferred(id, my_name, my_ep(), join_pw, uid)   # 다른 사람들까지 다 이어진 다음에
 
 
 func _on_peer_disconnected(id: int) -> void:
 	var nm := str(roster.get(id, {}).get("n", "누군가"))
+	var known := roster.has(id)
+	_away_at.erase(id)
 	if is_host:
-		roster.erase(id)
+		_to_gone(id)
 		_push_roster()
-	_chat_local("— %s님이 방에서 나갔습니다" % nm)
+	elif room_code != "" and id == host_id and _host_gone_at == 0:
+		_host_gone_at = Time.get_ticks_msec()
+	if known:
+		_chat_local("— %s님이 방에서 나갔습니다" % nm)
 	var w := world()
 	if w:
 		w.net_peer_left(id)
+		w._town_check()   # 축복을 고르던 사람이 나갔으면 더 기다리지 않아요
 
 
 @rpc("any_peer", "reliable")
-func _hello(nm: String, e: int, pw: String) -> void:
+func _hello(nm: String, e: int, pw: String, u: String) -> void:
 	if not is_host:
 		return
 	var id := multiplayer.get_remote_sender_id()
+	if running and _let_back(id, nm, u):
+		return
 	if room_pw != "" and pw != room_pw:
 		_kick.rpc_id(id, "비밀번호가 틀렸어요.")
 		return
@@ -371,7 +462,7 @@ func _hello(nm: String, e: int, pw: String) -> void:
 	if roster.size() >= MAXP:
 		_kick.rpc_id(id, "방이 꽉 찼어요 (최대 %d명)." % MAXP)
 		return
-	roster[id] = {"n": nm, "h": "glad", "b": "", "r": false, "e": e}
+	roster[id] = {"n": nm, "h": "glad", "b": "", "r": false, "e": e, "u": u}
 	_chat_all("— %s님이 방에 들어왔습니다" % nm)
 	_fit_ep()
 	_push_roster()
@@ -379,35 +470,48 @@ func _hello(nm: String, e: int, pw: String) -> void:
 
 @rpc("authority", "reliable")
 func _kick(why: String) -> void:
+	var in_w := world() != null
+	var was_back := _back
 	leave()
-	net_error.emit(why)
+	if was_back:   # 그 방이 이미 다른 원정을 하고 있어요 → 다시 들어갈 곳이 없어요
+		rj_clear()
+		why = "하던 원정이 이미 끝났어요."
+	if in_w:
+		_to_menu(why)
+	else:
+		net_error.emit(why)
 
 
 func _started() -> bool:
-	return get_tree().current_scene != null and get_tree().current_scene.scene_file_path == "res://scenes/world.tscn"
+	return running
 
 
 func _push_roster() -> void:
-	_roster.rpc(roster, opts)
+	_roster.rpc(roster, opts, term, gone)
 	roster_changed.emit()
 	_lobby_push()
 
 
 @rpc("authority", "reliable")
-func _roster(r: Dictionary, o: Dictionary) -> void:
+func _roster(r: Dictionary, o: Dictionary, t: int, g: Dictionary) -> void:
 	roster = r
 	opts = o
+	term = t
+	gone = g
+	_hello_at = 0
 	roster_changed.emit()
 
 
 ## 내 영웅·빌드·준비 상태 바꾸기
+var _last_pick: Array = []   # 마지막으로 알린 [영웅, 빌드, 준비] (방장이 바뀌면 새 방장에게 다시 알려요)
 func set_pick(h: String, b: String, ready: bool) -> void:
+	_last_pick = [h, b, ready]
 	if is_host:
-		roster[1] = {"n": my_name, "h": h, "b": b, "r": ready, "e": my_ep(), "k": my_core(), "s": Meta.slot}
+		roster[me] = {"n": my_name, "h": h, "b": b, "r": ready, "e": my_ep(), "k": my_core(), "s": Meta.slot, "u": uid}
 		_fit_ep()
 		_push_roster()
 	else:
-		_pick.rpc_id(1, h, b, ready, my_ep(), my_core(), Meta.slot)
+		_pick.rpc_id(host_id, h, b, ready, my_ep(), my_core(), Meta.slot)
 
 
 ## 내 핵심 룬 id (대기실에서 서로 보여 줘요)
@@ -419,7 +523,7 @@ func my_core() -> String:
 func _pick(h: String, b: String, ready: bool, e: int, k: String, s: int) -> void:
 	var id := multiplayer.get_remote_sender_id()
 	if is_host and roster.has(id):
-		roster[id] = {"n": roster[id].n, "h": h, "b": b, "r": ready, "e": e, "k": k.left(24), "s": s}
+		roster[id] = {"n": roster[id].n, "h": h, "b": b, "r": ready, "e": e, "k": k.left(24), "s": s, "u": str(roster[id].get("u", ""))}
 		_fit_ep()
 		_push_roster()
 
@@ -457,7 +561,7 @@ func set_opts(ep: int, diff: int) -> void:
 
 func all_ready() -> bool:
 	for id in roster:
-		if id != 1 and not roster[id].r:
+		if id != host_id and not roster[id].r:
 			return false
 	return roster.size() >= 1
 
@@ -505,6 +609,10 @@ func _start(seed_v: int, o: Dictionary) -> void:
 
 func _begin(seed_v: int, o: Dictionary) -> void:
 	load_grace()
+	running = true
+	gone = {}
+	Game.set_meta("net_dead", false)
+	Game.set_meta("net_clr", [false, false, 0])
 	var mine: Dictionary = roster.get(me, {"h": "glad", "b": ""})
 	Game.new_run(str(mine.h), int(o.diff), int(o.ep), str(mine.b))
 	Game.run_seed = seed_v
@@ -544,8 +652,12 @@ func _physics_process(dt: float) -> void:
 		return
 	if room_code != "":
 		_watch_away()
-		if not online:
+		if not online or _down_at > 0:   # 끊긴 동안은 보내지 않아요
 			return
+		_rj_t -= dt
+		if _rj_t <= 0.0:
+			_rj_t = 10.0
+			rj_save()
 	if room_code != "" and is_host:   # 웹판: 방 목록에 '아직 있어요' 알리기
 		_lobby_t -= dt
 		if _lobby_t <= 0 or (_lobby_open and _started()):
@@ -621,14 +733,21 @@ func _gap(w: Node, dt: float) -> float:
 @rpc("any_peer", "unreliable_ordered", "call_remote", 1)   # 채널 1: 내 상태 (최신 것만)
 func _pstate(key: String, d: Array) -> void:
 	var w := world()
+	var from := multiplayer.get_remote_sender_id()
 	if w and scene_key(w) == key:
-		w.net_pstate(multiplayer.get_remote_sender_id(), d)
+		if from == host_id:
+			_mis_at = 0
+		w.net_pstate(from, d)
 	elif w:
-		w.net_peer_away(multiplayer.get_remote_sender_id())
+		if from == host_id and _mis_at == 0:   # 방장은 다른 맵에 있어요 (오래 그러면 따라가요: _sync_tick)
+			_mis_at = Time.get_ticks_msec()
+		w.net_peer_away(from)
 
 
-@rpc("authority", "unreliable_ordered", "call_remote", 2)   # 채널 2: 몬스터 위치 (최신 것만)
+@rpc("any_peer", "unreliable_ordered", "call_remote", 2)   # 채널 2: 몬스터 위치 (최신 것만)
 func _esnap(key: String, d: PackedFloat32Array) -> void:
+	if multiplayer.get_remote_sender_id() != host_id:   # 방장이 막 바뀌는 순간엔 이게 먼저 올 수 있어요 → 조용히 버려요
+		return
 	var w := world()
 	if w and scene_key(w) == key:
 		host_pid = multiplayer.get_remote_sender_id()
@@ -663,7 +782,7 @@ func _fx(key: String, fn: String, args: Array) -> void:
 	mute += 1
 	var L: Node = w.fx_layer
 	match fn:
-		"ring": FX.ring(L, args[0], args[1], args[2], args[3])
+		"ring": FX.ring(L, args[0], args[1], args[2], args[3], bool(args[4]) if args.size() > 4 else false)
 		"burst": FX.burst(L, args[0], args[1], args[2], args[3])
 		"slash": FX.slash(L, args[0], args[1], args[2], args[3])
 		"line": FX.line(L, args[0], args[1], args[2], args[3], args[4], args[5])
@@ -678,7 +797,7 @@ func _fx(key: String, fn: String, args: Array) -> void:
 func proj(p: Projectile) -> void:
 	var w := world()
 	if send_ok() and w:
-		_proj.rpc(scene_key(w), [p.position, p.vel, p.spr, p.col, p.radius, p.scale_k, p.max_dist, p.from_player, p.dmg if not p.from_player else 0.0, p.magic, p.slow_t, p.debuff, p.debuff_v, p.shooter.nid if p.shooter is Enemy else -1])
+		_proj.rpc(scene_key(w), [p.position, p.vel, p.spr, p.col, p.radius, p.scale_k, p.max_dist, p.from_player, p.dmg if not p.from_player else 0.0, p.magic, p.slow_t, p.debuff, p.debuff_v, p.shooter.nid if p.shooter is Enemy else -1, p.lift, p.lx])
 
 
 @rpc("any_peer", "unreliable")
@@ -706,6 +825,9 @@ func _proj(key: String, a: Array) -> void:
 		pr.debuff = str(a[11])
 		pr.debuff_v = float(a[12])
 		pr.shooter = w.eid.get(int(a[13]))
+	if a.size() > 15:   # 총구·지팡이 끝에서 나가게
+		pr.lift = float(a[14])
+		pr.lx = float(a[15])
 	w.proj_layer.add_child(pr)
 	mute -= 1
 
@@ -758,7 +880,7 @@ func _dmg_flush() -> void:
 	_dmg_seq += 1
 	_pend.append([_dmg_seq, _dmg_buf.duplicate(), now_s()])
 	_dmg_buf.clear()
-	_edmgs.rpc_id(1, a, _dmg_seq)
+	_edmgs.rpc_id(host_id, a, _dmg_seq)
 
 
 @rpc("any_peer", "reliable")
@@ -777,7 +899,7 @@ func _edmgs(a: PackedFloat32Array, seq: int = 0) -> void:
 ## 그림자 몬스터에 건 상태 (기절·둔화·표식·도발 …) → 방장에게
 func estat(nid: int, st: Dictionary) -> void:
 	if online and not is_host:
-		_estat.rpc_id(1, nid, st)
+		_estat.rpc_id(host_id, nid, st)
 
 
 @rpc("any_peer", "reliable")
@@ -804,14 +926,14 @@ func _edie(key: String, nid: int) -> void:
 
 func espawn(w: Node, e: Enemy) -> void:
 	if online and is_host and is_instance_valid(e):
-		_espawn.rpc(scene_key(w), e.nid, e.key, e.position, e.xp, e.gold, e.elite, e.from_nest)
+		_espawn.rpc(scene_key(w), e.nid, e.key, e.position, e.xp, e.gold, e.elite, e.from_nest, int(e.get_meta("pn", -1)), e.minion)
 
 
 @rpc("authority", "reliable")
-func _espawn(key: String, nid: int, k: String, pos: Vector2, xp: float, gold: float, el: Array, nest := false) -> void:
+func _espawn(key: String, nid: int, k: String, pos: Vector2, xp: float, gold: float, el: Array, nest := false, up := -1, mn := false) -> void:
 	var w := world()
 	if w and scene_key(w) == key:
-		w.net_espawn(nid, k, pos, xp, gold, el, nest)
+		w.net_espawn(nid, k, pos, xp, gold, el, nest, up, mn)
 
 
 ## 방장의 몬스터가 다른 사람 캐릭터를 때림 → 그 사람에게
@@ -908,3 +1030,487 @@ func _wev(key: String, kind: String, args: Array) -> void:
 		mute += 1
 		w.net_wev(kind, args, multiplayer.get_remote_sender_id())
 		mute -= 1
+
+
+# ------------------------------------------------------------------ 방장 이어받기
+func _new_uid() -> String:
+	return Crypto.new().generate_random_bytes(8).hex_encode()
+
+
+func _set_host(id: int) -> void:
+	host_id = id
+	host_pid = id
+	is_host = id == me
+	_host_gone_at = 0
+	set_multiplayer_authority(id)   # @rpc("authority") 는 방장이 보낸 것만 받아요
+	if room_code != "":
+		Web.set_host(is_host)
+	if not is_host:
+		_lobby_open = false
+
+
+## 원정 도중 나간 사람은 자리를 남겨 둬요 (돌아올 수 있게). 대기실에서 나간 사람은 그냥 빼요
+func _to_gone(id: int) -> void:
+	if not roster.has(id):
+		return
+	var r: Dictionary = roster[id]
+	roster.erase(id)
+	if running and str(r.get("u", "")) != "":
+		gone[str(r.u)] = r
+
+
+## 연결 소식: 내가 끊김 · 다시 붙음 · 못 붙음 · 다른 사람이 끊김
+func _conn_evs(p: RoomPeer, now: int) -> void:
+	var evs: Array = p.evs.duplicate()
+	p.evs.clear()
+	for e in evs:
+		match str(e[0]):
+			"down":
+				rj_save()
+				_down_at = now
+				if world():
+					get_tree().paused = true
+			"up":
+				_down_at = 0
+				_show_wait("")
+				for id in p.last_from:
+					p.last_from[id] = now
+				_away_at.clear()
+				_who_at = now + 1000
+				if world():
+					get_tree().paused = false
+					world().player.buff["inv"] = 3.0   # 끊긴 사이 몰려온 몬스터에게 바로 쓰러지지 않게
+					_need_sync = not is_host
+				_chat_local("— 다시 연결됐어요")
+			"lost":
+				_lost()
+				return
+			"away":
+				var id := int(e[1])
+				if roster.has(id) and not _away_at.has(id):
+					_away_at[id] = now
+					_chat_local("— %s님의 연결이 끊겼어요. 다시 들어오기를 기다려요" % str(roster[id].get("n", "누군가")))
+					if world():
+						world().net_peer_away(id)   # 끊긴 사람은 몬스터가 못 때려요
+	for id in _away_at.keys():
+		if int(p.last_from.get(id, 0)) > int(_away_at[id]):
+			_away_at.erase(id)
+			_chat_local("— %s님이 다시 연결됐어요" % str(roster.get(id, {}).get("n", "누군가")))
+	if _down_at > 0:
+		if world():
+			get_tree().paused = true
+		_show_wait("연결이 끊겼어요. 다시 연결하는 중… (%d초)" % maxi(0, 25 - (now - _down_at) / 1000))
+	if _hello_at > 0 and now - _hello_at > 15000:   # 인사했는데 방장이 답이 없어요
+		_hello_at = 0
+		_on_failed()
+
+
+## 이어받을 차례 (0 = 내가 첫 번째). 지금 이어져 있고 소식이 있는 사람만 세요
+func _my_turn(p: RoomPeer, now: int) -> int:
+	var ids: Array = roster.keys()
+	ids.sort()
+	var here := multiplayer.get_peers()
+	var n := 0
+	for id in ids:
+		if id == me:
+			return n
+		if id == host_id or not id in here or _away_at.has(id):
+			continue
+		if running and now > _grace_until and now - int(p.last_from.get(id, 0)) > 5000:
+			continue
+		n += 1
+	return -1   # 아직 원정대에 못 들어간 사람은 이어받지 않아요
+
+
+func _watch_host(p: RoomPeer, now: int) -> void:
+	if not _in_room:   # 아직 들어가는 중
+		if _back and p.host_id == p._id and p._status == MultiplayerPeer.CONNECTION_CONNECTED:
+			_reopen()   # 다시 들어갔는데 방에 방장이 없어요 → 내가 이어서 열어요
+		return
+	if now >= _who_at:   # 방장이라는 사람이 내가 아는 방장과 다르면 서로 확인해요
+		_who_at = now + 3000
+		for id in p._hosts:
+			if bool(p._hosts[id]) and id != host_id:
+				if is_host:
+					_newhost.rpc_id(id, term, roster, opts, gone)
+				else:
+					_who.rpc_id(id)
+	if is_host:
+		return
+	var quiet := 0   # 방장 소식이 끊긴 시간
+	if not host_id in multiplayer.get_peers():
+		if _host_gone_at == 0:
+			_host_gone_at = now
+		quiet = HOST_WAIT + now - _host_gone_at
+	else:
+		if _away_at.has(host_id):
+			quiet = HOST_WAIT - DROP_WAIT + now - int(_away_at[host_id])
+		if running and now > _grace_until and p.last_from.has(host_id):
+			quiet = maxi(quiet, now - int(p.last_from[host_id]))
+	if running and world() and quiet >= HOST_WAIT - DROP_WAIT + 400:   # 남은 사람은 튕긴 게 아니에요: 곧 이어진다고 크게 알려요
+		_note("%s님(방장)의 연결이 끊겼어요\n원정은 그대로예요 · %d초 뒤 다른 사람이 이어받아요" % [str(roster.get(host_id, {}).get("n", "방장")), maxi(1, ceili((HOST_WAIT - quiet) / 1000.0))])
+	else:
+		_note("")
+	if quiet < HOST_WAIT:
+		return
+	var turn := _my_turn(p, now)
+	if turn >= 0 and quiet >= HOST_WAIT + TURN * turn:
+		_become_host()
+
+
+func _become_host() -> void:
+	term += 1
+	_set_host(me)
+	var here := multiplayer.get_peers()
+	for id in roster.keys():
+		if id != me and not id in here:
+			_to_gone(id)
+	if room_pw == "":
+		room_pw = join_pw
+	room_name = str(opts.get("rn", room_name))
+	dmg_acks = {}
+	_dmg_buf.clear()   # 내 화면 체력에는 이미 빠져 있어요
+	_pend.clear()
+	_need_sync = false
+	if not running and roster.has(me) and not _last_pick.is_empty():
+		roster[me].h = _last_pick[0]
+		roster[me].b = _last_pick[1]
+	_newhost.rpc(term, roster, opts, gone)
+	var w := world()
+	if w:
+		w.net_host_now()
+	_chat_all("— 이제 %s님이 방장이에요" % my_name)
+	_host_banner("내가 방장이에요")
+	_push_roster()
+
+
+## 새 방장이에요 (보낸 사람이 방장)
+@rpc("any_peer", "reliable")
+func _newhost(t: int, r: Dictionary, o: Dictionary, g: Dictionary) -> void:
+	var id := multiplayer.get_remote_sender_id()
+	if id == host_id:
+		term = maxi(term, t)
+		return
+	if t < term or (t == term and id > host_id):   # 내가 아는 방장이 더 새 방장이에요
+		if is_host:
+			_newhost.rpc_id(id, term, roster, opts, gone)
+		return
+	var was := is_host
+	term = t
+	roster = r
+	opts = o
+	gone = g
+	_set_host(id)
+	if _hello_at > 0 and not r.has(me):   # 받아 주기 전에 방장이 바뀌었어요 → 새 방장에게 다시 인사
+		_hello_at = Time.get_ticks_msec()
+		_hello.rpc_id(id, my_name, my_ep(), join_pw, uid)
+	for q in _pend:   # 옛 방장이 못 받은 내 피해는 새 방장에게
+		for k in q[1]:
+			_dmg_buf[k] = float(_dmg_buf.get(k, 0.0)) + float(q[1][k])
+	_pend.clear()
+	var w := world()
+	if w:
+		if was:
+			w.net_not_host()
+		w.net_again()
+	_need_sync = running
+	_sync_at = Time.get_ticks_msec() + 1000
+	_host_banner("이제 %s님이 방장이에요" % str(r.get(id, {}).get("n", "다른 사람")))
+	if not running and r.has(me) and not _last_pick.is_empty():
+		_pick.rpc_id(id, _last_pick[0], _last_pick[1], false if was else _last_pick[2], my_ep(), my_core(), Meta.slot)
+	roster_changed.emit()
+
+
+@rpc("any_peer", "reliable")
+func _who() -> void:
+	if is_host:
+		_newhost.rpc_id(multiplayer.get_remote_sender_id(), term, roster, opts, gone)
+
+
+# ------------------------------------------------------------------ 지금 상황 맞추기
+## 다시 들어왔거나, 방장이 바뀌었거나, 놓친 게 있으면 방장에게 물어봐요 (받을 때까지 2초마다)
+func _sync_tick(now: int) -> void:
+	if is_host:
+		_need_sync = false
+		return
+	var w := world()
+	if w == null or w._leaving or not w._ready_done:
+		_mis_at = 0
+		return
+	if _mis_at > 0 and now - _mis_at > 8000:   # 방장과 8초 넘게 다른 맵에 있어요
+		_mis_at = 0
+		_need_sync = true
+	if _need_sync and now >= _sync_at:
+		_sync_at = now + 2000
+		_ask.rpc_id(host_id)
+
+
+@rpc("any_peer", "reliable")
+func _ask() -> void:
+	var w := world()
+	if is_host and w and w._ready_done and not w._leaving:
+		_sync.rpc_id(multiplayer.get_remote_sender_id(), w.net_world())
+
+
+@rpc("authority", "reliable")
+func _sync(d: Dictionary) -> void:
+	var w := world()
+	if w == null or w._leaving or not w._ready_done or not _need_sync:
+		return
+	if scene_key(w) == str(d.key):
+		_need_sync = false
+		mute += 1
+		w.net_sync(d, _fresh)
+		mute -= 1
+		_fresh = false
+		return
+	# 방장이 있는 맵으로 따라가요 (도착하면 다시 물어봐요)
+	w.net_follow(int(d.act), bool(d.town))
+
+
+# ------------------------------------------------------------------ 하던 원정에 다시 들어가기
+## 원정하는 동안 10초마다 내 상태를 따로 적어 둬요 (혼자 하는 원정 저장과는 다른 파일이에요).
+## 게임이 꺼지거나 연결이 끊겨도 같은 방에 하던 그대로 돌아와요. 원정이 끝나면 지워요
+const RJ_LIFE := 3 * 3600
+var _rj: Dictionary = {}
+var _rj_t := 10.0
+var _back := false       # 다시 들어가는 중
+var _fresh := false      # 방금 다시 들어와서 동료 곁으로 옮겨야 함
+
+
+func _rj_path() -> String:
+	return OS.get_environment("AE_REJOIN") if OS.has_environment("AE_TEST") else "user://rejoin.dat"   # 시험할 때는 정해 준 곳에만
+
+
+func rj_save() -> void:
+	var w := world()
+	var path := _rj_path()
+	if path == "" or room_code == "" or not running or Meta.settled or w == null or w.player == null or not w._ready_done or w._leaving:
+		return
+	if w.cleared and Game.act >= Game.acts_total():   # 마지막 보스를 잡은 뒤: 그 전에 적어 둔 것을 남겨요 (정산을 못 받고 꺼졌을 때)
+		return
+	var g: Dictionary = gone.duplicate(true)
+	for id in roster:
+		if id != me and str(roster[id].get("u", "")) != "":
+			g[str(roster[id].u)] = roster[id]
+	var d := {"v": 1, "code": room_code, "uid": uid, "t": Time.get_unix_time_from_system(), "ns": ns(), "slot": Meta.slot, "who": Meta.who,
+		"run": w.net_run(), "mine": roster.get(me, {}), "gone": g, "opts": opts, "term": term, "pw": room_pw if room_pw != "" else join_pw,
+		"dead": w.player.dead, "clr": w.cleared, "rdy": w._town_ready.has(me)}
+	var f := FileAccess.open(path + ".tmp", FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_var(d)
+	f.close()
+	DirAccess.rename_absolute(ProjectSettings.globalize_path(path + ".tmp"), ProjectSettings.globalize_path(path))
+
+
+func rj_clear() -> void:
+	_rj = {}
+	var path := _rj_path()
+	if path != "" and FileAccess.file_exists(path):
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
+## 다시 들어갈 수 있는 원정 (없으면 빈 사전). 같은 판·같은 아이디·같은 슬롯, 3시간 안
+func can_rejoin() -> Dictionary:
+	var path := _rj_path()
+	if path == "" or not by_code() or not FileAccess.file_exists(path):
+		return {}
+	var f := FileAccess.open(path, FileAccess.READ)
+	var d = f.get_var() if f and f.get_length() > 8 else null
+	if not d is Dictionary or int(d.get("v", 0)) != 1 or str(d.get("ns", "")) != ns():
+		return {}
+	if int(d.get("slot", -1)) != Meta.slot or str(d.get("who", "")) != Meta.who or Time.get_unix_time_from_system() - float(d.get("t", 0)) > RJ_LIFE:
+		return {}
+	return d
+
+
+func rejoin(nm: String) -> String:
+	leave()
+	_rj = can_rejoin()
+	if _rj.is_empty():
+		return "다시 들어갈 원정이 없어요"
+	join_pw = str(_rj.get("pw", ""))
+	return join_room(str(_rj.code), nm, true)
+
+
+var _retry_until := 0    # 이때까지는 저절로 다시 들어가 봐요
+## 다시 붙기를 25초 동안 못 했어요: 원정 화면이면 새로 들어가기를 해 보고, 그것도 안 되면 메인 화면으로 (거기서 다시 누를 수 있어요)
+func _lost() -> void:
+	var w := world()
+	if w == null or not running:
+		_on_server_gone()
+		last_error = "인터넷 연결이 끊겨서 방에서 나왔어요."
+		net_error.emit(last_error)
+		return
+	_retry_until = Time.get_ticks_msec() + 60000
+	w._leaving = true   # 이 화면은 이제 멈춘 채로 두고, 다시 들어가면 새로 만들어요 (혼자 하는 원정으로 저장되지 않게)
+	_down_at = 0
+	get_tree().paused = true
+	var nm := my_name
+	if rejoin(nm) != "":
+		_to_menu("인터넷 연결이 끊겨서 방에서 나왔어요.")
+		return
+	_show_wait("방에 다시 들어가는 중…")
+
+
+func _to_menu(why: String) -> void:
+	_retry_until = 0
+	_show_wait("")
+	last_error = why
+	net_error.emit(why)
+	var tr := get_tree()
+	tr.paused = false
+	if tr.current_scene and tr.current_scene.scene_file_path != "res://scenes/menu.tscn":
+		tr.change_scene_to_file("res://scenes/menu.tscn")
+
+
+## 방장: 이 원정에 있던 사람이면 받아 줘요
+func _let_back(id: int, nm: String, u: String) -> bool:
+	if u == "":
+		return false
+	var r: Dictionary = gone.get(u, {})
+	for old in roster.keys():
+		if old != me and str(roster[old].get("u", "")) == u:   # 옛 번호가 아직 남아 있어요
+			r = roster[old]
+			roster.erase(old)
+			if world():
+				world().net_peer_left(old)
+	if r.is_empty():
+		return false
+	gone.erase(u)
+	r = r.duplicate()
+	r.n = nm
+	roster[id] = r
+	_push_roster()
+	_chat_all("— %s님이 다시 들어왔어요" % nm)
+	var w := world()
+	var here: bool = w != null and not w._leaving
+	_welcome.rpc_id(id, Game.run_seed, opts, w.act_i if here else Game.act, w.in_town if here else Game.in_town)
+	return true
+
+
+## 다시 들어온 사람: 적어 둔 내 상태를 꺼내서 방장이 있는 맵으로
+@rpc("authority", "reliable")
+func _welcome(seed_v: int, o: Dictionary, a: int, town: bool) -> void:
+	if not _back or _rj.is_empty():
+		return
+	_back = false
+	opts = o
+	_need_sync = true
+	_fresh = true
+	_resume(a, town, false)
+	Game.run_seed = seed_v
+
+
+## 방에 아무도 없어요: 내가 방장이 되어 적어 둔 데서 이어서 열어요. 다른 사람도 '다시 들어가기'로 들어와요
+func _reopen() -> void:
+	var p := multiplayer.multiplayer_peer as RoomPeer
+	_in_room = true
+	me = p._id
+	opts = _rj.opts
+	term = int(_rj.get("term", 0)) + 1
+	gone = _rj.gone
+	roster = {me: _rj.mine}
+	room_pw = join_pw
+	room_name = str(opts.get("rn", ""))
+	_back = false
+	_set_host(me)
+	_resume(int(_rj.run.act), bool(_rj.run.in_town), true)
+
+
+func _resume(a: int, town: bool, own: bool) -> void:
+	_retry_until = 0
+	running = true
+	load_grace()
+	_show_wait("")
+	var run: Dictionary = _rj.run
+	Meta.apply_run(run)
+	Game.tut = false
+	Game.act = a
+	Game.in_town = town
+	Game.set_meta("net_dead", bool(_rj.get("dead", false)))
+	Game.set_meta("net_clr", [bool(_rj.get("clr", false)), bool(_rj.get("rdy", false)), int(run.act)])
+	if own and bool(_rj.get("clr", false)):   # 막 보스까지 잡았어요 → 다음 막 앞 마을
+		Game.in_town = true
+	if Game.in_town or int(run.cp.get("act", -1)) != a:
+		Game.cp = {}
+	elif not own:
+		Game.cp["n_en"] = -1   # 몬스터는 방장에게 받아서 맞춰요
+	get_tree().paused = false
+	Game.show_loading("원정에 다시 들어가는 중", -1)
+	get_tree().process_frame.connect(func(): get_tree().change_scene_to_file("res://scenes/world.tscn"), CONNECT_ONE_SHOT)
+
+
+# ------------------------------------------------------------------ "다시 연결하는 중" 안내
+var _wait_l: CanvasLayer = null
+## 화면 위쪽에 잠깐 띄우는 안내 (게임은 계속돼요). 빈 글이면 지워요
+var _note_l: CanvasLayer = null
+func _note(t: String) -> void:
+	if t == "":
+		if _note_l != null:
+			_note_l.queue_free()
+			_note_l = null
+		return
+	if _note_l == null:
+		_note_l = CanvasLayer.new()
+		_note_l.layer = 110
+		add_child(_note_l)
+		var box := PanelContainer.new()
+		box.name = "B"
+		var sb := StyleBoxFlat.new()
+		sb.bg_color = Color(0.05, 0.05, 0.08, 0.88)
+		sb.border_color = Color(1, 0.75, 0.35, 0.9)
+		sb.set_border_width_all(2)
+		sb.set_corner_radius_all(8)
+		sb.set_content_margin_all(14)
+		box.add_theme_stylebox_override("panel", sb)
+		box.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+		box.grow_horizontal = Control.GROW_DIRECTION_BOTH
+		box.offset_top = 150
+		box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_note_l.add_child(box)
+		var l := Label.new()
+		l.name = "L"
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		l.add_theme_font_override("font", load("res://fonts/Pretendard-Bold.otf"))
+		l.add_theme_font_size_override("font_size", 20)
+		l.add_theme_color_override("font_color", Color(1, 0.92, 0.72))
+		box.add_child(l)
+	(_note_l.get_node("B/L") as Label).text = t
+
+
+## 방장이 바뀌었다고 화면 가운데에 크게 (원정 중에만)
+func _host_banner(t: String) -> void:
+	_note("")
+	var w := world()
+	if running and w and w.hud:
+		w.hud.banner(t, "원정은 그대로 이어져요")
+
+
+func _show_wait(t: String) -> void:
+	if t == "":
+		if _wait_l != null:
+			_wait_l.queue_free()
+			_wait_l = null
+		return
+	if _wait_l == null:
+		_wait_l = CanvasLayer.new()
+		_wait_l.layer = 120
+		add_child(_wait_l)
+		var bg := ColorRect.new()
+		bg.color = Color(0.02, 0.02, 0.05, 0.6)
+		bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+		_wait_l.add_child(bg)
+		var l := Label.new()
+		l.name = "L"
+		l.set_anchors_preset(Control.PRESET_FULL_RECT)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		l.add_theme_font_override("font", load("res://fonts/Pretendard-Bold.otf"))
+		l.add_theme_font_size_override("font_size", 26)
+		l.add_theme_color_override("font_color", Color(1, 0.9, 0.65))
+		_wait_l.add_child(l)
+	(_wait_l.get_node("L") as Label).text = t

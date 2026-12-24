@@ -65,13 +65,17 @@ func _ready() -> void:
 
 func _process(dt: float) -> void:
 	var w = Net.world() if Net.online else null
-	_box.visible = w != null
+	_box.visible = w != null and not (w.get("hud") != null and w.hud.party.on)   # 우리 팀 창을 볼 때는 비켜 줘요
 	if not _box.visible:
 		return
 	if _pos != Vector2.INF:   # 사용자가 옮겨 둔 자리
 		_box.position = _pos
 	else:
-		_box.position.y = 118.0 if (w.has_method("tp_keys") and w.tp_keys() != "" and not Game.touch) else 90.0   # 포탈 키 안내 줄 밑으로
+		_box.position = Vector2(12, 118.0 if (w.has_method("tp_keys") and w.tp_keys() != "" and not Game.touch) else 90.0)   # 포탈 키 안내 줄 밑으로
+		var fh: float = w.hud._frames_h if w.get("hud") != null else 0.0
+		if fh > 0.0:   # 파티 칸(이름·체력, 휴대폰은 누르는 곳)을 가리지 않게 그 옆으로 · 세로 화면은 그 아래로
+			var vz := _box.get_viewport_rect().size
+			_box.position = Vector2(12, 98.0 + fh) if vz.y > vz.x else Vector2(284, 90)
 	_t -= dt
 	if _t > 0.0:
 		return

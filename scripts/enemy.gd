@@ -638,6 +638,64 @@ func _proxy_tick(dt: float) -> void:
 		position = position.lerp(_net_to, minf(1.0, dt * 12.0))
 
 
+## 멀티: 방장이 바뀌어서 이제 내 컴퓨터가 이 몬스터를 움직여요 (그림자 → 진짜)
+func take_over() -> void:
+	_wake_net()
+	proxy = false
+	if world.dungeon.walkable(position):
+		_safe = position
+	else:
+		var q: Vector2 = world.dungeon.near_walkable(position)
+		_safe = q if q != Vector2.INF else position
+	if key in ["iprison", "elqc", "fcrys"]:   # 보스 기술로 생긴 것(얼음 감옥·분신·핵)은 기술과 함께 끝나요
+		jail_t = 0.0
+		xp = 0.0
+		gold = 0.0
+		_die(null)
+		return
+	if boss != "" and hp < mhp:   # 이미 싸우던 보스: 한 번만 하는 기술(부하 부르기·각성)을 또 하지 않게
+		_bai = BossAI.new(self)
+		_bai._sum = hp < mhp * 0.5
+		if _bai.evo != null:
+			_bai.evo._said = true
+			_bai.evo.awk = hp < mhp * 0.5
+			_bai.evo.awk2 = hp < mhp * 0.2
+	if hp <= 0.0:   # 옛 방장이 "죽었다"고 알려 주기 전에 나갔어요
+		_die(null)
+
+
+## 멀티: 방장이 아니게 됐어요 (진짜 → 그림자)
+func to_proxy() -> void:
+	_wake_net()
+	proxy = true
+	velocity = Vector2.ZERO
+	_wind = 0.0
+	_knock = Vector2.ZERO
+	_push = Vector2.ZERO
+	for k in NET_ST:
+		_prev[k] = get(k)
+	if _bai != null:
+		if _bai.evo != null:
+			_bai.evo._q.clear()
+			for n in [_bai.evo._fx, _bai.evo._aura]:
+				if is_instance_valid(n):
+					n.queue_free()
+		_bai = null
+
+
+func _wake_net() -> void:
+	_nl = null
+	_net_to = Vector2.ZERO
+	_prev = {}
+	asleep = false
+	visible = true
+	sprite.lift = hang
+	sprite.attacking = false
+	sprite.set_process(true)
+	set_physics_process(true)
+	reset_physics_interpolation()
+
+
 ## 멀티 방장: 다른 사람이 건 상태 (큰 값만 받아요)
 func net_status(st: Dictionary, who: Node2D) -> void:
 	for k in st:
@@ -848,6 +906,7 @@ func _special(dt: float, p: Node2D) -> bool:
 			if c == null:
 				continue
 			c._packed = true
+			c.set_meta("pn", nid)   # 멀티: 어느 몬스터가 불렀는지
 			if has_meta("si"):
 				c.set_meta("pk", get_meta("si"))   # 어느 무리인지 (이어하기에서 남은 수를 세요)
 			c.aggro = aggro

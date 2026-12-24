@@ -17,6 +17,11 @@ const CHUNK := 2600
 const STALL := 30000     # 이만큼(ms) 답이 없는 사람은 기다리지 않아요
 const RTO := 900         # 답이 이만큼 안 늘면 안 받은 데부터 다시 보내요
 const FLUSH_MS := 50
+## 연결이 끊겨도 바로 나간 걸로 보지 않아요: 내 연결이 끊기면 KEEP 동안 스스로 다시 붙고,
+## 남들도 그 사람을 KEEP 동안 기다려 줘요 (그 사이 못 받은 것은 보낼 함에 남아 있어서 이어서 받아요)
+const KEEP := 25000
+const RETRY := 1500
+const PROTO := "n2"      # 멀티 약속이 바뀌면 올려요: 약속이 다른 판끼리는 같은 방에 안 모여요 (섞이면 서로 말을 못 알아들어요)
 
 var url := DEFAULT_URL   # 환경 변수 AE_RELAY 로 바꿀 수 있어요 (시험용)
 var ns := ""             # 방 묶음 (Net.ns(): 버전 · 테스트서버). 묶음이 다르면 같은 방 코드라도 서로 안 만나요
@@ -50,6 +55,13 @@ var _sent := 0
 var _prog_at := 0
 var _last_min := -1
 var _dirty := false
+var _is_host := false          # 내가 방장인지 (소식에 h 로 실어요: 새로 온 사람이 방장을 찾게)
+var _code := ""
+var _down_at := 0              # 내 연결이 끊긴 시각 (0 = 이어져 있음)
+var _retry_at := 0
+var _gone_at: Dictionary = {}  # 사람 → 소식이 사라진 시각
+var _dropped: Dictionary = {}  # 나간 걸로 친 사람 (다시 나타나면 k 로 알려 줘요: 새 번호로 다시 들어와야 해요)
+var _host_of: Dictionary = {}  # 사람 → 방장이라고 알린 값
 
 # 렉 측정기
 var _m_pres := 0
@@ -77,7 +89,7 @@ func _ready() -> void:
 ## 방 묶음 이름: 버전 (테스트서버면 앞에 test-)
 static func make_ns() -> String:
 	var v := str(ProjectSettings.get_setting("application/config/version", "0"))
-	return ("test-" if Practice.on() else "") + v
+	return ("test-" if Practice.on() else "") + v + "-" + PROTO
 
 
 func _nsq() -> String:
@@ -114,6 +126,10 @@ func _reset() -> void:
 	_ack_at = {}
 	_others = {}
 	_mine = {}
+	_down_at = 0
+	_gone_at = {}
+	_dropped = {}
+	_host_of = {}
 
 
 # ------------------------------------------------------------------ 방
@@ -122,10 +138,8 @@ func join(code: String, id: int, nm: String) -> void:
 	_reset()
 	_my_id = id
 	_my_name = nm.left(24)
-	_ws = WebSocketPeer.new()
-	_ws.inbound_buffer_size = 1 << 20
-	_ws.outbound_buffer_size = 1 << 20
-	var err := _ws.connect_to_url(_ws_url() + "/room/" + code.uri_encode() + _nsq())
+	_code = code
+	var err := _open()
 	if err != OK:
 		_ws = null
 		_ev({"t": "joinfail", "m": "게임 서버에 연결하지 못했어요. 인터넷을 확인해 주세요."})
@@ -134,12 +148,79 @@ func join(code: String, id: int, nm: String) -> void:
 	_join_t = _now()
 
 
+func _open() -> int:
+	_ws = WebSocketPeer.new()
+	_ws.inbound_buffer_size = 1 << 20
+	_ws.outbound_buffer_size = 1 << 20
+	return _ws.connect_to_url(_ws_url() + "/room/" + _code.uri_encode() + _nsq())
+
+
+## 내가 방장인지 바뀌면 불러요 (모두의 소식에 실려요)
+func set_host(v: bool) -> void:
+	_is_host = v
+	_dirty = true
+
+
+var _closing: Array = []   # 닫는 중인 연결 [연결, 시각]: 바로 버리면 마지막 소식(나가요)이 못 가서 남들이 25초를 기다렸어요
 func leave() -> void:
 	if _ws != null:
+		if _joined and _down_at == 0:   # 일부러 나가요 (x): 남들이 기다리지 않게
+			_mine["x"] = 1
+			_send_mine()
 		_ws.close(1000, "bye")
+		_closing.append([_ws, _now()])
 	_ws = null
 	_joining = false
 	_joined = false
+	_down_at = 0
+	_is_host = false
+
+
+## 게임 창을 닫을 때도 일부러 나가는 것으로 알려요
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		leave()
+		for i in 15:   # 창이 닫히기 전에 소식이 나갈 틈 (길어야 0.15초)
+			_poll_closing()
+			if _closing.is_empty():
+				break
+			OS.delay_msec(10)
+
+
+func _poll_closing() -> void:
+	for c in _closing.duplicate():
+		c[0].poll()
+		if c[0].get_ready_state() == WebSocketPeer.STATE_CLOSED or _now() - int(c[1]) > 3000:
+			_closing.erase(c)
+
+
+## 내 연결이 끊김: KEEP 동안 스스로 다시 붙어요. 그동안 남들은 그대로 있는 걸로 봐요
+func _down() -> void:
+	if _ws != null:
+		_ws.close()
+	_ws = null
+	if _down_at == 0:
+		_down_at = _now()
+		_retry_at = _down_at + 300
+		_ev({"t": "down"})
+	else:
+		_retry_at = _now() + RETRY
+
+
+## 다시 붙는 중: 한 번에 하나씩 (5초 안에 안 열리면 새로)
+func _redial() -> void:
+	if _ws == null:
+		if _now() - _down_at > KEEP:
+			_joined = false
+			_down_at = 0
+			_ev({"t": "lost"})
+		elif _now() >= _retry_at:
+			_join_t = _now()
+			if _open() != OK:
+				_down()
+		return
+	if _ws.get_ready_state() != WebSocketPeer.STATE_OPEN and _now() - _join_t > 5000:
+		_down()
 
 
 func _fail(why: String) -> void:
@@ -155,14 +236,18 @@ func _fail(why: String) -> void:
 
 func _process(dt: float) -> void:
 	_lobby_tick(dt)
+	if not _closing.is_empty():
+		_poll_closing()
+	if _joined and _down_at > 0:
+		_redial()
 	if _ws == null:
 		return
 	_ws.poll()
 	var st := _ws.get_ready_state()
 	if st == WebSocketPeer.STATE_CLOSED:
-		if _joined:   # 들어가 있다가 끊기면: 다른 사람이 모두 나간 걸로 알려요
-			_others.clear()
-			_pump()
+		if _joined:   # 들어가 있다가 끊기면: 스스로 다시 붙어요
+			_down()
+			return
 		_fail("연결 끊김")
 		return
 	if st != WebSocketPeer.STATE_OPEN:
@@ -175,13 +260,21 @@ func _process(dt: float) -> void:
 		if not d is Dictionary:
 			continue
 		if d.has("err"):
+			if _joined:   # 다시 붙는데 자리가 없음 (끊긴 내 옛 자리가 아직 남아 있을 때): 조금 뒤 다시
+				_down()
+				return
 			_fail(str(d.err))
 			return
 		if d.has("hello"):
+			_others.clear()   # 다시 붙었을 때: 표식이 모두 새로 와요
 			for e in d.get("all", []):
 				if e is Array and e.size() == 2 and e[1] is Dictionary:
-					_ver += 1
-					_others[str(e[0])] = {"p": e[1], "v": _ver}
+					_put(str(e[0]), e[1])
+			if _joined and _down_at > 0:
+				_down_at = 0
+				_dirty = true
+				_send_mine()
+				_ev({"t": "up"})
 			if _joining:
 				_joining = false
 				_joined = true
@@ -192,11 +285,13 @@ func _process(dt: float) -> void:
 		if d.has("f"):
 			var f := str(d.f)
 			if d.has("bye"):
+				var op: Dictionary = _others.get(f, {}).get("p", {})
+				if int(op.get("x", 0)) == 1 and _known.has(int(op.get("id", 0))):   # 일부러 나간다는 소식과 끊김이 한꺼번에 왔어요
+					_gone_at[int(op.id)] = 1
 				_others.erase(f)
 			elif d.get("p") is Dictionary:
-				_ver += 1
-				_others[f] = {"p": d.p, "v": _ver}
-	if _joined:
+				_put(f, d.p)
+	if _joined and _down_at == 0:
 		var now := _now()
 		if now - _flush_at >= FLUSH_MS:
 			_flush_at = now
@@ -204,6 +299,17 @@ func _process(dt: float) -> void:
 			_flush()
 		if now - _sent_at > 1500:   # 아무 일 없어도 가끔 다시 알려요 (서버가 잠들었다 깨도 새로 온 사람이 나를 보게)
 			_send_mine()
+
+
+## 소식 하나 넣기. 같은 사람이 새 표식으로 다시 붙었으면 옛 표식은 버려요 (늦게 끊기는 옛 연결이 남아 있을 수 있어요)
+func _put(f: String, p: Dictionary) -> void:
+	var id := int(p.get("id", 0))
+	if not _others.has(f):
+		for k in _others.keys():
+			if int(_others[k].p.get("id", 0)) == id:
+				_others.erase(k)
+	_ver += 1
+	_others[f] = {"p": p, "v": _ver}
 
 
 func _send_mine() -> void:
@@ -248,7 +354,7 @@ func _flush() -> void:
 	var a := []
 	for k in _last:
 		a.append([k, _last[k]])
-	var pr := {"id": _my_id, "n": _my_name, "q": _seq, "a": a, "f": (_outbox[0][0] if not _outbox.is_empty() else _seq + 1)}
+	var pr := {"id": _my_id, "n": _my_name, "q": _seq, "a": a, "f": (_outbox[0][0] if not _outbox.is_empty() else _seq + 1), "h": 1 if _is_host else 0, "k": _dropped.keys()}
 	var used := JSON.stringify(pr).to_utf8_buffer().size() + 96
 	var u := []
 	for k in _state:   # 위치는 언제나 먼저
@@ -310,7 +416,26 @@ func _pump() -> void:
 		var pid := int(pr.get("id", 0))
 		if pid == 0 or pid == _my_id:
 			continue
+		if _dropped.has(pid):   # 이미 나간 걸로 친 사람: 새 번호로 다시 들어와야 해요
+			if not _dropped[pid]:
+				_dropped[pid] = true
+				_dirty = true
+			continue
+		if int(pr.get("x", 0)) == 1:   # 일부러 나갔어요: 기다리지 않아요
+			if _known.has(pid):
+				_gone_at[pid] = 1
+			continue
+		if _my_id in (pr.get("k", []) as Array).map(func(z): return int(z)):   # 저쪽은 나를 이미 나간 걸로 쳤어요
+			_joined = false
+			_ws.close()
+			_ws = null
+			_ev({"t": "lost"})
+			return
 		alive[pid] = true
+		_gone_at.erase(pid)
+		if _known.has(pid) and int(pr.get("h", 0)) != int(_host_of.get(pid, 0)):   # 방장이 바뀜
+			_host_of[pid] = int(pr.get("h", 0))
+			_ev({"t": "host", "id": pid, "h": _host_of[pid]})
 		if _seen.get(pid, -1) == o.v:
 			continue
 		_seen[pid] = o.v
@@ -326,7 +451,8 @@ func _pump() -> void:
 			else:
 				_last[pid] = int(pr.get("q", 0))
 			_last_u[pid] = int(pr.u[0]) if pr.get("u") is Array else 0
-			_ev({"t": "peer", "id": pid, "on": true, "n": str(pr.get("n", "")).left(24)})
+			_host_of[pid] = int(pr.get("h", 0))
+			_ev({"t": "peer", "id": pid, "on": true, "n": str(pr.get("n", "")).left(24), "h": _host_of[pid]})
 		for e in r:
 			if not e is Array or e.size() < 4:
 				continue
@@ -366,8 +492,15 @@ func _pump() -> void:
 	for pid in _known.keys():
 		if alive.has(pid):
 			continue
+		if not _gone_at.has(pid):   # 소식이 끊김: 바로 나간 걸로 보지 않고 다시 붙기를 기다려요
+			_gone_at[pid] = now
+			_ev({"t": "away", "id": pid})
+		if _gone_at[pid] != 1:
+			if now - int(_gone_at[pid]) < KEEP:
+				continue
+			_dropped[pid] = false
 		_known.erase(pid)
-		for dd in [_last, _last_u, _ack_of, _seen, _part, _ack_at]:
+		for dd in [_last, _last_u, _ack_of, _seen, _part, _ack_at, _gone_at, _host_of]:
 			dd.erase(pid)
 		_ev({"t": "peer", "id": pid, "on": false})
 	# 모두가 받은 것은 보낼 함에서 지워요
@@ -399,7 +532,7 @@ func _pump() -> void:
 
 ## Web 이 매 프레임 가져가요
 func poll() -> Array:
-	if _joined:
+	if _joined and _down_at == 0:
 		_pump()
 	var out := _q
 	_q = []

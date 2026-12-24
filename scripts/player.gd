@@ -18,9 +18,21 @@ var stones := 0                            # 마법의 돌 (막 완수 +1, 스�
 var stats: Dictionary = {}
 var dead := false
 var face := PI / 2
+const CastT := preload("res://scripts/cast_time.gd")
+var _cw: Dictionary = {}   # 시전 준비 중인 스킬 {i, aim, t 남은 시간, cost}. 비어 있으면 준비 중이 아님
+var _cq: Array = []        # 준비하는 동안 누른 다음 스킬 [번호, 겨눈 곳, 남은 시간]
 var cd := [0.0, 0.0, 0.0, 0.0, 0.0, 0.0]   # Q W E R D F
 var pots := [2, 1]                         # 체력 물약, 마나 물약
 const POT_CD := 4.0
+## 모닥불 쉬기: 스킬(Q W E R)·스펠·물약의 재사용 대기를 모두 없애고, 지뢰도 가득 채워요
+func reset_cds() -> void:
+	cd.fill(0.0)
+	pot_cd.fill(0.0)
+	if skills:
+		skills.mine_ch = skills.mine_max()
+		skills._mine_t = 0.0
+
+
 var pot_cd := [0.0, 0.0]                   # 물약 재사용 대기 (체력, 마나 따로 4초)
 var buff: Dictionary = {}                  # 이름 -> 남은 시간
 var shield := 0.0
@@ -537,6 +549,10 @@ func _physics_process(dt: float) -> void:
 			shield = cap
 			FX.ring(world.fx_layer, position, 24, Color(0.75, 0.89, 1), 0.3)
 
+	if not _cw.is_empty() and (buff.has("stun") or air != null or not _dash.is_empty()):   # 준비하다 끊기면 스킬이 안 나가요 (마나·재사용 대기도 안 써요)
+		_cw = {}
+		_cq = []
+		sprite.stop_skill()
 	if air != null:
 		velocity = Vector2.ZERO
 		_dash = {}
@@ -554,6 +570,17 @@ func _physics_process(dt: float) -> void:
 		target = null
 		path = PackedVector2Array()
 		return
+	if not _cw.is_empty():
+		_cast_tick(dt)
+		return
+	if not _cq.is_empty() and not sprite.leaping():   # 준비하는 동안 눌러 둔 다음 스킬
+		var q := _cq
+		_cq = []
+		q[2] -= dt
+		if q[2] > 0.0:
+			cast(q[0], q[1])
+			if not _cw.is_empty() or not _dash.is_empty():
+				return
 
 	if is_instance_valid(target) and target is Enemy and target.untargetable():   # 은신한 적·무적 부하: 놓쳐요
 		target = null
@@ -792,6 +819,8 @@ func _land_attack() -> void:
 					pass   # 대검: 칼끝이 지나간 길을 그대로 따라가는 전용 그림
 				else:
 					SheetFX.play(world.fx_layer, cone, at - Vector2(0, 12.0 if great and sprite.combo == 2 else 0.0), 106.0 if great else 96.0, 0.25, a, -1.0 if up else 1.0, 0.95)
+		elif hero == "barb" and SheetFX.axe(world.fx_layer, position + Vector2(0, 16) + Vector2.from_angle(a) * 8.0, a, sprite.combo):
+			pass   # 도끼날이 지나간 길 (전에는 내려찍어도 가로줄이 나왔어요)
 		else:
 			FX.slash(world.fx_layer, position + Vector2(cos(a), sin(a)) * clampf(far - 62.0, 26.0, 46.0) + Vector2(0, -14), a, 36, Color(1, 0.9, 0.7))
 		var tg: Enemy = atk_to
@@ -935,12 +964,26 @@ func _throw_axe(a: float) -> void:
 ## 무기 끝 (투사체가 나가는 곳): [앞으로 거리, 땅에서 높이] — 활·총구·지팡이 끝·손끝
 const MUZZLE := {"trk": [26.0, 30.0], "sni": [56.0, 30.0], "gun": [30.0, 28.0], "pri": [18.0, 52.0], "nec": [18.0, 52.0],
 	"ele": [24.0, 34.0], "bard": [20.0, 30.0], "pal": [20.0, 34.0], "barb": [20.0, 30.0]}
+## 자세 그림에서 잰 무기 끝 (8방향, 몸 자리 기준). 그림만 여기서 시작하고 맞는 자리는 그대로예요 (도구: nh_tips.gd)
+const TIPS := {
+	"sni": [[44, -24], [35, -6], [0, -12], [-35, -6], [-44, -24], [-38, -37], [4, -60], [37, -37]],
+	"gun": [[36, -24], [33, -7], [-8, -7], [-33, -7], [-36, -24], [-31, -37], [7, -62], [30, -36]],
+	"gun_cannon": [[30, -13], [21, -12], [14, -13], [-21, -12], [-31, -13], [-26, -20], [-18, -30], [25, -21]],
+	"pri": [[52, -20], [48, 0], [-15, 2], [-48, 0], [-52, -20], [-45, -34], [10, -58], [45, -34]],
+	"nec": [[54, -13], [42, 4], [2, 2], [-42, 4], [-54, -13], [-48, -36], [-3, -60], [48, -36]],
+	"ele": [[32, -26], [32, -20], [0, -20], [-32, -20], [-32, -26], [-33, -28], [0, -44], [33, -28]]}
 func _shoot(a: float, dmg: float, magic: bool, spr: String, speed: float) -> Projectile:
 	var pr := Projectile.new()
 	pr.world = world
 	var mz: Array = MUZZLE.get(hero, [10.0, 16.0])
 	pr.position = position + Vector2(cos(a), sin(a)) * float(mz[0])
 	pr.lift = float(mz[1])
+	var tp: Array = TIPS.get(hero + "_" + Game.build, TIPS.get(hero, []))
+	if not tp.is_empty():
+		var ta := a if absf(angle_difference(a, face)) > PI / 3.0 else face   # 여러 발을 퍼뜨려 쏴도 모두 총구 한곳에서
+		var v: Array = tp[posmod(int(round(ta / (PI / 4.0))), 8)]
+		pr.lx = float(v[0]) - cos(a) * float(mz[0])
+		pr.lift = sin(a) * float(mz[0]) - float(v[1])
 	pr.vel = Vector2(cos(a), sin(a)) * speed
 	pr.dmg = dmg
 	pr.magic = magic
@@ -1009,14 +1052,52 @@ func cast(i: int, aim: Vector2) -> void:
 	if mp < cost:
 		FX.text_at(world.fx_layer, position + Vector2(0, -60), "마나 부족", Color(0.56, 0.7, 1), 14)
 		return
+	if not _cw.is_empty() or sprite.leaping():   # 다른 스킬을 준비하는 중이거나 도약해서 떠 있는 중: 끝나면 바로 이어서 써요
+		_cq = [i, aim, 0.5]
+		return
 	# 마을에도 훈련장 짚인형이 있어서 웹판처럼 스킬을 쓸 수 있어요 (웹판 castRaw: S.dummyAt)
-	mp -= cost
+	var kid := str(k.get("id", ""))
+	var ct := CastT.time(self, kid)
+	if kid == "trk_pierce" and buff.has("focus"):   # 집중 사격 중에는 모으지 않고 바로 쏴요
+		ct = 0.0
+	aim = skills.aim_at(kid, aim)
+	face = (aim - position).angle()
+	sprite.face = face
+	sprite.play_skill(i, false, ct)
+	Net.anim(1, i + ct * 0.1)   # 소수 자리 = 시전시간 (다른 사람 화면도 같은 박자로)
+	if ct > 0.0 and CastT.T.has(kid):
+		_cw = {"i": i, "aim": aim, "t": ct, "cost": cost}
+		velocity = Vector2.ZERO
+		sprite.moving = false
+		if kid in ["sni_aim", "mag_bullet"]:
+			skills._charge(Vector2.from_angle(face), ct)
+		return
+	_release(i, aim, cost)
+
+
+## 시전 준비: 제자리에서 자세를 잡다가 시간이 되면 스킬이 나가요. 이동 명령은 남아 있어서 끝나면 이어서 걸어요
+func _cast_tick(dt: float) -> void:
+	velocity = Vector2.ZERO
+	sprite.moving = false
+	if _swing > 0.0:   # 휘두르던 평타는 그대로 맞아요
+		_swing -= dt
+		if _swing <= 0.0:
+			_land_attack()
+	_cw.t -= dt
+	if _cw.t > 0.0:
+		return
+	var c := _cw
+	_cw = {}
+	_release(c.i, c.aim, c.cost)
+
+
+## 스킬이 실제로 나가는 순간: 마나와 재사용 대기도 이때부터
+func _release(i: int, aim: Vector2, cost: float) -> void:
+	var k := skill_def(i)
+	mp = maxf(0.0, mp - cost)
 	cd[i] = skill_cd(i)
 	face = (aim - position).angle()
 	sprite.face = face
-	sprite.play_skill(i)
-	if i < 4:
-		Net.anim(1, i)
 	world.dmg_tag = "QWER"[i] if i < 4 else ""
 	var b0 := buff.duplicate()
 	if mf:
@@ -1236,6 +1317,8 @@ func take_hit(raw: float, magic: bool, src: Node) -> void:
 	if hp <= 0:
 		hp = 0
 		dead = true
+		_cw = {}
+		_cq = []
 		sprite.modulate = Color(0.5, 0.5, 0.5, 0.7)
 		died.emit()
 

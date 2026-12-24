@@ -27,6 +27,8 @@ var sprite: HeroSprite
 var pets: Array = []           # 소환수: 해골 궁수·밴시·지옥불 정령·포탑
 var _acd := 0.5
 var _cd := [1.0, 2.0, 3.0, 4.0]
+const CastT := preload("res://scripts/cast_time.gd")
+var _hold := 0.0   # 스킬을 쓰느라 멈춰 있는 시간 (시전시간)
 var _retgt := 0.0
 var _path := PackedVector2Array()
 var _repath := 0.0
@@ -117,6 +119,7 @@ func calc() -> void:
 		"aoe": float(b.get("aoe", 1.0)),
 		"bd": 0.0,
 		"thf": 0.0,
+		"cs": 0.0,   # 시전속도 증가 (주문력 용병의 시전시간)
 		"ls": 0.0,   # 생명력 흡수 (전에는 이 칸이 없어서 흡혈 아이템을 사도 버려졌어요)
 	}
 	# 대장간 아이템 (용병 골드로 산 것): 용병이 쓰는 능력치만 더해요
@@ -267,6 +270,11 @@ func _physics_process(dt: float) -> void:
 	var town_idle: bool = world.in_town and world.enemies().all(func(e): return not e.dummy or e.position.distance_to(p.position) > 400)
 	if town_idle:
 		_follow(p, spd)
+		return
+	if _hold > 0.0:   # 시전 중: 제자리에서 자세를 잡아요
+		_hold -= dt
+		velocity = Vector2.ZERO
+		sprite.moving = false
 		return
 	_pick_target(dt, p)
 	var e := target
@@ -504,6 +512,7 @@ func _use_skills(e: Node2D, p: Player) -> void:
 				sprite.play_attack(0.3)
 			else:
 				sprite.play_skill(i)
+			_hold = CastT.merc_time(self, str(k.get("id", "")))
 			Sfx.skill(str(k.get("id", "")), position, Sfx.MATE)
 			FX.text_at(world.fx_layer, position + Vector2(0, -78), str(k.n), Color(0.56, 0.89, 1), 12)
 			return

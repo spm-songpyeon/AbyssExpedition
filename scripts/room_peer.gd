@@ -2,7 +2,7 @@ class_name RoomPeer
 extends MultiplayerPeerExtension
 ## 웹판 멀티 연결: IP 대신 Claude room 으로 주고받아요 (Web 오토로드 → window.abyssNet).
 ## 기존 멀티 코드(@rpc)는 그대로 써요. 모두가 서로 직접 이어져요 (방장을 거치지 않아요).
-## 방장은 번호 1, 참가자는 아무 번호나 골라요.
+## 방을 만든 사람은 번호 1, 참가자는 아무 번호나 골라요. 방장은 바뀔 수 있어요 (host_id: 소식의 h 로 알아요)
 
 const JOIN_WAIT := 15.0                  # 이 안에 방장을 못 찾으면 실패
 
@@ -19,6 +19,12 @@ var _t0 := 0
 var last_from := {}                      # 번호 → 마지막으로 받은 시각 (자리 비움 알기)
 var fail_msg := ""                       # 방에 못 들어간 까닭 (브라우저가 알려 줘요)
 var gaps := []                           # 놓친 메시지가 있었던 사람 번호 (Net 이 가져가요)
+var host_id := 1                         # 방에 들어갈 때 찾은 방장
+var evs := []                            # 연결 소식 (Net 이 가져가요): ["down"] 내가 끊김 · ["up"] 다시 붙음 · ["lost"] 못 붙음 · ["away", 번호] 남이 끊김
+var wait := JOIN_WAIT                    # 방장을 기다리는 시간 (다시 들어갈 때는 더 길게)
+var _hosts := {}                         # 번호 → 방장이라고 알렸는지
+var reopen := false                      # 다시 들어가기: 방장이 아무도 없으면 내가 방장이 돼요
+var _in_at := 0                          # 방(중계 서버)에 들어간 시각
 
 
 func start(host: bool, code: String, nm: String) -> void:
@@ -28,6 +34,7 @@ func start(host: bool, code: String, nm: String) -> void:
 	_t0 = Time.get_ticks_msec()
 	Web.peer = self
 	Web.join(code, _id, nm)
+	Web.set_host(host)
 
 
 ## Web 이 넘겨주는 일
@@ -44,32 +51,58 @@ func feed(e: Dictionary) -> void:
 				if _peers.has(id):
 					return
 				_peers[id] = true
-				if not _host and id == 1 and _status == MultiplayerPeer.CONNECTION_CONNECTING:
-					# 방장을 찾았어요: 먼저 본 다른 참가자들까지 한꺼번에 알려요
-					# (방장보다 먼저 보인 사람을 빠뜨리면 그 사람과 서로 안 보였어요)
-					_status = MultiplayerPeer.CONNECTION_CONNECTED
-					for pid in _peers:
-						peer_connected.emit(pid)
+				_hosts[id] = int(e.get("h", 1 if id == 1 else 0)) == 1
+				if not _host and _status == MultiplayerPeer.CONNECTION_CONNECTING:
+					_seek()
 				elif _status == MultiplayerPeer.CONNECTION_CONNECTED:
 					peer_connected.emit(id)
 			elif _peers.has(id):
 				_peers.erase(id)
-				peer_disconnected.emit(id)
-				if not _host and id == 1:
-					_close()
+				_hosts.erase(id)
+				peer_disconnected.emit(id)   # 방장이 나가도 방은 그대로예요: 다른 사람이 이어받아요 (Net)
+		"host":
+			_hosts[int(e.get("id", 0))] = int(e.get("h", 0)) == 1
+			if not _host and _status == MultiplayerPeer.CONNECTION_CONNECTING:
+				_seek()
+		"down", "up", "lost":
+			evs.append([str(e.t)])
+		"away":
+			evs.append(["away", int(e.get("id", 0))])
+		"joined":
+			_in_at = Time.get_ticks_msec()
 		"joinfail":
 			fail_msg = str(e.get("m", ""))
 			_status = MultiplayerPeer.CONNECTION_DISCONNECTED
 
 
+## 들어가는 중: 방장을 찾았으면 이어진 것으로. 먼저 본 다른 참가자들까지 한꺼번에 알려요
+## (방장보다 먼저 보인 사람을 빠뜨리면 그 사람과 서로 안 보였어요)
+func _seek() -> void:
+	for id in _peers:
+		if _hosts.get(id, false) or (id == 1 and Time.get_ticks_msec() - _t0 > 4000 and not _hosts.values().has(true)):
+			host_id = id
+			_status = MultiplayerPeer.CONNECTION_CONNECTED
+			for pid in _peers.keys():
+				peer_connected.emit(pid)
+			return
+
+
 func _poll() -> void:
 	if _status == MultiplayerPeer.CONNECTION_CONNECTING:
-		if (Time.get_ticks_msec() - _t0) / 1000.0 > JOIN_WAIT:
+		if (Time.get_ticks_msec() - _t0) / 1000.0 > wait:
 			_close()
-		elif _peers.has(1):
-			_status = MultiplayerPeer.CONNECTION_CONNECTED
-			for id in _peers:
-				peer_connected.emit(id)
+		else:
+			_seek()
+			if _status == MultiplayerPeer.CONNECTION_CONNECTING and reopen and _in_at > 0:
+				var n := 0   # 같이 기다리는 사람이 있으면 번호가 작은 사람부터 (5초씩)
+				for id in _peers:
+					if id < _id:
+						n += 1
+				if Time.get_ticks_msec() - _in_at > (6000 if _peers.is_empty() else 18000 + n * 5000):
+					host_id = _id
+					_status = MultiplayerPeer.CONNECTION_CONNECTED
+					for pid in _peers.keys():
+						peer_connected.emit(pid)
 
 
 func _get_available_packet_count() -> int:

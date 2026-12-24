@@ -78,6 +78,7 @@ func show_screen(n: String) -> void:
 	Web.lobby_watch(n == "multi" and Net.by_code())
 	if n == "multi":
 		_nick_l.text = "%s(으)로 참가해요" % Meta.team_name()
+		_back_refresh()
 	if n == "slots":
 		_arm = ""
 		_fill_slots()
@@ -173,7 +174,9 @@ func _build_main() -> Control:
 			get_tree().change_scene_to_file("res://scenes/title.tscn"))
 	_single_sub = single.get_child(0).get_child(1)
 	box.add_child(single)
-	box.add_child(_big_btn("멀티플레이", "방 코드로 친구와 함께 (최대 4명)", func(): show_screen("multi")))
+	var multi := _big_btn("멀티플레이", "방 코드로 친구와 함께 (최대 4명)", func(): show_screen("multi"))
+	_multi_sub = multi.get_child(0).get_child(1)
+	box.add_child(multi)
 	var low := HBoxContainer.new()   # 작은 버튼은 한 줄로 (조작은 설정 안에)
 	low.alignment = BoxContainer.ALIGNMENT_CENTER
 	low.add_theme_constant_override("separation", 8)
@@ -218,6 +221,8 @@ func _big_btn(t: String, sub: String, cb: Callable, c := Color.WHITE) -> Button:
 
 var _who: Label
 var _single_sub: Label
+var _multi_sub: Label
+var _back_b: Button   # 멀티 화면 맨 위 "하던 원정에 다시 들어가기" (다시 들어갈 곳이 있을 때만)
 ## 메인 화면 위쪽: 지금 원정대 이름 · 슬롯 · 진행 중인 원정
 func _main_refresh() -> void:
 	_who.text = "%s  ·  슬롯 %d" % [Meta.team_name(), Meta.slot + 1]
@@ -229,6 +234,9 @@ func _main_refresh() -> void:
 	else:
 		_single_sub.text = "혼자 원정을 떠나요"
 		_single_sub.add_theme_color_override("font_color", DIM)
+	var bk := _back_text()
+	_multi_sub.text = "하던 원정에 다시 들어갈 수 있어요 · " + bk if bk != "" else "방 코드로 친구와 함께 (최대 4명)"
+	_multi_sub.add_theme_color_override("font_color", Color(0.55, 0.85, 1) if bk != "" else DIM)
 
 
 # ------------------------------------------------------------------ 멀티: 방 만들기 / 참가
@@ -244,6 +252,28 @@ var _my_b := ""
 var _my_ready := false
 
 
+## 다시 들어갈 수 있는 멀티 원정: "방 ABCD · 성직자 3막" (없으면 빈 글)
+func _back_text() -> String:
+	var d: Dictionary = Net.can_rejoin()
+	if d.is_empty():
+		return ""
+	var r: Dictionary = d.run
+	return "방 %s · %s %s" % [str(d.code), str(DB.heroes[r.hero].name), ("%d막 앞 마을" if r.get("in_town", false) else "%d막") % (int(r.act) + 1)]
+
+
+func _back_refresh() -> void:
+	var t := _back_text()
+	_back_b.visible = t != ""
+	_back_b.text = "하던 원정에 다시 들어가기  ·  %s" % t
+
+
+func _on_back() -> void:
+	var err := Net.rejoin(_my_name())
+	_status.add_theme_color_override("font_color", Color(0.56, 0.89, 1) if err == "" else Color(1, 0.6, 0.5))
+	_status.text = err if err != "" else "하던 원정에 다시 들어가는 중… (방에 아무도 없으면 조금 더 걸려요)"
+	_back_refresh()
+
+
 ## 방 만들기 / IP로 참가
 func _build_multi() -> Control:
 	var root := _panel_root(Vector2(860, 470), "멀티플레이", Vector2(540, 0))
@@ -252,6 +282,10 @@ func _build_multi() -> Control:
 	cf.load(Game.SETTINGS)
 	_nick_l = _label("", 16, Color.WHITE, false)   # 원정대 이름으로 참가해요 (슬롯 화면에서 바꿔요)
 	body.add_child(_nick_l)
+	_back_b = _small_btn("", _on_back)
+	_back_b.add_theme_color_override("font_color", Color(0.55, 0.85, 1))
+	_back_b.visible = false
+	body.add_child(_back_b)
 	var cols := Fit.flip(16)
 	body.add_child(cols)
 	if Web.on:
@@ -550,7 +584,7 @@ func _on_join() -> void:
 
 
 func _on_roster() -> void:
-	if not Net.online:
+	if not Net.online or Net.running or Net._back:   # 하던 원정에 다시 들어가는 중이면 대기실을 열지 않아요
 		return
 	if not _room.visible:
 		_status.text = ""
@@ -590,8 +624,8 @@ func _refresh_room() -> void:
 	ids.sort()
 	for id in ids:
 		var r: Dictionary = Net.roster[id]
-		var st := "방장" if id == 1 else ("준비 완료" if r.r else "고르는 중")
-		left.add_child(_player_slot([str(r.n) + ("  (나)" if id == Net.me else ""), str(r.h), _build_name(str(r.h), str(r.b)), st, id == 1 or r.r, _meta_line(r)]))
+		var st := "방장" if id == Net.host_id else ("준비 완료" if r.r else "고르는 중")
+		left.add_child(_player_slot([str(r.n) + ("  (나)" if id == Net.me else ""), str(r.h), _build_name(str(r.h), str(r.b)), st, id == Net.host_id or r.r, _meta_line(r)]))
 	for k in Net.MAXP - ids.size():
 		left.add_child(_player_slot(["", "", "", "", false]))
 	# 오른쪽: 원정 설정, 내 영웅, 채팅

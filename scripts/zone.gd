@@ -56,7 +56,7 @@ func _draw() -> void:
 	if not show:
 		return
 	var a := clampf(minf(_t * 5.0, (life - _t) * 3.0), 0.0, 1.0)
-	draw_set_transform(Vector2.ZERO, 0, Vector2(1, 0.62))
+	draw_set_transform(Vector2.ZERO, 0, Vector2.ONE)   # 실제로 맞는 범위 그대로 (몬스터 경고 장판과 같은 모양)
 	draw_circle(Vector2.ZERO, r, Color(col, 0.13 * a))
 	draw_arc(Vector2.ZERO, r, 0, TAU, 48, Color(col, 0.55 * a), 2.0)
 	var w := fmod(_t * 0.8, 1.0)

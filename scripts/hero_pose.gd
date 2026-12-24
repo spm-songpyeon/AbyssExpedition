@@ -84,6 +84,10 @@ const SK := {
 	"bard_choir": [[1.6, "fly", "f"]],
 	"dis_finale": [[1.5, "fly", "f"], [1.85, "p2", "u"]],
 }
+## 시전 준비 자세 (스킬이 나가기 전 시전시간 동안 뒤로 당기며 버텨요). 없으면 첫 자세 그대로
+const WIND := {"trk_rain": "draw", "trk_pierce": "draw", "trk_snare": "draw", "sni_aim": "aim", "mag_bullet": "aim", "arc_crush": "hold", "ele_frost": "hold",
+	"nec_skel": "pull", "nec_rite": "pull", "nec_banshee": "pull", "nec_hell": "pull", "barb_whirl": "swing", "gun_flash": "aim", "gun_barrage": "aim",
+	"pal_throw": "up", "pal_judge_h": "up", "pal_judge_g": "up", "bard_vigor": "p2", "bard_chord": "p1", "bard_slow": "p2", "dis_tune": "p2", "bard_choir": "p1"}
 ## 이 시각이 지나면 걷기 시작할 때 자세를 바로 풀어요 (없으면 0.2초). 떠 있거나 돌진하는 동안은 걸어도 자세를 지켜요
 const FREE := {"trk_pierce": 0.24, "trk_roll": 0.22, "gun_roll": 0.22, "sni_aim": 0.3, "mag_bullet": 0.3, "ele_meteor": 0.9, "barb_leap": 0.42,
 	"pal_bash": 0.3, "pal_bash_h": 0.3, "dis_finale": 1.52, "bard_choir": 1.6, "trk_focus": 0.4, "trk_volley": 0.4, "gun_cannon": 0.3,
@@ -111,7 +115,7 @@ const ATK := {
 
 ## 스킬 자세가 끼어드는 기본 공격보다 먼저인가
 static func busy(s: HeroSprite) -> bool:
-	return s._sk_key != "" and s._t - s._sk_t0 < float(LOCK.get(s.sid, 0.22))
+	return s._sk_key != "" and s._t - s._sk_t0 - s.wind < float(LOCK.get(s.sid, 0.22))
 
 
 static func pose(s: HeroSprite) -> Dictionary:
@@ -119,8 +123,18 @@ static func pose(s: HeroSprite) -> Dictionary:
 	var o := s.get_parent()
 	var bf = o.get("buff") if o != null else null
 	if s._sk_key != "":
-		var st := s._t - s._sk_t0
+		var st := s._t - s._sk_t0 - s.wind
 		var L: Array = SK.get(s.sid, [])
+		if st < 0.0 and not L.is_empty():   # 시전 준비
+			var wn := str(WIND.get(s.sid, L[0][1]))
+			if not s._act.has(wn):
+				wn = "aim"
+			if s._act.has(wn):
+				return _move("w", wn, d, st + s.wind, s.wind)
+		elif s.wind > 0.0 and not L.is_empty() and L.size() > 1 and float(L[0][0]) <= 0.15:   # 첫 준비 자세는 이미 보여 줬어요 → 나가는 자세부터
+			st += float(L[0][0])
+		if s.sid == "dis_finale" and s.slam > 0.0:   # 연주가 짧아지면 떠 있는 시간도 짧게
+			st = st / s.slam * 1.5 if st < s.slam else st - s.slam + 1.5
 		var lp: Array = LOOP.get(s.sid, [])
 		if not lp.is_empty() and s.remote and st < float(lp[3]):   # 다른 사람 화면
 			return _spin(s, lp, st)
@@ -135,6 +149,7 @@ static func pose(s: HeroSprite) -> Dictionary:
 						nm = "aim"
 						if not s._act.has(nm):
 							break
+					nm = _recoil(nm, d, st - a, float(q[0]) - a)
 					return _move(str(q[2]), nm, d, st - a, float(q[0]) - a)
 				a = q[0]
 		s._sk_key = ""
@@ -158,11 +173,17 @@ static func pose(s: HeroSprite) -> Dictionary:
 	if af < 0.0:
 		return _move("w", c[0], d, ad, s._atk_dur * 0.55)
 	if af < (0.13 if rest else 0.2) and (k < 1.0 or not s.moving):
-		return _move(c[3], c[1], d, af, 0.2)
+		return _move(c[3], _recoil(c[1], d, af, 0.2), d, af, 0.2)
 	if rest and af < 0.42 and not s.moving:
 		return {"n": c[2], "d": d, "gh": 0.2}
 	s._atk_end = true
 	return {}
+
+
+## 총 반동 그림은 총구가 하늘로 들려 있어요. 쏘는 순간에는 겨눈 자세 그대로 밀리고, 그다음에 총구가 들려요
+## 아래쪽 세 방향은 총구가 적과 반대로 들려서 겨눈 자세로만 밀려요
+static func _recoil(n: String, d: int, t: float, u: float) -> String:
+	return "aim" if n == "kick" and (d in [1, 2, 3] or t < minf(0.07, u * 0.4)) else n
 
 
 ## 자세 하나가 보이는 동안의 작은 움직임 (t 지난 시간 · u 이 자세의 길이)

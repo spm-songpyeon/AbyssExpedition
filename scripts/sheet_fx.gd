@@ -82,6 +82,11 @@ static func warm(hero: String) -> void:
 				break
 
 
+## 이 그림이 내 화면에 정말 나오는지 (그림이 있고, 렉 줄이기로 끄지 않았고). 아니면 예전 범위 원(FX.ring)을 대신 그려요
+static func shown(id: String) -> bool:
+	return id != "" and has(id) and not skip()
+
+
 static func has(id: String) -> bool:
 	return DB.tex(PATH % id) != null
 
@@ -97,12 +102,15 @@ static func skip() -> bool:
 	return lv >= 2 or (lv == 1 and Net.mute > 0)
 
 
+## 피해 범위를 보여 주는 바닥 그림: 실제 범위(동그란 원)에 꼭 맞춰요. 나머지 flat 그림은 0.62 로 눌러요
+const ROUND := ["glad_spin", "glad_charge_land", "glad_slam", "trk_snare_area", "trk_thorn_area", "trk_rain_area", "jdg_purge", "jdg_brand", "barb_leap_hit", "barb_leap_crack",
+	"pal_judge_area", "ele_frost_burst", "ele_meteor_hit", "arc_mirror_burst", "arc_crush", "nec_scream_burst", "nec_bone_break"]
 static func area(parent: Node, id: String, p: Vector2, r: float, life_s: float = 0.5, flat: bool = false, alpha: float = 0.8, ground: int = -1) -> void:
 	var w := r * 2.0 / fill(id)
 	var sy := 1.0
 	var hh: float = float(_fill.get(id + ":h", 0.0)) * w
 	if flat and hh > 0.0:
-		sy = r * 2.0 * 0.62 / hh
+		sy = r * 2.0 * (1.0 if id in ROUND else 0.62) / hh
 	var at := p
 	if ground == 1 and not flat and _fill.has(id + ":b"):   # 위에 불꽃이 붙은 바닥 그림: 아래 끝을 범위 고리 아래 끝(0.62r)에 맞춰요
 		at.y += r * 0.62 - float(_fill[id + ":b"]) * w
@@ -211,6 +219,30 @@ static func sweep(parent: Node, foot: Vector2, a: float, c: int) -> bool:
 	var fl := d >= 3 and d <= 5   # 반 바퀴 돌리고 위아래를 뒤집으면 좌우만 뒤집혀요
 	play(parent, id, foot + Vector2(0, SWEEP[d][1]), 170.0, 0.27, PI if fl else 0.0, -1.0 if fl else 1.0, 1.0, 0, N - 1, d >= 5)
 	return true
+
+
+## 바바리안 도끼 평타: 도끼날이 지나가는 길 그대로 (도구: pose/sweep_barb.js). c 짝수 = 머리 위에서 내려찍기 · 홀수 = 옆으로 크게 휘두르기
+static func axe(parent: Node, foot: Vector2, a: float, c: int) -> bool:
+	var d := posmod(int(round(a / (PI / 4.0))), 8)
+	var id := "barb_%s_%s" % ["chop" if posmod(c, 2) == 0 else "swing", SWEEP[d][0]]
+	if not has(id):
+		return false
+	var fl := d >= 3 and d <= 5
+	play(parent, id, foot + Vector2(0, SWEEP[d][1]), 170.0, 0.24, PI if fl else 0.0, -1.0 if fl else 1.0, 1.0, 1, N - 1, d >= 5)
+	return true
+
+
+## 바바리안 쪼개기: 땅이 갈라지는 자리가 도끼날이 닿은 곳에 오게. 그림은 오른쪽을 보고 그려져서 왼쪽은 뒤집어요
+## 앞뒤를 볼 때는 옆으로 휜 궤적이 어색해서 좁고 길게. 돌무더기가 도끼와 몸을 가리지 않게 캐릭터 뒤에 그려요
+const CLEAVE := [[54, -4], [44, 12], [0, 26], [-44, 12], [-54, -4], [-48, -34], [0, -62], [48, -34]]   # 방향마다 도끼날이 닿는 곳 (발밑 기준)
+static func cleave(parent: Node, foot: Vector2, a: float) -> void:
+	var d := posmod(int(round(a / (PI / 4.0))), 8)
+	var fl := d >= 3 and d <= 5
+	var up := d == 2 or d == 6
+	var w := 165.0 if up else 240.0   # 실제로 맞는 거리(170)의 90% 넘게 닿게
+	var sy := 1.3 if up else 0.9
+	var c := foot + Vector2(CLEAVE[d][0], CLEAVE[d][1]) - Vector2(0.053 * w * (-1.0 if fl else 1.0), 0.258 * w * sy)
+	play(parent, "barb_cleave", c, w, 0.42, PI if fl else 0.0, -sy if fl else sy, 1.0, 2, N - 1, true)
 
 
 ## 쌍검 1타: 검 하나가 찌를 때마다 한 줄씩. at 칼끝 자리 · a 찌르는 방향 · second 두 번째 검(조금 더 길고 세게)

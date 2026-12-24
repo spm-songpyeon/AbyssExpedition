@@ -1,5 +1,6 @@
 class_name HeroSprite
 extends Node2D
+const CastT := preload("res://scripts/cast_time.gd")
 const Pose := preload("res://scripts/hero_pose.gd")   # 검투사 말고 나머지 영웅의 자세
 ## 웹판 drawH2 를 옮긴 영웅 그림. data/h2meta.json 의 프레임 정보를 써요.
 ## 프레임 = [x, y, w, h, 기준점x, 기준점y, (뒤집힘)]
@@ -56,6 +57,7 @@ var _nq_t := -99.0
 var _atk_end := true       # 평타 자세가 끝났는가 (걷다가 멈췄을 때 다시 나오지 않게)
 var _spin_only := false    # 대검 Q: 한 바퀴만 더 (핵심 룬으로 한 번 더 도는 것)
 var slam := 0.45           # 대검 R: 뛰어올라 내려찍을 때까지 (skills.gd 가 알려 줘요)
+var wind := 0.0            # 시전시간: 스킬이 나가기 전에 자세를 잡는 동안 (초)
 var remote := false        # 다른 사람 캐릭터: 쌍검 E·R 연속 베기를 스스로 이어 가요
 var _air_t0 := -99.0       # 쌍검 E·R: 적 위에서 베는 한 번
 var _air_dur := 0.15
@@ -125,7 +127,7 @@ func setup(h: String, b := "") -> void:
 func dancing() -> bool:
 	if _t - _air_t0 < _air_dur + 0.16:
 		return true
-	return remote and _act.has("a1") and (_sk_key == "e" and _t - _sk_t0 < 0.45 or _sk_key == "r" and _t - _sk_t0 < 2.5)
+	return remote and _act.has("a1") and (_sk_key == "e" and _t - _sk_t0 - wind < 0.45 or _sk_key == "r" and _t - _sk_t0 - wind < 2.5)
 
 
 ## pick: 몇 번째 동작인지 (0~2). -1 이면 무작위 (같은 동작이 이어져도 돼요). 피해는 어느 동작이든 같아요
@@ -153,7 +155,8 @@ func hitstop(s: float) -> void:
 	_stop = maxf(_stop, s)
 
 
-func play_skill(i: int, again := false) -> void:
+## ct: 시전시간 (이만큼 자세를 잡은 뒤 스킬이 나가요)
+func play_skill(i: int, again := false, ct := 0.0) -> void:
 	if i == 0:
 		_nq = (_nq + 1) % 3 if _t - _nq_t < 3.4 else 0
 		_nq_t = _t
@@ -164,8 +167,17 @@ func play_skill(i: int, again := false) -> void:
 	_sk_key = ["q", "w", "e", "r"][i]
 	sid = _sids[i] if i < _sids.size() else ""
 	_sk_t0 = _t
+	wind = 0.0 if CastT.INNER.has(sid) else ct
+	if CastT.INNER.has(sid):   # 준비가 스킬 안에 있는 것 (뛰어올라 내려찍기 · 피날레 연주)
+		slam = ct if ct > 0.0 else CastT.base(sid)
 	var d: Array = SKILL_DUR.get(hero, [0.5, 0.5, 0.5, 0.8])
-	_sk_dur = d[i]
+	_sk_dur = d[i] + wind
+
+
+## 시전하다 끊겼어요: 자세를 바로 풀어요
+func stop_skill() -> void:
+	_sk_key = ""
+	wind = 0.0
 
 
 func skill_time(i: int) -> float:
@@ -314,7 +326,14 @@ func _pose() -> Dictionary:
 	if at < _air_dur + 0.28 and not moving:   # 내려서며 자세 잡기
 		return {"n": "xd", "d": _air_d, "sx": 1.04, "sy": 0.95}
 	# 스킬
-	var st := _t - _sk_t0
+	var st := _t - _sk_t0 - wind
+	if _sk_key != "" and st < 0.0:   # 시전 준비: 뒤로 당기며 몸을 낮춰요
+		var q := 1.0 - pow(-st / wind, 2.0)
+		var p := {"n": "raise" if great else ("w" if _sk_key == "q" else "xr"), "d": d, "fwd": -6.0 * q, "rot": -0.05 * q, "sx": 1.0 + 0.04 * q, "sy": 1.0 - 0.07 * q}
+		if great and _sk_key == "q":   # 회전 베기는 칼을 옆으로 빼 두었다가
+			p.n = "spin"
+			p.d = posmod(d - 2, 8)
+		return p
 	match _sk_key:
 		"q":
 			if great:   # 왼쪽 → 오른쪽으로 휘두르고, 이어서 한 바퀴
@@ -493,10 +512,14 @@ func leap(a: Vector2, b: Vector2, dur: float) -> void:
 	_leap_dur = dur
 
 
+func leaping() -> bool:
+	return _leap_dur > 0.0 and _t - _leap_t0 <= _leap_dur + 0.1
+
+
 func leap_end() -> void:
 	_leap_dur = 0.0
 	if _sk_key != "" and sid == "barb_leap":
-		_sk_t0 = _t - 0.3
+		_sk_t0 = _t - 0.3 - wind
 	_pa = global_position
 	_pb = global_position
 

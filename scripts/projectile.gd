@@ -23,6 +23,13 @@ var home: Node2D = null    # 유도 대상
 var rehome := false        # 대상이 사라지면 가까운 다른 적을 쫓아가요 (유도 화살 증강)
 var turn := 6.0
 var scale_k := 0.7
+## 그림 크기: 이름 → [가로 폭(scale_k 0.7 일 때), 두께 배율]. 영웅 키(63)의 절반~한 배가 되게 줄였어요 (맞는 범위 radius 와는 따로예요).
+## 평타 표시(basic) 대신 이름으로 정해서 멀티의 다른 사람 화면에서도 크기가 같아요
+const SIZE := {"sni_basic": [35, 0.6], "trk_basic": [43, 0.6], "trk_roll": [43, 0.6], "pri_basic": [40, 0.6], "barb_axe": [52, 1.0], "barb_bigaxe": [68, 1.0], "bard_note": [46, 1.0],
+	"nec_arrow": [46, 1.0], "nec_fire": [74, 1.0], "nec_breath": [62, 1.0], "nec_rot": [62, 1.0], "nec_spear": [62, 1.0], "ele_fire": [62, 1.0], "arc_missile": [56, 1.0],
+	"mag_bullet": [58, 1.0], "sni_aim": [46, 1.0], "trk_pierce": [52, 1.0], "jdg_spear": [62, 1.0], "pal_throw": [68, 1.0], "glad_wave": [76, 1.0],
+	"bard_sonic": [76, 1.0], "bard_chord": [76, 1.0], "bard_wave": [76, 1.0]}
+const FX_K := {"bullet": 0.55, "arrow": 0.88, "spore": 0.7}   # 작은 그림(fx.png)
 var visual := false        # 멀티: 다른 사람이 쏜 그림 (맞히지 않아요)
 var burn := false            # 몬스터 탄: 맞거나 떨어진 자리에 불길 장판 (불꽃 술사)
 var slow_t := 0.0           # 몬스터 탄: 맞으면 이만큼 둔화 (보스 거미줄·모래 탄)
@@ -39,6 +46,7 @@ var _hit: Array = []
 var _fx: Texture2D
 var _sheet: Texture2D      # 8칸 그림 이펙트 (art/fx/<spr>_proj.png 가 있으면)
 var _age := 0.0
+var lx := 0.0              # 그림이 시작하는 옆 자리 (무기 끝). lift 와 같이 0.18초 동안 제자리로
 var lift := 16.0           # 그림을 땅에서 띄우는 높이. 영웅이 쏘면 무기 끝 높이에서 시작해 0.18초 동안 16 으로 내려와요
 
 
@@ -96,10 +104,22 @@ func _physics_process(dt: float) -> void:
 		queue_free()
 		return
 	if from_player:
+		var on: Array = []   # 지금 닿은 적들
 		for e in world.enemies():
 			if e in _hit or e.dead or e.guarded():   # 무적 부하는 지나가요
 				continue
 			if position.distance_to(e.position) < e.radius + radius and (ghost or Height.shot_hits(world.dungeon, e.position, z0)):
+				on.append(e)
+		if on.size() > 1:   # 붙어 있는 여럿에 한꺼번에 닿았으면 날아가는 줄에 가장 가까운(=겨눈) 적부터. 전에는 목록에서 먼저인 옆의 적이 맞았어요
+			var line := vel.normalized()
+			on.sort_custom(func(a, b): return absf(line.cross(a.position - position)) < absf(line.cross(b.position - position)))
+			if home != null and home in on:
+				on.erase(home)
+				on.push_front(home)
+		for e in on:
+			if e.dead:
+				continue
+			if not e.dead:
 				_hit.append(e)
 				var t0: String = world.dmg_tag
 				world.dmg_tag = tag
@@ -139,21 +159,20 @@ func _physics_process(dt: float) -> void:
 
 func _draw() -> void:
 	var ly := lerpf(lift, 16.0, clampf(_age / 0.18, 0.0, 1.0))
-	draw_set_transform(Vector2(0, -ly), vel.angle(), Vector2.ONE)   # 땅 위치는 그대로, 그림만 띄워요
+	var ox := lerpf(lx, 0.0, clampf(_age / 0.18, 0.0, 1.0))
+	draw_set_transform(Vector2(ox, -ly), vel.angle(), Vector2.ONE)   # 땅 위치는 그대로, 그림만 띄워요
 	if not from_player:   # 적 투사체: 어두운 받침 + 붉은 테두리 (밝은 바닥·눈 위에서도 잘 보이게)
-		var br := maxf(radius, 7.0) + 5.0
-		draw_circle(Vector2.ZERO, br + 3.0, Color(0, 0, 0, 0.45))
+		var br := maxf((maxf(radius, 7.0) + 5.0) * 0.8, radius + 2.0)   # 맞는 범위보다 작아지지는 않게
+		draw_circle(Vector2.ZERO, br + 2.5, Color(0, 0, 0, 0.45))
 		draw_circle(Vector2.ZERO, br, Color(0.08, 0.03, 0.05, 0.55))
 		draw_arc(Vector2.ZERO, br, 0, TAU, 20, Color(1, 0.32, 0.25, 0.95), 2.0, true)
-		draw_line(Vector2(-br - 2.0, 0), Vector2(-br - 14.0, 0), Color(1, 0.32, 0.25, 0.5), 3.0)   # 날아오는 방향 꼬리
+		draw_line(Vector2(-br - 2.0, 0), Vector2(-br - 11.0, 0), Color(1, 0.32, 0.25, 0.5), 2.5)   # 날아오는 방향 꼬리
 	if _sheet:   # 그림 이펙트: 3~8번째 칸을 반복 (앞 두 칸은 작아서)
-		if basic:   # 평타 화살·총알: 작고 얇게
-			SheetFX.draw_loop(self, _sheet, _age, 14.0, 56.0, 2, 0.6)
-		else:
-			SheetFX.draw_loop(self, _sheet, _age, 14.0, 92.0 * scale_k / 0.7, 2)
+		var sz: Array = SIZE.get(spr, [62, 1.0])
+		SheetFX.draw_loop(self, _sheet, _age, 14.0, float(sz[0]) * scale_k / 0.7, 2, float(sz[1]))
 	elif spr == "axe":   # 던진 도끼: 빙글빙글 도는 손도끼 (큰 도끼는 radius 가 커요)
 		var k := maxf(radius, 6.0) / 6.0
-		draw_set_transform(Vector2(0, -ly), _age * 22.0, Vector2(k, k))
+		draw_set_transform(Vector2(ox, -ly), _age * 22.0, Vector2(k, k))
 		draw_line(Vector2(-9, 0), Vector2(9, 0), Color(0.15, 0.08, 0.04), 4.5)
 		draw_line(Vector2(-9, 0), Vector2(9, 0), Color(0.55, 0.33, 0.16), 2.5)
 		var head := PackedVector2Array([Vector2(4, -2), Vector2(12, -9), Vector2(15, 0), Vector2(12, 9), Vector2(4, 2)])
@@ -162,7 +181,7 @@ func _draw() -> void:
 		draw_line(Vector2(12, -8), Vector2(14.5, 0), Color(1, 1, 1, 0.9), 1.5)
 	elif _fx and DB.fx_frames.has(spr):
 		var f: Array = DB.fx_frames[spr]
-		var k := scale_k
+		var k := scale_k * float(FX_K.get(spr, 1.0))
 		draw_texture_rect_region(_fx, Rect2(-f[2] * k / 2, -f[3] * k / 2, f[2] * k, f[3] * k), Rect2(f[0], f[1], f[2], f[3]))
 	else:
 		draw_circle(Vector2.ZERO, radius, Color(col, 0.35))

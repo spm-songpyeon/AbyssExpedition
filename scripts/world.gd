@@ -42,7 +42,15 @@ var _camp_fx: Node2D = null
 var _at_fire := false
 var _want_smith := false
 const SHOP_MAX := 2              # 던전 상점: 말 걸기 2번까지
-const CAMP_MAX := 3              # 모닥불: G로 3번까지
+const CAMP_MAX := 1              # 모닥불 쉬기: 막마다 1번 + 휘장 강화 "꺼지지 않는 불씨" 단계만큼
+func camp_max() -> int:
+	return CAMP_MAX + Meta.up_r("camp")
+
+
+func camp_left() -> int:
+	return maxi(0, camp_max() - camp_uses)
+
+
 var shop_uses := 0
 var camp_uses := 0
 var found_shop := false          # 상점을 찾았는지 (가까이 가 봤는지)
@@ -217,6 +225,7 @@ func _ready() -> void:
 	_ready_done = true
 	if Net.online:
 		log_msg("멀티플레이 · %d명 · 포털은 방장이 들어가면 모두 함께 이동해요 · Enter 채팅" % Net.roster.size(), Color(0.6, 0.85, 1))
+		Net._rj_t = 1.0   # 새 장면에 왔으니 곧 적어 둬요 (끊기면 여기로 돌아오게)
 	if field and not Game.tut:   # 이 막을 하는 동안 그다음 막 맵을 조금씩 미리 만들어 둬요
 		Game.preload_act(Game.act + 1)
 	Game.loading_done()
@@ -1017,6 +1026,16 @@ func _sleep_tick(dt: float) -> void:
 	Game.busy = fight and not in_town
 
 
+## 엘리트의 마법의 돌 7%. 멀티: 원정 씨앗 + 막 + 몬스터 번호로 정해서 모든 사람이 똑같이 받아요
+## (전에는 각자 따로 뽑아서 같은 엘리트를 잡아도 개수가 달랐어요)
+func _elite_stone(e: Enemy) -> bool:
+	if not Net.online:
+		return randf() < 0.07
+	var r := RandomNumberGenerator.new()
+	r.seed = hash("stone %d %d %d" % [Game.run_seed, Game.act, e.nid])
+	return r.randf() < 0.07
+
+
 func on_enemy_dead(e: Enemy) -> void:
 	_enemy_list.erase(e)
 	eid.erase(e.nid)
@@ -1047,9 +1066,10 @@ func on_enemy_dead(e: Enemy) -> void:
 			Game.badge += 0.3
 		log_msg("엘리트 %s을(를) 처치하였습니다. +%dG" % [e.display_name, g], Color(1, 0.85, 0.42))
 		FX.ring(fx_layer, e.position, e.radius + 30, Color(0.95, 0.76, 0.31), 0.5)
-		if randf() < 0.07:
+		if _elite_stone(e):
 			player.stones += 1
 			FX.text_at(fx_layer, e.position + Vector2(0, -40), "마법의 돌 +1", Color(0.56, 0.89, 1), 14)
+			log_msg("엘리트가 마법의 돌을 떨어뜨렸습니다. %s+1" % ("모두 " if Net.online else ""), Color(0.56, 0.89, 1))
 	if e.boss == "mid":
 		_mid_down(e)
 	if e == boss_ref and tut:
@@ -1060,6 +1080,7 @@ func on_enemy_dead(e: Enemy) -> void:
 
 
 # ------------------------------------------------------------------ 막 완수 (웹판 actClear)
+var _ep_new := -1   # 이번에 새로 열린 에피소드 (정산 창에 알려 줘요)
 func _act_clear() -> void:
 	if cleared:
 		return
@@ -1068,6 +1089,8 @@ func _act_clear() -> void:
 	var last := Game.act + 1 >= Game.acts_total()
 	Game.act += 1
 	Game.badge += 10
+	if last and (Net.online or not player.dead):
+		_ep_new = Meta.mark_clear()
 	hud.banner(_act_short() + " 돌파!", "")
 	get_tree().create_timer(1.6).timeout.connect(_settle.bind(last))
 
@@ -1270,22 +1293,24 @@ func _smith_open() -> void:
 	hud.shop.open_shop()
 
 
-## 모닥불 쓰기 (G): 체력·마나 가득 + 용병 회복, 3번까지
+## 모닥불 쓰기 (G): 체력·마나 가득 + 스킬 쿨타임 초기화 (용병도 똑같이)
 func _use_camp() -> void:
-	if camp_uses >= CAMP_MAX:
-		log_msg("모닥불이 다 타 버렸어요 (%d번 모두 사용)" % CAMP_MAX, Color(0.66, 0.6, 0.53))
+	if camp_left() <= 0:
+		log_msg("모닥불이 다 타 버렸어요 (%d번 모두 사용)" % camp_max(), Color(0.66, 0.6, 0.53))
 		return
 	camp_uses += 1
 	player.hp = player.stats.hp
 	player.mp = player.stats.mp
+	player.reset_cds()
 	for m in mercs:
 		if is_instance_valid(m) and not m.dead:
 			m.hp = float(m.stats.hp)
 			m.mp = float(m.stats.mp)
+			m._cd.fill(0.0)
 	Sfx.play("altar")
 	FX.ring(fx_layer, camp_fire, FIRE_R, Color(1, 0.7, 0.4), 0.6)
 	FX.burst(fx_layer, camp_fire, Color(1, 0.7, 0.4), 24, 200)
-	log_msg("모닥불: 체력·마나가 가득 찼어요 (남은 횟수 %d)" % (CAMP_MAX - camp_uses), Color(1, 0.75, 0.45))
+	log_msg("모닥불: 체력·마나가 가득 차고 스킬 쿨타임이 초기화됐어요 (남은 횟수 %d)" % camp_left(), Color(1, 0.75, 0.45))
 	save_cp("모닥불")
 
 
@@ -1458,7 +1483,7 @@ func _camp_tick() -> void:
 				e.calm_t = 2.0
 				e.velocity = Vector2.ZERO
 		if not _at_fire:
-			log_msg("모닥불 곁에서는 무적이고 몬스터가 쫓아오지 않아요. G를 누르면 체력·마나가 가득 차요 (남은 횟수 %d)" % (CAMP_MAX - camp_uses), Color(1, 0.75, 0.45))
+			log_msg("모닥불 곁에서는 무적이고 몬스터가 쫓아오지 않아요. %s 체력·마나가 가득 차고 쿨타임이 초기화돼요 (남은 횟수 %d)" % ["모닥불 쉬기를 누르면" if Game.touch else "G를 누르면", camp_left()], Color(1, 0.75, 0.45))
 			FX.ring(fx_layer, player.position, 60, Color(1, 0.7, 0.4), 0.5)
 	_at_fire = near
 
@@ -1541,19 +1566,29 @@ func near_interact() -> Dictionary:
 	return best
 
 
+## 던전 상점(대장간) 가까이인지: G·이용하기 버튼·S 로 열 수 있어요
+const SHOP_R := 160.0
+func _near_shop() -> bool:
+	return not in_town and town_npc != Vector2.INF and player != null and not player.dead and player.position.distance_to(town_npc) < SHOP_R
+
+
 func g_hint() -> String:
 	var a := near_interact()
 	if a.is_empty():   # G 를 눌렀을 때와 같은 순서 (휴대폰 G 버튼도 이 글이 있을 때만 보여요)
 		if player != null and camp_fire != Vector2.INF and player.position.distance_to(camp_fire) < FIRE_R:
-			if camp_uses >= CAMP_MAX:
+			if camp_left() <= 0:
 				return "모닥불이 다 타 버렸어요"
-			return "모닥불 쉬기 (체력·마나 회복, %d번 남음)" % (CAMP_MAX - camp_uses)
+			return "모닥불 쉬기 (체력·마나·쿨타임 회복, %d번 남음)" % camp_left()
+		if _near_shop() and shop_uses < SHOP_MAX and not hud.shop.visible:
+			return "상점 이용하기 (%d번 남음)" % (SHOP_MAX - shop_uses)
 		if player != null and portal_pos != Vector2.INF and player.position.distance_to(portal_pos) < 160:
 			return "포털로 들어가기"
 		if camp_offer and _tp_t < 0:
 			return "보스 앞 모닥불로 이동하시겠습니까?"
 		if Game.aug_pick > 0 and not Game.tut and player != null and not player.dead:   # '나중에'로 닫은 증강 창 다시 열기
 			return "스킬 증강 고르기"
+		if _near_shop() and shop_uses >= SHOP_MAX:
+			return "이 상점은 더 이용할 수 없어요"
 		return ""
 	match str(a.kind):
 		"orb": return "축복의 정수 흡수"
@@ -1632,7 +1667,7 @@ func _settle(last: bool) -> void:
 		log_msg("막 돌파 보상: 아이템 칸이 1칸 늘었습니다! (%d칸)" % Game.inv_cap(), Color(0.95, 0.76, 0.31))
 		_drop_act_orb()   # 축복 창 대신 축복의 정수: G로 먹으면 축복을 골라요. 모두 고르면 5초 뒤 마을로
 		return
-	hud.show_settle(_act_short() + " 임무 완수!", sub, rows, tot, int(floor(Game.badge * Game.badge_mul())), _after_settle.bind(last))
+	hud.show_settle(_act_short() + " 임무 완수!", sub, rows, tot, int(floor(Game.badge * Game.badge_mul())), _after_settle.bind(last), "새로 열렸어요: %s\n(혼자 할 때도 고를 수 있어요)" % DB.episodes[_ep_new].n if _ep_new > 0 else "")
 	if not last:
 		log_msg("막 돌파 보상: 아이템 칸이 1칸 늘었습니다! (%d칸)" % Game.inv_cap(), Color(0.95, 0.76, 0.31))
 
@@ -1691,12 +1726,12 @@ func _boons_done() -> void:
 		_save_next_town()
 		_town_in_5()
 		return
+	_town_ready[Net.me] = true
 	if Net.is_host:
-		_town_ready[Net.me] = true
 		log_msg("동료들이 축복을 다 고르면 마을로 이동해요", Color(0.6, 0.85, 1))
 		_town_check()
 	else:
-		Net.wev("tready", [], 1)
+		Net.wev("tready", [])   # 모두에게: 방장이 바뀌어도 새 방장이 알게
 		log_msg("모두 축복을 고르면 마을로 이동해요", Color(0.6, 0.85, 1))
 
 
@@ -1711,7 +1746,7 @@ func _town_check() -> void:
 
 
 func _go_town() -> void:
-	if _leaving:
+	if _leaving or (Net.online and not Net.is_host):
 		return
 	_town_wait = -1.0
 	portal_to = "town"
@@ -1857,6 +1892,29 @@ const SNAP_MAX := 48
 const SNAP_SPIN := 6
 var _snap_last := {}                  # nid → 마지막으로 보낸 [x, y, hp, face, fl]
 var _snap_i := 0
+## 몬스터 표시: 1 움직임 · 2 공격 · 4 안 보임(연막) · 8 방에서 기다림 · 16 되살아나기·버티기를 이미 씀 · 32 무리를 이미 부름
+## (16·32 는 방장이 바뀌었을 때 새 방장이 또 하지 않게)
+func _net_fl(e: Enemy) -> int:
+	return (1 if e.sprite.moving else 0) | (2 if e.sprite.attacking else 0) | (4 if not e.visible and not e.asleep else 0) | (8 if e.rest != "" else 0) | (16 if e._rev or e._undy else 0) | (32 if e._packed else 0)
+
+
+func _net_fl_in(e: Enemy, fl: int) -> void:
+	e.sprite.moving = fl & 1 != 0
+	e.sprite.attacking = fl & 2 != 0
+	if e.rest != "" and fl & 8 == 0:   # 방장 화면에서 싸움이 시작됐어요
+		e.rest = ""
+	elif e.rest == "" and fl & 8 != 0 and seal.is_empty():   # 제자리로 돌아가 다시 기다려요
+		for k in _den:
+			if _den[k].e == e:
+				e.aggro = false
+				e.rest = k
+	if fl & 16 != 0:
+		e._rev = true
+		e._undy = true
+	if fl & 32 != 0:
+		e._packed = true
+
+
 func net_enemy_snap() -> PackedFloat32Array:
 	var a := PackedFloat32Array([Net.now_s(), Net.dmg_acks.size()])   # 맨 앞: 보낸 시각, 피해 받은 번호들 [번호 위·아래 16비트, 묶음]
 	for pid in Net.dmg_acks:
@@ -1866,7 +1924,7 @@ func net_enemy_snap() -> PackedFloat32Array:
 	for e in _enemy_list:
 		if e.dead or e.nid < 0:
 			continue
-		var fl := (1 if e.sprite.moving else 0) | (2 if e.sprite.attacking else 0) | (4 if not e.visible else 0) | (8 if e.rest != "" else 0)
+		var fl := _net_fl(e)
 		var cur := [roundf(e.position.x), roundf(e.position.y), snappedf(e.hp, 0.1), snappedf(e.face, 0.05), fl]
 		if _snap_last.get(e.nid) == cur:
 			still.append(e)
@@ -1881,7 +1939,7 @@ func net_enemy_snap() -> PackedFloat32Array:
 			break
 		_snap_i = (_snap_i + 1) % still.size()
 		var e = still[_snap_i]
-		var fl := (1 if e.sprite.moving else 0) | (2 if e.sprite.attacking else 0) | (4 if not e.visible else 0) | (8 if e.rest != "" else 0)
+		var fl := _net_fl(e)
 		a.append_array([e.nid, e.position.x, e.position.y, e.hp, e.face, fl])
 		n += 1
 	return a
@@ -1909,18 +1967,17 @@ func net_esnap(d: PackedFloat32Array) -> void:
 			e.face = d[i + 4]
 			e.sprite.face = e.face
 			var fl := int(d[i + 5])
-			e.sprite.moving = fl & 1 != 0
-			e.sprite.attacking = fl & 2 != 0
-			if e.rest != "" and fl & 8 == 0:   # 방장 화면에서 싸움이 시작됐어요
-				e.rest = ""
-			elif e.rest == "" and fl & 8 != 0 and seal.is_empty():   # 제자리로 돌아가 다시 기다려요
-				for k in _den:
-					if _den[k].e == e:
-						e.aggro = false
-						e.rest = k
+			_net_fl_in(e, fl)
 			e.visible = fl & 4 == 0   # 카심 연막: 숨으면 다른 사람 화면에서도 안 보여요
 			if e.hp < e.mhp:
 				e.aggro = true
+		elif e == null and not _net_dead.has(int(d[i])):   # 나에게 없는 몬스터: 3초 넘게 그러면 방장에게 다시 물어봐요
+			var u := int(d[i])
+			if not _net_unk.has(u):
+				_net_unk[u] = time
+			elif time - float(_net_unk[u]) > 3.0:
+				_net_unk.clear()
+				Net._need_sync = true
 		i += 6
 
 
@@ -1936,7 +1993,10 @@ func net_estat(nid: int, st: Dictionary, peer: int) -> void:
 		e.net_status(st, others.get(peer))
 
 
+var _net_dead := {}   # 죽었다고 들은 몬스터 번호 (늦게 온 위치 소식은 무시)
+var _net_unk := {}    # 위치 소식은 오는데 나에게 없는 몬스터 번호 → 처음 안 시각
 func net_edie(nid: int) -> void:
+	_net_dead[nid] = true
 	var e: Enemy = eid.get(nid)
 	if e == null or e.dead:
 		return
@@ -1948,7 +2008,10 @@ func net_edie(nid: int) -> void:
 	e.queue_free()
 
 
-func net_espawn(nid: int, k: String, pos: Vector2, xp: float, gold: float, el: Array = [], nest := false) -> void:
+func net_espawn(nid: int, k: String, pos: Vector2, xp: float, gold: float, el: Array = [], nest := false, up := -1, mn := false) -> void:
+	if eid.has(nid) and is_instance_valid(eid[nid]):   # 이미 있어요
+		return
+	_next_eid = nid   # 방장 번호 그대로 붙여요 (내 번호가 어긋나 있으면 살아 있는 다른 몬스터 자리를 지울 수 있었어요)
 	var e := spawn_enemy(k, pos)
 	if e == null:
 		return
@@ -1961,6 +2024,183 @@ func net_espawn(nid: int, k: String, pos: Vector2, xp: float, gold: float, el: A
 	e.xp = xp
 	e.gold = gold
 	e.aggro = true
+	if up >= 0:   # 무리·부하: 누가 불렀는지 (방장이 바뀌면 이어서 써요)
+		e.set_meta("pn", up)
+		e._packed = true
+		e.minion = mn
+		var par: Enemy = eid.get(up)
+		if par != null and is_instance_valid(par):
+			par._packed = true
+			if mn:
+				e.leader = par
+			if par.has_meta("si"):
+				e.set_meta("pk", par.get_meta("si"))
+
+
+# ------------------------------------------------------------------ 방장 이어받기 · 다시 들어오기 (scripts/net.gd 가 부르는 것)
+## 내가 방장이 됐어요: 그림자 몬스터를 모두 내가 움직여요
+func net_host_now() -> void:
+	var top := maxi(_next_eid, _n_en)
+	for e in _enemy_list:
+		top = maxi(top, e.nid)
+	_next_eid = top + 1000   # 옛 방장이 마지막에 만든 번호와 겹치지 않게
+	_snap_last = {}
+	if not in_town:
+		for e in _enemy_list.duplicate():
+			if is_instance_valid(e) and not e.dead:
+				e.take_over()
+	if _town_soon and not _leaving:
+		get_tree().create_timer(3.0, false).timeout.connect(_go_town)
+	else:
+		_town_check()
+
+
+## 방장이 아니게 됐어요
+func net_not_host() -> void:
+	if in_town:
+		return
+	for e in _enemy_list:
+		if is_instance_valid(e) and not e.dead:
+			e.to_proxy()
+
+
+## 방장이 바뀌었어요: 새 방장이 모를 수 있는 내 소식을 다시 알려요
+func net_again() -> void:
+	if _town_ready.has(Net.me):
+		Net.wev("tready", [])
+
+
+## 방장: 지금 이 장면의 상황 전부
+func net_world() -> Dictionary:
+	var d := {"key": Net.scene_key(self), "act": act_i, "town": in_town}
+	if in_town:
+		return d
+	var en := PackedFloat32Array()   # 살아 있는 몬스터 [번호, x, y, 체력, 표시] 반복
+	var ex: Array = []               # 맵을 만들 때는 없던 몬스터 (둥지·보스가 부른 것, 미믹)
+	for e in _enemy_list:
+		if e.dead or e.nid < 0:
+			continue
+		en.append_array([e.nid, e.position.x, e.position.y, e.hp, _net_fl(e)])
+		if e.nid >= _n_en:
+			ex.append([e.nid, e.key, e.position, e.xp, e.gold, e.elite, e.from_nest, int(e.get_meta("pn", -1)), e.minion])
+	var used: Array = []
+	for i in mini(_n_built, interacts.size()):
+		var a: Dictionary = interacts[i]
+		if (a.used or a.get("spent", false)) and str(a.kind) != "hearth":
+			used.append(i)
+	d.merge({"en": en, "ex": ex, "used": used, "hs": hearths.map(func(h): return [h.used, h.get("spent", false), float(h.get("t", 0.0))]),
+		"mid": mid_dead, "clr": cleared, "seal": str(seal.get("kind", "")), "pos": player.position, "up": not player.dead, "tr": _town_ready.keys()})
+	return d
+
+
+## 방장이 알려 준 상황에 내 화면을 맞춰요. fresh = 방금 다시 들어온 사람
+func net_sync(d: Dictionary, fresh: bool) -> void:
+	if fresh:
+		hud.banner("다시 들어왔어요", "하던 원정을 이어서 해요")
+	if in_town:
+		return
+	var en: PackedFloat32Array = d.en
+	var live := {}
+	for i in range(0, en.size(), 5):
+		live[int(en[i])] = i
+	if bool(d.mid) and not mid_dead and mid_ref != null and is_instance_valid(mid_ref):   # 없는 동안 중간보스가 쓰러졌어요: 정수·돌은 나도 받아요
+		var m := mid_ref
+		_net_drop(m)
+		_mid_down(m)
+	for e in _enemy_list.duplicate():
+		if e.nid >= 0 and not live.has(e.nid):
+			_net_drop(e)
+	for q in d.ex:
+		net_espawn(int(q[0]), str(q[1]), q[2], float(q[3]), float(q[4]), q[5], bool(q[6]), int(q[7]), bool(q[8]))
+	for nid in live:
+		var e: Enemy = eid.get(nid)
+		if e == null or e.dead:
+			continue
+		var i: int = live[nid]
+		e.position = Vector2(en[i + 1], en[i + 2])
+		e._nl = null
+		e._net_to = e.position
+		e.reset_physics_interpolation()
+		e.hp = en[i + 3]
+		_net_fl_in(e, int(en[i + 4]))
+	_net_unk.clear()
+	for i in d.used:
+		if int(i) < mini(_n_built, interacts.size()) and not interacts[int(i)].used:
+			_mark_used(interacts[int(i)])
+	for i in mini(hearths.size(), d.hs.size()):
+		hearths[i].used = bool(d.hs[i][0])
+		hearths[i]["spent"] = bool(d.hs[i][1])
+		hearths[i]["t"] = float(d.hs[i][2])
+	for pid in d.tr:
+		_town_ready[pid] = true
+	var clr: Array = Game.get_meta("net_clr", [false, false, 0])
+	if bool(d.clr) and not cleared:   # 막 보스를 잡은 뒤예요
+		if fresh and bool(clr[0]) and int(clr[2]) == act_i + 1:   # 보상은 나가기 전에 받았어요
+			cleared = true
+			Game.act += 1
+			_aorb_pos = d.pos
+			if bool(clr[1]):
+				_town_ready[Net.me] = true
+				Net.wev.call_deferred("tready", [])
+			else:
+				_drop_act_orb()
+		else:
+			_act_clear()
+			_aorb_pos = d.pos
+	if fresh:
+		if bool(d.up):   # 동료 곁에서 다시 시작
+			var to := dungeon.near_walkable(d.pos + Vector2(40, 30))
+			player.position = to if to != Vector2.INF else d.pos
+			player.path = PackedVector2Array()
+			player.reset_physics_interpolation()
+		if bool(Game.get_meta("net_dead", false)) and not bool(d.clr):   # 쓰러진 채로 나갔으면 쓰러진 채로
+			player.hp = 0.0
+			player.dead = true
+			player.sprite.modulate = Color(0.5, 0.5, 0.5, 0.7)
+			_on_player_died()
+	player.buff["inv"] = maxf(float(player.buff.get("inv", 0.0)), 3.0)
+	if str(d.seal) != "" and seal.is_empty():
+		_seal_close(str(d.seal), false)
+
+
+## 몬스터를 소리·보상 없이 치워요 (이미 다른 사람 화면에서 죽은 것)
+func _net_drop(e: Enemy) -> void:
+	e.dead = true
+	_net_dead[e.nid] = true
+	_enemy_list.erase(e)
+	eid.erase(e.nid)
+	if player.target == e:
+		player.target = null
+	e.queue_free()
+
+
+## 방장이 다른 맵에 있어요 → 따라가요
+func net_follow(a: int, town: bool) -> void:
+	if _leaving:
+		return
+	_leaving = true
+	Net.load_grace()
+	if hud.augs_open():
+		hud._aug.visible = false
+	get_tree().paused = false
+	_carry_now()
+	Game.cp = {}
+	Game.act = a
+	Game.in_town = town
+	var tr := get_tree()
+	if town:
+		Game.show_loading("동료가 있는 마을로 가는 중", -1)
+		tr.process_frame.connect(func(): tr.reload_current_scene(), CONNECT_ONE_SHOT)
+	else:
+		Game.go_when_ready(a, str(DB.acts[a].n), func(): tr.reload_current_scene())
+
+
+## 다시 들어올 때 쓸 내 원정 상태 (Net.rj_save)
+func net_run() -> Dictionary:
+	var r := Meta.pack_run()
+	r["carry"] = {"lv": player.lv, "xp": player.xp, "gold": player.gold, "pots": player.pots.duplicate(), "stones": player.stones}
+	r["cp"] = {} if in_town or cleared or field == null else make_cp()
+	return r
 
 
 func net_hurt(raw: float, magic: bool, src_nid: int) -> void:
@@ -2043,6 +2283,8 @@ func _core_burst(e: Enemy) -> void:
 ## 원정 끝: 휘장 정산 후 결과 창 (웹판 runEnd)
 func run_end(win: bool, gave_up := false) -> void:
 	var r := Meta.settle(win)
+	if Net.online:
+		Net.rj_clear()   # 원정이 끝났으니 다시 들어갈 곳이 없어요
 	var hn: String = DB.heroes[Game.hero].name
 	var sub := ""
 	if win:
@@ -2573,19 +2815,24 @@ func _unhandled_input(ev: InputEvent) -> void:
 			_use_camp()
 		elif not a.is_empty():
 			_use_interact(a)
+		elif _near_shop() and shop_uses < SHOP_MAX and not hud.shop.visible:
+			player.path = PackedVector2Array()
+			_smith_open()
 		elif portal_pos != Vector2.INF and player.position.distance_to(portal_pos) < 160:
 			_use_portal()
 		elif camp_offer:
 			_open_tp(camp_fire + Vector2(0, 70), "보스 앞 모닥불")
 		elif Game.aug_pick > 0:
 			hud.show_augs()
+		elif _near_shop():
+			_smith_open()   # 다 썼다는 안내
 	if ev.is_action_pressed("camp_tp") and not in_town:
 		if mid_dead and found_camp:
 			_open_tp(camp_fire + Vector2(0, 70), "보스 앞 모닥불")
 		else:
 			log_msg("중간 보스를 잡고 보스 앞 모닥불을 찾으면 B로 이동할 수 있어요", Color(0.66, 0.6, 0.53))
 	if ev.is_action_pressed("shop"):
-		if in_town or (town_npc != Vector2.INF and player.position.distance_to(town_npc) < 160):
+		if in_town or (town_npc != Vector2.INF and player.position.distance_to(town_npc) < SHOP_R):
 			_smith_open()
 		elif mid_dead and found_shop and town_npc != Vector2.INF:
 			_open_tp(town_npc + Vector2(0, 70), "상점")
@@ -3180,7 +3427,7 @@ func _shrine_tick(dt: float) -> void:
 		for g in others.values():
 			if is_instance_valid(g) and not g.dead:
 				alive = true
-		if alive:
+		if alive or not Net._away_at.is_empty():   # 연결이 끊긴 동료가 돌아올 수도 있어요
 			_all_dead_t = 0.0
 		else:
 			_all_dead_t += dt
@@ -3371,18 +3618,7 @@ func _cp_restore() -> void:
 		var ii := int(i)
 		if ii >= interacts.size():
 			continue
-		var a: Dictionary = interacts[ii]
-		match str(a.kind):
-			"chest":
-				a.used = true
-				a.st = 2
-				(a.node as Node2D).queue_redraw()
-			"hearth":
-				a.spent = true
-			_:
-				a.used = true
-				if a.has("cry") and is_instance_valid(a.cry):
-					(a.cry as Node2D).modulate = Color(0.45, 0.42, 0.4)
+		_mark_used(interacts[ii])
 	for o in c.get("orbs", []):
 		interacts.append({"pos": Vector2(float(o[0]), float(o[1])), "kind": "orb", "used": false, "t0": time})
 	mid_dead = bool(c.get("mid", false))
@@ -3422,6 +3658,23 @@ func _cp_restore() -> void:
 		var cards: Array = DB.boons.filter(func(b): return str(b.id) in pb.ids)
 		if not cards.is_empty():
 			hud.show_boons.call_deferred(str(pb.why), Callable(), cards)
+
+
+## 이미 쓴 상자·제단·모닥불로 표시 (보상·연출 없이)
+func _mark_used(a: Dictionary) -> void:
+	match str(a.kind):
+		"chest":
+			a.used = true
+			a.st = 2
+			(a.node as Node2D).queue_redraw()
+		"hearth":
+			a.spent = true
+		"shrine":   # 부활의 성소는 몇 번이든 쓸 수 있어요
+			pass
+		_:
+			a.used = true
+			if a.has("cry") and is_instance_valid(a.cry):
+				(a.cry as Node2D).modulate = Color(0.45, 0.42, 0.4)
 
 
 func _cp_tick() -> void:
@@ -3932,6 +4185,10 @@ func net_wev(kind: String, a: Array, peer: int) -> void:
 				_use_salt(interacts[i], true)
 		"st":
 			status_on(player, str(a[0]), float(a[1]))
+		"bag":   # 우리 팀 창: 동료의 아이템·장화·골드
+			hud.party.got(peer, a)
+		"bagq":  # 동료가 팀 창을 보고 있어요 → 내 가방을 알려 줘요
+			hud.party.send.call_deferred(peer)
 		"tready":   # 동료가 막 돌파 축복을 다 고름 (방장이 받아요)
 			_town_ready[peer] = true
 			_town_check()

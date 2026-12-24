@@ -17,6 +17,7 @@ var parts: Array = []
 var angle := 0.0
 var to := Vector2.ZERO
 var width := 4.0
+var sq := 0.62   # 원: 위아래로 눌린 정도
 var position := Vector2.ZERO
 var z_index := 0
 
@@ -36,11 +37,13 @@ static func text_at(parent: Node, p: Vector2, s: String, c: Color, sz: int = 15)
 	return f
 
 
-static func ring(parent: Node, p: Vector2, r: float, c: Color, life_s: float = 0.35) -> void:
+## range_ring: 피해 범위를 알려 주는 원이면 true → 실제 범위와 똑같이 동그랗게 (아니면 바닥에 깔린 느낌으로 눌린 모양)
+static func ring(parent: Node, p: Vector2, r: float, c: Color, life_s: float = 0.35, range_ring := false) -> void:
 	if Net.send_ok():   # 멀티: 다른 사람 화면에도 같은 그림
-		Net.fx("ring", [p, r, c, life_s])
+		Net.fx("ring", [p, r, c, life_s, range_ring])
 	var f := FX.new()
 	f.kind = Kind.RING
+	f.sq = 1.0 if range_ring else 0.62
 	f.position = p
 	f.radius = r
 	f.col = c
@@ -140,7 +143,7 @@ func paint(ci: CanvasItem) -> void:
 		Kind.RING:
 			var c2 := col
 			c2.a = (1.0 - k) * 0.8
-			ci.draw_set_transform(position, 0, Vector2(1, 0.62))
+			ci.draw_set_transform(position, 0, Vector2(1, sq))
 			ci.draw_arc(Vector2.ZERO, radius * (0.55 + 0.45 * k), 0, TAU, 48, c2, 4.0 * (1.0 - k) + 1.0)
 			c2.a *= 0.25
 			ci.draw_circle(Vector2.ZERO, radius * (0.55 + 0.45 * k), c2)

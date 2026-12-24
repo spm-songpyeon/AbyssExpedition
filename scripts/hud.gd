@@ -34,6 +34,7 @@ const AUG_TINT := Color(0.45, 0.75, 1.0)
 const BOON_TINT := Color(1.0, 0.8, 0.35)
 var _icons: Array = []        # 하단 8칸 아이콘 (Q W E R D F 1 2)
 var touch_ui: Control          # 휴대폰 터치 조작 (Game.touch 일 때만 보여요)
+var party: Control             # 우리 팀 창 (Tab, scripts/party_win.gd)
 
 const Fit := preload("res://scripts/phone_fit.gd")   # 휴대폰 화면 맞춤 (창 키우기 · 세로 화면)
 const PANEL := Color(0.07, 0.06, 0.055, 0.88)
@@ -73,6 +74,10 @@ func _ready() -> void:
 	add_child(touch_ui)
 	touch_ui.setup(self)
 	move_child(touch_ui, canvas.get_index() + 1)   # 그림 위, 창(상점·증강 …) 아래
+	party = load("res://scripts/party_win.gd").new()
+	add_child(party)
+	party.setup(self)
+	move_child(party, touch_ui.get_index() + 1)
 
 
 # ------------------------------------------------------------------ 게임 안 채팅 (멀티)
@@ -185,6 +190,9 @@ var _ft: Array = []
 func _input(ev: InputEvent) -> void:
 	if ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode == KEY_F3:
 		show_fps = not show_fps
+	if party.input(ev):   # Tab: 우리 팀 창
+		get_viewport().set_input_as_handled()
+		return
 	# 큰 지도: M 키 또는 미니맵 누르기 (열려 있으면 아무 데나 누르거나 M·Esc 로 닫기)
 	if ev is InputEventKey and ev.pressed and not ev.echo and not chat_open():
 		if ev.keycode == KEY_M and (map_open or free_screen()):
@@ -205,6 +213,9 @@ func _input(ev: InputEvent) -> void:
 		if map_open:
 			map_open = false
 			world._no_hold = true   # 지도를 닫으려고 누른 것이라 그 자리로 걸어가지 않아요 (손을 뗄 때까지)
+			get_viewport().set_input_as_handled()
+		elif Game.touch and free_screen() and not chat_open() and _frames_rect().has_point(ev.position):   # 휴대폰: 파티 칸 누르기 = 우리 팀 장비
+			party.open(true)
 			get_viewport().set_input_as_handled()
 		elif free_screen() and not chat_open() and _mini_rect().has_point(ev.position):
 			if Game.ctrl == "mouse" and not Game.touch and not world.keys_only():
@@ -335,7 +346,7 @@ func blocking() -> bool:
 
 ## 게임을 덮는 창이 열려 있는지 (키 입력도 막아요)
 func windows_open() -> bool:
-	return map_open or _pause.visible or _end.visible or _settle.visible or shop.visible or _boon.visible or _aug.visible or info.visible
+	return map_open or (party.on and Game.touch) or _pause.visible or _end.visible or _settle.visible or shop.visible or _boon.visible or _aug.visible or info.visible
 
 
 ## 마우스가 아래 바·미니맵 위에 있는지 (클릭만 막고, 스킬 키는 그대로 써져요)
@@ -742,6 +753,12 @@ func _merc_frames() -> void:
 	var y := 90.0
 	_frames_h = 10.0 + gs.size() * 44 + ms.size() * 44
 	_panel(Rect2(14, y, 240, _frames_h))
+	if Game.touch:   # 휴대폰: 파티 칸을 누르면 우리 팀 장비 창 (PC 는 Tab)
+		var tb := Rect2(254, y, 22, minf(_frames_h, 54.0))
+		canvas.draw_rect(tb, PANEL)
+		canvas.draw_rect(tb, EDGE, false, 1.5)
+		_txt_c(Vector2(tb.get_center().x, tb.get_center().y - 3), "장", 12, GOLD)
+		_txt_c(Vector2(tb.get_center().x, tb.get_center().y + 12), "비", 12, GOLD)
 	# 파티원: 이름·레벨, 체력(보호막)·마나
 	for g in gs:
 		var top := y + 8
@@ -781,6 +798,11 @@ func _merc_frames() -> void:
 			_bar(mr, m.mp / maxf(1.0, float(m.stats.mp)), Color(0.27, 0.5, 0.95), "")
 			_txt_c(Vector2(mr.get_center().x, mr.end.y - 0.5), "%d / %d" % [int(m.mp), int(m.stats.mp)], 9, Color(0.9, 0.95, 1), font_r)
 		y += 44
+
+
+## 파티 칸 자리 (휴대폰에서 누르는 곳). 동료·용병이 없으면 빈 칸
+func _frames_rect() -> Rect2:
+	return Rect2(8, 84, 274, _frames_h + 12.0) if _frames_h > 0.0 else Rect2()
 
 
 ## 체력바 위 보호막: 체력 끝에서 이어 붙이고, 넘치면 오른쪽 끝부터 덮어요 (하늘색)
@@ -1073,6 +1095,20 @@ func _tip_tick() -> void:
 	var p: Player = world.player
 	var m := canvas.get_local_mouse_position()
 	var hit := -1
+	var pt: Array = party.tip()
+	if not pt.is_empty():   # 우리 팀 창의 아이템 설명
+		_tip_i = -1
+		if _tip_txt.text != pt[1] or not _tip.visible:
+			_tip_txt.text = pt[1]
+			_tip.reset_size()
+		var pr: Rect2 = pt[0]
+		var pz := _tip.get_combined_minimum_size()
+		var py := pr.end.y + 10.0
+		if py + pz.y > canvas.size.y - 8.0:   # 아래가 좁으면 위로
+			py = maxf(8.0, pr.position.y - pz.y - 10.0)
+		_tip.position = Vector2(clampf(pr.get_center().x - pz.x / 2.0, 8.0, canvas.size.x - pz.x - 8.0), py)
+		_tip.visible = true
+		return
 	if p != null and free_screen():
 		for i in 8:
 			if Fit.tall or (not Player.SPELLS_ON and (i == 4 or i == 5)):
@@ -1372,7 +1408,7 @@ func _settle_row(a: String, b: String, c: Color, big := false) -> void:
 	_settle_box.add_child(h)
 
 
-func show_settle(title: String, sub: String, rows: Array, tot: int, badges: int, cb: Callable) -> void:
+func show_settle(title: String, sub: String, rows: Array, tot: int, badges: int, cb: Callable, more := "") -> void:
 	for ch in _settle_box.get_children():
 		ch.queue_free()
 	var t := Label.new()
@@ -1398,6 +1434,15 @@ func show_settle(title: String, sub: String, rows: Array, tot: int, badges: int,
 	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bl.add_theme_color_override("font_color", Color(0.75, 0.7, 0.6))
 	_settle_box.add_child(bl)
+	if more != "":   # 새 에피소드가 열렸어요
+		var ml := Label.new()
+		ml.text = more
+		ml.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		ml.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		ml.add_theme_font_override("font", font)
+		ml.add_theme_font_size_override("font_size", 17)
+		ml.add_theme_color_override("font_color", Color(0.62, 0.9, 0.55))
+		_settle_box.add_child(ml)
 	var b := _btn("계속", settle_continue)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_settle_box.add_child(b)
