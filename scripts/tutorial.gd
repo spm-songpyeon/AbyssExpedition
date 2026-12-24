@@ -4,6 +4,8 @@ extends Node
 ## 쓰러지지 않고(player.gd), 저장하지 않고(meta.gd), 끝나면 Game.tut_next 로 (캐릭터 선택 / 슬롯)
 ## 조작은 쓰는 대로 알아채요: 방향키를 누르면 방향키 조작, 땅을 클릭하면 마우스 조작으로 바꾸고 알려 줘요
 
+const Fit := preload("res://scripts/phone_fit.gd")   # 휴대폰 화면 맞춤 (창 키우기 · 세로 화면)
+
 var world: Node2D
 var persist := true        # 끝날 때 바뀐 조작을 설정에 저장 (시험에서는 끄기)
 var step := 0
@@ -226,6 +228,8 @@ func _box_y() -> void:
 		if c != null and is_instance_valid(c) and not c.dead and c.aggro:
 			down = true
 	_box.position.y = 46.0 if down else 12.0
+	if Fit.tall:   # 세로 화면: 미니맵 아래
+		_box.position.y = 290.0 if down else 262.0
 
 
 func _unhandled_input(ev: InputEvent) -> void:

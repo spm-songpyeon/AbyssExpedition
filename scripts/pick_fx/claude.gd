@@ -103,7 +103,7 @@ func outro(chosen: Control, others: Array, tint: Color, target: Vector2, done: C
 	t.tween_property(chosen, "scale", Vector2(1.0, 1.0), OUT_FLASH * 0.5)
 	t.parallel().tween_property(chosen, "modulate", Color(1.6, 1.6, 1.6, 1), OUT_FLASH * 0.5)
 	# 영웅 쪽으로 작아지며 날아가요
-	var to := target - chosen.size / 2.0
+	var to := target - chosen.size / 2.0 * (chosen.get_parent() as CanvasItem).get_global_transform().get_scale()   # 휴대폰은 창이 커져 있어요
 	t.tween_property(g, "modulate:a", 0.0, 0.05)
 	t.tween_property(chosen, "global_position", to, OUT_FLY).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	t.parallel().tween_property(chosen, "scale", Vector2(0.12, 0.12), OUT_FLY).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
@@ -131,9 +131,10 @@ func _ring(card: Control, tint: Color) -> void:
 	r.col = tint
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	r.top_level = true
-	r.global_position = card.global_position + card.size / 2.0
-	r.r0 = card.size.x * 0.35
-	r.r1 = card.size.x * 0.9
+	r.global_position = card.get_global_transform() * (card.size / 2.0)
+	var gk := (card.get_parent() as CanvasItem).get_global_transform().get_scale().x
+	r.r0 = card.size.x * 0.35 * gk
+	r.r1 = card.size.x * 0.9 * gk
 	card.get_parent().add_child(r)
 
 

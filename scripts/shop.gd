@@ -4,6 +4,7 @@ extends Control
 ## 탭: 일반 · 레어 · 전설 · 신화 (롤 상점처럼 왼쪽 아이템 칸, 오른쪽 조합식) · 유틸 · 스킬 · 용병  (칭호 탭은 그 기능을 만들 때 추가)
 ## 아래: 내 아이템 칸 — 누르면 판매 확인, 한 번 더 누르면 판매(재료까지 쓴 골드의 60%)
 
+const Fit := preload("res://scripts/phone_fit.gd")   # 휴대폰 화면 맞춤 (창 키우기 · 세로 화면)
 const GOLD := Color(0.95, 0.76, 0.31)
 const STONE := Color(0.56, 0.89, 1)
 const EDGE := Color(0.55, 0.45, 0.3, 0.9)
@@ -35,10 +36,10 @@ var tab := "t1"
 var sel := ""                 # 아이템 탭에서 고른 아이템 (오른쪽 설명·구매)
 var tree_id := ""             # 조합도의 기준 아이템 (조합도 안의 재료를 눌러도 그대로, 롤 상점처럼)
 var _body: VBoxContainer
-var _tabs: HBoxContainer
+var _tabs: Container
 var _money: Label
 var _info: RichTextLabel
-var _inv_row: HBoxContainer
+var _inv_row: Container
 var _sell_pending := ""
 var _stat_lbl: RichTextLabel   # 아래 능력치 줄 (나 또는 고른 용병)
 var _from_inv := false          # 아이템 바에서 고른 아이템이면 오른쪽에 판매 버튼
@@ -77,8 +78,9 @@ func setup(w: Node, f: Font, fr: Font) -> void:
 	sb.set_corner_radius_all(6)
 	sb.set_content_margin_all(16)
 	pc.add_theme_stylebox_override("panel", sb)
-	pc.custom_minimum_size = Vector2(980, 600)
+	Fit.msize(pc, Vector2(980, 600), Vector2(560, 0))
 	center.add_child(pc)
+	Fit.win(center, pc)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	pc.add_child(v)
@@ -95,12 +97,11 @@ func setup(w: Node, f: Font, fr: Font) -> void:
 	close.pressed.connect(close_shop)
 	top.add_child(close)
 	# 탭
-	_tabs = HBoxContainer.new()
-	_tabs.add_theme_constant_override("separation", 6)
+	_tabs = Fit.row(6)
 	v.add_child(_tabs)
 	# 내용 (스크롤)
 	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(0, 360 if Game.touch else 390)   # 휴대폰: 단추가 커진 만큼 줄여요
+	Fit.msize(sc, Vector2(0, 360 if Game.touch else 390), Vector2(0, 760))   # 휴대폰: 단추가 커진 만큼 줄여요
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(sc)
 	_body = VBoxContainer.new()
@@ -129,8 +130,7 @@ func setup(w: Node, f: Font, fr: Font) -> void:
 	_stat_lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(_stat_lbl)
 	# 내 아이템 칸
-	_inv_row = HBoxContainer.new()
-	_inv_row.add_theme_constant_override("separation", 6)
+	_inv_row = Fit.row(6)
 	v.add_child(_inv_row)
 
 
@@ -237,8 +237,7 @@ func _who_row() -> void:
 	if Game.mercs.is_empty() or Net.online:
 		who = -1
 		return
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
+	var row := Fit.row(6)
 	row.add_child(_lbl("누구 것을 살까요?  ", 15, GOLD, font))
 	for i in range(-1, Game.mercs.size()):
 		var b := Button.new()
@@ -267,8 +266,7 @@ func _item_tab(p: Player) -> void:
 	if sel != "" and (not DB.items.has(sel)):
 		sel = ""
 		tree_id = ""
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 12)
+	var row := Fit.flip(12)
 	_body.add_child(row)
 	var f := func():
 		row.add_child(_item_grid(t, p.gold if who < 0 else _mgold(who), p.stones if who < 0 else 99999))
@@ -282,7 +280,7 @@ func _item_tab(p: Player) -> void:
 ## 왼쪽: 이 등급 아이템을 공격 · 주문력 · 방어로 묶어서 한 줄에 8칸
 func _item_grid(t: int, gold: int, stones: int) -> Control:
 	var v := VBoxContainer.new()
-	v.custom_minimum_size = Vector2(540, 0)
+	Fit.msize(v, Vector2(540, 0), Vector2(500, 0))
 	v.add_theme_constant_override("separation", 4)
 	var any := false
 	for cat in [["atk", "공격"], ["ap", "주문력"], ["def", "방어"]]:
@@ -295,7 +293,7 @@ func _item_grid(t: int, gold: int, stones: int) -> Control:
 		any = true
 		v.add_child(_lbl(cat[1], 14, Color(0.8, 0.74, 0.62), font))
 		var grid := GridContainer.new()
-		grid.columns = 8
+		Fit.cols(grid, 8, 7)
 		grid.add_theme_constant_override("h_separation", 4)
 		grid.add_theme_constant_override("v_separation", 4)
 		for id in ids:
@@ -725,8 +723,7 @@ func _on_buy(b: Button, key: String, info: Callable, why: String, act: Callable,
 
 ## 유틸 탭: 물약, 장화(원정당 1개), 스탯 강화
 func _util_tab(p: Player) -> void:
-	var r1 := HBoxContainer.new()
-	r1.add_theme_constant_override("separation", 6)
+	var r1 := Fit.row(6)
 	for i in 2:
 		var nm := "체력 물약" if i == 0 else "마나 물약"
 		var b := _cell(load("res://art/icons/util/%s.png" % ["pot_hp", "pot_mp"][i]), nm, "%dG · 가진 수 %d" % [Game.POT_COST, p.pots[i]], Color.WHITE, Color.WHITE if p.gold >= Game.POT_COST else Color(1, 0.5, 0.45), 228)
@@ -756,8 +753,7 @@ func _util_tab(p: Player) -> void:
 	_body.add_child(r1)
 	# 판매: 물약 30G, 마법의 돌 200G
 	_body.add_child(_lbl("판매", 15, GOLD, font))
-	var rs := HBoxContainer.new()
-	rs.add_theme_constant_override("separation", 6)
+	var rs := Fit.row(6)
 	for i in 3:
 		var nm: String = ["체력 물약", "마나 물약", "마법의 돌"][i]
 		var have: int = p.pots[i] if i < 2 else p.stones
@@ -782,8 +778,7 @@ func _util_tab(p: Player) -> void:
 		rs.add_child(b)
 	_body.add_child(rs)
 	_body.add_child(_lbl("장화 (원정당 1개)", 15, GOLD, font))
-	var r2 := HBoxContainer.new()
-	r2.add_theme_constant_override("separation", 6)
+	var r2 := Fit.row(6)
 	for bt in DB.boots:
 		var id := str(bt.id)
 		var own := Game.boots == id
@@ -802,8 +797,7 @@ func _util_tab(p: Player) -> void:
 		r2.add_child(b)
 	_body.add_child(r2)
 	_body.add_child(_lbl("스탯 강화 (살 때마다 50G씩 비싸져요)", 15, GOLD, font))
-	var r3 := HBoxContainer.new()
-	r3.add_theme_constant_override("separation", 6)
+	var r3 := Fit.row(6)
 	for u in DB.supg:
 		var k := str(u.id)
 		var c: int = Game.sup_cost(k)
@@ -827,8 +821,7 @@ func _skill_tab(p: Player) -> void:
 			br = str(b[1]) if b.size() > 1 else p.nbr
 	if br != "":
 		_body.add_child(_lbl("빌드: %s — 원정 중에는 바꿀 수 없어요" % br, 14, Color(0.8, 0.75, 0.65), font_r))
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
+	var row := Fit.row(6)
 	var keys := ["Q", "W", "E", "R"]
 	for i in 4:
 		var lvl := int(Game.sk_up[i])
@@ -919,8 +912,7 @@ func _merc_tab(p: Player) -> void:
 		return
 	var n: int = Game.mercs.size()
 	_body.add_child(_lbl("내 용병 (%d/%d)   쓰러지면 다음 맵에서 체력 50%%로 되살아나요" % [n, Game.MERC_MAX], 15, GOLD, font))
-	var r1 := HBoxContainer.new()
-	r1.add_theme_constant_override("separation", 6)
+	var r1 := Fit.row(6)
 	if n == 0:
 		r1.add_child(_lbl("아직 용병이 없어요. 아래에서 고용하세요.", 14, Color(0.7, 0.66, 0.6), font_r))
 	for i in n:
@@ -944,7 +936,7 @@ func _merc_tab(p: Player) -> void:
 	var can: bool = (world.in_town or Game.tut or Practice.on()) and n < Game.MERC_MAX and p.gold >= Game.MERC_COST
 	_body.add_child(_lbl("고용하기  %dG  (용병은 %dG를 들고 와서, 공격·주문력·방어 탭에서 자기 아이템을 사요)%s" % [Game.MERC_COST, Game.MERC_GOLD0, "" if world.in_town else ("   (원래는 마을에서만 고용할 수 있어요 · 튜토리얼이라 여기서도 돼요)" if Game.tut else "   (마을에서만 고용할 수 있어요)")], 15, GOLD, font))
 	var g := GridContainer.new()
-	g.columns = 4
+	Fit.cols(g, 4, 2)
 	g.add_theme_constant_override("h_separation", 6)
 	g.add_theme_constant_override("v_separation", 6)
 	for h in DB.heroes.keys():

@@ -35,6 +35,7 @@ const BOON_TINT := Color(1.0, 0.8, 0.35)
 var _icons: Array = []        # 하단 8칸 아이콘 (Q W E R D F 1 2)
 var touch_ui: Control          # 휴대폰 터치 조작 (Game.touch 일 때만 보여요)
 
+const Fit := preload("res://scripts/phone_fit.gd")   # 휴대폰 화면 맞춤 (창 키우기 · 세로 화면)
 const PANEL := Color(0.07, 0.06, 0.055, 0.88)
 const EDGE := Color(0.55, 0.45, 0.3, 0.9)
 const GOLD := Color(0.95, 0.76, 0.31)
@@ -148,6 +149,8 @@ func open_chat() -> void:
 
 ## 입력칸 높이: 평소엔 아래 바 바로 위 (기록이 뜨던 자리), 체력바 위에 버프가 있을 때만 그 위로
 func _chat_y() -> float:
+	if Fit.tall:   # 세로 화면: 단추들 위
+		return canvas.size.y - 680.0
 	if Game.touch:   # 휴대폰: 조이스틱 위
 		return canvas.size.y - 340.0
 	return canvas.size.y - (186.0 if _buff_good > 0 else 136.0)
@@ -285,7 +288,11 @@ func _big_map() -> void:
 	canvas.draw_circle(pq, 7, Color(0.15, 0.1, 0.02))
 	canvas.draw_circle(pq, 5, Color(1, 0.95, 0.6))
 	_txt_c(Vector2(area.get_center().x, area.position.y + 26), "지도 · " + str(world.act_def.n), 18, GOLD)
-	_txt_c(Vector2(area.get_center().x, area.end.y - 10), "노랑 나 · 파랑 동료 · 금색 마름모 축복 제단 · 하늘 마름모 스킬 강화 제단 · 네모 보물상자 · 주황 모닥불     (M·누르기: 닫기)", 12, Color(0.75, 0.7, 0.62), font_r)
+	if Fit.tall:   # 좁은 화면: 두 줄로
+		for i in 2:
+			_txt_c(Vector2(area.get_center().x, area.end.y - 30 + i * 20), ["노랑 나 · 파랑 동료 · 금색 마름모 축복 제단", "하늘 마름모 스킬 강화 제단 · 네모 보물상자 · 주황 모닥불"][i], 12, Color(0.75, 0.7, 0.62), font_r)
+	else:
+		_txt_c(Vector2(area.get_center().x, area.end.y - 10), "노랑 나 · 파랑 동료 · 금색 마름모 축복 제단 · 하늘 마름모 스킬 강화 제단 · 네모 보물상자 · 주황 모닥불     (M·누르기: 닫기)", 12, Color(0.75, 0.7, 0.62), font_r)
 
 
 var _rd := 0.0
@@ -340,6 +347,8 @@ func mouse_on_ui() -> bool:
 func _bar_rect() -> Rect2:
 	var s := canvas.size
 	var bw := 1072 if Player.SPELLS_ON else 948   # 스펠 칸 2개(124)만큼 좁게
+	if Fit.tall:   # 세로 화면: 스킬·물약 칸은 빼요 (손가락 버튼에 있어요)
+		bw = 572
 	return Rect2(s.x / 2 - bw / 2, s.y - 96, bw, 88)   # 오른쪽 끝: 장비 칸
 
 
@@ -436,7 +445,18 @@ func _on_draw() -> void:
 	_chat_panel()
 	# G로 할 수 있는 일 (웹판 updGAct)
 	var gh: String = world.g_hint()
-	if gh != "":
+	hint_r = Rect2()
+	if gh != "" and Game.touch:   # 휴대폰: 이 칸을 눌러도 돼요 (touch_ui.gd 가 hint_r 를 봐요)
+		var hw := font.get_string_size(gh, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x + 56
+		var hy := s.y - 160.0 - (48.0 if _buff_bad + _buff_good > 0 else 0.0)   # 버프 줄이 있으면 그 위
+		if Fit.tall:
+			hy = s.y - 632.0
+		hint_r = Rect2(s.x / 2 - hw / 2, hy, hw, 52)
+		var lit: bool = touch_ui.lit("g")
+		canvas.draw_rect(hint_r, Color(0.36, 0.26, 0.55, 0.97) if lit else Color(0.2, 0.14, 0.32, 0.94))
+		canvas.draw_rect(hint_r, Color(0.85, 0.75, 1, 0.75 + 0.25 * sin(world.time * 4.0)), false, 2.5)
+		_txt_c(hint_r.get_center() + Vector2(0, 8), gh, 21, Color(0.97, 0.94, 1))
+	elif gh != "":
 		var tw := font.get_string_size("G  " + gh, HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x + 28
 		var gr := Rect2(s.x / 2 - tw / 2, s.y - (140.0 if _buff_bad == 0 else 190.0), tw, 34)   # 디버프 줄이 있으면 그 위
 		canvas.draw_rect(gr, Color(0.1, 0.08, 0.14, 0.9))
@@ -445,7 +465,9 @@ func _on_draw() -> void:
 		_txt(gr.position + Vector2(36, 23), gh, 16, Color(0.92, 0.88, 1))
 	# 기록
 	var y := s.y - (160.0 if _buff_good > 0 else 112.0)   # 체력바 위에 버프가 있으면 그 위로
-	if Game.touch:   # 휴대폰: 조이스틱·물약 버튼 위로
+	if Fit.tall:
+		y = s.y - 410.0
+	elif Game.touch:   # 휴대폰: 조이스틱·물약 버튼 위로
 		y = s.y - 312.0
 	for i in range(_logs.size() - 1 if not chat_open() else -1, -1, -1):   # 채팅 창이 열리면 기록 대신 대화
 		var l: Array = _logs[i]
@@ -456,11 +478,17 @@ func _on_draw() -> void:
 	# 알림
 	if _banner[2] > 0:
 		var a := clampf(_banner[2] / 0.6, 0, 1) * clampf((3.2 - _banner[2]) / 0.3, 0, 1)
-		_txt_c(Vector2(s.x / 2, s.y * 0.36), _banner[0], 46, Color(GOLD, a))
+		var bs := 46
+		if Fit.tall:   # 좁은 화면: 넘치지 않게
+			bs = mini(46, int(46.0 * (s.x - 40.0) / maxf(1.0, font.get_string_size(_banner[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 46).x)))
+		_txt_c(Vector2(s.x / 2, s.y * 0.36), _banner[0], bs, Color(GOLD, a))
 		_txt_c(Vector2(s.x / 2, s.y * 0.36 + 34), _banner[1], 16, Color(0.9, 0.85, 0.75, a), font_r)
 	_txt_flush()
 	_big_map()   # 큰 지도는 글씨까지 다 덮어요
 	_txt_flush()
+
+
+var hint_r := Rect2()   # 휴대폰: 지금 보이는 안내칸 자리 (없으면 빈 칸)
 
 
 func _pill(pos: Vector2, s: String, c: Color, w := 96.0) -> void:
@@ -665,6 +693,8 @@ func _meter() -> void:
 	for r in rows:
 		tot += r[1]
 	var y: float = 90.0 + (_frames_h + 8.0 if _frames_h > 0 else 0.0)   # 파티원·용병 창 아래
+	if Fit.tall:   # 세로 화면: 보스 체력바 아래
+		y = maxf(y, 284.0)
 	var h := 30 + rows.size() * 20 + 28
 	_panel(Rect2(14, y, 240, h))
 	_txt(Vector2(24, y + 19), "피해 집계", 13, GOLD)
@@ -782,8 +812,8 @@ func _boss_bar() -> void:
 	if b == null:
 		return
 	var s := canvas.size
-	var r := Rect2(s.x / 2 - 260, 20, 520, 16)
-	_txt_c(Vector2(s.x / 2, 16), ("중간 보스 · " if b.boss == "mid" else "") + b.display_name, 15, Color(1, 0.75, 0.55))
+	var r := Rect2(s.x / 2 - 260, 254.0 if Fit.tall else 20.0, 520, 16)   # 세로 화면: 미니맵 아래
+	_txt_c(Vector2(s.x / 2, r.position.y - 4), ("중간 보스 · " if b.boss == "mid" else "") + b.display_name, 15, Color(1, 0.75, 0.55))
 	_bar(r, b.hp / b.mhp, Color(0.75, 0.18, 0.15), "%d / %d" % [int(ceil(b.hp)), int(b.mhp)])
 	canvas.draw_rect(r, EDGE, false, 1)
 
@@ -819,7 +849,7 @@ func _buff_bar(p: Player, r: Rect2) -> void:
 		else:
 			if nb >= 10:
 				continue
-			br = Rect2(_slot_rect(4).position.x + nb * (sz + 5), r.position.y - sz - 18, sz, sz)
+			br = Rect2((r.position.x + 332.0 if Fit.tall else _slot_rect(4).position.x) + nb * (sz + 5), r.position.y - sz - 18, sz, sz)
 			nb += 1
 		_buff_good = ng
 		_buff_bad = nb
@@ -872,7 +902,7 @@ func _bottom_bar(p: Player) -> void:
 		_load_icons(p)
 	_pas_slot(p)
 	for i in 8:
-		if not Player.SPELLS_ON and (i == 4 or i == 5):
+		if Fit.tall or (not Player.SPELLS_ON and (i == 4 or i == 5)):
 			continue
 		var cr := _slot_rect(i)
 		canvas.draw_rect(cr, Color(0.13, 0.11, 0.1))
@@ -926,7 +956,7 @@ func _bottom_bar(p: Player) -> void:
 const INV_COLS := 6
 func _inv_rect(k: int) -> Rect2:
 	var r := _bar_rect()
-	var x0 := r.position.x + 92 + 206 + (9 if Player.SPELLS_ON else 7) * 62 + 4
+	var x0 := r.position.x + 92 + 206 + (1 if Fit.tall else (9 if Player.SPELLS_ON else 7)) * 62 + 4
 	return Rect2(x0 + (k % INV_COLS) * 33, r.position.y + 12 + (k / INV_COLS) * 33, 30, 30)
 
 
@@ -1045,7 +1075,7 @@ func _tip_tick() -> void:
 	var hit := -1
 	if p != null and free_screen():
 		for i in 8:
-			if not Player.SPELLS_ON and (i == 4 or i == 5):
+			if Fit.tall or (not Player.SPELLS_ON and (i == 4 or i == 5)):
 				continue
 			if _slot_rect(i).has_point(m):
 				hit = i
@@ -1156,6 +1186,18 @@ func _overlay() -> Control:
 	return o
 
 
+## 화면 전체 칸에 창을 넣어요 (휴대폰은 화면에 맞게 키워요)
+func _hold(parent: Control, pc: Control, w: float) -> void:
+	var h := Control.new()
+	h.set_anchors_preset(Control.PRESET_FULL_RECT)
+	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(h)
+	h.add_child(pc)
+	if Game.touch:
+		Fit.center(pc, Vector2(w, 0), Vector2(w, 0))
+		Fit.win(h, pc)
+
+
 func _build_pause() -> void:
 	_pause = _overlay()
 	# 화면 한가운데: 안에 든 버튼 폭이 바뀌어도 늘 가운데에 와요
@@ -1171,6 +1213,7 @@ func _build_pause() -> void:
 	sb.set_content_margin_all(24)
 	pc.add_theme_stylebox_override("panel", sb)
 	cc.add_child(pc)
+	Fit.win(cc, pc)
 	var v := VBoxContainer.new()
 	v.custom_minimum_size = Vector2(300, 0)
 	v.add_theme_constant_override("separation", 12)
@@ -1217,7 +1260,7 @@ func _build_end() -> void:
 	pc.set_anchors_preset(Control.PRESET_CENTER)
 	pc.custom_minimum_size = Vector2(560, 0)
 	pc.position = Vector2(-280, -200)
-	_end.add_child(pc)
+	_hold(_end, pc, 560)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
 	pc.add_child(v)
@@ -1306,7 +1349,7 @@ func _build_settle() -> void:
 	pc.set_anchors_preset(Control.PRESET_CENTER)
 	pc.custom_minimum_size = Vector2(400, 0)
 	pc.position = Vector2(-200, -170)
-	_settle.add_child(pc)
+	_hold(_settle, pc, 400)
 	_settle_box = VBoxContainer.new()
 	_settle_box.add_theme_constant_override("separation", 8)
 	pc.add_child(_settle_box)
@@ -1395,6 +1438,7 @@ func _build_boons() -> void:
 	_boon_box = VBoxContainer.new()
 	_boon_box.add_theme_constant_override("separation", 14)
 	cc.add_child(_boon_box)
+	Fit.win(cc, _boon_box)
 
 
 ## 카드 3장(칭호 '축복받은 자'면 4장 — 칭호 단계에서 연결). 고르면 게임이 다시 움직이고 cb 실행
@@ -1443,14 +1487,14 @@ func _fill_boons(cards: Array) -> void:
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_font_override("font", font_r)
 	sub.add_theme_color_override("font_color", Color(0.85, 0.8, 0.75))
+	Fit.wrap_tall(sub, 420)
 	_boon_box.add_child(sub)
-	var row := HBoxContainer.new()
+	var row := Fit.flip(14)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 14)
 	_boon_box.add_child(row)
 	for b in cards:
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2(220, 150)
+		Fit.msize(btn, Vector2(220, 150), Vector2(420, 130))
 		btn.focus_mode = Control.FOCUS_NONE
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = Color(0.12, 0.09, 0.16, 0.97)
@@ -1539,10 +1583,10 @@ func show_runes(got: Array, cb: Callable) -> void:
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_font_override("font", font_r)
 	sub.add_theme_color_override("font_color", Color(0.85, 0.8, 0.75))
+	Fit.wrap_tall(sub, 420)
 	_boon_box.add_child(sub)
-	var row := HBoxContainer.new()
+	var row := Fit.flip(16)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 16)
 	_boon_box.add_child(row)
 	for g in got:
 		var id := str(g.id)
@@ -1615,6 +1659,7 @@ func show_runes(got: Array, cb: Callable) -> void:
 		sp.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		sp.add_theme_font_override("font", font_r)
 		sp.add_theme_color_override("font_color", CORE_C)
+		Fit.wrap_tall(sp, 420)
 		_boon_box.add_child(sp)
 	if Meta.last_cshards > 0:
 		var cl := Label.new()
@@ -1622,6 +1667,7 @@ func show_runes(got: Array, cb: Callable) -> void:
 		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cl.add_theme_font_override("font", font)
 		cl.add_theme_color_override("font_color", Color(0.95, 0.7, 1))
+		Fit.wrap_tall(cl, 420)
 		_boon_box.add_child(cl)
 	_pk["rune"] = {"t": PICK_LOCK}
 	var ok := _btn("확인", func():
@@ -1686,6 +1732,7 @@ func _build_augs() -> void:
 	_aug_box = VBoxContainer.new()
 	_aug_box.add_theme_constant_override("separation", 14)
 	cc.add_child(_aug_box)
+	Fit.win(cc, _aug_box)
 
 
 ## 다른 창이 열려 있지 않은지 (증강 창을 저절로 열어도 되는지)
@@ -1737,16 +1784,16 @@ func _fill_augs() -> void:
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_font_override("font", font_r)
 	sub.add_theme_color_override("font_color", Color(0.8, 0.82, 0.88))
+	Fit.wrap_tall(sub, 420)
 	_aug_box.add_child(sub)
-	var row := HBoxContainer.new()
+	var row := Fit.flip(14)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	row.add_theme_constant_override("separation", 14)
 	_aug_box.add_child(row)
 	for x in _aug_cards:
 		var lv := Game.al(str(x.id))
 		var up := lv > 0
 		var btn := Button.new()
-		btn.custom_minimum_size = Vector2([250, 250, 250, 250, 236, 200][mini(5, _aug_cards.size())], 190)
+		Fit.msize(btn, Vector2([250, 250, 250, 250, 236, 200][mini(5, _aug_cards.size())], 190), Vector2(420, 150))   # 세로 화면: 옆으로 긴 카드를 아래로 쌓아요
 		btn.focus_mode = Control.FOCUS_NONE
 		var sb := StyleBoxFlat.new()
 		sb.bg_color = Color(0.07, 0.1, 0.16, 0.97)
@@ -1804,9 +1851,8 @@ func _fill_augs() -> void:
 		btn.pressed.connect(_pick_card.bind("aug", btn, str(x.n), _fx_pick.bind(btn, "aug", str(x.id), str(x.n))))
 		row.add_child(_fx_slot(btn, AUG_TINT))
 	_pick_open("aug", _aug_box)
-	var bar := HBoxContainer.new()
+	var bar := Fit.flip(14)
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
-	bar.add_theme_constant_override("separation", 14)
 	_aug_box.add_child(bar)
 	var free := Game.free_rr > 0   # 휘장 강화 '운명 개척': 원정마다 1번 무료
 	var rr := _btn("다시 뽑기 · 무료 (%d)" % Game.free_rr if free else "다시 뽑기 (마법의 돌 1 · 보유 %d)" % world.player.stones, func():
@@ -1910,7 +1956,8 @@ func _pick_ok(kind: String) -> void:
 ## 카드를 크기 고정 칸에 넣어요: 상자(HBox)가 카드 위치를 다시 잡지 않아서 연출이 카드를 마음대로 움직일 수 있어요
 func _fx_slot(btn: Button, tint: Color) -> Control:
 	var h := Control.new()
-	h.custom_minimum_size = btn.custom_minimum_size
+	Fit.on(btn, func(_t: bool): h.custom_minimum_size = btn.custom_minimum_size)   # 카드가 뜬 채로 휴대폰을 돌려도 맞게
+	h.size_flags_horizontal = Control.SIZE_SHRINK_CENTER   # 아래로 쌓을 때도 가운데에
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	btn.size = btn.custom_minimum_size
 	h.add_child(btn)
@@ -2020,6 +2067,7 @@ func show_salt(title: String, desc: String, stones: int, ok: Callable, reroll: C
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_font_override("font", font_r)
 	sub.add_theme_color_override("font_color", Color(0.85, 0.8, 0.75))
+	Fit.wrap_tall(sub, 420)
 	_boon_box.add_child(sub)
 	var btn := Button.new()
 	btn.custom_minimum_size = Vector2(300, 130)

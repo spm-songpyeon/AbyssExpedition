@@ -1,6 +1,7 @@
 extends Node2D
 const ObjFX = preload("res://scripts/obj_fx.gd")   # class_name 을 쓰면 PC판 뼈대가 바뀌어서 이렇게 불러요
 const Height = preload("res://scripts/height.gd")   # class_name 을 쓰면 PC판 뼈대가 바뀌어서 이렇게 불러요
+const Fit := preload("res://scripts/phone_fit.gd")   # 휴대폰 화면 맞춤
 ## 한 막(던전 한 층) 또는 마을을 만들고 돌리는 장면.
 
 var dungeon: Dungeon
@@ -370,6 +371,8 @@ func _spawn_player() -> void:
 static func small_k() -> float:
 	var win := DisplayServer.window_get_size()
 	var sc := maxf(1.0, DisplayServer.screen_get_scale())
+	if Fit.tall:   # 휴대폰 세로 화면: 좌우가 좁아서 당기지 않아요
+		return 1.0
 	var h := float(win.y) / sc
 	if h <= 0.0:
 		return 1.0
@@ -1208,6 +1211,23 @@ func _build_camp_smithy() -> void:
 		_small_light(town_npc + Vector2(0, -120), Color(1, 0.75, 0.45), 0.35)
 
 
+## 마을 대장간: 가까이 가면 저절로 열려요. 닫고 나서는 한 번 멀어졌다가 다시 와야 또 열려요
+## (던전 상점은 이용 횟수가 있어서 저절로 열지 않아요)
+const SMITH_IN := 95.0
+const SMITH_OUT := 170.0
+var _smith_near := false
+func _smith_auto() -> void:
+	if not in_town or town_npc == Vector2.INF or _leaving or player.dead:
+		return
+	var d := player.position.distance_to(town_npc)
+	if d > SMITH_OUT:
+		_smith_near = false
+	elif d < SMITH_IN and not _smith_near and hud.free_screen() and not hud.chat_open():
+		_smith_near = true
+		player.path = PackedVector2Array()
+		_smith_open()
+
+
 ## 대장간 열기: 던전 상점은 2번까지 (마을은 제한 없음)
 func _smith_open() -> void:
 	if not in_town:
@@ -1217,6 +1237,8 @@ func _smith_open() -> void:
 		shop_uses += 1
 		autosave()
 		log_msg("상점 이용 %d / %d번" % [shop_uses, SHOP_MAX], Color(1, 0.85, 0.45))
+	elif player.position.distance_to(town_npc) < SMITH_OUT:
+		_smith_near = true   # 단추·S 로 열었어도, 닫자마자 저절로 또 열리지 않게
 	hud.shop.open_shop()
 
 
@@ -1502,6 +1524,8 @@ func g_hint() -> String:
 			return "포털로 들어가기"
 		if camp_offer and _tp_t < 0:
 			return "보스 앞 모닥불로 이동하시겠습니까?"
+		if Game.aug_pick > 0 and not Game.tut and player != null and not player.dead:   # '나중에'로 닫은 증강 창 다시 열기
+			return "스킬 증강 고르기"
 		return ""
 	match str(a.kind):
 		"orb": return "축복의 정수 흡수"
@@ -2314,8 +2338,10 @@ func _process(dt: float) -> void:
 		_use_portal()
 	if _want_smith and town_npc != Vector2.INF and player.position.distance_to(town_npc) < 90:
 		_want_smith = false
+		_smith_near = true
 		player.path = PackedVector2Array()
 		_smith_open()
+	_smith_auto()
 	_rd += dt
 	if not WEB or _rd >= 0.03:   # 웹판은 초당 30번이면 충분해요 (이름표·바닥 빛)
 		_rd = 0.0

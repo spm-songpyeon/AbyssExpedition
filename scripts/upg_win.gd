@@ -4,6 +4,7 @@ extends ColorRect
 ## 왼쪽: 탭 + 강화 카드 목록 (이름 · 단계 칸 · 다음 가격) / 오른쪽: 고른 강화 자세히 (지금 → 다음 효과, [강화], [1단계 환불])
 ## 누르면 바로 적용, 언제든 무료 환불. 수치·가격은 data/upg.json (웹판 UPG) 그대로.
 
+const Fit := preload("res://scripts/phone_fit.gd")   # 휴대폰 화면 맞춤 (창 키우기 · 세로 화면)
 const GOLD := Color(1, 0.83, 0.42)
 const GREEN := Color(0.55, 0.9, 0.55)
 const DIM := Color(0.7, 0.66, 0.6)
@@ -47,13 +48,11 @@ func _init(f: Font, fr: Font) -> void:
 
 func _ready() -> void:
 	color = Color(0.02, 0.015, 0.01, 0.94)
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var pc := PanelContainer.new()
 	pc.add_theme_stylebox_override("panel", _box(Color(0.09, 0.075, 0.065, 0.98), EDGE, 18))
-	pc.position = Vector2(50, 30)
-	pc.custom_minimum_size = Vector2(1180, 660)
-	add_child(pc)
+	_put(pc, Vector2(1180, 660))
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	pc.add_child(v)
@@ -62,10 +61,12 @@ func _ready() -> void:
 	top.add_theme_constant_override("separation", 14)
 	v.add_child(top)
 	top.add_child(_label("휘장 강화", 30, GOLD, font))
-	var sub := _label("원정에서 모은 휘장으로 영구히 강해져요 · 언제든 무료로 환불할 수 있어요", 14, DIM, font_r)
+	var sub_t := "원정에서 모은 휘장으로 영구히 강해져요 · 언제든 무료로 환불할 수 있어요"
+	var sub := _label(sub_t, 14, DIM, font_r)
 	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(sub)
+	Fit.on(sub, func(t: bool): sub.text = "" if t else sub_t)
 	var cur := PanelContainer.new()
 	cur.add_theme_stylebox_override("panel", _box(Color(0.16, 0.12, 0.06), GOLD, 8))
 	top.add_child(cur)
@@ -82,8 +83,7 @@ func _ready() -> void:
 	ch.add_child(_cur)
 	top.add_child(_btn("✕ 닫기", close, Vector2(100, 40)))
 	# 가운데: 왼쪽 목록 / 오른쪽 자세히
-	var mid := HBoxContainer.new()
-	mid.add_theme_constant_override("separation", 16)
+	var mid := Fit.flip(16)
 	v.add_child(mid)
 	var left := VBoxContainer.new()
 	left.add_theme_constant_override("separation", 10)
@@ -92,7 +92,7 @@ func _ready() -> void:
 	_tabs.add_theme_constant_override("separation", 6)
 	left.add_child(_tabs)
 	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(740, 500)
+	Fit.msize(sc, Vector2(740, 500), Vector2(572, 520))
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	left.add_child(sc)
 	_grid = GridContainer.new()
@@ -102,7 +102,7 @@ func _ready() -> void:
 	sc.add_child(_grid)
 	var dp := PanelContainer.new()
 	dp.add_theme_stylebox_override("panel", _box(Color(0.12, 0.1, 0.08), EDGE, 18))
-	dp.custom_minimum_size = Vector2(380, 552)
+	Fit.msize(dp, Vector2(380, 552), Vector2(380, 380))
 	mid.add_child(dp)
 	_detail = VBoxContainer.new()
 	_detail.add_theme_constant_override("separation", 10)
@@ -122,11 +122,22 @@ func _ready() -> void:
 		Meta.save()
 		refresh(), Vector2(260, 38))
 	bot.add_child(_reset)
-	var hint := _label("카드를 눌러 고르고, 오른쪽 [강화]로 올려요 · ESC 닫기", 13, DIM, font_r)
+	var hint := _label("카드를 눌러 고르고, 오른쪽 [강화]로 올려요 · ESC 닫기" if not Game.touch else "카드를 눌러 고르고, [강화]로 올려요", 13, DIM, font_r)
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	bot.add_child(hint)
 	refresh()
+
+
+## 창을 화면 한가운데에 (휴대폰은 화면에 맞게 키우고, 세로 화면에서는 좁게)
+func _put(pc: Control, sz: Vector2) -> void:
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	cc.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(cc)
+	cc.add_child(pc)
+	Fit.msize(pc, sz, Vector2(600, 0))
+	Fit.win(cc, pc)
 
 
 func _unhandled_input(ev: InputEvent) -> void:
@@ -210,6 +221,7 @@ func refresh() -> void:
 					sel = u.id
 					break
 			refresh(), Vector2(180, 40))
+		Fit.msize(b, Vector2(180, 40), Vector2(136, 44))
 		if tab == c[0]:
 			b.add_theme_color_override("font_color", GOLD)
 			b.add_theme_stylebox_override("normal", _box(Color(0.22, 0.16, 0.08), GOLD))
@@ -233,7 +245,7 @@ func _card(u: Dictionary, lv: int) -> Control:
 	var why := Meta.can_up(u, _up(), Meta.badges())
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(362, 76)
+	Fit.msize(b, Vector2(362, 76), Vector2(278, 76))
 	var on: bool = sel == u.id
 	var edge := GOLD if on else (Color(0.75, 0.6, 0.3) if lv >= mx else EDGE)
 	var bg := Color(0.22, 0.17, 0.1) if on else (Color(0.15, 0.12, 0.07) if lv >= mx else Color(0.12, 0.1, 0.08))
@@ -270,6 +282,8 @@ func _pips(lv: int, mx: int) -> Control:
 	h.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	h.add_theme_constant_override("separation", 4)
 	var w := 26 if mx <= 6 else 18
+	if Fit.tall:
+		w = 20 if mx <= 6 else 14
 	for i in mx:
 		var r := ColorRect.new()
 		r.custom_minimum_size = Vector2(w, 10)

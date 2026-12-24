@@ -596,6 +596,7 @@ window.abyssNet = (function () {
 	// 칸 여러 개를 함께 띄울 수 있어요 (id 마다 하나: 대기실 채팅 · 방 이름 · 비밀번호 · 방 코드)
 	const els = {};
 	let cur = '', q = [];
+	const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
 	function rect() {
 		const c = document.getElementById('canvas');
 		return c ? c.getBoundingClientRect() : { left: 0, top: 0, width: innerWidth, height: innerHeight };
@@ -609,7 +610,10 @@ window.abyssNet = (function () {
 		el.setAttribute('enterkeyhint', 'send');
 		el.style.cssText = 'position:fixed;z-index:10000;display:none;box-sizing:border-box;margin:0;padding:0 8px;' +
 			'font:16px sans-serif;color:#f2ede4;background:rgba(13,11,15,.94);border:1px solid rgba(153,204,255,.85);border-radius:4px;outline:none';
-		el.addEventListener('focus', function () { cur = id; });
+		el.addEventListener('focus', function () {
+			cur = id;
+			if (el._kind === 'name') try { el.setSelectionRange(0, el.value.length); } catch (_) {}   // 이름 칸: 바로 새로 쓰게
+		});
 		el.addEventListener('keydown', function (e) {
 			e.stopPropagation();
 			if (e.isComposing || e.keyCode === 229) return;   // 한글 조합 중인 Enter 는 글자 확정용
@@ -645,6 +649,7 @@ window.abyssNet = (function () {
 		el.style.width = Math.max(48, fw * r.width) + 'px';   // 옆 글씨·버튼을 가리지 않게 칸 너비 그대로
 		el.style.height = H + 'px';
 		el.style.fontSize = Math.round(Math.max(12, Math.min(16, H * 0.62))) + 'px';   // 작은 화면에서는 글씨도 작게
+		if (IOS) el.style.fontSize = '16px';   // 아이폰은 16px 보다 작은 칸을 누르면 화면이 저절로 커져 버려요
 		el.style.padding = H < 30 ? '0 4px' : '0 8px';
 	}
 	window.abyssText = {

@@ -8,6 +8,7 @@ extends ColorRect
 ## - 운영자(아티팩트 주인): 보내기 (전체·이름·쿠폰) / 보낸 우편 · 받은 인원 · 회수
 ## 실제 주고받기는 Web 오토로드 → tools/artifact/abyss_boot.js (abyssNet.mail*)
 
+const Fit := preload("res://scripts/phone_fit.gd")   # 휴대폰 화면 맞춤 (창 키우기 · 세로 화면)
 const GOLD := Color(0.95, 0.76, 0.31)
 const DIM := Color(0.8, 0.75, 0.65)
 const OKC := Color(0.62, 0.9, 0.66)
@@ -63,8 +64,9 @@ func _ready() -> void:
 	sb.set_corner_radius_all(6)
 	sb.set_content_margin_all(20)
 	pc.add_theme_stylebox_override("panel", sb)
-	pc.custom_minimum_size = Vector2(720, 0)
+	Fit.msize(pc, Vector2(720, 0), Vector2(560, 0))
 	cc.add_child(pc)
+	Fit.win(cc, pc)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	pc.add_child(v)
@@ -93,7 +95,7 @@ func _ready() -> void:
 	if first < 0:
 		v.add_child(_lbl("먼저 싱글플레이에서 저장 슬롯을 하나 만들어 주세요.", 13, BAD, font_r))
 	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(680, 250)
+	Fit.msize(sc, Vector2(680, 250), Vector2(520, 420))
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	v.add_child(sc)
 	_list = VBoxContainer.new()
@@ -112,7 +114,9 @@ func _ready() -> void:
 	_code.max_length = 24
 	_code.custom_minimum_size = Vector2(200, Game.th(36))
 	_code.add_theme_font_override("font", font_r)
+	_code.text_submitted.connect(func(_t): _reg_code())
 	cr.add_child(_code)
+	Web.text_ev.connect(_on_web_text)
 	cr.add_child(_btn("코드 등록", _reg_code))
 	v.add_child(cr)
 	_admin = VBoxContainer.new()
@@ -136,7 +140,40 @@ func _ready() -> void:
 		Web.mail_init()
 
 
+## 웹판: 쿠폰 칸 자리에 브라우저 글칸을 띄워요 (휴대폰 자판이 올라오게)
+var _web_code := false
+func _process(_dt: float) -> void:
+	if not Web.text_ok() or not is_instance_valid(_code):
+		return
+	if _code.has_focus():
+		_code.release_focus()
+	Web.text_open("coupon", _code.get_global_rect(), get_viewport_rect().size, _code.placeholder_text, false, _code.text, "coupon", _code.max_length)
+	_web_code = true
+
+
+func _on_web_text(k: String, id: String, v: String) -> void:
+	if id != "coupon":
+		return
+	if k == "change" or k == "send":
+		_code.text = v.left(_code.max_length)
+	if k == "send":
+		_reg_code()
+	elif k == "esc":
+		queue_free()
+
+
+## 쿠폰 칸 비우기 (브라우저 글칸은 닫으면 비워지고, 다음 프레임에 빈 칸으로 다시 떠요)
+func _code_clear() -> void:
+	_code.text = ""
+	if _web_code:
+		Web.text_close("coupon")
+
+
 func _exit_tree() -> void:
+	if _web_code:
+		Web.text_close("coupon")
+	if Web.text_ev.is_connected(_on_web_text):
+		Web.text_ev.disconnect(_on_web_text)
 	for sg in [[Web.mail, _on_mail], [Web.mail_msg, _on_msg], [Web.claimed, _on_claimed]]:
 		if sg[0].is_connected(sg[1]):
 			sg[0].disconnect(sg[1])
@@ -259,6 +296,9 @@ func _claim(ids: Array) -> void:
 
 ## 쿠폰 코드: GitHub 쿠폰을 먼저 보고, 없으면 웹판(아티팩트) 쿠폰
 func _reg_code() -> void:
+	var wv = Web.text_get("coupon") if _web_code else null   # 치자마자 눌러도 빠지지 않게
+	if wv != null:
+		_code.text = str(wv).left(_code.max_length)
 	var t := _code.text.strip_edges()
 	if t == "":
 		return
@@ -299,7 +339,7 @@ func _on_claimed(got: Array) -> void:
 func _on_msg(ok: bool, t: String, sent: bool) -> void:
 	_say(ok, t)
 	if ok:
-		_code.text = ""
+		_code_clear()
 	if sent and _tt:
 		_tt.text = ""
 		_bd.text = ""

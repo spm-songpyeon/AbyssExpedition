@@ -3,6 +3,7 @@ extends ColorRect
 ## 설정 창: 화면 모드(창모드·전체화면·전체창모드) + 소리 (마스터·배경음악·효과음·몬스터 소리, 0~100). 메인 메뉴와 일시정지 창에서 열어요.
 ## 움직이면 바로 적용되고 user://settings.cfg 에 저장돼요 (Music.set_vol).
 
+const Fit := preload("res://scripts/phone_fit.gd")   # 휴대폰 화면 맞춤 (창 키우기 · 세로 화면)
 const GOLD := Color(0.95, 0.76, 0.31)
 const ROWS := [["master", "마스터 볼륨"], ["bgm", "배경음악"], ["sfx", "효과음"], ["mon", "몬스터 소리"]]
 
@@ -47,6 +48,7 @@ func _ready() -> void:
 	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(cc)
 	cc.add_child(pc)
+	Fit.win(cc, pc)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
 	pc.add_child(v)

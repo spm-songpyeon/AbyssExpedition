@@ -41,8 +41,9 @@ func _input(ev: InputEvent) -> void:
 		if not _dragging and _moved > DRAG_START:
 			_dragging = true
 		if _dragging:
-			_sc.scroll_vertical -= int(round(ev.relative.y))
-			_sc.scroll_horizontal -= int(round(ev.relative.x))
+			var k := _sc.get_global_transform().get_scale()   # 화면에 맞게 키운 창: 손가락과 같은 빠르기로
+			_sc.scroll_vertical -= int(round(ev.relative.y / k.y))
+			_sc.scroll_horizontal -= int(round(ev.relative.x / k.x))
 		return
 	# --- 손가락에서 바뀐 마우스 입력
 	if ev is InputEventMouseButton and ev.device == InputEvent.DEVICE_ID_EMULATION and ev.button_index == MOUSE_BUTTON_LEFT:

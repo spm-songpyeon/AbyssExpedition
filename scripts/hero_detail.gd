@@ -4,6 +4,7 @@ extends Control
 ## 왼쪽: 전신 일러스트 + 이름·역할·소개 · 오른쪽: 빌드 탭 · 패시브 · Q W E R (누르면 시연이 바뀜) · 스킬 시연
 ## 닫기: 오른쪽 위 X (또는 Esc)
 
+const Fit := preload("res://scripts/phone_fit.gd")   # 휴대폰 화면 맞춤 (창 키우기 · 세로 화면)
 const GOLD := Color(0.95, 0.76, 0.31)
 const KEYS := ["Q", "W", "E", "R"]
 
@@ -47,6 +48,11 @@ func _ready() -> void:
 	left.offset_bottom = -20
 	left.add_theme_constant_override("separation", 6)
 	add_child(left)
+	Fit.on(left, func(t: bool):   # 세로 화면: 그림은 위에, 빌드·스킬은 아래에
+		left.anchor_right = 1.0 if t else 0.0
+		left.anchor_bottom = 0.0 if t else 1.0
+		left.offset_right = -30.0 if t else 470.0
+		left.offset_bottom = 440.0 if t else -20.0)
 	var glow := Panel.new()   # 그림 뒤 은은한 빛
 	var gsb := StyleBoxFlat.new()
 	gsb.bg_color = Color(0.16, 0.12, 0.08, 0.55)
@@ -57,13 +63,14 @@ func _ready() -> void:
 	glow.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(glow)
 	move_child(glow, 1)
+	Fit.on(glow, func(t: bool): glow.visible = not t)
 	var art := TextureRect.new()
 	art.texture = DB.tex("res://art/portraits/%s.png" % hero)
 	art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	art.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	art.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	art.custom_minimum_size = Vector2(440, 520)
+	Fit.msize(art, Vector2(440, 520), Vector2(300, 260))
 	left.add_child(art)
 	left.add_child(_label(str(hd.name), 34, GOLD))
 	left.add_child(_label(str(hd.role), 16, Color(0.85, 0.8, 0.7)))
@@ -80,6 +87,15 @@ func _ready() -> void:
 	right.offset_bottom = -16
 	right.add_theme_constant_override("separation", 8)
 	add_child(right)
+	_right = right
+	Fit.on(right, func(t: bool):   # 세로 화면의 자리·크기는 _tall_fit
+		if not t:
+			right.scale = Vector2.ONE
+			right.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			right.offset_left = 500
+			right.offset_right = -30
+			right.offset_top = 22
+			right.offset_bottom = -16)
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation", 8)
 	right.add_child(tabs)
@@ -100,8 +116,7 @@ func _ready() -> void:
 	_rows = VBoxContainer.new()
 	_rows.add_theme_constant_override("separation", 4)
 	right.add_child(_rows)
-	var pvbox := HBoxContainer.new()
-	pvbox.add_theme_constant_override("separation", 12)
+	var pvbox := Fit.flip(12)
 	pvbox.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	right.add_child(pvbox)
 	_pv = SkillPreview.new()
@@ -152,7 +167,21 @@ func _ready() -> void:
 		_pick_build(str(bl[0].id))
 
 
+## 세로 화면: 빌드·스킬 칸을 그림 아래에 두고, 자리가 남는 만큼 글씨까지 키워요
+var _right: Control
+func _tall_fit() -> void:
+	var w := size.x - 60.0
+	var h := size.y - 456.0 - 16.0
+	var k := clampf(h / maxf(1.0, _right.get_combined_minimum_size().y), 0.8, 1.35)
+	_right.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	_right.position = Vector2(30, 456)
+	_right.size = Vector2(w, h) / k
+	_right.scale = Vector2(k, k)
+
+
 func _process(_dt: float) -> void:
+	if Fit.tall:
+		_tall_fit()
 	var gr := find_child("GoRow", true, false)
 	if gr and gr.visible != on_go.is_valid():
 		gr.visible = on_go.is_valid()

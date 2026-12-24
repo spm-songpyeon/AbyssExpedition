@@ -5,6 +5,7 @@ extends Node
 ## version.json 예: {"version": "0.0.5", "url": "구글 드라이브 링크", "note": "바뀐 점 한두 줄"}
 ## 새 판을 낼 때: project.godot 의 config/version 을 올려서 내보내고 → zip 올리고 → update 브랜치의 version.json 숫자를 올려요.
 
+const Fit := preload("res://scripts/phone_fit.gd")   # 휴대폰 화면 맞춤 (창 키우기 · 세로 화면)
 const URL := "https://raw.githubusercontent.com/spm-songpyeon/AbyssExpedition/update/version.json"
 const GOLD := Color(0.95, 0.76, 0.31)
 ## 새 패치 뒤 처음 켜면 패치노트 창(data/patch.json)을 열어요.
@@ -91,6 +92,7 @@ func _notice(txt: String) -> void:
 	cc.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	dim.add_child(cc)
 	cc.add_child(pc)
+	Fit.win(cc, pc)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 16)
 	pc.add_child(v)

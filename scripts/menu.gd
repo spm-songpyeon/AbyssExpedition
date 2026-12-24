@@ -8,6 +8,7 @@ const DIM := Color(0.8, 0.75, 0.65)
 const PANEL_BG := Color(0.07, 0.06, 0.05, 0.88)
 const EDGE := Color(0.55, 0.45, 0.3, 0.9)
 const PORT := 24680
+const Fit := preload("res://scripts/phone_fit.gd")   # 휴대폰 화면 맞춤 (창 키우기 · 세로 화면)
 const PatchWin = preload("res://scripts/patch_win.gd")
 const IdWin = preload("res://scripts/id_win.gd")
 
@@ -140,7 +141,16 @@ func _build_main() -> Control:
 	box.custom_minimum_size = Vector2(420, 0)
 	box.position = Vector2(-210, -250)
 	box.add_theme_constant_override("separation", 14)
-	root.add_child(box)
+	var hold := Control.new()
+	hold.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hold.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(hold)
+	hold.add_child(box)
+	if Game.touch:   # 휴대폰: 위쪽 원정대 이름 줄만 남기고 꽉 차게
+		hold.offset_top = 56
+		hold.offset_bottom = -30
+		Fit.center(box, Vector2(420, 0), Vector2(420, 0))
+		Fit.win(hold, box)
 	var who := HBoxContainer.new()   # 왼쪽 위: 지금 원정대
 	who.position = Vector2(24, 20)
 	who.add_theme_constant_override("separation", 10)
@@ -236,14 +246,13 @@ var _my_ready := false
 
 ## 방 만들기 / IP로 참가
 func _build_multi() -> Control:
-	var root := _panel_root(Vector2(860, 470), "멀티플레이")
+	var root := _panel_root(Vector2(860, 470), "멀티플레이", Vector2(540, 0))
 	var body: VBoxContainer = root.get_meta("body")
 	var cf := ConfigFile.new()
 	cf.load(Game.SETTINGS)
 	_nick_l = _label("", 16, Color.WHITE, false)   # 원정대 이름으로 참가해요 (슬롯 화면에서 바꿔요)
 	body.add_child(_nick_l)
-	var cols := HBoxContainer.new()
-	cols.add_theme_constant_override("separation", 16)
+	var cols := Fit.flip(16)
 	body.add_child(cols)
 	if Web.on:
 		_build_multi_web(cols)
@@ -251,8 +260,7 @@ func _build_multi() -> Control:
 		Net.use_ip = bool(cf.get_value("net", "use_ip", false))
 		_cols_code = cols
 		_build_multi_web(cols)
-		_cols_ip = HBoxContainer.new()
-		_cols_ip.add_theme_constant_override("separation", 16)
+		_cols_ip = Fit.flip(16)
 		body.add_child(_cols_ip)
 		_build_multi_ip(_cols_ip, cf)
 		_mode_btn = _small_btn("", _toggle_ip)
@@ -270,8 +278,8 @@ func _build_multi() -> Control:
 
 
 ## PC판: 방 코드 ↔ IP 직접 연결 바꾸기
-var _cols_code: HBoxContainer
-var _cols_ip: HBoxContainer
+var _cols_code: BoxContainer
+var _cols_ip: BoxContainer
 var _mode_btn: Button
 func _apply_mode() -> void:
 	if _cols_code == null:
@@ -301,12 +309,12 @@ var _lobby_sc: ScrollContainer
 var _rname: LineEdit   # 방 이름 (방장)
 var _rpw: LineEdit     # 비밀번호 (방장, 비우면 누구나)
 var _jpw: LineEdit     # 참가할 때 넣는 비밀번호
-func _build_multi_web(cols: HBoxContainer) -> void:
+func _build_multi_web(cols: BoxContainer) -> void:
 	var host := _card(330, 330)
 	cols.add_child(host)
 	var hv: VBoxContainer = host.get_meta("v")
 	hv.add_child(_label("방 만들기 (방장)", 20, GOLD, false))
-	hv.add_child(_label("방장의 화면이 몬스터를 움직여요.\n만든 방은 오른쪽 '열린 방'에 올라가요.", 14, DIM, false, font_r))
+	hv.add_child(_label("방장의 화면이 몬스터를 움직여요.\n만든 방은 '열린 방' 목록에 올라가요.", 14, DIM, false, font_r))
 	hv.add_child(_label("방 이름", 15, Color.WHITE, false))
 	_rname = _field(_default_room_name(), 300)
 	_rname.max_length = 20
@@ -373,7 +381,7 @@ func _on_lobby(list: Array) -> void:
 		var locked := bool(r.get("pw", false))
 		var rn := str(r.get("rn", "")).strip_edges()
 		if rn == "":
-			rn = "%s 님의 방" % str(r.get("n", "")).left(12)
+			rn = "%s 님의 방" % str(r.get("n", "")).left(16)
 		var lk := _label("잠김" if locked else "공개", 13, Color(1, 0.72, 0.4) if locked else Color(0.6, 0.85, 0.6), false)
 		lk.custom_minimum_size.x = 30
 		h.add_child(lk)
@@ -383,7 +391,7 @@ func _on_lobby(list: Array) -> void:
 		var t := _label(rn, 15, Color.WHITE, false)
 		t.clip_text = true
 		col.add_child(t)
-		var sub := _label("%s · 방장 %s · %d/%d명 · %s %s" % [str(r.get("code", "")), str(r.get("n", "")).left(12), int(r.get("c", 1)), Net.MAXP, str(DB.episodes[ep].n), str(DB.diff[df].n)], 12, DIM, false, font_r)
+		var sub := _label("%s · 방장 %s · %d/%d명 · %s %s" % [str(r.get("code", "")), str(r.get("n", "")).left(16), int(r.get("c", 1)), Net.MAXP, str(DB.episodes[ep].n), str(DB.diff[df].n)], 12, DIM, false, font_r)
 		sub.clip_text = true
 		col.add_child(sub)
 		h.add_child(col)
@@ -421,7 +429,7 @@ func _on_join_code(code: String, locked: bool) -> void:
 	_chat_lines = []
 
 
-func _build_multi_ip(cols: HBoxContainer, cf: ConfigFile) -> void:
+func _build_multi_ip(cols: BoxContainer, cf: ConfigFile) -> void:
 	# 왼쪽: 방 만들기
 	var host := _card(410, 250)
 	cols.add_child(host)
@@ -567,12 +575,11 @@ func _refresh_room() -> void:
 		c.queue_free()
 	var rn := str(Net.opts.get("rn", ""))
 	var addr := (("%s · 방 코드 %s" % [rn, Net.room_code]) if rn != "" else ("방 코드 %s" % Net.room_code)) if Net.by_code() else (("%s:%d" % [_local_ip(), Net.PORT]) if Net.is_host else ("%s:%s" % [_ip.text.strip_edges(), _port.text]))
-	var panel := _panel_root(Vector2(980, 590), "대기실 · %s" % addr)
+	var panel := _panel_root(Vector2(980, 590), "대기실 · %s" % addr, Vector2(540, 0))
 	remove_child(panel)
 	_room.add_child(panel)
 	var body: VBoxContainer = panel.get_meta("body")
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 16)
+	var row := Fit.flip(16)
 	body.add_child(row)
 	# 왼쪽: 원정대 4칸
 	var left := VBoxContainer.new()
@@ -712,6 +719,8 @@ func _process(_dt: float) -> void:
 		var e: LineEdit = fs[id]
 		var want_f: bool = is_instance_valid(e) and e.is_visible_in_tree() and not _covered()
 		if want_f:
+			if e.has_focus():   # 게임 속 칸이 입력을 붙잡고 있으면 브라우저 글칸에 글자가 안 들어가요
+				e.release_focus()
 			Web.text_open(id, e.get_global_rect(), get_viewport_rect().size, e.placeholder_text, false, e.text, str(e.get_meta("kind", "")), e.max_length if e.has_meta("kind") else 20)
 			_web_on[id] = true
 		elif _web_on.get(id, false):
@@ -732,7 +741,12 @@ func _web_fields() -> Dictionary:
 	var o := {"rname": _rname, "rpw": _rpw, "code": _code, "jpw": _jpw}
 	for k in ["idw_id", "idw_pw", "idw_pw2", "idw_rec"]:
 		o[k] = _idw._f.get(k) if _idw != null else null
+	o["tname"] = _name_le if is_instance_valid(_name_le) else null
 	return o
+
+
+var _name_le = null            # 원정대 이름 칸 (이름 창이 열려 있을 때)
+var _name_ok := Callable()     # 이름 창의 확인
 
 
 ## 패치노트·공지 같은 창이 위에 떠 있는지 (브라우저 글칸은 늘 맨 위에 그려져서, 그동안은 치워 둬요)
@@ -767,6 +781,8 @@ func _on_web_text(k: String, id: String, v: String) -> void:
 			_on_join_code(_code.text, false)   # 방 코드·비밀번호 칸에서 Enter 면 바로 참가
 		if k == "send" and id.begins_with("idw_"):
 			_idw._go()
+		if k == "send" and id == "tname":
+			_name_ok.call()
 	if id == "lobby" and k == "send" and v.strip_edges() != "":
 		Net.say(v)
 
@@ -863,7 +879,8 @@ func _player_slot(pl: Array) -> Control:
 
 
 # ------------------------------------------------------------------ 도우미
-func _panel_root(sz: Vector2, title: String) -> Control:
+## tall_sz: 휴대폰 세로 화면에서의 크기 (비우면 그대로)
+func _panel_root(sz: Vector2, title: String, tall_sz := Vector2.ZERO) -> Control:
 	var root := Control.new()
 	root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	add_child(root)
@@ -883,11 +900,21 @@ func _panel_root(sz: Vector2, title: String) -> Control:
 	p.offset_bottom = sz.y / 2
 	p.grow_horizontal = Control.GROW_DIRECTION_BOTH   # 내용이 정한 크기보다 커지면 위아래로 고르게 (아래로만 밀려 화면을 넘지 않게)
 	p.grow_vertical = Control.GROW_DIRECTION_BOTH
-	root.add_child(p)
+	var hold := Control.new()   # 휴대폰에서 창만 키우는 칸 (root 는 그대로라, 이 위에 뜨는 이름 창이 두 번 커지지 않아요)
+	hold.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hold.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(hold)
+	hold.add_child(p)
+	root.set_meta("panel", p)
+	if Game.touch:
+		Fit.center(p, sz, tall_sz if tall_sz != Vector2.ZERO else sz)
+		Fit.win(hold, p)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 12)
 	p.add_child(v)
 	v.add_child(_label(title, 26, GOLD, false))
+	if tall_sz != Vector2.ZERO:
+		Fit.wrap_tall(v.get_child(0))
 	root.set_meta("body", v)
 	return root
 
@@ -976,17 +1003,16 @@ func _local_ip() -> String:
 
 # ------------------------------------------------------------------ 싱글: 저장 슬롯 3칸
 var _slots: Control
-var _slot_row: HBoxContainer
+var _slot_row: BoxContainer
 var _slot_msg: Label
 var _slot_back: Button     # 슬롯을 고른 뒤에만 (처음엔 슬롯부터 골라야 해요)
 var _arm := ""          # 두 번 눌러야 하는 버튼 ("del0", "quit1" …)
 
 
 func _build_slots() -> Control:
-	var root := _panel_root(Vector2(1160, 520), "저장 슬롯")
+	var root := _panel_root(Vector2(1160, 520), "저장 슬롯", Vector2(600, 0))
 	var body: VBoxContainer = root.get_meta("body")
-	var hd := HBoxContainer.new()   # 제목 줄 오른쪽: 지금 아이디
-	hd.add_theme_constant_override("separation", 10)
+	var hd := Fit.row(10)   # 제목 줄 오른쪽: 지금 아이디
 	var tl := body.get_child(0) as Label
 	body.remove_child(tl)
 	tl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -1005,8 +1031,8 @@ func _build_slots() -> Control:
 		hd.add_child(x)
 	body.add_child(hd)
 	body.add_child(_label("슬롯마다 휘장·휘장 강화·원정 기록이 따로 저장돼요. 원정 중에는 마을·막에 들어갈 때마다 자동 저장돼요.", 14, DIM, false, font_r))
-	_slot_row = HBoxContainer.new()
-	_slot_row.add_theme_constant_override("separation", 14)
+	Fit.wrap_tall(body.get_child(-1))
+	_slot_row = Fit.flip(14)
 	body.add_child(_slot_row)
 	_slot_msg = _label("", 15, GOLD, false)
 	body.add_child(_slot_msg)
@@ -1041,6 +1067,7 @@ func _fill_slots() -> void:
 func _slot_card(i: int) -> Control:
 	var d = Meta.peek(i)
 	var p := _card(366, 360)
+	Fit.msize(p, Vector2(366, 360), Vector2(366, 0))   # 세로 화면: 아래로 쌓으니 빈 곳 없이 낮게
 	var v: VBoxContainer = p.get_meta("v")
 	if i == Meta.slot and d != null:
 		var sb: StyleBoxFlat = p.get_theme_stylebox("panel").duplicate()
@@ -1207,24 +1234,30 @@ func _name_dlg(i: int, is_new: bool) -> void:
 	var root := _panel_root(Vector2(520, 250), "슬롯 %d · %s" % [i + 1, "새 원정대" if is_new else "원정대 이름 바꾸기"])
 	remove_child(root)
 	_cdlg.add_child(root)
-	var psb: StyleBoxFlat = root.get_child(0).get_theme_stylebox("panel").duplicate()
+	var psb: StyleBoxFlat = root.get_meta("panel").get_theme_stylebox("panel").duplicate()
 	psb.bg_color = Color(0.09, 0.075, 0.06)
-	root.get_child(0).add_theme_stylebox_override("panel", psb)
+	root.get_meta("panel").add_theme_stylebox_override("panel", psb)
 	var body: VBoxContainer = root.get_meta("body")
-	body.add_child(_label("원정대장의 이름을 정해 주세요 (최대 %d자). 멀티플레이에서도 이 이름으로 보여요." % Meta.NAME_MAX, 14, DIM, false, font_r))
+	body.add_child(_label("원정대장의 이름을 정해 주세요 (한글 %d자, 영어 %d자까지). 멀티플레이에서도 이 이름으로 보여요." % [Meta.NAME_KO, Meta.NAME_MAX], 14, DIM, false, font_r))
 	body.get_child(-1).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var le := _field(Meta.slot_name(i) if not is_new else Meta.old_name(), 470)
 	le.max_length = Meta.NAME_MAX
+	le.set_meta("kind", "name")   # 웹판: 이 자리에 브라우저 글칸을 띄워요 (휴대폰 자판이 올라오게)
 	body.add_child(le)
+	_name_le = le
 	var msg := _label("", 14, Color(1, 0.6, 0.5), false, font_r)
 	body.add_child(msg)
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	body.add_child(row)
 	var ok := func(_t = ""):
+		_sync_web_fields()
 		var n := le.text.strip_edges()
 		if n == "":
 			msg.text = "이름을 적어 주세요"
+			return
+		if Meta.name_long(n):
+			msg.text = "이름이 너무 길어요 (한글 %d자, 영어 %d자까지)" % [Meta.NAME_KO, Meta.NAME_MAX]
 			return
 		_cdlg.queue_free()
 		_cdlg = null
@@ -1244,14 +1277,16 @@ func _name_dlg(i: int, is_new: bool) -> void:
 		else:
 			show_screen("main")
 	le.text_submitted.connect(ok)
+	_name_ok = ok
 	var go := _small_btn("시작하기" if is_new else "바꾸기", ok)
 	go.add_theme_color_override("font_color", GOLD)
 	row.add_child(go)
 	row.add_child(_small_btn("취소", func():
 		_cdlg.queue_free()
 		_cdlg = null))
-	le.grab_focus.call_deferred()
-	le.select_all.call_deferred()
+	if not Web.text_ok():   # 웹판은 브라우저 글칸을 눌러서 써요
+		le.grab_focus.call_deferred()
+		le.select_all.call_deferred()
 
 
 func _wide_btn(t: String, cb: Callable, main := false) -> Button:
@@ -1278,18 +1313,18 @@ func _code_dlg(i: int, out: bool) -> void:
 	dim.color = Color(0, 0, 0, 0.6)
 	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_cdlg.add_child(dim)
-	var root := _panel_root(Vector2(820, 400), "슬롯 %d · %s" % [i + 1, "저장 코드 복사" if out else "저장 코드 불러오기"])
+	var root := _panel_root(Vector2(820, 400), "슬롯 %d · %s" % [i + 1, "저장 코드 복사" if out else "저장 코드 불러오기"], Vector2(600, 0))
 	remove_child(root)
 	_cdlg.add_child(root)
-	var psb: StyleBoxFlat = root.get_child(0).get_theme_stylebox("panel").duplicate()
+	var psb: StyleBoxFlat = root.get_meta("panel").get_theme_stylebox("panel").duplicate()
 	psb.bg_color = Color(0.09, 0.075, 0.06)
-	root.get_child(0).add_theme_stylebox_override("panel", psb)
+	root.get_meta("panel").add_theme_stylebox_override("panel", psb)
 	var body: VBoxContainer = root.get_meta("body")
 	body.add_child(_label("이 코드를 복사해서 다른 곳(exe ↔ 웹판)의 저장 슬롯 화면에서 '저장 코드로 불러오기'에 붙여 넣으면 이 슬롯이 그대로 옮겨져요." if out
 		else "다른 곳에서 복사한 저장 코드를 아래 칸에 붙여 넣어 주세요. 불러오면 이 슬롯의 기록은 코드 내용으로 바뀌어요.", 14, DIM, false, font_r))
 	body.get_child(-1).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var te := TextEdit.new()
-	te.custom_minimum_size = Vector2(780, 170)
+	Fit.msize(te, Vector2(780, 170), Vector2(560, 200))
 	te.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
 	te.add_theme_font_size_override("font_size", 13)
 	te.add_theme_font_override("font", font_r)
@@ -1304,8 +1339,7 @@ func _code_dlg(i: int, out: bool) -> void:
 	body.add_child(te)
 	var msg := _label("", 15, GOLD, false)
 	body.add_child(msg)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 10)
+	var row := Fit.row(10)
 	body.add_child(row)
 	if out:
 		te.text = Meta.export_code(i)

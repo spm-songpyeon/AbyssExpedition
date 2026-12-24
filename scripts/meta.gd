@@ -315,7 +315,20 @@ func use_slot(i: int) -> void:
 
 
 ## 원정대 이름 (원정대장 이름): 슬롯마다 따로. 멀티에서도 이 이름으로 보여요
-const NAME_MAX := 12
+## 한글은 12자, 영어·숫자는 16자까지 (영어 글자는 폭이 좁아요)
+const NAME_MAX := 16
+const NAME_KO := 12
+
+
+## 이름이 너무 길면 true (한글 같은 넓은 글자를 넓이로 쳐서 12자)
+static func name_long(n: String) -> bool:
+	n = n.strip_edges()
+	var w := 0.0
+	for i in n.length():
+		w += 1.0 if n.unicode_at(i) > 0x2E7F or (n.unicode_at(i) >= 0x1100 and n.unicode_at(i) < 0x1200) else 0.75
+	return n.length() > NAME_MAX or w > NAME_KO
+
+
 func team_name() -> String:
 	var n := str(data.get("name", "")).strip_edges()
 	return n if n != "" else old_name()

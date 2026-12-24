@@ -10,7 +10,7 @@ const TC := {"정밀": Color(1, 0.72, 0.42), "마법": Color(0.62, 0.72, 1), "�
 var hero := ""                 # 지금 고른 영웅 (직업 전용 핵심 룬 표시용)
 var _shards: Label
 var _cshards: Label
-var _slots: HBoxContainer
+var _slots: Container
 
 
 func _init(f: Font, fr: Font, h := "") -> void:
@@ -23,13 +23,11 @@ func _init(f: Font, fr: Font, h := "") -> void:
 
 func _ready() -> void:
 	color = Color(0.02, 0.015, 0.03, 0.94)
-	set_anchors_preset(Control.PRESET_FULL_RECT)
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	var pc := PanelContainer.new()
 	pc.add_theme_stylebox_override("panel", _box(Color(0.08, 0.07, 0.09, 0.98), Color(0.45, 0.38, 0.6), 18))
-	pc.position = Vector2(50, 24)
-	pc.custom_minimum_size = Vector2(1180, 672)
-	add_child(pc)
+	_put(pc, Vector2(1180, 672))
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	pc.add_child(v)
@@ -38,21 +36,21 @@ func _ready() -> void:
 	top.add_theme_constant_override("separation", 14)
 	v.add_child(top)
 	top.add_child(_label("룬", 30, PURPLE, font))
-	var sub := _label("원정 성공 보상으로 얻은 룬을 끼워요 · 핵심 룬 1개 + 일반 룬 여러 개 · 언제든 바꿀 수 있어요", 14, DIM, font_r)
+	var sub_t := "원정 성공 보상으로 얻은 룬을 끼워요 · 핵심 룬 1개 + 일반 룬 여러 개 · 언제든 바꿀 수 있어요"
+	var sub := _label(sub_t, 14, DIM, font_r)
 	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(sub)
+	Fit.on(sub, func(t: bool): sub.text = "" if t else sub_t)
 	_shards = _chip(top, "res://art/runes/shard.png", Color(0.75, 0.85, 1))
 	_cshards = _chip(top, "res://art/runes/shard.png", Color(0.95, 0.7, 1), Color(1.3, 0.7, 1.4))
 	_cur = _chip(top, "res://art/icons/glyph/badge.png", GOLD)
 	top.add_child(_btn("✕ 닫기", close, Vector2(100, 40)))
 	# 장착 칸
-	_slots = HBoxContainer.new()
-	_slots.add_theme_constant_override("separation", 10)
+	_slots = Fit.row(10)
 	v.add_child(_slots)
 	# 가운데: 왼쪽 목록 / 오른쪽 자세히
-	var mid := HBoxContainer.new()
-	mid.add_theme_constant_override("separation", 16)
+	var mid := Fit.flip(16)
 	v.add_child(mid)
 	var left := VBoxContainer.new()
 	left.add_theme_constant_override("separation", 10)
@@ -61,7 +59,7 @@ func _ready() -> void:
 	_tabs.add_theme_constant_override("separation", 6)
 	left.add_child(_tabs)
 	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(740, 404)
+	Fit.msize(sc, Vector2(740, 404), Vector2(572, 460))
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	left.add_child(sc)
 	_grid = GridContainer.new()
@@ -71,12 +69,13 @@ func _ready() -> void:
 	sc.add_child(_grid)
 	var dp := PanelContainer.new()
 	dp.add_theme_stylebox_override("panel", _box(Color(0.11, 0.09, 0.12), Color(0.45, 0.38, 0.6), 18))
-	dp.custom_minimum_size = Vector2(380, 456)
+	Fit.msize(dp, Vector2(380, 456), Vector2(380, 420))
 	mid.add_child(dp)
 	_detail = VBoxContainer.new()
 	_detail.add_theme_constant_override("separation", 9)
 	dp.add_child(_detail)
 	var hint := _label("룬은 원정 성공 때 무작위로 얻어요 · 최대 레벨 룬은 파편으로 바뀌어요 · 룬 파편 %d개 → 일반 룬, 핵심 룬 파편 %d개 → 핵심 룬 · ESC 닫기" % [Meta.SHARD_COST, Meta.CSHARD_COST], 13, DIM, font_r)
+	Fit.wrap_tall(hint)
 	v.add_child(hint)
 	refresh()
 
@@ -217,7 +216,7 @@ func _rcard(r: Dictionary) -> Control:
 	var mx := Meta.r_max(id)
 	var b := Button.new()
 	b.focus_mode = Control.FOCUS_NONE
-	b.custom_minimum_size = Vector2(362, 72)
+	Fit.msize(b, Vector2(362, 72), Vector2(278, 72))
 	var on := sel == id
 	var eq := _is_on(id)
 	var bg := Color(0.2, 0.15, 0.24) if on else (Color(0.13, 0.11, 0.15) if lv > 0 else Color(0.08, 0.07, 0.08))

@@ -3,6 +3,7 @@ extends Control
 ## 캐릭터 창(C) · 스킬 창(K). 둘 다 맨 위에 빌드 패시브를 보여 줘요.
 ## 스킬 창은 지금 내 능력치로 계산한 실제 피해와, 고른 스킬의 미리보기를 보여 줘요.
 
+const Fit := preload("res://scripts/phone_fit.gd")   # 휴대폰 화면 맞춤 (창 키우기 · 세로 화면)
 var world: Node
 var font: Font
 var mode := ""
@@ -44,8 +45,9 @@ func setup(w: Node, f: Font) -> void:
 	cc.add_child(pc)
 	_box = VBoxContainer.new()
 	_box.add_theme_constant_override("separation", 8)
-	_box.custom_minimum_size = Vector2(860, 0)
+	Fit.msize(_box, Vector2(860, 0), Vector2(570, 0))
 	pc.add_child(_box)
+	Fit.win(cc, pc)
 
 
 func _unhandled_input(ev: InputEvent) -> void:
@@ -97,7 +99,7 @@ func _fill() -> void:
 	var b: Dictionary = p.bdef
 	var head := HBoxContainer.new()
 	_box.add_child(head)
-	var t := _rt("[b][font_size=22][color=#f2c14e]%s[/color][/font_size][/b]   %s · 빌드 %s  ·  Lv %d" % [{"char": "캐릭터", "skill": "스킬", "bag": "가방"}.get(mode, ""), DB.heroes[p.hero].name, b.get("n", "-"), p.lv], 14)
+	var t := _rt(("[b][font_size=22][color=#f2c14e]%s[/color][/font_size][/b]" + ("\n" if Fit.tall else "   ") + "%s · 빌드 %s  ·  Lv %d") % [{"char": "캐릭터", "skill": "스킬", "bag": "가방"}.get(mode, ""), DB.heroes[p.hero].name, b.get("n", "-"), p.lv], 14)
 	t.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(t)
 	for m in [["char", "캐릭터 (C)"], ["skill", "스킬 (K)"], ["bag", "가방 (I)"]]:
@@ -130,7 +132,7 @@ func _fill() -> void:
 ## 가방 (I): 가진 아이템 · 장화 · 증강 · 축복을 한눈에
 func _fill_bag(p: Player) -> void:
 	var sc := ScrollContainer.new()
-	sc.custom_minimum_size = Vector2(0, 520)
+	Fit.msize(sc, Vector2(0, 520), Vector2(0, 860))
 	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_box.add_child(sc)
 	var v := VBoxContainer.new()
@@ -141,7 +143,7 @@ func _fill_bag(p: Player) -> void:
 	# 아이템
 	v.add_child(_rt("[b][color=#f2c14e]아이템[/color][/b]  [color=#9c958a]%d / %d칸[/color]" % [Game.inv.size(), Game.inv_cap()], 16))
 	var g := GridContainer.new()
-	g.columns = 2
+	Fit.cols(g, 2, 1)
 	g.add_theme_constant_override("h_separation", 18)
 	g.add_theme_constant_override("v_separation", 6)
 	v.add_child(g)
@@ -240,7 +242,7 @@ func passive_text(p: Player, with_aug := true) -> String:
 
 func _fill_char(p: Player) -> void:
 	var g := GridContainer.new()
-	g.columns = 4
+	Fit.cols(g, 4, 2)
 	g.add_theme_constant_override("h_separation", 26)
 	g.add_theme_constant_override("v_separation", 4)
 	_box.add_child(g)
@@ -262,8 +264,7 @@ func _fill_char(p: Player) -> void:
 
 
 func _fill_skill(p: Player) -> void:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
+	var row := Fit.flip(14)
 	_box.add_child(row)
 	var left := VBoxContainer.new()
 	left.add_theme_constant_override("separation", 6)

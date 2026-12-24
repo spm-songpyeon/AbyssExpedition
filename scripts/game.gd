@@ -118,7 +118,10 @@ func _ready() -> void:
 	var nm := CanvasLayer.new()   # 멀티 렉 측정기 (멀티로 원정 중일 때만 보여요)
 	nm.set_script(load("res://scripts/net_meter.gd"))
 	add_child(nm)
-	var rot := CanvasLayer.new()   # 휴대폰을 세로로 들면 "가로로 돌려 주세요"
+	var pf := Node.new()   # 휴대폰: 창을 화면에 맞게 키우고, 세로로 들면 세로 화면으로
+	pf.set_script(load("res://scripts/phone_fit.gd"))
+	add_child(pf)
+	var rot := CanvasLayer.new()   # 휴대폰을 세로로 들면 "가로로 돌리면 더 넓어요" (잠깐만)
 	rot.layer = 300
 	rot.set_script(load("res://scripts/rotate_hint.gd"))
 	add_child(rot)

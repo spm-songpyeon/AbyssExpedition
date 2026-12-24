@@ -6,6 +6,7 @@ extends ColorRect
 ##         ch 바뀐 점: "글" · "+글"(신규 표시) · [이름, 옛 값, 새 값]  /  ab 스킬별 칸 [{i 스킬 그림, n 제목, ch}]
 ## (class_name 을 쓰면 PC판 뼈대가 바뀌어서 preload 로 불러요)
 
+const Fit := preload("res://scripts/phone_fit.gd")   # 휴대폰 화면 맞춤 (창 키우기 · 세로 화면)
 const GOLD := Color(0.95, 0.76, 0.31)
 const DIM := Color(0.72, 0.67, 0.58)
 const TXT := Color(0.9, 0.87, 0.8)
@@ -81,13 +82,17 @@ func _ready() -> void:
 	pc.add_theme_stylebox_override("panel", _box(BG, EDGE, 2, 4, 2))
 	pc.custom_minimum_size = win
 	cc.add_child(pc)
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 0)
+	if Game.touch:
+		Fit.on(pc, func(t: bool):
+			var vs := get_viewport_rect().size if is_inside_tree() else Vector2(Fit.TALL)
+			pc.custom_minimum_size = Vector2(690, maxf(1200.0, vs.y - 50.0)) if t else Vector2(clampf(vs.x - 80.0, 1120.0, 1400.0), 696))
+		Fit.win(cc, pc, 1.0)
+	var h := Fit.flip(0)
 	pc.add_child(h)
 	# 왼쪽: 패치 목록
 	var lp := PanelContainer.new()
 	lp.add_theme_stylebox_override("panel", _box(Color(0.05, 0.042, 0.038), EDGE, 0, 0, 16))
-	lp.custom_minimum_size = Vector2(212 * z, 0)
+	Fit.msize(lp, Vector2(212 * z, 0), Vector2(0, 330))
 	h.add_child(lp)
 	var lv := VBoxContainer.new()
 	lv.add_theme_constant_override("separation", 12)
@@ -111,6 +116,7 @@ func _ready() -> void:
 	# 오른쪽: 목차 + 본문
 	var rv := VBoxContainer.new()
 	rv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rv.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	rv.add_theme_constant_override("separation", 0)
 	h.add_child(rv)
 	var tp := PanelContainer.new()

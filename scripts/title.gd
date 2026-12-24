@@ -1,6 +1,7 @@
 extends Control
 ## 타이틀: 영웅·에피소드·난이도를 고르고 원정 시작
 
+const Fit := preload("res://scripts/phone_fit.gd")   # 휴대폰 화면 맞춤 (창 키우기 · 세로 화면)
 var font: Font
 var _hero := "glad"
 var _ep := 0
@@ -37,15 +38,27 @@ func _ready() -> void:
 	box.custom_minimum_size = Vector2(900, 0)
 	box.position = Vector2(-450, -300)
 	box.add_theme_constant_override("separation", 14)
-	add_child(box)
+	var hold := Control.new()
+	hold.set_anchors_preset(Control.PRESET_FULL_RECT)
+	hold.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(hold)
+	hold.add_child(box)
+	if Game.touch:   # 휴대폰: 위쪽 단추 줄만 남기고 꽉 차게
+		Fit.center(box, Vector2(900, 0), Vector2(560, 0))
+		Fit.on(hold, func(t: bool): hold.offset_top = 150.0 if t else 72.0)
+		Fit.win(hold, box)
 
 	var t := _label("심연의 원정대", 54, GOLD)
 	box.add_child(t)
+	t.visible = not Game.touch   # 휴대폰: 제목 자리까지 고르는 칸을 크게
 	box.add_child(_label("Godot 버전 · 시험판 %s" % ProjectSettings.get_setting("application/config/version", ""), 15, Color(0.8, 0.75, 0.65)))
 
+	box.get_child(-1).visible = not Game.touch
 	box.add_child(_label("영웅", 18, Color.WHITE))
 	var grid := GridContainer.new()
-	grid.columns = 5
+	Fit.cols(grid, 5, 3)
+	if Game.touch:
+		grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 10)
 	box.add_child(grid)
@@ -70,13 +83,14 @@ func _ready() -> void:
 		_hero_btns[h] = b
 	_info = Label.new()
 	_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_info.custom_minimum_size = Vector2(900, 48)
+	Fit.msize(_info, Vector2(900, 48), Vector2(560, 48))
 	_info.add_theme_color_override("font_color", Color(0.85, 0.82, 0.75))
 	box.add_child(_info)
 
 	box.add_child(_label("에피소드", 18, Color.WHITE))
-	var er := HBoxContainer.new()
-	er.add_theme_constant_override("separation", 8)
+	var er := Fit.row(8)
+	if er is FlowContainer:
+		er.alignment = FlowContainer.ALIGNMENT_CENTER
 	box.add_child(er)
 	for i in DB.episodes.size():
 		var b := _toggle(str(DB.episodes[i].n), _pick_ep.bind(i))
@@ -84,8 +98,9 @@ func _ready() -> void:
 		_ep_btns.append(b)
 
 	box.add_child(_label("난이도", 18, Color.WHITE))
-	var dr := HBoxContainer.new()
-	dr.add_theme_constant_override("separation", 8)
+	var dr := Fit.row(8)
+	if dr is FlowContainer:
+		dr.alignment = FlowContainer.ALIGNMENT_CENTER
 	box.add_child(dr)
 	for i in DB.diff.size():
 		var b := _toggle(str(DB.diff[i].n), _pick_diff.bind(i))
@@ -149,6 +164,13 @@ func _ready() -> void:
 	_spell_btn.pressed.connect(open_spells)
 	_spell_btn.visible = Player.SPELLS_ON   # 스펠을 뺐어요
 	add_child(_spell_btn)
+	if Game.touch:   # 휴대폰: 오른쪽 위에 (가로 = 나란히 한 줄, 세로 = 두 줄)
+		var bs := [_upg_btn, _rune_btn] + ([_spell_btn] if Player.SPELLS_ON else [])
+		for i in bs.size():
+			var b: Button = bs[i]
+			b.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+			b.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+			Fit.on(b, func(t: bool): b.position = Vector2(size.x - 244 - (0 if t else i * 234), 20 + (i * 54 if t else 0)))
 	var sl := _label("%s · 슬롯 %d" % [Meta.team_name(), Meta.slot + 1] if Meta.slot >= 0 else "", 14, Color(0.8, 0.75, 0.65))
 	sl.position = Vector2(24, 64)
 	add_child(sl)
