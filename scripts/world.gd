@@ -2817,8 +2817,6 @@ func _process(dt: float) -> void:
 		for s in _ig_spr:
 			var d: Vector2 = player.position - s.position
 			s.modulate.a = 0.45 if absf(d.x) < 100.0 and d.y < -40.0 and d.y > -170.0 else 1.0
-	if portal_pos != Vector2.INF and player.position.distance_to(portal_pos) < 40:
-		_use_portal()
 	if _want_smith and town_npc != Vector2.INF and player.position.distance_to(town_npc) < 90:
 		_want_smith = false
 		_smith_near = true
@@ -3238,6 +3236,8 @@ func _draw_labels() -> void:
 		var t := "마을로"
 		if portal_to == "act":
 			t = "북문 → " + str(DB.acts[Game.act].n)
+		if not Game.touch and player != null and player.position.distance_to(portal_pos) < 160:   # 저절로 들어가지 않아요. G 를 눌러야 해요
+			t += "  (G)"
 		_label(portal_pos + Vector2(0, -124), t, _portal_color().lightened(0.3))
 
 
