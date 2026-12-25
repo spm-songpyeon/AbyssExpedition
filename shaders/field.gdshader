@@ -19,7 +19,14 @@ uniform float obs = 0.0;             // 3막: 흑요석 벽돌 바닥 (가끔 �
 uniform float sand = 0.0;            // 4막: 부드러운 모래 비탈 벽 · 모래 언덕 윗면 · 노을(주황)↔보라 빛
 uniform float wallh = 64.0;          // 벽 앞면 높이(px). 크면 벽이 두꺼운 덩어리로 보여요
 uniform float ceil_dark = 0.0;       // 1 = 벽 너머(천장)를 벽에서 멀수록 어둡게
-uniform sampler2D cdist : filter_linear;   // 바닥·벽 앞면에서 떨어진 거리 (10 = 1칸 = 8px)
+// 크기가 같은 그림들을 위아래로 이어 붙인 한 장 (브라우저·휴대폰은 셰이더 하나가 그림을 16장까지만 쓸 수 있어요)
+//   aux: 0 = 벽 앞면에서 떨어진 거리 (10 = 8px) · 1 = 언덕 그늘 · 2 = 크레바스 / soft: 0 = 높이 (2px 눈금) · 1 = 밝기 (128 = 평지)
+uniform sampler2D aux : filter_linear, repeat_disable;
+uniform sampler2D soft : filter_linear, repeat_disable;
+float stk(sampler2D t, float n, float all, vec2 uv) {
+	float hh = float(textureSize(t, 0).y) / all;
+	return texture(t, vec2(uv.x, (n * hh + clamp(uv.y * hh, 0.5, hh - 0.5)) / (all * hh))).r;
+}
 uniform float ice = 0.0;             // 5막: 얼음 벽돌 벽 · 눈 덮인 윗면 · 조용한 바닥 · 크레바스
 // 보스방 바닥 (1막 보랏빛)
 uniform float has_bfl = 0.0;
@@ -39,10 +46,9 @@ uniform vec2 map_px;                 // 맵 크기 (게임 px)
 // 부드러운 언덕 (4막, scripts/hills.gd): 높이(2px 눈금)와 밝기(128 = 평지), 16px 칸
 uniform float has_soft = 0.0;
 uniform vec2 soft_px;
-uniform sampler2D soft_h : filter_linear, repeat_disable;
-uniform sampler2D soft_l : filter_linear, repeat_disable;
+float soft_h(vec2 uv) { return stk(soft, 0.0, 2.0, uv); }
+float soft_l(vec2 uv) { return stk(soft, 1.0, 2.0, uv); }
 
-uniform sampler2D lvl_s : filter_linear, repeat_disable;   // 언덕 그늘만 (부드럽게 읽어서 칸칸이 안 보이게)
 
 varying vec2 lp;
 
@@ -98,11 +104,10 @@ bool hole(int i, int j) {
 	return v > 0.3 && v < 0.75;
 }
 
-uniform sampler2D hmask : filter_linear;   // 5막: 구멍 칸 = 흰색 (부드럽게 읽어서 테두리를 매끈하게)
 float hv(vec2 p) {
 	float n = fvn(p.x, p.y, 34.0) - 0.5;                       // 테두리를 크게 구불거리게 (±8px)
-	vec2 uv = (p + vec2(n, -n * 0.8) * 16.0 - origin) / 8.0 / vec2(textureSize(hmask, 0));
-	return texture(hmask, uv).r + (fh(floor(p.x / 4.0), floor(p.y / 4.0)) - 0.5) * 0.3;
+	vec2 uv = (p + vec2(n, -n * 0.8) * 16.0 - origin) / map_px;
+	return stk(aux, 2.0, 3.0, uv) + (fh(floor(p.x / 4.0), floor(p.y / 4.0)) - 0.5) * 0.3;
 }
 bool vhole(vec2 p) { return hv(p) > 0.5; }
 
@@ -186,7 +191,7 @@ void fragment() {
 	}
 	if (isF) {
 		float y0 = y;
-		float hh = has_soft > 0.5 ? texture(soft_h, (fp + 1.0 - origin) / soft_px).r * 510.0 : 0.0;
+		float hh = has_soft > 0.5 ? soft_h((fp + 1.0 - origin) / soft_px) * 510.0 : 0.0;
 		if (hh > 1.0) y = floor((y + hh) / 2.0) * 2.0;     // 모래 무늬가 비탈을 따라 늘어나고 줄어들어요
 		float t = fvn(x, y, 46.0);
 		bool in_b = false;
@@ -260,7 +265,7 @@ void fragment() {
 		}
 		y = y0;
 		if (has_soft > 0.5) {   // 모래 능선: 몇 단계로 끊은 빛 + 비탈을 따라 흐르는 바람 결
-			float li = texture(soft_l, (fp + 1.0 - origin) / soft_px).r * 2.0;
+			float li = soft_l((fp + 1.0 - origin) / soft_px) * 2.0;
 			li = floor((li + (fvn(x, y, 18.0) - 0.5) * 0.05) * 14.0 + 0.5) / 14.0;
 			if (hh > 5.0) {
 				float hn2 = hh + (fvn(x, y, 60.0) - 0.5) * 16.0;
@@ -269,8 +274,8 @@ void fragment() {
 				c *= 1.0 + min(hh, 150.0) / 150.0 * 0.12;
 				vec2 q0 = fp + 1.0 - origin;
 				float h2 = hh * 2.0;
-				float cv = max(h2 - (texture(soft_h, (q0 + vec2(0.0, 13.0)) / soft_px).r + texture(soft_h, (q0 - vec2(0.0, 13.0)) / soft_px).r) * 510.0,
-					h2 - (texture(soft_h, (q0 + vec2(13.0, 0.0)) / soft_px).r + texture(soft_h, (q0 - vec2(13.0, 0.0)) / soft_px).r) * 510.0);
+				float cv = max(h2 - (soft_h((q0 + vec2(0.0, 13.0)) / soft_px) + soft_h((q0 - vec2(0.0, 13.0)) / soft_px)) * 510.0,
+					h2 - (soft_h((q0 + vec2(13.0, 0.0)) / soft_px) + soft_h((q0 - vec2(13.0, 0.0)) / soft_px)) * 510.0);
 				li += 0.24 * smoothstep(3.0, 14.0, cv);                                    // 능선 꼭대기에 걸린 빛
 			}
 			c *= mix(vec3(0.86, 0.84, 1.08), vec3(1.0), clamp(li, 0.0, 1.0));   // 그늘은 보랏빛으로
@@ -303,7 +308,7 @@ void fragment() {
 				if (lkp(vec2(x, y + 6.0)) == 2) c = mix(c, rim, 0.62);
 				else if (lkp(vec2(x, y + 12.0)) == 2) c = mix(c, rim, 0.25);
 				else if (lkp(vec2(x, y - 6.0)) == 4) c *= 0.8;
-				c *= 1.0 - texture(lvl_s, (fp + 1.0 - origin) / map_px).r;              // 더 높은 덩어리의 그늘
+				c *= 1.0 - stk(aux, 1.0, 3.0, (fp + 1.0 - origin) / map_px);              // 더 높은 덩어리의 그늘
 			} else if (k == 4) {   // 옆·뒤 가장자리 돌
 				vec3 cb = stone(x, y, 11.0);
 				c = mix(rim, face0, 0.35) * (0.82 + cb.y * 0.4) * (0.94 + min(fl, 5.0) * 0.05);
@@ -349,7 +354,7 @@ void fragment() {
 			} else if (k == 5) {   // 계단 옆 돌
 				c = mix(rim, face0, 0.2) * (0.9 + nz * 0.15);
 				if (mod(y, 12.0) < 2.0) c *= 0.6;
-			} else c *= 1.0 - texture(lvl_s, (fp + 1.0 - origin) / map_px).r;   // 아래 바닥 그늘 (field.gd _shade)
+			} else c *= 1.0 - stk(aux, 1.0, 3.0, (fp + 1.0 - origin) / map_px);   // 아래 바닥 그늘 (field.gd _shade)
 		}
 	} else if (isH && ice > 0.5) {
 		float u = 99.0;     // 위쪽 바닥까지 거리 → 떨어지는 면
@@ -478,8 +483,8 @@ void fragment() {
 			else if (e.r > 0.29) c *= 0.6;
 			if (ceil_dark > 0.0) {
 				// 벽 윗면 띠(두께) → 그 너머는 천장 그림자로 점점 어둡게
-				vec2 uv = (vec2(x, y) - origin) / 8.0 / vec2(textureSize(cdist, 0));
-				float dpx = texture(cdist, uv).r * 255.0 * 0.8;
+				vec2 uv = (vec2(x, y) - origin) / map_px;
+				float dpx = stk(aux, 0.0, 3.0, uv) * 255.0 * 0.8;
 				float dn = dpx + (fvn(x, y, 30.0) - 0.5) * 20.0;
 				float capw = 1.0 - smoothstep(30.0, 52.0, dn);          // 벽 윗면(덩어리 위) 넓은 밝은 면
 				c = mix(c, mix(c, rim, 0.42) * 1.08, capw);

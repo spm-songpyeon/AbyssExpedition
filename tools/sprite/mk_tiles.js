@@ -1,6 +1,6 @@
 // 맵 바닥·벽 그림 만들기 (1점 = 화면 2px). 모두 사방으로 이어지는 그림이에요
 //   node tools/sprite/mk_tiles.js cave   → art/field/cave/t_floor·t_dirt·t_face·t_top·t_web·t_fweb.png + art/field/t_noise.png
-// 그림을 바꾸고 싶으면 같은 크기의 PNG 로 덮어쓰면 돼요 (shaders/field2.gdshader 가 읽어요)
+// 게임(shaders/field2.gdshader)은 여섯 장을 모은 t_all.png 만 읽어요
 const path = require('path'), png = require('./png.js'), R = path.join(__dirname, '../../art/field/');
 const U = v => v >>> 0;
 const H = (x, y, s = 0) => { let h = U(Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s | 0, 974634777)); h = U(Math.imul(h ^ (h >>> 13), 1274126177)); return U(h ^ (h >>> 16)) / 4294967296; };
@@ -107,4 +107,13 @@ function make(k) {
   const W = 256; const px = Buffer.alloc(W * W * 4); for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4; px[i] = 255 * (N(x, y, W, W, 6, 6, 1) * 0.7 + N(x, y, W, W, 14, 14, 2) * 0.3); px[i + 1] = 255 * (N(x, y, W, W, 16, 16, 3) * 0.7 + N(x, y, W, W, 37, 37, 4) * 0.3); px[i + 2] = 255 * N(x, y, W, W, 48, 48, 5); px[i + 3] = 255 * N(x, y, W, W, 96, 96, 6); }
   png.write(R + 't_noise.png', { w: W, h: W, px });
 }
-for (const k of process.argv.slice(2)) { make(k); console.log('만듦', k); }
+// 여섯 장을 한 장으로 (t_all.png 1024): 브라우저·휴대폰은 셰이더 하나가 그림을 16장까지만 쓸 수 있어서, 게임은 이 한 장만 읽어요
+//   자리: 바닥 0,0 · 바닥 거미줄 512,0 · 흙 0,512 · 벽 윗면 256,512 · 바위벽 512,512 · 벽 거미줄 512,608
+function pack(k) {
+  const D = R + k + '/', o = { w: 1024, h: 1024, px: Buffer.alloc(1024 * 1024 * 4) };
+  for (const [n, X, Y] of [['t_floor', 0, 0], ['t_fweb', 512, 0], ['t_dirt', 0, 512], ['t_top', 256, 512], ['t_face', 512, 512], ['t_web', 512, 608]]) {
+    const m = png.read(D + n + '.png'); for (let y = 0; y < m.h; y++) m.px.copy(o.px, ((Y + y) * 1024 + X) * 4, y * m.w * 4, (y + 1) * m.w * 4);
+  }
+  png.write(D + 't_all.png', o);
+}
+for (const k of process.argv.slice(2)) { make(k); pack(k); console.log('만듦', k); }

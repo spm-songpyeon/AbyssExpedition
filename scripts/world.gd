@@ -493,13 +493,17 @@ func _build_field_floor() -> void:
 					g[k * 3 + 1] = field.hz[k]
 					g[k * 3 + 2] = field.hb[k]
 		lv = ImageTexture.create_from_image(Image.create_from_data(field.cw, field.ch, false, Image.FORMAT_RGB8, g))
-	var hm: ImageTexture = null
-	if field.decor == "ice":   # 크레바스만 흰색 → 셰이더가 부드럽게 읽어 테두리를 매끈하게
-		var h := PackedByteArray()
-		h.resize(d.size())
+	# 셰이더 하나가 쓸 수 있는 그림은 브라우저·휴대폰에서 16장까지예요 (엔진이 여러 장을 먼저 써요). 그래서 같은 크기 그림은 위아래로 이어 붙여 한 장으로 넘겨요
+	var none := PackedByteArray()
+	none.resize(d.size())
+	var a_cd: PackedByteArray = none if field.cd.is_empty() else field.cd   # 벽 앞면에서 떨어진 거리 → 벽 윗면 띠와 천장 그림자
+	var a_sg := none
+	var a_hm := none
+	var hm := field.decor == "ice"
+	if hm:   # 크레바스만 흰색 → 셰이더가 부드럽게 읽어 테두리를 매끈하게
+		a_hm = none.duplicate()
 		for k in field.hole_k:
-			h[k] = 255
-		hm = ImageTexture.create_from_image(Image.create_from_data(field.cw, field.ch, false, Image.FORMAT_R8, h))
+			a_hm[k] = 255
 	var mask := Image.create_from_data(field.cw, field.ch, false, Image.FORMAT_R8, d)
 	var spr := Sprite2D.new()
 	spr.texture = ImageTexture.create_from_image(mask)
@@ -510,8 +514,7 @@ func _build_field_floor() -> void:
 	var tiles: bool = field.decor in FIELD_TILES   # 새 타일 그림으로 그리는 막
 	mat.shader = load("res://shaders/field2.gdshader" if tiles else "res://shaders/field.gdshader")
 	if tiles:
-		for n in ["t_floor", "t_dirt", "t_face", "t_top", "t_web", "t_fweb"]:
-			mat.set_shader_parameter(n, load("res://art/field/%s/%s.png" % [field.decor, n]))
+		mat.set_shader_parameter("t_all", load("res://art/field/%s/t_all.png" % field.decor))
 		mat.set_shader_parameter("t_noise", load("res://art/field/t_noise.png"))
 	mat.set_shader_parameter("px", Vector2(field.cw, field.ch) * Field.FC)
 	var pm: Texture2D = spr.texture
@@ -524,8 +527,6 @@ func _build_field_floor() -> void:
 	mat.set_shader_parameter("map_px", Vector2(field.cw, field.ch) * Field.FC)
 	mat.set_shader_parameter("origin", dungeon.origin)
 	mat.set_shader_parameter("mask", spr.texture)
-	if hm:
-		mat.set_shader_parameter("hmask", hm)
 	if lv:
 		mat.set_shader_parameter("lvl", lv)
 		# 바닥 그늘만 따로: 같은 그림을 두 가지로 읽으면 서로 섞여서 새 그림으로 만들어요
@@ -543,16 +544,14 @@ func _build_field_floor() -> void:
 							for q in [k - 1, k + 1, k - field.cw, k + field.cw]:
 								if q >= 0 and q < sg.size() and field.hk[q] == Height.K_NONE:
 									sg[k] = maxi(sg[k], field.hb[q])
-		mat.set_shader_parameter("lvl_s", ImageTexture.create_from_image(Image.create_from_data(field.cw, field.ch, false, Image.FORMAT_R8, sg)))
+		a_sg = sg
 		mat.set_shader_parameter("has_lvl", 1.0)
 	if field.soft:   # 부드러운 언덕: 높이와 밝기
 		var hsz := Vector2i(field.cw / 2, field.ch / 2)
-		mat.set_shader_parameter("soft_h", ImageTexture.create_from_image(Image.create_from_data(hsz.x, hsz.y, false, Image.FORMAT_R8, field.hs)))
-		mat.set_shader_parameter("soft_l", ImageTexture.create_from_image(Image.create_from_data(hsz.x, hsz.y, false, Image.FORMAT_R8, field.hl)))
+		mat.set_shader_parameter("soft", ImageTexture.create_from_image(Image.create_from_data(hsz.x, hsz.y * 2, false, Image.FORMAT_R8, field.hs + field.hl)))
 		mat.set_shader_parameter("soft_px", Vector2(hsz) * Field.FC * 2.0)
 		mat.set_shader_parameter("has_soft", 1.0)
-	if not field.cd.is_empty():   # 벽 앞면에서 떨어진 거리 → 벽 윗면 띠와 천장 그림자
-		mat.set_shader_parameter("cdist", ImageTexture.create_from_image(Image.create_from_data(field.cw, field.ch, false, Image.FORMAT_R8, field.cd)))
+	mat.set_shader_parameter("aux", ImageTexture.create_from_image(Image.create_from_data(field.cw, field.ch * 3, false, Image.FORMAT_R8, a_cd + a_sg + a_hm)))
 	var skin: Dictionary = FIELD_SKIN.get(field.decor, {})
 	for k in skin:
 		var v = skin[k]

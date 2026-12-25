@@ -5,13 +5,15 @@ shader_type canvas_item;
 uniform vec2 origin;                 // 마스크 (0,0) 칸의 Field 좌표
 uniform vec2 px;                     // 맵 크기 (게임 px)
 uniform sampler2D pre : filter_linear, repeat_disable;
-uniform sampler2D cdist : filter_linear, repeat_disable;   // 벽 앞면에서 떨어진 거리 (10 = 8px)
-uniform sampler2D t_floor : filter_nearest, repeat_enable;
-uniform sampler2D t_dirt : filter_nearest, repeat_enable;
-uniform sampler2D t_face : filter_nearest, repeat_enable;
-uniform sampler2D t_top : filter_nearest, repeat_enable;
-uniform sampler2D t_web : filter_nearest, repeat_enable;
-uniform sampler2D t_fweb : filter_nearest, repeat_enable;
+// 크기가 같은 그림들을 위아래로 이어 붙인 한 장 (브라우저·휴대폰은 셰이더 하나가 그림을 16장까지만 쓸 수 있어요)
+//   aux: 0 = 벽 앞면에서 떨어진 거리 (10 = 8px) · 1 = 언덕 그늘 · 2 = 크레바스 / soft: 0 = 높이 (2px 눈금) · 1 = 밝기 (128 = 평지)
+uniform sampler2D aux : filter_linear, repeat_disable;
+uniform sampler2D soft : filter_linear, repeat_disable;
+float stk(sampler2D t, float n, float all, vec2 uv) {
+	float hh = float(textureSize(t, 0).y) / all;
+	return texture(t, vec2(uv.x, (n * hh + clamp(uv.y * hh, 0.5, hh - 0.5)) / (all * hh))).r;
+}
+uniform sampler2D t_all : filter_nearest, repeat_disable;   // 타일 여섯 장을 모은 그림 (mk_tiles.js pack)
 uniform sampler2D t_noise : filter_linear, repeat_enable;
 uniform vec3 rim; uniform vec3 moss;
 uniform vec3 spk; uniform vec3 bspk;
@@ -23,13 +25,10 @@ uniform float wallh = 112.0;
 uniform float dirt_at = 0.56;        // 흙이 덮이는 정도 (작을수록 흙이 많아요)
 uniform float has_lvl = 0.0;
 uniform sampler2D lvl : filter_nearest, repeat_disable;    // 높은 지형 (field.gdshader 와 같은 그림)
-uniform sampler2D lvl_s : filter_linear, repeat_disable;   // 언덕 그늘만 (부드럽게 읽어서 칸칸이 안 보이게)
 
 // 부드러운 언덕 (scripts/hills.gd): 높이(2px 눈금)와 밝기(128 = 평지), 16px 칸
 uniform float has_soft = 0.0;
 uniform vec2 soft_px;
-uniform sampler2D soft_h : filter_linear, repeat_disable;
-uniform sampler2D soft_l : filter_linear, repeat_disable;
 
 varying vec2 lp;
 
@@ -41,7 +40,15 @@ float fh(float x, float y) {
 	h = h ^ (h >> 16u);
 	return float(h) / 4294967296.0;
 }
-float sh(vec2 p) { return texture(soft_h, (p - origin) / soft_px).r * 510.0; }
+// 타일 한 점: q = 도트 자리 (끝없이 이어져요)
+vec4 tl(vec2 q, vec2 size, vec2 at) { return texelFetch(t_all, ivec2(mod(floor(q), size) + at), 0); }
+vec4 t_floor(vec2 q) { return tl(q, vec2(512.0), vec2(0.0)); }
+vec4 t_fweb(vec2 q) { return tl(q, vec2(512.0), vec2(512.0, 0.0)); }
+vec4 t_dirt(vec2 q) { return tl(q, vec2(256.0), vec2(0.0, 512.0)); }
+vec4 t_top(vec2 q) { return tl(q, vec2(256.0), vec2(256.0, 512.0)); }
+vec4 t_face(vec2 q) { return tl(q, vec2(512.0, 96.0), vec2(512.0, 512.0)); }
+vec4 t_web(vec2 q) { return tl(q, vec2(512.0, 56.0), vec2(512.0, 608.0)); }
+float sh(vec2 p) { return stk(soft, 0.0, 2.0, (p - origin) / soft_px) * 510.0; }
 ivec3 lt(vec2 p) { return ivec3(texture(lvl, (p - origin) / px).rgb * 255.0 + 0.5); }
 int lk(vec2 p) { return lt(p).r & 7; }
 bool up(int k) { return k == 1 || k == 4; }
@@ -52,9 +59,9 @@ vec3 ground(vec2 p, float near) {   // near = 벽에 가까운 정도 (흙이 �
 	vec4 b = texture(t_noise, d / 256.0);
 	float h = a.r * 0.62 + b.g * 0.26 + b.a * 0.12 + near * 0.16;
 	vec3 c;
-	if (h > dirt_at + 0.018) c = texture(t_dirt, d / 256.0).rgb;
+	if (h > dirt_at + 0.018) c = t_dirt(d).rgb;
 	else {
-		c = texture(t_floor, d / 512.0).rgb;
+		c = t_floor(d).rgb;
 		if (h > dirt_at) c *= 0.84;                               // 흙이 바위를 덮기 시작하는 테두리
 	}
 	float g = texture(t_noise, d / 256.0 * 0.23 + 0.57).r + (b.b - 0.5) * 0.22;
@@ -63,7 +70,7 @@ vec3 ground(vec2 p, float near) {   // near = 벽에 가까운 정도 (흙이 �
 		c = mix(c, moss / 255.0 * (l * 4.0), min(0.6, (g - 0.6) * 5.0) * (1.0 - smoothstep(0.2, 0.34, l) * 0.5));
 	}
 	c *= 0.92 + a.g * 0.18;
-	float wb = texture(t_fweb, d / 512.0 + vec2(0.31, 0.17)).a;     // 바닥에 깔린 거미줄: 벽 쪽일수록 많고 진하게
+	float wb = t_fweb(d + vec2(159.0, 87.0)).a;     // 바닥에 깔린 거미줄: 벽 쪽일수록 많고 진하게
 	float wn = texture(t_noise, d / 256.0 * 0.19 + 0.71).g + near * 0.3;
 	return mix(c, vec3(0.78, 0.77, 0.76), wb * smoothstep(0.44, 0.62, wn) * 0.62);
 }
@@ -94,7 +101,7 @@ void fragment() {
 			if (hh > 1.0) gp = floor((p + vec2(0.0, hh)) / 2.0) * 2.0 + 1.0;   // 땅 무늬가 비탈을 따라 늘어나고 줄어들어요
 			c = ground(gp, k == 0 ? e.a : 0.0);
 			if (has_soft > 0.5) {
-				float li = texture(soft_l, (p - origin) / soft_px).r * 2.0;
+				float li = stk(soft, 1.0, 2.0, (p - origin) / soft_px) * 2.0;
 				float jit = (nz.g - 0.5) * 0.10 + (nw.b - 0.5) * 0.06;
 				li = floor((li + jit) * 11.0 + 0.5) / 11.0;                    // 도트 그림처럼 몇 단계로 끊어서
 				if (hh > 6.0) {
@@ -131,11 +138,11 @@ void fragment() {
 				else if (!up(lk(w + vec2(-7.0, 0.0))) || !up(lk(w + vec2(0.0, -7.0)))) c = mix(c, rim / 255.0, 0.62);
 				else if (!up(lk(w + vec2(7.0, 0.0)))) c = mix(c, rim / 255.0, 0.3);
 				if (k == 1) c *= 1.0 - float(lc.b) / 255.0;            // 더 높은 덩어리의 그늘
-			} else if (has_lvl > 0.5) c *= 1.0 - texture(lvl_s, (p - origin) / px).r;
+			} else if (has_lvl > 0.5) c *= 1.0 - stk(aux, 1.0, 3.0, (p - origin) / px);
 		} else if (k == 2) {
 			// -------------------------------------------- 언덕 앞 절벽
 			float u = float(lc.b) * 8.0 + mod(w.y - origin.y, 8.0);
-			c = texture(t_face, vec2(d.x + 131.0, d.y) / vec2(512.0, 96.0)).rgb;
+			c = t_face(vec2(d.x + 131.0, d.y)).rgb;
 			c *= mix(1.12, 0.62, clamp(u / 150.0, 0.0, 1.0));
 			if (u < 7.0) c = max(c, vec3(0.2)) * 1.35;
 			else if (u < 11.0) c *= 0.6;
@@ -152,14 +159,14 @@ void fragment() {
 			float st = floor(py / 16.0);
 			float s = mod(py, 16.0);
 			float z = min(float(lc.g) * 2.0, 240.0) / 240.0;
-			c = texture(t_floor, vec2(d.x + st * 61.0, d.y) / 512.0).rgb * (1.02 + z * 0.3) * (0.94 + fh(st, 9.0) * 0.12);
+			c = t_floor(vec2(d.x + st * 61.0, d.y)).rgb * (1.02 + z * 0.3) * (0.94 + fh(st, 9.0) * 0.12);
 			if (s >= 12.0) c *= 0.44;                                  // 앞면
 			else if (s >= 9.0) c = max(c * 1.3, rim / 255.0 * 0.7);    // 앞턱에 닿는 빛
 			else if (s < 3.0) c *= 0.74;                               // 윗칸 그늘
 			if (lk(p + vec2(-7.0, 0.0)) != 3) c *= 0.7;                // 옆 돌 그늘
 		} else {
 			// -------------------------------------------- 계단 옆 돌
-			c = texture(t_face, vec2(d.x, d.y + 40.0) / vec2(512.0, 96.0)).rgb * 0.95;
+			c = t_face(vec2(d.x, d.y + 40.0)).rgb * 0.95;
 			if (lk(p + vec2(-3.0, 0.0)) != 5) c *= 1.12; else if (lk(p + vec2(3.0, 0.0)) != 5) c *= 0.55;
 		}
 	} else {
@@ -167,21 +174,21 @@ void fragment() {
 		float k = e.g * 160.0;
 		if (k <= wallh) {
 			float r = wallh - k;                                       // 0 = 벽 위쪽
-			c = texture(t_face, d / vec2(512.0, 96.0)).rgb;
+			c = t_face(d).rgb;
 			float kl = texture(pre, (p + wp - origin - vec2(10.0, 0.0)) / px).g; float kr = texture(pre, (p + wp - origin + vec2(10.0, 0.0)) / px).g;
 			c *= mix(1.1, 0.6, r / wallh) * (1.0 + clamp((kr - kl) * 1.6, -0.24, 0.2));   // 휘어진 면마다 빛이 달라요
 			float lip = 8.0 + nz.g * 9.0;
 			if (r < 2.5) c = rim / 255.0 * 1.12;
 			else if (r < lip) c = max(c * 1.35, rim / 255.0 * 0.62);
 			else if (r < lip + 4.0) c *= 0.5;
-			float wb = texture(t_web, vec2(d.x, clamp(r / 2.0, 0.5, 55.5)) / vec2(512.0, 56.0)).a;
+			float wb = t_web(vec2(d.x, clamp(r / 2.0, 0.5, 55.5))).a;
 			if (r > 3.0 && r < 111.0 && texture(t_noise, vec2(d.x / 256.0 * 0.2, 0.4)).r > 0.34) c = mix(c, vec3(0.8, 0.8, 0.78), wb * 0.7);
 			if (k < 6.0) c *= 0.55;
 			else if (k < 20.0) c *= 0.8;
 		} else {
 			// -------------------------------------------- 벽 윗면 → 멀수록 어둠
-			float dn = texture(cdist, (p - origin) / px).r * 204.0 + (nz.r - 0.5) * 16.0;
-			c = texture(t_top, d / 256.0).rgb;
+			float dn = stk(aux, 0.0, 3.0, (p - origin) / px) * 204.0 + (nz.r - 0.5) * 16.0;
+			c = t_top(d).rgb;
 			c = mix(c * 1.55, c * 0.9, smoothstep(6.0, 46.0, dn));
 			c *= 1.0 - 0.95 * smoothstep(30.0, 170.0, dn);
 			if (e.r > 0.37) c = rim / 255.0 * (e.r > 0.45 ? 0.92 : 0.7);   // 바닥과 닿는 가장자리
