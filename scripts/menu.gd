@@ -11,6 +11,8 @@ const PORT := 24680
 const Fit := preload("res://scripts/phone_fit.gd")   # 휴대폰 화면 맞춤 (창 키우기 · 세로 화면)
 const PatchWin = preload("res://scripts/patch_win.gd")
 const IdWin = preload("res://scripts/id_win.gd")
+const MainWin = preload("res://scripts/menu_main.gd")
+const Scene = preload("res://scripts/menu_scene.gd")
 
 var font: Font
 var font_r: Font
@@ -31,17 +33,8 @@ func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	Web.text_ev.connect(_on_web_text)
 	tree_exiting.connect(func(): Web.text_close(""))   # 브라우저 글칸 모두 닫기
-	var bg := TextureRect.new()
-	bg.texture = DB.tex("res://art/lobby_bg.jpg")
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	add_child(bg)
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.35)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
+	_scene = Scene.new()
+	add_child(_scene)
 	_main = _build_main()
 	_multi = _build_multi()
 	_room = _build_room()
@@ -82,8 +75,10 @@ func show_screen(n: String) -> void:
 	if n == "slots":
 		_arm = ""
 		_fill_slots()
+	_scene.refresh()   # 고른 슬롯의 영웅들이 모닥불 앞에
+	_scene.shade(0.0 if n == "main" else 0.55)
 	if n == "main":
-		_main_refresh()
+		_mainw.refresh()
 
 
 ## 아이디 저장: 서버와 맞춘 뒤 (다른 기기에서 한 것이 왔으면 화면도 다시)
@@ -126,7 +121,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 			show_screen("multi")
 		elif _multi.visible:
 			show_screen("main")
-		elif _main.visible:
+		elif _main.visible and not _mainw.esc():
 			show_screen("slots")
 	if ev is InputEventKey and ev.pressed and ev.keycode in [KEY_ENTER, KEY_KP_ENTER] and _slots.visible and _cdlg == null and Meta.slot >= 0 and Meta.peek(Meta.slot) != null:
 		show_screen("main")   # 슬롯 화면: Enter 로 최근 슬롯 시작
@@ -134,109 +129,14 @@ func _unhandled_input(ev: InputEvent) -> void:
 
 # ------------------------------------------------------------------ 메인
 func _build_main() -> Control:
-	var root := Control.new()
-	root.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(root)
-	var box := VBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_CENTER)
-	box.custom_minimum_size = Vector2(420, 0)
-	box.position = Vector2(-210, -250)
-	box.add_theme_constant_override("separation", 14)
-	var hold := Control.new()
-	hold.set_anchors_preset(Control.PRESET_FULL_RECT)
-	hold.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(hold)
-	hold.add_child(box)
-	if Game.touch:   # 휴대폰: 위쪽 원정대 이름 줄만 남기고 꽉 차게
-		hold.offset_top = 56
-		hold.offset_bottom = -30
-		Fit.center(box, Vector2(420, 0), Vector2(420, 0))
-		Fit.win(hold, box)
-	var who := HBoxContainer.new()   # 왼쪽 위: 지금 원정대
-	who.position = Vector2(24, 20)
-	who.add_theme_constant_override("separation", 10)
-	_who = _label("", 20, Color.WHITE, false)
-	who.add_child(_who)
-	var sw := _small_btn("슬롯 바꾸기", func(): show_screen("slots"))
-	sw.add_theme_font_size_override("font_size", 13)
-	who.add_child(sw)
-	root.add_child(who)
-	box.add_child(_label("심연의 원정대", 64, GOLD, true))
-	box.add_child(_label("쿼터뷰 픽셀 로그라이크", 16, DIM, true))
-	var gap := Control.new()
-	gap.custom_minimum_size = Vector2(0, 8)
-	box.add_child(gap)
-	var single := _big_btn("싱글플레이", "혼자 원정을 떠나요", func():
-		if Meta.has_run():   # 진행 중인 원정이 있으면 이어하기
-			Meta.resume()
-			get_tree().change_scene_to_file("res://scenes/world.tscn")
-		else:
-			get_tree().change_scene_to_file("res://scenes/title.tscn"))
-	_single_sub = single.get_child(0).get_child(1)
-	box.add_child(single)
-	var multi := _big_btn("멀티플레이", "방 코드로 친구와 함께 (최대 4명)", func(): show_screen("multi"))
-	_multi_sub = multi.get_child(0).get_child(1)
-	box.add_child(multi)
-	var low := HBoxContainer.new()   # 작은 버튼은 한 줄로 (조작은 설정 안에)
-	low.alignment = BoxContainer.ALIGNMENT_CENTER
-	low.add_theme_constant_override("separation", 8)
-	low.add_child(_small_btn("우편함", func(): MailWin.open(self)))   # PC판도: GitHub 우편·쿠폰
-	low.add_child(_small_btn("패치노트", func(): PatchWin.open(self)))
-	low.add_child(_small_btn("설정", func(): SoundWin.open(self)))
-	if not Web.on:   # 브라우저에서는 끌 수 없어요
-		var q := _small_btn("게임 종료", func(): Meta.acct.quit())
-		q.add_theme_color_override("font_color", Color(0.9, 0.6, 0.55))
-		low.add_child(q)
-	for b in low.get_children():
-		b.custom_minimum_size.x = 134 if Web.on else 99   # 큰 버튼과 너비 맞추기 (웹판 3개 · PC판 4개)
-	box.add_child(low)
-	var ver := _label("Godot 버전 · 시험판 %s" % ProjectSettings.get_setting("application/config/version", ""), 13, Color(0.7, 0.66, 0.6), false)
-	ver.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
-	ver.position = Vector2(-220, -34)
-	root.add_child(ver)
-	return root
+	_mainw = MainWin.new(self)
+	add_child(_mainw)
+	return _mainw
 
 
-func _big_btn(t: String, sub: String, cb: Callable, c := Color.WHITE) -> Button:
-	var b := Button.new()
-	b.custom_minimum_size = Vector2(420, 68 if sub != "" else 56)
-	b.focus_mode = Control.FOCUS_NONE
-	_style(b)
-	var v := VBoxContainer.new()
-	v.set_anchors_preset(Control.PRESET_FULL_RECT)
-	v.alignment = BoxContainer.ALIGNMENT_CENTER
-	v.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_theme_constant_override("separation", 0)
-	b.add_child(v)
-	var l := _label(t, 24, c, true)
-	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	v.add_child(l)
-	if sub != "":
-		var s := _label(sub, 13, DIM, true, font_r)
-		s.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		v.add_child(s)
-	b.pressed.connect(cb)
-	return b
-
-
-var _who: Label
-var _single_sub: Label
-var _multi_sub: Label
+var _mainw: Control   # 메인 화면 글자 메뉴 (scripts/menu_main.gd)
+var _scene: Control   # 뒤에 깔리는 모닥불 장면 (scripts/menu_scene.gd)
 var _back_b: Button   # 멀티 화면 맨 위 "하던 원정에 다시 들어가기" (다시 들어갈 곳이 있을 때만)
-## 메인 화면 위쪽: 지금 원정대 이름 · 슬롯 · 진행 중인 원정
-func _main_refresh() -> void:
-	_who.text = "%s  ·  슬롯 %d" % [Meta.team_name(), Meta.slot + 1]
-	var r = Meta.run
-	if r is Dictionary:
-		var where := "%d막 앞 마을" % (int(r.act) + 1) if r.get("in_town", false) else "%d막" % (int(r.act) + 1)
-		_single_sub.text = "진행 중인 원정 이어하기 · %s %s" % [DB.heroes[r.hero].name, where]
-		_single_sub.add_theme_color_override("font_color", Color(0.55, 0.85, 1))
-	else:
-		_single_sub.text = "혼자 원정을 떠나요"
-		_single_sub.add_theme_color_override("font_color", DIM)
-	var bk := _back_text()
-	_multi_sub.text = "하던 원정에 다시 들어갈 수 있어요 · " + bk if bk != "" else "방 코드로 친구와 함께 (최대 4명)"
-	_multi_sub.add_theme_color_override("font_color", Color(0.55, 0.85, 1) if bk != "" else DIM)
 
 
 # ------------------------------------------------------------------ 멀티: 방 만들기 / 참가

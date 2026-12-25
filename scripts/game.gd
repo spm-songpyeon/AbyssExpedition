@@ -733,9 +733,9 @@ func is_move_sk(i: int) -> bool:
 
 
 # ------------------------------------------------------------------ 보호막 (모든 보호막 공통)
-## 따로 적혀 있지 않은 보호막은 5초 동안 서서히 줄다가, 5초가 되면 남은 양이 사라져요.
-## 보호막마다 한 겹(layer = [남은 양, 초당 감소량, 남은 시간]). 맞으면 오래된 겹부터 깎여요.
-const SH_DUR := 5.0
+## 시간이 지나도 줄지 않고 그대로 있다가, 지속시간이 끝나면 한 번에 사라져요. 따로 적혀 있지 않으면 7초 (사용자 지정, 2026-12-25)
+## 보호막마다 한 겹(layer = [남은 양, 남은 시간]). 맞으면 먼저 끝나는 겹부터 깎여요.
+const SH_DUR := 7.0
 
 func shield_add(n: Node, v: float, dur: float = SH_DUR) -> void:
 	if v <= 0.0:
@@ -743,11 +743,11 @@ func shield_add(n: Node, v: float, dur: float = SH_DUR) -> void:
 	shield_tick(n, 0.0)
 	if n.get("mf") != null:   # 신화 수호기사의 칠흑갑옷: 보호막을 받으면
 		n.mf.on_shielded()
-	n.sh_layers.append([v, v / dur, dur])
+	n.sh_layers.append([v, dur])
 	n.shield += v
 
 
-## 매 틱: shield 값이 직접 늘었으면 5초짜리 새 겹, 줄었으면(맞음) 오래된 겹부터 깎고, 겹마다 서서히 감소
+## 매 틱: shield 값이 직접 늘었으면 7초짜리 새 겹, 줄었으면(맞음) 먼저 끝나는 겹부터 깎고, 시간이 다 된 겹은 지워요
 func shield_tick(n: Node, dt: float) -> void:
 	var L: Array = n.sh_layers
 	var sum := 0.0
@@ -755,9 +755,10 @@ func shield_tick(n: Node, dt: float) -> void:
 		sum += l[0]
 	if n.shield > sum + 0.01:
 		var v: float = n.shield - sum
-		L.append([v, v / SH_DUR, SH_DUR])
+		L.append([v, SH_DUR])
 	elif n.shield < sum - 0.01:
 		var cut: float = sum - n.shield
+		L.sort_custom(func(a, b): return a[1] < b[1])
 		for l in L:
 			var c := minf(l[0], cut)
 			l[0] -= c
@@ -767,9 +768,8 @@ func shield_tick(n: Node, dt: float) -> void:
 	var tot := 0.0
 	for i in range(L.size() - 1, -1, -1):
 		var l: Array = L[i]
-		l[2] -= dt
-		l[0] = maxf(0.0, l[0] - l[1] * dt)
-		if l[2] <= 0.0 or l[0] <= 0.01:
+		l[1] -= dt
+		if l[1] <= 0.0 or l[0] <= 0.01:
 			L.remove_at(i)
 		else:
 			tot += l[0]

@@ -203,10 +203,10 @@ func _header(p: Dictionary) -> void:
 	hold.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	c.add_child(hold)
 	var bg := TextureRect.new()
-	bg.texture = DB.tex("res://art/lobby_bg.jpg")
+	bg.texture = DB.tex("res://art/menu/camp.png")
 	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	bg.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	hold.add_child(bg)

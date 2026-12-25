@@ -47,8 +47,7 @@ const BASIC := {"glad/great": "swing_heavy", "glad/dual": "swing_light", "trk": 
 	"nec": "dark_bolt", "barb": "axe_chop", "gun": "pistol_shot", "pal": "blunt_smash", "bard": "lute_note", "ele": "magic_bolt"}
 ## 몬스터 무리: mon_<무리>_attack · mon_<무리>_death
 const MON := {
-	"spider": ["cspider", "spitter", "huntsp", "silksp", "quillsp", "fangsp", "boltsp", "venomsp", "shellsp", "cocoon", "babysp", "leadsp", "bombsp", "gwar"],
-	"goblin": ["gsham"],
+	"spider": ["cspider", "spitter", "huntsp", "silksp", "quillsp", "fangsp", "boltsp", "venomsp", "shellsp", "cocoon", "babysp", "leadsp", "bombsp", "gwar", "gsham"],
 	"skeleton": ["skel", "skarch", "dknight", "wraithsol", "skelxbow", "bonethr", "rskel", "rskarch", "gravegd"],
 	"caster": ["priest", "cultist", "sunpr", "cursr", "funpr", "glarepr", "oasisw", "sstormsh", "coldsh", "aurorah", "raisepr", "painpr", "fshaman", "hailcast", "blizsh", "lavacst", "phoenixd", "flamefan"],
 	"ghoul": ["mummy", "ghoul", "icecorp", "rdesert"],

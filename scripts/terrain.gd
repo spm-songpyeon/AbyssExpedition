@@ -51,6 +51,8 @@ func _build_zips() -> void:
 			var d := a.distance_to(b)
 			if d < 330.0 or d <= bd or dg.ter_of(a) != ti:
 				continue
+			if dg.near_ig(a, 130.0) or dg.near_ig(b, 160.0):
+				continue
 			if not _end_ok(b) or not dg.even(a, 34.0) or not Height.air_clear(dg, a, b) or dg._shut(a, b):
 				continue
 			if world.interacts.any(func(q): return q.pos.distance_to(a) < 130.0) or world.haz.any(func(q): return q.pos.distance_to(a) < 120.0):

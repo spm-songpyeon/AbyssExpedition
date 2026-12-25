@@ -64,50 +64,28 @@ func generate(seed_v: int, n_rooms: int = 9) -> void:
 var town_c := Vector2.ZERO
 
 
-const TOWN_BLOCKS := [
-	[1200, 612, 215, 120],    # 상점
-	[1300, 905, 205, 125],    # 파란 지붕 집
-	[470, 952, 170, 130],     # 빨간 지붕 집
-	[1375, 1110, 55, 55],     # 우물
-	[1225, 1262, 75, 60],     # 수레
-	[1350, 1228, 60, 50],     # 장작
-	[1100, 1280, 65, 60],     # 상자
-	[770, 600, 60, 50],       # 통
-	[900, 940, 42, 34],       # 화톳불
-	[1380, 1320, 16, 24], [420, 720, 16, 24], [1450, 1200, 16, 24],   # 마을 안 나무 줄기
-]
+## 마을: 걸을 수 있는 칸과 집·소품 자리는 data/town_map.json (tools/sprite/mk_town.js 가 바닥 그림과 함께 만들어요)
+var town: Dictionary = {}
 
 
 func make_town() -> void:
-	w = 38
-	h = 38
+	town = JSON.parse_string(FileAccess.get_file_as_string("res://data/town_map.json"))
+	w = int(town.n)
+	h = w
 	grid.resize(w * h)
-	grid.fill(0)
 	rooms.clear()
 	town_c = Vector2(w, h) * TILE * 0.5
-	var walk_r := 652.0 - 20.0
 	for y in h:
+		var row: String = town.grid[y]
 		for x in w:
-			var p := center_of(Vector2i(x, y))
-			var dx := (p.x - town_c.x) / walk_r
-			var dy := (p.y - town_c.y) / (walk_r * 0.92)
-			var inside := dx * dx + dy * dy <= 1.0
-			if absf(p.x - town_c.x) < 50 and p.y < town_c.y and p.y > town_c.y - 670:
-				inside = true   # 북문으로 나가는 길
-			if inside:
-				grid[y * w + x] = 1
-	# 대장간 건물 자리 (웹판 blocks: x 362~754, y 392~504)
-	var blocks: Array = [Rect2(town_pos(Vector2(362, 392)), Vector2(392, 112))]
-	# 건물·소품 자리 (웹판 좌표 [발밑 x, 발밑 y, 반폭, 깊이]) — tools/town_tiles.gd 배치와 같아요
-	for b in TOWN_BLOCKS:
-		blocks.append(Rect2(town_pos(Vector2(b[0] - b[2], b[1] - b[3])), Vector2(b[2] * 2, b[3])).grow(6))
-	for y in h:
-		for x in w:
-			for r in blocks:
-				if (r as Rect2).has_point(center_of(Vector2i(x, y))):
-					grid[y * w + x] = 0
+			grid[y * w + x] = 1 if row[x] == "1" else 0
 	rooms.append(Rect2i(cell_of(town_c) - Vector2i(3, 3), Vector2i(7, 7)))
 	_build_astar()
+
+
+## 마을 배치표의 자리 (이름으로)
+func town_at(k: String) -> Vector2:
+	return town_pos(Vector2(town[k][0], town[k][1]))
 
 
 ## 웹판 열린 필드로 만들기 (Field.generate 다음에 불러요)
@@ -181,7 +159,7 @@ func top_point(i: int, r := 26.0, near := Vector2.INF, nr := 0.0) -> Vector2:
 
 ## 둘레 r 안이 모두 같은 높이의 평평한 바닥인지 (상자·거미줄 등을 놓는 자리)
 func even(p: Vector2, r: float) -> bool:
-	if field == null or field.hz.is_empty():
+	if field == null or field.hz.is_empty() or field.soft:
 		return true
 	var z := ground(p)
 	for q in [0.0, 0.5, 1.0]:
@@ -222,7 +200,7 @@ func ledge(p: Vector2, dir: Vector2, r := 22.0) -> Vector2:
 func roomy(p: Vector2, r: float) -> bool:
 	if not walkable(p):
 		return false
-	var hi := field != null and not field.hz.is_empty()
+	var hi := field != null and not field.hz.is_empty() and not field.soft
 	var z := ground(p)
 	if hi and not kind_at(p) in [Height.K_NONE, Height.K_TOP]:
 		return false
@@ -284,6 +262,8 @@ func _build_ledges() -> void:
 	_led.clear()
 	for i in field.ters.size():
 		_led.append([])
+	if field.soft:   # 부드러운 언덕에는 뛰어내릴 턱이 없어요
+		return
 	var F := float(Field.FC)
 	for i in field.ters.size():
 		var t: Dictionary = field.ters[i]
@@ -431,6 +411,11 @@ func cell_of(p: Vector2) -> Vector2i:
 
 func center_of(c: Vector2i) -> Vector2:
 	return Vector2(c) * TILE + Vector2(TILE, TILE) * 0.5
+
+
+## 5막 얼음집 가까이인지 (소품·짚라인 기둥이 겹치지 않게)
+func near_ig(p: Vector2, d: float) -> bool:
+	return field != null and field.igloos.any(func(q): return fpos(q[0]).distance_to(p) < d)
 
 
 func walkable(p: Vector2) -> bool:

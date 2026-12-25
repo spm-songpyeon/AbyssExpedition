@@ -26,7 +26,7 @@ const K_CHEEK := 5    # 계단 옆 돌
 
 ## 이 맵에 높이가 있는지 (미리보기 연습장·마을·높이 없는 막은 없음)
 static func on(dg) -> bool:
-	return dg is Dungeon and dg.field != null and not dg.field.hz.is_empty()
+	return dg is Dungeon and dg.field != null and not dg.field.hz.is_empty() and not dg.field.soft   # 부드러운 언덕은 평지와 같은 규칙
 
 
 static func ground(dg, p: Vector2) -> float:

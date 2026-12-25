@@ -719,6 +719,7 @@ const RUN_KEYS := ["hero", "build", "diff", "ep", "act", "run_seed", "in_town", 
 func save_run() -> void:
 	if slot < 0 or Net.online or settled or Game.tut:
 		return
+	data["last"] = "%s/%s" % [Game.hero, Game.build]   # 마지막에 한 영웅 (메인화면 모닥불 앞자리)
 	run = pack_run()
 	_run_mine = true
 	save()
@@ -795,6 +796,7 @@ func settle(win: bool) -> Dictionary:
 	if slot >= 0:
 		data.badges = badges() + got
 		data.runs = int(data.runs) + 1
+		data["last"] = "%s/%s" % [Game.hero, Game.build]
 		if win:
 			data.wins = int(data.wins) + 1
 		data.best = maxi(int(data.best), Game.act)

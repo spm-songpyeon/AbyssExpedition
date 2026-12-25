@@ -1,6 +1,8 @@
 class_name EnemySprite
 extends Node2D
 ## 8방향 몬스터 시트 (art/enemies/*8.png: 가로로 8칸, 0 = 오른쪽부터 시계 방향)
+## 자세가 있는 몬스터는 세로로 여러 줄이에요: 줄 0 = 서 있기, enemy_sprites.json 의 pose = {자세 이름: 줄}, rows = [시작 y, 높이, 발 아래로 내려간 만큼]
+##   walk·walk2 걷기 · atk 평타 (준비부터) · leap 평타 (덮칠 때만) · mel = [준비 자세, 때리는 자세] · 나머지는 보스 기술 자세 (pose() 로 불러요)
 
 var kind := ""
 var face := 0.0
@@ -42,6 +44,9 @@ var _fl_a := 0.0            # 흰 번쩍임 진하기
 var _fl_gap := 0.0          # 다음 번쩍임까지 (1초에 3번을 넘지 않게)
 var _key := []              # 그림을 다시 그려야 하는지
 var _key0 := []
+var _pose: Dictionary = {}  # 자세 이름 → 줄
+var _pq: Array = []         # 지금 하는 기술 자세와 이어질 자세 [[줄, 남은 시간], …]
+var _npose := 0             # 멀티: 방장이 알려 준 자세 줄 (0 = 없음)
 static var _shadow: Texture2D
 static var _view := Rect2()
 static var _view_f := -1
@@ -71,6 +76,7 @@ func setup(k: String, def: Dictionary) -> void:
 	_cfg = DB.enemy_sprites.get(k, {})
 	if not _cfg.is_empty():
 		_tex = DB.tex(str(_cfg["src"]))
+		_pose = _cfg.get("pose", {})
 	_t = randf() * 6.0
 	_step = randf() * 6.0
 	ranged = float(def.get("rng", 0.0)) > 100.0
@@ -99,9 +105,61 @@ static func mat() -> ShaderMaterial:
 	return _mat
 
 
+## 기술 자세: n 을 t초, 이어서 n2 를 t2초 (그런 자세 그림이 없는 몬스터는 아무 일도 없어요)
+func pose(n: String, t: float, n2 := "", t2 := 0.0) -> void:
+	if not _pose.has(n):
+		return
+	_pq = [[int(_pose[n]), t]]
+	if _pose.has(n2):
+		_pq.append([int(_pose[n2]), t2])
+
+
+func pose_end() -> void:
+	_pq.clear()
+
+
+## 멀티로 보내는 지금 기술 자세 (0 = 없음)
+func pose_i() -> int:
+	return int(_pq[0][0]) if not _pq.is_empty() else 0
+
+
+func pose_net(i: int) -> void:
+	_npose = i
+
+
+## 줄 하나: [시작 y, 높이, 발 아래로 내려간 만큼]
+func _row(i: int) -> Array:
+	var rs: Array = _cfg.get("rows", [])
+	return rs[i] if i < rs.size() else [0, _tex.get_height(), 0]
+
+
+## 지금 그릴 [줄, 뒤집기]
+func _frame() -> Array:
+	if _pose.is_empty():
+		return [0, false]
+	var i := pose_i()
+	if i == 0:
+		i = _npose
+	if i > 0:
+		return [i, false]
+	var mel: Array = _cfg.get("mel", ["atk", "atk"] if _pose.has("atk") else ["", "leap"])
+	if _w > 0.0:
+		return [int(_pose.get(mel[0], 0)), false]
+	if _lunge < (0.3 if radius >= 30.0 else 0.2):
+		return [int(_pose.get(mel[1], 0)), false]
+	if _wk > 0.4 and _pose.has("walk"):
+		if _pose.has("walk2"):
+			return [int(_pose["walk" if int(_step / PI) % 2 == 0 else "walk2"]), false]
+		match int((_step + PI * 0.25) / (PI * 0.5)) % 4:   # 한 걸음 · 모으기 · 반대쪽 한 걸음 · 모으기
+			0: return [int(_pose["walk"]), false]
+			2: return [int(_pose["walk"]), true]
+	return [0, false]
+
+
 func top() -> float:
 	if _tex:
-		return _tex.get_height() * float(_cfg.get("sc", 1.0)) * big * 0.92 - radius * 0.55 - float(_cfg.get("dy", 0.0)) * big
+		var r0 := _row(0)
+		return (float(r0[1]) - float(r0[2])) * float(_cfg.get("sc", 1.0)) * big * 0.92 - radius * 0.55 - float(_cfg.get("dy", 0.0)) * big
 	return radius * 2.2
 
 
@@ -119,6 +177,10 @@ func _process(dt: float) -> void:
 	_fl_gap = maxf(0.0, _fl_gap - dt)
 	_fl_t = maxf(0.0, _fl_t - dt)
 	_stop = maxf(0.0, _stop - dt)
+	if not _pq.is_empty():
+		_pq[0][1] = float(_pq[0][1]) - dt
+		if float(_pq[0][1]) <= 0.0:
+			_pq.pop_front()
 	if attacking:
 		_w = minf(1.0, _w + dt / 0.26)
 	elif _w > 0.0:
@@ -137,7 +199,8 @@ func _process(dt: float) -> void:
 	_move_body(dt)
 	# 다시 그리기: 바뀐 것이 있을 때만
 	var d := _dir()
-	var k := [d, blink, snappedf(_fl_a, 0.05) if _fl_t > 0.0 else 0.0]
+	var fr := _frame()
+	var k := [d, fr[0], fr[1], blink, snappedf(_fl_a, 0.05) if _fl_t > 0.0 else 0.0]
 	if k != _key:
 		_key = k
 		_body.queue_redraw()
@@ -173,14 +236,16 @@ func _move_body(dt: float) -> void:
 	var sx := 1.0
 	var sy := 1.0
 	var heavy := clampf((radius - 16.0) / 34.0, 0.0, 1.0)   # 큰 몬스터일수록 묵직하게
+	var k0fr := _frame()
 	if not fixed:
 		_wk = move_toward(_wk, 1.0 if moving else 0.0, dt * 8.0)
 		if _wk > 0.0:   # 걷기: 한 걸음마다 통, 좌우로 기우뚱
 			_step += dt * lerpf(13.0, 7.0, heavy)
 			var h := absf(sin(_step))
-			o.y -= h * lerpf(3.2, 4.0, heavy) * _wk
-			rot += sin(_step) * lerpf(0.075, 0.035, heavy) * _wk
-			var land := maxf(0.0, 1.0 - h * 3.0) * _wk
+			var g := _wk * (0.4 if _pose.has("walk") else 1.0)   # 걷는 그림이 있으면 통통거림은 조금만
+			o.y -= h * lerpf(3.2, 4.0, heavy) * g
+			rot += sin(_step) * lerpf(0.075, 0.035, heavy) * g
+			var land := maxf(0.0, 1.0 - h * 3.0) * g
 			sx += land * 0.06
 			sy -= land * 0.07
 		if _wk < 1.0:   # 서 있기: 천천히 숨쉬기
@@ -189,11 +254,12 @@ func _move_body(dt: float) -> void:
 			sx -= br * 0.6
 		var dir := Vector2.from_angle(face)
 		var tilt := signf(dir.x) if absf(dir.x) > 0.3 else 0.0
-		if _w > 0.0:   # 공격 준비: 몸을 뒤로 당기고 움츠려요
+		if _w > 0.0:   # 공격 준비: 몸을 뒤로 당기고 움츠려요 (준비 자세 그림이 있으면 당기기만)
+			var g := 0.3 if int(k0fr[0]) > 0 else 1.0
 			o -= dir * lerpf(5.0, 9.0, heavy) * _w * Vector2(1, 0.7)
-			rot -= tilt * lerpf(0.14, 0.08, heavy) * _w
-			sx += 0.07 * _w
-			sy -= 0.09 * _w
+			rot -= tilt * lerpf(0.14, 0.08, heavy) * _w * g
+			sx += 0.07 * _w * g
+			sy -= 0.09 * _w * g
 		if _lunge < 0.24:   # 덮치기: 확 나갔다가 돌아와요 (원거리는 쏘고 뒤로 움찔)
 			var q := _lunge / 0.24
 			var f := q / 0.25 if q < 0.25 else 1.0 - (q - 0.25) / 0.75
@@ -202,7 +268,7 @@ func _move_body(dt: float) -> void:
 				rot -= tilt * 0.08 * f
 			else:
 				o += dir * lerpf(14.0, 22.0, heavy) * f * Vector2(1, 0.75)
-				rot += tilt * lerpf(0.2, 0.1, heavy) * f
+				rot += tilt * lerpf(0.2, 0.1, heavy) * f * (0.4 if int(k0fr[0]) > 0 else 1.0)
 				sx += 0.08 * f
 				sy -= 0.04 * f
 	if hurt > 0.0:   # 맞으면: 맞은 반대쪽으로 젖혀지고 떨려요 (모든 사람 화면에서)
@@ -296,10 +362,15 @@ func _draw_body() -> void:
 		return
 	var sc := float(_cfg.get("sc", 1.0)) * big
 	var fw := float(_tex.get_width()) / int(_cfg.get("n", 8))
-	var fh := float(_tex.get_height())
-	var src := Rect2(_dir() * fw, 0, fw, fh)
+	var fr := _frame()
+	var r := _row(int(fr[0]))
+	var fh := float(r[1])
+	var d := _dir()
+	var src := Rect2(d * fw, float(r[0]), fw, fh)
+	if fr[1]:   # 반대쪽 걸음: 거울 방향의 그림을 뒤집어요 (오른쪽 ↔ 왼쪽)
+		src = Rect2(((12 - d) % 8) * fw, float(r[0]), -fw, fh)
 	# dy: 다리를 넓게 벌린 큰 거미는 맨 앞발이 아니라 발 전체의 가운데가 그림자에 오게 내려 그려요
-	var dst := Rect2(-fw * sc / 2, -fh * sc + float(_cfg.get("dy", 0.0)) * big, fw * sc, fh * sc)
+	var dst := Rect2(-fw * sc / 2, (float(r[2]) - fh) * sc + float(_cfg.get("dy", 0.0)) * big, fw * sc, fh * sc)
 	if _cfg.has("glow"):
 		var g: Array = _cfg["glow"]
 		_body.draw_texture_rect_region(_tex, dst.grow(2), src, Color(g[0], g[1], g[2], float(g[3]) * 0.35))
@@ -312,7 +383,7 @@ func _draw_body() -> void:
 # ---------------------------------------------------------------- 쓰러지기
 static var _falls := 0
 const FALL_MAX := 24        # 한꺼번에 많이 죽어도 이만큼만 (렉 방지)
-const SPIDER := ["cspider", "spitter", "huntsp", "silksp", "quillsp", "fangsp", "boltsp", "venomsp", "shellsp", "babysp", "leadsp", "bombsp", "gwar", "grak", "silk"]
+const SPIDER := ["cspider", "spitter", "huntsp", "silksp", "quillsp", "fangsp", "boltsp", "venomsp", "shellsp", "babysp", "leadsp", "bombsp", "gwar", "gsham", "cocoon", "grak", "silk"]
 
 
 ## 죽을 때: 사람 모양은 옆으로 쓰러지고, 거미는 뒤집히고, 건물은 주저앉아요. 그리고 흐려져요
@@ -322,8 +393,9 @@ func fall(layer: Node) -> void:
 	var f := Fall.new()
 	f.tex = _tex
 	var fw := float(_tex.get_width()) / int(_cfg.get("n", 8))
-	f.src = Rect2(_dir() * fw, 0, fw, _tex.get_height())
-	f.sz = Vector2(fw, _tex.get_height()) * float(_cfg.get("sc", 1.0)) * big * scale
+	var r := _row(0)
+	f.src = Rect2(_dir() * fw, float(r[0]), fw, float(r[1]))
+	f.sz = Vector2(fw, float(r[1])) * float(_cfg.get("sc", 1.0)) * big * scale
 	f.side = _hs if _hs != 0.0 else (1.0 if cos(face) < 0.0 else -1.0)
 	f.kind = 2 if fixed else (1 if kind in SPIDER else 0)
 	f.big = radius >= 40.0

@@ -1486,6 +1486,7 @@ func _support_tick(dt: float) -> void:
 	if heal:
 		var h := minf(best.mhp - best.hp, float(cfg.amt) * m)
 		best.hp += h
+		sprite.pose("atk", 0.5)
 		FX.text_at(world.fx_layer, best.position + Vector2(0, -best.sprite.top() - 8), "+%s" % (("%.1f" % h) if h < 10 else str(int(h))), Color(0.49, 1, 0.6), 12)
 		FX.ring(world.fx_layer, best.position, best.radius + 10, Color(0.49, 1, 0.6), 0.5)
 	else:

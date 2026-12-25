@@ -141,6 +141,7 @@ func interrupt() -> bool:
 	dash_t = 0.0
 	whirl = 0.0
 	busy = 0.0
+	e.sprite.pose_end()
 	for z in _w().fx_layer.get_children():
 		if z is EZone and z.src == e and not z._fired and z.dur < 30.0:
 			z.queue_free()
@@ -168,6 +169,7 @@ func tick(dt: float, p: Node2D) -> bool:
 	# 움직임
 	if dash_t > 0:
 		dash_t -= dt
+		e.sprite.pose("dash", 0.12)
 		busy = maxf(0.0, busy - dt)
 		e.velocity = Vector2.from_angle(dash_a) * 1400.0
 		var nx: Vector2 = e.position + e.velocity * dt
@@ -232,21 +234,25 @@ func _patterns(p: Node2D, sp: float, enr: bool, half: bool) -> void:
 				_dash_line(p, 440.0, 0.9, 1.6, 1.25, "#ff4a3a")
 			if half:
 				spawn("gwar", 2, 60)
+				e.sprite.pose("raise", 1.2)
 				_log("세리카: \"동생들아, 나와라!\"", "#ff9aa0")
 		"silk":   # 거미 여왕: 독 웅덩이 · 거미줄 탄(둔화) · 새끼 거미
 			if t.a <= 0:
 				t.a = 6.0 * sp
+				e.sprite.pose("cast", 0.8)
 				var q := p.position
 				for j in 3 + (2 if enr else 0):
 					zone("circle", around(q, j, 60, 150), {"r": 85.0, "delay": 1.0, "dmg": e.dmg * 0.7, "dur": 3.0, "tick": 0.5, "tick_mul": 0.18, "col": Color.html("#8fe34a")})
 			if t.b <= 0:
 				t.b = 5.0 * sp
+				e.sprite.pose("cast", 0.6)
 				var a := _ang(p)
 				for j in range(-2, 3):
 					shoot(a + j * 0.22, 340, e.dmg * 0.55, 9, "#e6e0ff", 2.4, true)
 			if t.c <= 0:
 				t.c = 14.0 * sp
 				spawn("cspider", 4, 70)
+				e.sprite.pose("raise", 1.2)
 				_log("실케라가 새끼 거미를 불러냅니다!", "#d79bff")
 		"belmor":   # 타락한 기사단장: 칼날 폭풍 (돌면서 쫓아와요)
 			if t.a <= 0 and free:
@@ -261,12 +267,17 @@ func _patterns(p: Node2D, sp: float, enr: bool, half: bool) -> void:
 			if t.a <= 0 and free:
 				t.a = 8.5 * sp
 				busy = 2.4
+				e.sprite.pose("raise", 0.9, "slam", 1.4)
 				_rings([[0.0, 160.0, 0.9, 1.3], [160.0, 310.0, 1.5, 1.1], [310.0, 460.0, 2.1, 0.9]], "#8fc4ff")
 			if t.b <= 0:
 				t.b = 6.0 * sp
 				_blasts(p, 3, 100, 1.1, 0.0, 0.9, "#c9a27a", 180)
+				if busy <= 0:
+					e.sprite.pose("raise", 0.8)
 			if half:
 				spawn("dknight", 3, 120)
+				if busy <= 0:
+					e.sprite.pose("raise", 1.2)
 				_log("볼드런: \"기사들이여, 일어나라!\"", "#9fd0ff")
 		"ignar":   # 화염 군주: 세 겹 화염 · 운석
 			if t.a <= 0 and free:
@@ -387,6 +398,7 @@ func _patterns(p: Node2D, sp: float, enr: bool, half: bool) -> void:
 func _dash_line(p: Node2D, ln: float, dl: float, dm: float, bz: float, c: String) -> void:
 	var a := _ang(p)
 	busy = bz
+	e.sprite.pose("crouch", dl)
 	var go := func(_z):
 		dash_t = 0.32
 		dash_a = a

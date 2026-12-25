@@ -181,6 +181,8 @@ var _b6 := 0
 var fd := PackedByteArray()      # 바닥 = 255 · 벽 = 0 · 5막 크레바스 = 128
 var cd := PackedByteArray()      # 벽 앞면에서 떨어진 거리 (천장 그림자). 안 쓰는 막은 비어 있어요
 var hole_k := PackedInt32Array() # 5막 크레바스 칸
+var igloos: Array = []           # 5막 얼음집 [가운데(월드 px), 무너진 것인지]
+var ig_k := PackedInt32Array()   # 얼음집이 선 칸: 못 지나가지만 바닥으로 그려요
 const CEILS := ["cave", "castle", "ice", "desert"]   # 천장 그림자가 있는 막 (world.FIELD_SKIN 의 ceil_dark)
 const CEIL_N := 14               # 벽 앞면 높이 (칸) = wallh 112 / FC 8
 
@@ -1099,6 +1101,10 @@ func _st_build(t0: int, b: int) -> bool:
 func _build6() -> void:
 	_mask_shop()
 	await _mask_terraces()
+	if decor == "ice" and not tut:
+		await load("res://scripts/hills.gd").new(self).igloos()
+	if not soft and not ters.is_empty():
+		await load("res://scripts/hills.gd").new(self).trim()
 	_pk = 2
 
 
@@ -1131,6 +1137,11 @@ const TS := 6                # 48px 칸 하나 = 마스크 6칸. 이 칸에 딱 
 const HU := 2.0              # hz 한 눈금 = 2px (바이트 하나로 10층까지)
 var hb := PackedByteArray()  # 그림용: 절벽 = 위에서 몇 번째 줄 · 바닥 = 그늘 진하기 (0~255)
 var hid := PackedByteArray() # 위 바닥 칸이 몇 번째 덩어리(ters)인지 + 1
+# 부드러운 언덕 (1막·4막, scripts/hills.gd): 어디로든 걸어 오르는 비탈. 걷기·시야·공격은 평지와 같아요
+const SOFT := ["cave", "desert"]
+var soft := false
+var hl := PackedByteArray()  # 16px 칸 밝기 (128 = 평지)
+var hs := PackedByteArray()  # 16px 칸 높이 (2px 눈금)
 
 
 ## 언덕을 세울 방 고르기: 일반 방만. 동굴(1막)은 방이 좁아서 고른 방의 바위 구멍을 비워요 (다른 막은 구멍·용암을 그대로 두고 빈자리에)
@@ -1157,6 +1168,18 @@ var _bad := {}   # 절벽 지대로 안 되는 자리 (다시 안 해 봐요)
 
 func _mask_terraces() -> void:
 	ters.clear()
+	soft = decor in SOFT and not tut
+	if soft:
+		hz.resize(cw * ch)
+		hk.resize(cw * ch)
+		hb.resize(cw * ch)
+		hid.resize(cw * ch)
+		hl.resize((cw / 2) * (ch / 2))
+		hl.fill(128)
+		hs.resize((cw / 2) * (ch / 2))
+		var H = load("res://scripts/hills.gd").new(self)
+		await H.call(decor)
+		return
 	_no_fit.clear()
 	_bad.clear()
 	var rng := RandomNumberGenerator.new()
@@ -1175,7 +1198,14 @@ func _mask_terraces() -> void:
 		for lv in range(want, 0, -1):
 			if await _put_cliff(rs, lv, rng, hills):
 				break
-	for want in TER_WANT:
+	var shp: String = {"hell": "dia", "ice": "round"}.get(decor, "")   # 3막은 마름모, 5막은 둥근 단, 2막은 건물 터
+	if shp != "":
+		var H = load("res://scripts/hills.gd").new(self)
+		for want in [[3, 2], [3, 1], [2, 2], [2, 1], [1, 1], [1, 0]]:
+			for lv in range(want[0], 0, -1):
+				if await H.put(shp, rs, lv, want[1], rng, hills):
+					break
+	for want in (TER_WANT + [[2, 2], [1, 2]] if shp == "" else []):
 		for lv in range(want[0], 0, -1):
 			await _rest()
 			if _put_hill(rs, lv, rng, hills, want[1]):
@@ -1252,12 +1282,15 @@ func _hill_plan(lv: int, rng: RandomNumberGenerator, size: int) -> Array:
 	var left := lv
 	while left > 0:
 		var d := 1
-		if left >= 2 and rng.randf() < 0.45:
+		if left >= 2 and rng.randf() < (0.2 if decor == "castle" else 0.45):   # 2막은 한 층씩 계단처럼 쌓인 건물
 			d = rng.randi_range(2, mini(left, 4))
 		steps.append(d)
 		left -= d
 	# 맨 위 덩어리부터 크기를 정하고, 아래 덩어리는 그 둘레에 걸을 자리를 더해요
 	var w: int = [rng.randi_range(5, 6), rng.randi_range(7, 8), rng.randi_range(9, 12)][size]
+	var old := decor == "castle"
+	if old and size == 2:
+		w += 1
 	var h: int = [3, 4, rng.randi_range(5, 7)][size]
 	var slim := size == 0
 	var out: Array = [{"x": 0, "y": 0, "w": w, "h": h, "dz": steps[steps.size() - 1]}]
@@ -1286,8 +1319,11 @@ func _hill_plan(lv: int, rng: RandomNumberGenerator, size: int) -> Array:
 		b["top"] = base
 		# 계단: 넓으면 두 개
 		var sw := 2 if b.w < 8 else 3
-		if b.w >= 9:
-			var s2 := 2 if b.w < 12 else 3
+		if old and b.w >= 7 and (b.w < 10 or rng.randf() < 0.5):   # 2막: 가운데 넓은 돌계단
+			var s3: int = clampi(b.w / 2, 3, 6)
+			b["st"] = [[(b.w - s3) / 2, s3]]
+		elif b.w >= 9:
+			var s2 := 2 if b.w < 12 or old else 3
 			b["st"] = [[1, s2], [b.w - 1 - s2, s2]]
 		else:
 			b["st"] = [[rng.randi_range(1, b.w - sw - 1), sw]]
@@ -1327,6 +1363,8 @@ func _put_hill(rs: Array, lv: int, rng: RandomNumberGenerator, hills: Array, siz
 		for i in plan.size():
 			plan[i].base += base
 			plan[i].top += base
+			if decor == "castle":
+				plan[i]["up"] = Rect2i(plan[i + 1].x - plan[i].x, plan[i + 1].y - plan[i].y, plan[i + 1].w, plan[i + 1].h + int(plan[i + 1].dz) + 1) if i + 1 < plan.size() else Rect2i()
 			_carve_block(s[1], s[2], plan[i], cut, rng, hills.size() if hill < 0 else hill, int(rs[s[0]].room))
 		if hill < 0:
 			hills.append(lv)
@@ -1365,12 +1403,21 @@ func _carve_block(hx: int, hy: int, b: Dictionary, cut: int, rng: RandomNumberGe
 	# 한 층짜리는 반쯤 한 귀퉁이를 잘라 네모 티를 없애요
 	var cw2 := rng.randi_range(1, 2)
 	var st: Array = b.st
-	if cut < 4 and h > 3 and w > 5:
+	if decor == "castle":
+		_ruin().ruin(top, Vector2i(tx, ty), w, h, st, b.up, rng)
+	elif cut < 4 and h > 3 and w > 5:
 		var col0 := 0 if cut % 2 == 0 else w - cw2
 		if cut < 2 or not st.any(func(q): return q[0] - 1 < col0 + cw2 and q[0] + q[1] + 1 > col0):   # 계단이 있는 쪽은 안 잘라요
 			for p in cw2:
 				top.erase(Vector2i(tx + col0 + p, ty + (0 if cut < 2 else h - 1)))
 	_carve_mass(top, {}, st.map(func(q): return [tx + int(q[0]), int(q[1]), ty + h]), b, hill, room)
+
+
+var _rn: RefCounted = null
+func _ruin() -> RefCounted:
+	if _rn == null:
+		_rn = load("res://scripts/hills.gd").new(self)
+	return _rn
 
 
 ## 솟은 땅 하나 새기기. top = 위 칸들(48px), extra = 벽 틈의 작은 칸들(8px), st = 계단 [시작 칸, 폭, 절벽이 시작하는 줄]
@@ -1616,6 +1663,21 @@ func _try_cliff(m: Dictionary, tx: int, w: int, fy: int, lv: int, jag: int, rng:
 				return false
 			extra[q] = true
 			ef.append(q)
+	if decor != "castle":
+		for i in w - 1:
+			var d := front[i + 1] - front[i]
+			if d == 0 or not top.has(Vector2i(tx + i, front[i])) or not top.has(Vector2i(tx + i + 1, front[i + 1])):
+				continue
+			var n := absi(d) * TS      # 튀어나온 쪽 옆에 붙는 세모
+			var x0 := tx + i if d > 0 else tx + i + 1
+			var yb := (mini(front[i], front[i + 1]) + 1) * TS
+			if st.any(func(s): return x0 >= int(s[0]) - 1 and x0 <= int(s[0]) + int(s[1])):
+				continue
+			for j in n:
+				for k in mini(TS, n - j):
+					var c := Vector2i((x0 + 1) * TS - 1 - k if d > 0 else x0 * TS + k, yb + j)
+					if at(c.x, c.y) == 1:
+						extra[c] = true
 	var keep: Array = [a.duplicate(), hk.duplicate(), hz.duplicate(), hb.duplicate(), hid.duplicate()]
 	_carve_mass(top, extra, st, {"base": 0, "top": lv, "dz": lv}, hills.size(), int(m.room))
 	var t2: Dictionary = ters[-1]
@@ -1862,10 +1924,12 @@ func _st_floor(t0: int, b: int) -> bool:
 		for t in ters:   # 높은 단: 절벽·가장자리도 바닥으로 두고 (키 큰 벽이 안 그려지게) 그 위에 셰이더가 절벽·계단을 그려요
 			if int(t.base) != 0:
 				continue
-			for j in range(maxi(0, t.j0 * TS - 4), mini(ch, (t.j0 + t.h + t.z) * TS + 24)):
-				for i in range(maxi(0, t.i0 * TS - 6), mini(cw, (t.i0 + t.w) * TS + 24)):
+			for j in range(maxi(0, t.j0 * TS - 30), mini(ch, (t.j0 + t.h + t.z) * TS + 30)):   # 마름모·둥근 단은 꼭짓점이 네모 밖으로 나와요
+				for i in range(maxi(0, t.i0 * TS - 30), mini(cw, (t.i0 + t.w) * TS + 30)):
 					if hk[j * cw + i] != 0:
 						m[j * cw + i] = 1
+		for k in ig_k:
+			m[k] = 1
 		hole_k = _holes_of(m) if decor == "ice" else PackedInt32Array()
 		for k in hole_k:
 			m[k] = 1

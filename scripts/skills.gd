@@ -6,8 +6,8 @@ const Height = preload("res://scripts/height.gd")   # class_name 을 쓰면 PC�
 ## 숫자(재사용·마나·피해 공식)는 data/builds.json, 움직임은 여기. 스킬은 id 로 찾아요.
 ## 설계: docs/build-design.md
 
-## 성직자 은하의 마력: 파티 전체 마나 회복 = 성직자 최대 마나 × PRI_MP + 주문력 × PRI_MP_AP (사용자 지정, 2026-12-24)
-const PRI_MP := 0.002
+## 성직자 은하의 마력: 파티 전체 마나 회복 = 성직자 최대 마나 × PRI_MP + 주문력 × PRI_MP_AP (사용자 지정: 0.2% → 2%, 2026-12-25)
+const PRI_MP := 0.02
 const PRI_MP_AP := 0.2
 ## 강령술사 소환수 체력 = 강령술사 최대 체력 × 이 값 (밴시는 무적)
 const SKEL_HP := 0.35          # 해골 궁수 체력 = 30 + 강령술사 최대 체력 × 0.35
@@ -1725,7 +1725,7 @@ func _pal_core() -> void:
 	if p.hero != "pal" or cv <= 0.0:
 		return
 	var mx: float = float(p.stats.hp)
-	p.shield = minf(mx * 0.5, p.shield + mx * cv)
+	p.shield = maxf(p.shield, minf(mx * 0.5, p.shield + mx * cv))   # 이미 50%가 넘으면 깎지 않아요
 	FX.ring(w.fx_layer, p.position, 26, Color(1, 0.88, 0.54), 0.4)
 
 

@@ -21,17 +21,7 @@ const GOLD := Color(0.95, 0.76, 0.31)
 func _ready() -> void:
 	font = load("res://fonts/Pretendard-Bold.otf")
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	var bg := TextureRect.new()
-	bg.texture = DB.tex("res://art/lobby_bg.jpg")
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	bg.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-	bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	add_child(bg)
-	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.45)
-	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(dim)
+	add_child(preload("res://scripts/menu_scene.gd").new(0.5, false))   # 뒤에는 메인화면과 같은 돌바닥을 어둡게
 
 	var box := VBoxContainer.new()
 	box.set_anchors_preset(Control.PRESET_CENTER)

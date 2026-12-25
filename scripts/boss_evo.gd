@@ -222,6 +222,7 @@ func _grak(p: Node2D, cd: float, free: bool, now_awk: bool) -> void:
 				if _gone() or e.stun > 0:
 					return
 				var a := b._ang(p)
+				e.sprite.pose("crouch", 0.55)
 				b.zone("line", e.position, {"a": a, "len": 440.0, "w": 80.0, "delay": 0.55, "dmg": e.dmg * 1.3, "col": Color.html("#ff2a2a"),
 					"on_fire": func(_z):
 						b.dash_t = 0.3
@@ -230,6 +231,7 @@ func _grak(p: Node2D, cd: float, free: bool, now_awk: bool) -> void:
 	if now_awk:
 		for j in 4:
 			_spawn("gwar", e.position + Vector2(randf_range(-80, 80), randf_range(-80, 80)))
+		e.sprite.pose("raise", 1.4)
 		e.atk_spd *= 1.3
 		for o in w().enemies():
 			if not o.dead and o != e and o.position.distance_to(e.position) < 600:
@@ -242,6 +244,7 @@ func _grak(p: Node2D, cd: float, free: bool, now_awk: bool) -> void:
 func _silk(p: Node2D, cd: float, now_awk: bool) -> void:
 	if td <= 0:   # 거미줄 감옥: 원 안에 있으면 1.5초 속박
 		td = 12.0 * cd
+		e.sprite.pose("raise", 1.6)
 		var c := p.position
 		b.zone("circle", c, {"r": 150.0, "delay": 2.0, "dmg": e.dmg * 0.3, "stun_t": 1.5, "col": Color.html("#e6e0ff"),
 			"on_fire": func(_z): FX.ring(w().fx_layer, c, 150, Color.html("#f0eaff"), 0.4)})
@@ -250,6 +253,7 @@ func _silk(p: Node2D, cd: float, now_awk: bool) -> void:
 		for j in 4:
 			var a := j * PI / 2.0 + randf_range(-0.4, 0.4)
 			_spawn("segg", e.position + Vector2.from_angle(a) * 300.0)
+		e.sprite.pose("raise", 1.6)
 		w().log_msg("실케라가 알을 낳았습니다! 8초 안에 깨지 않으면 부화합니다", Color.html("#d79bff"))
 
 
@@ -274,6 +278,7 @@ func _vold(p: Node2D, dt: float, cd: float, now_awk: bool) -> void:
 	if td <= 0 and b.busy <= 0 and fort <= 0:   # 대검 내려치기: 긴 띠 + 3초 둔화 자국
 		td = 9.0 * cd
 		b.busy = 1.2
+		e.sprite.pose("raise", 0.9, "slam", 0.45)
 		var a := b._ang(p)
 		b.zone("line", e.position, {"a": a, "len": 520.0, "w": 90.0, "delay": 0.9, "dmg": e.dmg * 1.4, "col": Color.html("#9fd0ff"),
 			"on_fire": func(z):
@@ -285,6 +290,7 @@ func _vold(p: Node2D, dt: float, cd: float, now_awk: bool) -> void:
 	if now_awk:
 		fort = 6.0
 		b.busy = 6.0
+		e.sprite.pose_end()   # 대검을 바닥에 꽂고 선 그림 = 서 있기
 		_fr = 0.0
 		w().log_msg("볼드런이 대검을 꽂고 버팁니다! 투석이 쏟아집니다", Color.html("#9fd0ff"))
 	if fort > 0:

@@ -1,56 +1,247 @@
 {
  "silk": {
   "src": "res://art/enemies/silk8.png",
-  "sc": 1.25,
+  "sc": 0.66,
   "glow": [
    0.9019607843137255,
    0.5882352941176471,
    1,
    0.95
-  ]
+  ],
+  "dy": 20,
+  "pose": {
+   "walk": 1,
+   "stab": 2,
+   "cast": 3,
+   "raise": 4
+  },
+  "rows": [
+   [
+    0,
+    336,
+    0
+   ],
+   [
+    336,
+    346,
+    10
+   ],
+   [
+    682,
+    389,
+    3
+   ],
+   [
+    1071,
+    347,
+    2
+   ],
+   [
+    1418,
+    370,
+    3
+   ]
+  ],
+  "mel": [
+   "stab",
+   "stab"
+  ],
+  "shw": 0.3
  },
  "vold": {
   "src": "res://art/enemies/vold8.png",
   "sc": 0.72,
-  "shw": 0.42,
+  "shw": 0.13,
   "shy": 0.05,
   "glow": [
    0.55,
    0.8,
    1,
    0.8
+  ],
+  "pose": {
+   "walk": 1,
+   "walk2": 2,
+   "raise": 3,
+   "slam": 4
+  },
+  "rows": [
+   [
+    0,
+    286,
+    0
+   ],
+   [
+    286,
+    292,
+    6
+   ],
+   [
+    578,
+    288,
+    8
+   ],
+   [
+    866,
+    458,
+    5
+   ],
+   [
+    1324,
+    315,
+    42
+   ]
+  ],
+  "mel": [
+   "raise",
+   "slam"
   ]
  },
  "cspider": {
   "src": "res://art/enemies/cspider8.png",
-  "sc": 0.42,
-  "shw": 0.44,
-  "shy": 0.14
+  "sc": 0.36,
+  "shw": 0.32,
+  "shy": 0.14,
+  "pose": {
+   "atk": 1
+  },
+  "rows": [
+   [
+    0,
+    152,
+    0
+   ],
+   [
+    152,
+    185,
+    2
+   ]
+  ]
  },
  "spitter": {
   "src": "res://art/enemies/spitter8.png",
   "sc": 0.42,
-  "shw": 0.44,
-  "shy": 0.14
+  "shw": 0.29,
+  "shy": 0.14,
+  "pose": {
+   "walk": 1,
+   "atk": 2
+  },
+  "rows": [
+   [
+    0,
+    156,
+    0
+   ],
+   [
+    156,
+    170,
+    6
+   ],
+   [
+    326,
+    171,
+    1
+   ]
+  ]
  },
  "gwar": {
   "src": "res://art/enemies/gwar8.png",
   "sc": 0.4,
-  "shw": 0.36,
-  "shy": 0.05
+  "shw": 0.29,
+  "shy": 0.05,
+  "pose": {
+   "walk": 1,
+   "leap": 2
+  },
+  "rows": [
+   [
+    0,
+    156,
+    0
+   ],
+   [
+    156,
+    166,
+    7
+   ],
+   [
+    322,
+    186,
+    1
+   ]
+  ]
  },
  "gsham": {
   "src": "res://art/enemies/gsham8.png",
-  "sc": 0.52,
-  "shw": 0.28,
-  "shy": 0.05
+  "sc": 0.42,
+  "shw": 0.33,
+  "shy": 0.05,
+  "pose": {
+   "walk": 1,
+   "atk": 2
+  },
+  "rows": [
+   [
+    0,
+    176,
+    0
+   ],
+   [
+    176,
+    177,
+    5
+   ],
+   [
+    353,
+    206,
+    1
+   ]
+  ]
  },
  "grak": {
   "src": "res://art/enemies/grak8.png",
-  "sc": 0.57,
+  "sc": 0.59,
   "dy": 22,
-  "shw": 0.4,
-  "shy": 0.05
+  "shw": 0.21,
+  "shy": 0.05,
+  "pose": {
+   "walk": 1,
+   "crouch": 2,
+   "dash": 3,
+   "raise": 4
+  },
+  "rows": [
+   [
+    0,
+    296,
+    0
+   ],
+   [
+    296,
+    306,
+    10
+   ],
+   [
+    602,
+    293,
+    12
+   ],
+   [
+    895,
+    325,
+    24
+   ],
+   [
+    1220,
+    337,
+    11
+   ]
+  ],
+  "mel": [
+   "crouch",
+   "dash"
+  ]
  },
  "nest": {
   "src": "res://art/enemies/nest1.png",
@@ -304,51 +495,217 @@
  },
  "huntsp": {
   "src": "res://art/enemies/huntsp8.png",
-  "sc": 0.34,
-  "shw": 0.34,
-  "shy": 0.06
+  "sc": 0.36,
+  "shw": 0.32,
+  "shy": 0.06,
+  "pose": {
+   "atk": 1
+  },
+  "rows": [
+   [
+    0,
+    152,
+    0
+   ],
+   [
+    152,
+    185,
+    2
+   ]
+  ]
  },
  "silksp": {
   "src": "res://art/enemies/silksp8.png",
-  "sc": 0.34,
-  "shw": 0.34,
-  "shy": 0.06
+  "sc": 0.36,
+  "shw": 0.33,
+  "shy": 0.06,
+  "pose": {
+   "walk": 1,
+   "atk": 2
+  },
+  "rows": [
+   [
+    0,
+    176,
+    0
+   ],
+   [
+    176,
+    177,
+    5
+   ],
+   [
+    353,
+    206,
+    1
+   ]
+  ]
  },
  "quillsp": {
   "src": "res://art/enemies/quillsp8.png",
-  "sc": 0.34,
-  "shw": 0.34,
-  "shy": 0.06
+  "sc": 0.33,
+  "shw": 0.3,
+  "shy": 0.06,
+  "pose": {
+   "walk": 1,
+   "atk": 2
+  },
+  "rows": [
+   [
+    0,
+    182,
+    0
+   ],
+   [
+    182,
+    194,
+    11
+   ],
+   [
+    376,
+    232,
+    1
+   ]
+  ]
  },
  "fangsp": {
   "src": "res://art/enemies/fangsp8.png",
-  "sc": 0.34,
-  "shw": 0.34,
-  "shy": 0.06
+  "sc": 0.42,
+  "shw": 0.3,
+  "shy": 0.06,
+  "pose": {
+   "walk": 1,
+   "atk": 2
+  },
+  "rows": [
+   [
+    0,
+    182,
+    0
+   ],
+   [
+    182,
+    194,
+    11
+   ],
+   [
+    376,
+    232,
+    1
+   ]
+  ]
  },
  "boltsp": {
   "src": "res://art/enemies/boltsp8.png",
-  "sc": 0.34,
-  "shw": 0.34,
-  "shy": 0.06
+  "sc": 0.3,
+  "shw": 0.29,
+  "shy": 0.06,
+  "pose": {
+   "walk": 1,
+   "leap": 2
+  },
+  "rows": [
+   [
+    0,
+    156,
+    0
+   ],
+   [
+    156,
+    166,
+    7
+   ],
+   [
+    322,
+    186,
+    1
+   ]
+  ]
  },
  "venomsp": {
   "src": "res://art/enemies/venomsp8.png",
-  "sc": 0.34,
-  "shw": 0.34,
-  "shy": 0.06
+  "sc": 0.42,
+  "shw": 0.29,
+  "shy": 0.06,
+  "pose": {
+   "walk": 1,
+   "atk": 2
+  },
+  "rows": [
+   [
+    0,
+    156,
+    0
+   ],
+   [
+    156,
+    170,
+    6
+   ],
+   [
+    326,
+    171,
+    1
+   ]
+  ]
  },
  "shellsp": {
   "src": "res://art/enemies/shellsp8.png",
-  "sc": 0.34,
-  "shw": 0.34,
-  "shy": 0.06
+  "sc": 0.42,
+  "shw": 0.32,
+  "shy": 0.06,
+  "pose": {
+   "walk": 1,
+   "leap": 2
+  },
+  "rows": [
+   [
+    0,
+    156,
+    0
+   ],
+   [
+    156,
+    164,
+    8
+   ],
+   [
+    320,
+    159,
+    2
+   ]
+  ],
+  "mel": [
+   "",
+   "leap"
+  ]
  },
  "cocoon": {
   "src": "res://art/enemies/cocoon8.png",
-  "sc": 0.34,
-  "shw": 0.34,
-  "shy": 0.06
+  "sc": 0.36,
+  "shw": 0.33,
+  "shy": 0.06,
+  "pose": {
+   "walk": 1,
+   "atk": 2
+  },
+  "rows": [
+   [
+    0,
+    176,
+    0
+   ],
+   [
+    176,
+    177,
+    5
+   ],
+   [
+    353,
+    206,
+    1
+   ]
+  ]
  },
  "wraithsol": {
   "src": "res://art/enemies/wraithsol8.png",
@@ -544,21 +901,66 @@
  },
  "babysp": {
   "src": "res://art/enemies/babysp8.png",
-  "sc": 0.34,
-  "shw": 0.34,
-  "shy": 0.06
+  "sc": 0.21,
+  "shw": 0.32,
+  "shy": 0.06,
+  "pose": {
+   "atk": 1
+  },
+  "rows": [
+   [
+    0,
+    152,
+    0
+   ],
+   [
+    152,
+    185,
+    2
+   ]
+  ]
  },
  "leadsp": {
   "src": "res://art/enemies/leadsp8.png",
-  "sc": 0.34,
-  "shw": 0.34,
-  "shy": 0.06
+  "sc": 0.48,
+  "shw": 0.32,
+  "shy": 0.06,
+  "pose": {
+   "atk": 1
+  },
+  "rows": [
+   [
+    0,
+    152,
+    0
+   ],
+   [
+    152,
+    185,
+    2
+   ]
+  ]
  },
  "bombsp": {
   "src": "res://art/enemies/bombsp8.png",
-  "sc": 0.34,
-  "shw": 0.34,
-  "shy": 0.06
+  "sc": 0.38,
+  "shw": 0.31,
+  "shy": 0.06,
+  "pose": {
+   "walk": 1
+  },
+  "rows": [
+   [
+    0,
+    156,
+    0
+   ],
+   [
+    156,
+    161,
+    8
+   ]
+  ]
  },
  "rskel": {
   "src": "res://art/enemies/rskel8.png",

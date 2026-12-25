@@ -1,13 +1,6 @@
 [
  {
   "n": "1막 · 잿빛 거미굴",
-  "swap": {
-   "gsham": [
-    "venomsp",
-    "silksp",
-    "bombsp"
-   ]
-  },
   "floor": [
    "#3a322d",
    "#463c35"
