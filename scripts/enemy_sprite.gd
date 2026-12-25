@@ -46,6 +46,7 @@ var _key := []              # 그림을 다시 그려야 하는지
 var _key0 := []
 var _pose: Dictionary = {}  # 자세 이름 → 줄
 var _pq: Array = []         # 지금 하는 기술 자세와 이어질 자세 [[줄, 남은 시간], …]
+var _calm := 0.0            # 싸움이 시작되기 전에 쉬는 자세 (볼드런: 검을 꽂고 무릎 꿇기). 깨어나도 잠깐 이어져요
 var _npose := 0             # 멀티: 방장이 알려 준 자세 줄 (0 = 없음)
 static var _shadow: Texture2D
 static var _view := Rect2()
@@ -120,7 +121,9 @@ func pose_end() -> void:
 
 ## 멀티로 보내는 지금 기술 자세 (0 = 없음)
 func pose_i() -> int:
-	return int(_pq[0][0]) if not _pq.is_empty() else 0
+	if not _pq.is_empty():
+		return int(_pq[0][0])
+	return int(_pose["kneel"]) if _calm > 0.0 else 0
 
 
 func pose_net(i: int) -> void:
@@ -148,6 +151,9 @@ func _frame() -> Array:
 	if _lunge < (0.3 if radius >= 30.0 else 0.2):
 		return [int(_pose.get(mel[1], 0)), false]
 	if _wk > 0.4 and _pose.has("walk"):
+		if _pose.has("walk2") and _cfg.has("mid"):   # 한 걸음 · 모으기 · 다음 걸음 · 모으기
+			var st := int((_step + PI * 0.25) / (PI * 0.5)) % 4
+			return [0 if st % 2 == 1 else int(_pose["walk" if st == 0 else "walk2"]), false]
 		if _pose.has("walk2"):
 			return [int(_pose["walk" if int(_step / PI) % 2 == 0 else "walk2"]), false]
 		match int((_step + PI * 0.25) / (PI * 0.5)) % 4:   # 한 걸음 · 모으기 · 반대쪽 한 걸음 · 모으기
@@ -177,6 +183,8 @@ func _process(dt: float) -> void:
 	_fl_gap = maxf(0.0, _fl_gap - dt)
 	_fl_t = maxf(0.0, _fl_t - dt)
 	_stop = maxf(0.0, _stop - dt)
+	if _pose.has("kneel"):
+		_calm = 0.9 if str(get_parent().get("rest")) not in ["", "<null>"] else maxf(0.0, _calm - dt)
 	if not _pq.is_empty():
 		_pq[0][1] = float(_pq[0][1]) - dt
 		if float(_pq[0][1]) <= 0.0:

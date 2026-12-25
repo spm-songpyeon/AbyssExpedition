@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://if8a1ghj6stk"
-path="res://.godot/imported/dune.png-643482c9b0f77c9e9398bb033c3ae2cc.ctex"
+uid="uid://6e7h5gqymfb1"
+path="res://.godot/imported/t_all.png-85730dda76d0086c7f58e83754fe19d7.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://art/field/desert/dune.png"
-dest_files=["res://.godot/imported/dune.png-643482c9b0f77c9e9398bb033c3ae2cc.ctex"]
+source_file="res://art/field/desert/t_all.png"
+dest_files=["res://.godot/imported/t_all.png-85730dda76d0086c7f58e83754fe19d7.ctex"]
 
 [params]
 

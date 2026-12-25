@@ -106,6 +106,7 @@ func make_field(f: Field, seed_v: int) -> void:
 	for rm in f.rooms:
 		var c := cell_of(fpos(Vector2(rm.cx, rm.cy)))
 		rooms.append(Rect2i(c - Vector2i(6, 6), Vector2i(13, 13)))
+	_drop_islands()
 	_build_astar()
 	if not f.hz.is_empty():   # 높은 단이 있는 맵: 얇은 가장자리(16px)를 건너뛰지 않게 촘촘히 재요
 		_dot = 9.0
@@ -389,6 +390,97 @@ func _line(a: Vector2i, b: Vector2i) -> void:
 		p += step
 
 
+## 가장 큰 덩어리와 안 이어진 외딴 칸은 길찾기에서 빼요 (비스듬한 언덕 가장자리의 구석 칸: 여기서 길을 찾으면 끊긴 길이 나와 맴돌았어요)
+func _drop_islands() -> void:
+	var lab := PackedInt32Array()
+	lab.resize(w * h)
+	var all: Array = []
+	for k0 in w * h:
+		if grid[k0] == 0 or lab[k0] != 0:
+			continue
+		var q := PackedInt32Array([k0])
+		lab[k0] = all.size() + 1
+		var n := 0
+		while n < q.size():
+			var k := q[n]
+			n += 1
+			var x := k % w
+			for o in [1, -1, w, -w]:
+				var g: int = k + o
+				if g < 0 or g >= grid.size() or (o == 1 and x == w - 1) or (o == -1 and x == 0) or grid[g] == 0 or lab[g] != 0:
+					continue
+				lab[g] = all.size() + 1
+				q.append(g)
+		all.append(q)
+	var big := 0
+	for i in all.size():
+		if all[i].size() > all[big].size():
+			big = i
+	for i in all.size():
+		if i != big and all[i].size() <= 16:
+			for k in all[i]:
+				grid[k] = 0
+
+
+## p 둘레 여덟 방향 가운데 가장 넓게 트인 쪽 (비슷하면 want 에 가까운 쪽)
+func open_way(p: Vector2, want: Vector2) -> Vector2:
+	var best := want
+	var bs := -INF
+	for i in 8:
+		var v := Vector2.from_angle(i * PI / 4.0)
+		var s := v.dot(want) * 0.6
+		for d in [8.0, 16.0, 24.0, 34.0, 46.0]:
+			var q: Vector2 = p + v * d
+			if not walkable(q):
+				break
+			s += 1.0
+			for e in [8.0, -8.0, 15.0, -15.0]:
+				if walkable(q + v.orthogonal() * e):
+					s += 0.5
+		if s > bs:
+			bs = s
+			best = v
+	return best
+
+
+## 길찾기 칸이 아닌 구석에서 빠져나오는 길: 8px 칸으로 넓혀 가며 가장 가까운 길찾기 칸을 찾아요. 없으면 빈 배열
+## 몸(32px)이 들어가는 칸만 밟아요 (구석에 걸친 처음 몇 칸은 빼고)
+func _escape(from: Vector2) -> PackedVector2Array:
+	var F := float(Field.FC)
+	var cw := field.cw
+	var m := field.a
+	var end := m.size() - 3 * cw
+	var k0 := floori(from.y / F) * cw + floori(from.x / F)
+	var out := PackedVector2Array()
+	if k0 < 3 * cw or k0 >= end or m[k0] != 1:
+		return out
+	var prev := {k0: -1}
+	var fit := {}       # 몸이 들어가는 칸
+	var q := PackedInt32Array([k0])
+	var n := 0
+	while n < q.size() and n < 2400:
+		var k := q[n]
+		n += 1
+		var c := cell_of(Vector2(k % cw, k / cw) * F)
+		if fit.has(k) and is_floor(c) and not astar.is_point_solid(c):
+			while k >= 0:
+				out.append(Vector2(k % cw, k / cw) * F if fit.has(k) else Vector2(k % cw + 0.5, k / cw + 0.5) * F)
+				k = prev[k]
+			out.reverse()
+			return _smooth(from, out, 15.0)
+		for o in [1, -1, cw, -cw]:
+			var g: int = k + o
+			if prev.has(g) or g < 3 * cw or g >= end or m[g] != 1:
+				continue
+			if m[g - 2] == 1 and m[g + 1] == 1 and m[g - 2 * cw] == 1 and m[g + cw] == 1 and m[g - 2 * cw - 2] == 1 and m[g - 2 * cw + 1] == 1 and m[g + cw - 2] == 1 and m[g + cw + 1] == 1:
+				fit[g] = true
+			elif fit.has(k):
+				continue
+			prev[g] = k
+			q.append(g)
+	return out
+
+
 func _build_astar() -> void:
 	astar.region = Rect2i(0, 0, w, h)
 	astar.cell_size = Vector2(TILE, TILE)
@@ -463,6 +555,11 @@ func path(from: Vector2, to: Vector2, climb := false, half := 14.0) -> PackedVec
 	var b := cell_of(to)
 	if not is_floor(a) or astar.is_point_solid(a):
 		a = _near_cell(from, a)
+		if field and not _clear_wide(from, center_of(a), 14.0):   # 곧장 못 가는 구석: 빠져나오는 길부터
+			var o := _escape(from)
+			if o.size() > 0:
+				o.append_array(path(o[o.size() - 1], to, climb, half))
+				return o
 	if not is_floor(b) or astar.is_point_solid(b):
 		b = _near_cell(to, b)
 	var pts := astar.get_point_path(a, b, true)

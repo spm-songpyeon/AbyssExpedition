@@ -919,8 +919,16 @@ func _cell(i: int, j: int, G: int, gw: int, TW: float, WXg: PackedFloat32Array, 
 	if ok:
 		for hh in rm.holes:
 			var inside := false
-			if hh.get("rect", false):
-				inside = x > hh.x and x < hh.x + hh.w and y > hh.y and y < hh.y + hh.h
+			if hh.get("rect", false):   # 5막 크레바스: 가운데가 넓고 양 끝이 뾰족하게, 지그재그로 갈라진 틈 (네모 안에서만)
+				if x > hh.x and x < hh.x + hh.w and y > hh.y and y < hh.y + hh.h:
+					var hor: bool = hh.w > hh.h
+					var L: float = maxf(hh.w, hh.h)
+					var s: float = x - hh.x if hor else y - hh.y
+					var u := s / L * 2.0 - 1.0
+					var zig := absf(fposmod(s / 190.0 + hh.x * 0.013, 1.0) * 2.0 - 1.0) * 2.0 - 1.0
+					var Tk: float = minf(hh.w, hh.h)
+					var v: float = (y - hh.y if hor else x - hh.x) - Tk * (0.5 + zig * 0.13)
+					inside = absf(v) < Tk * 0.37 * sqrt(1.0 - u * u)
 			else:
 				var hd := Vector2(x - hh.x, (y - hh.y) * 1.2).length()
 				if hd < hh.r * 0.75:
@@ -1101,11 +1109,41 @@ func _st_build(t0: int, b: int) -> bool:
 func _build6() -> void:
 	_mask_shop()
 	await _mask_terraces()
+	if decor == "desert" and not tut:   # 4막: 바위 언덕이 없는 방에는 모래 능선
+		hl.resize((cw / 2) * (ch / 2))
+		hl.fill(128)
+		hs.resize((cw / 2) * (ch / 2))
+		await load("res://scripts/hills.gd").new(self).desert()
+	_themes()
 	if decor == "ice" and not tut:
 		await load("res://scripts/hills.gd").new(self).igloos()
 	if not soft and not ters.is_empty():
 		await load("res://scripts/hills.gd").new(self).trim()
 	_pk = 2
+
+
+## 방마다 분위기 (0~2): 언덕 모양에 맞추고, 언덕이 없는 방은 무작위로. 그림에만 쓰여요 (world.gd _zone_map)
+func _themes() -> void:
+	const KIND := {"hell": {"dia": 0, "cliff": 1}, "desert": {"blob": 1, "cliff": 2}, "ice": {"round": 0, "ang": 2, "cliff": 2}}
+	const FIX := {"hell": 0, "desert": 1, "ice": 1}      # 보스·중간 보스 방: 신전 · 협곡 · 돌 미궁
+	if not KIND.has(decor):
+		return
+	var rng := RandomNumberGenerator.new()
+	rng.seed = _sd * 17 + 303
+	for rm in rooms:
+		if rm.get("boss", false) or rm.get("midb", false):
+			rm["theme"] = FIX[decor]
+		else:
+			rm["theme"] = rng.randi_range(0, 1 if decor == "hell" else 2) if decor != "desert" else 0
+	var n := 0
+	for t in ters:
+		if int(t.base) != 0:
+			continue
+		var k: int = KIND[decor].get(t.get("kind", ""), 0)
+		if t.get("kind", "") == "round":      # 둥근 단: 얼어붙은 호수와 돌 미궁에 번갈아
+			k = n % 2
+			n += 1
+		rooms[t.room]["theme"] = k
 
 
 func _rest() -> void:
@@ -1138,7 +1176,7 @@ const HU := 2.0              # hz 한 눈금 = 2px (바이트 하나로 10층까
 var hb := PackedByteArray()  # 그림용: 절벽 = 위에서 몇 번째 줄 · 바닥 = 그늘 진하기 (0~255)
 var hid := PackedByteArray() # 위 바닥 칸이 몇 번째 덩어리(ters)인지 + 1
 # 부드러운 언덕 (1막·4막, scripts/hills.gd): 어디로든 걸어 오르는 비탈. 걷기·시야·공격은 평지와 같아요
-const SOFT := ["cave", "desert"]
+const SOFT := ["cave"]     # 언덕이 모두 부드러운 막. 4막은 모래 능선(부드러움)과 층진 바위 언덕(계단)이 방마다 섞여요
 var soft := false
 var hl := PackedByteArray()  # 16px 칸 밝기 (128 = 평지)
 var hs := PackedByteArray()  # 16px 칸 높이 (2px 눈금)
@@ -1162,6 +1200,13 @@ func _pick_terraces() -> void:
 			c[i]["holes"] = []
 
 
+## 막마다 세우는 언덕: 모양 (scripts/hills.gd), 가장 높은 층, 크기 (0 작음 · 1 중간 · 2 큼). 없는 막(2막)은 건물 터
+const SHAPES := {
+	"hell": [["dia", 3, 2], ["dia", 3, 1], ["dia", 2, 2], ["dia", 2, 1], ["dia", 1, 1], ["dia", 1, 0]],
+	"desert": [["blob", 3, 2], ["blob", 2, 1], ["blob", 2, 2], ["blob", 1, 1]],
+	"ice": [["round", 3, 2], ["ang", 3, 1], ["ang", 2, 2], ["round", 2, 1], ["ang", 1, 1], ["round", 1, 0]],
+}
+var _tk := ""       # 지금 새기는 언덕의 모양 (ters[].kind)
 var _no_fit: Array = []
 var _bad := {}   # 절벽 지대로 안 되는 자리 (다시 안 해 봐요)
 
@@ -1194,18 +1239,20 @@ func _mask_terraces() -> void:
 	if rs.is_empty():
 		return
 	var hills: Array = []
-	for want in CLIFF_WANT:   # 높은 것부터: 들어가는 방 가운데 넓은 데로
+	_tk = "cliff"
+	for want in ([2, 1] if decor == "desert" else CLIFF_WANT):   # 높은 것부터: 들어가는 방 가운데 넓은 데로
 		for lv in range(want, 0, -1):
 			if await _put_cliff(rs, lv, rng, hills):
 				break
-	var shp: String = {"hell": "dia", "ice": "round"}.get(decor, "")   # 3막은 마름모, 5막은 둥근 단, 2막은 건물 터
-	if shp != "":
+	if SHAPES.has(decor):
 		var H = load("res://scripts/hills.gd").new(self)
-		for want in [[3, 2], [3, 1], [2, 2], [2, 1], [1, 1], [1, 0]]:
-			for lv in range(want[0], 0, -1):
-				if await H.put(shp, rs, lv, want[1], rng, hills):
+		for want in SHAPES[decor]:
+			_tk = want[0]
+			for lv in range(want[1], 0, -1):
+				if await H.put(want[0], rs, lv, want[2], rng, hills):
 					break
-	for want in (TER_WANT + [[2, 2], [1, 2]] if shp == "" else []):
+	_tk = "ruin"
+	for want in (TER_WANT + [[2, 2], [1, 2]] if not SHAPES.has(decor) else []):
 		for lv in range(want[0], 0, -1):
 			await _rest()
 			if _put_hill(rs, lv, rng, hills, want[1]):
@@ -1492,7 +1539,7 @@ func _carve_mass(top: Dictionary, extra: Dictionary, st: Array, b: Dictionary, h
 				hid[(j0 + q) * cw + i0 + i] = 0
 				if q == L2 - 1:
 					edge.append(Vector2i(i0 + i, j0 + q))
-	ters.append({"i0": box.position.x, "j0": box.position.y, "w": box.size.x, "h": box.size.y, "st": st, "z": int(b.top), "base": int(b.base), "hill": hill, "room": room, "n": top.size(), "edge": edge})
+	ters.append({"i0": box.position.x, "j0": box.position.y, "w": box.size.x, "h": box.size.y, "st": st, "z": int(b.top), "base": int(b.base), "hill": hill, "room": room, "n": top.size(), "edge": edge, "kind": _tk})
 
 
 ## 칸 t 의 o 쪽이 낮은 바닥인지 (벽이나 같은 땅이면 false)

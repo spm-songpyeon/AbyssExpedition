@@ -277,7 +277,7 @@ func _patterns(p: Node2D, sp: float, enr: bool, half: bool) -> void:
 			if half:
 				spawn("dknight", 3, 120)
 				if busy <= 0:
-					e.sprite.pose("raise", 1.2)
+					e.sprite.pose("kneel", 1.3)   # 검을 땅에 꽂고 기사들을 불러요
 				_log("볼드런: \"기사들이여, 일어나라!\"", "#9fd0ff")
 		"ignar":   # 화염 군주: 세 겹 화염 · 운석
 			if t.a <= 0 and free:
@@ -351,6 +351,8 @@ func _patterns(p: Node2D, sp: float, enr: bool, half: bool) -> void:
 				spawn("hound", 3, 120)
 				_log("모르탁스: \"첨탑이 불타오른다!\" — 용암이 솟구칩니다", "#ff8a7a")
 		"harald":   # 서리 사냥꾼: 얼음 파편 · 얼음 덫(기절) · 돌진
+			if t.a <= 0.35 and t.a > 0.0 and free and e.sprite.pose_i() == 0:   # 던지기 직전부터 창을 치켜들어요
+				e.sprite.pose("throw", 0.45)
 			if t.a <= 0 and free:
 				t.a = 5.0 * sp
 				var a := _ang(p)
@@ -359,6 +361,8 @@ func _patterns(p: Node2D, sp: float, enr: bool, half: bool) -> void:
 					shoot(a + (j - (n - 1) / 2.0) * 0.16, 620, e.dmg * 0.6, 7, "#e0f2ff", 1.4)
 			if t.b <= 0:
 				t.b = 9.0 * sp
+				if busy <= 0:
+					e.sprite.pose("trap", 1.0)
 				var q := p.position
 				for j in 3:
 					zone("circle", around(q, j, 80, 170), {"r": 70.0, "delay": 1.4, "dmg": e.dmg * 0.5, "stun_t": 1.0, "col": Color.html("#9fe6ff")})
@@ -368,6 +372,8 @@ func _patterns(p: Node2D, sp: float, enr: bool, half: bool) -> void:
 				_dash_line(p, 460.0, 0.7, 1.3, 1.1, "#9fe6ff")
 			if half:
 				spawn("fwolf", 4, 100)
+				if busy <= 0:
+					e.sprite.pose("throw", 1.0)
 				_log("하랄드: \"사냥개들아, 물어뜯어라!\"", "#9fe6ff")
 		"elq":   # 빙결의 정령: 세 겹 냉기 폭풍 · 얼음 가시 · 얼음 감옥
 			if t.a <= 0 and free:

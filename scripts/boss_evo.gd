@@ -480,6 +480,8 @@ func _harald(p: Node2D, dt: float, cd: float, now_awk: bool) -> void:
 	if td <= 0:   # 사냥꾼의 표식: 2.4초 따라다니다가 얼음 창 5개
 		td = 10.0 * cd
 		marks.append({"who": p, "t": 2.4})
+		if b.busy <= 0:
+			e.sprite.pose("throw", 0.8)
 		FX.text_at(w().fx_layer, p.position + Vector2(0, -60), "사냥꾼의 표식", Color.html("#ff8a7a"), 15)
 		after(2.4, func():
 			if _gone() or e.stun > 0 or not is_instance_valid(p):
@@ -502,6 +504,7 @@ func _harald(p: Node2D, dt: float, cd: float, now_awk: bool) -> void:
 			c.hp = c.mhp
 			c.sprite.scale *= 1.3
 			alpha = c
+		e.sprite.pose("throw", 1.4)
 		w().log_msg("하랄드: \"늑대왕이여, 깨어나라!\" — 늑대왕이 살아 있는 동안 하랄드가 빨라집니다", Color.html("#ff8a7a"))
 
 

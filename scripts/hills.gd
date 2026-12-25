@@ -47,10 +47,12 @@ func _wall_dist(b: Rect2i) -> PackedFloat32Array:
 	o.resize(W * H)
 	var a := f.a
 	var cw := f.cw
+	var hk := f.hk             # 4막: 층진 바위 언덕이 선 자리에는 모래 능선이 못 올라가요
+	var flat := hk.is_empty() or f.soft
 	for y in H:
 		var k := (b.position.y + y) * 2 * cw + b.position.x * 2
 		for x in W:
-			o[y * W + x] = 999.0 if a[k] == 1 and a[k + cw + 1] == 1 else 0.0
+			o[y * W + x] = 999.0 if a[k] == 1 and a[k + cw + 1] == 1 and (flat or (hk[k] == 0 and hk[k + cw + 1] == 0)) else 0.0
 			k += 2
 	for y in H:
 		for x in W:
@@ -175,7 +177,9 @@ func cave() -> void:
 func desert() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = f._sd * 13 + 911
-	var ok := func(r): return not r.get("safe", false) and not r.get("boss", false) and not r.get("midb", false) and not r.get("shop", false)
+	for t in f.ters:
+		f.rooms[t.room]["rock"] = true      # 바위 언덕이 선 방
+	var ok := func(r): return not r.get("safe", false) and not r.get("boss", false) and not r.get("midb", false) and not r.get("shop", false) and not r.has("rock")
 	var pairs: Array = []
 	for i in f.rooms.size():
 		for j in range(i + 1, f.rooms.size()):
@@ -264,7 +268,22 @@ func _ridge(s0: float, s1: float, mid: float, hor: bool, rng: RandomNumberGenera
 # ------------------------------------------------------------------ 깎아지른 언덕 (2막 건물 터 · 3막 마름모 · 5막 둥근 얼음 단)
 const T := 6     # 48px 칸 = 마스크 6칸
 
-## 모양 안쪽 칸들. kind "dia" 마름모 · "round" 둥근 단. c = 가운데(칸), r = 반지름(칸), ys = 앞을 반듯하게 자른 줄 (계단 자리)
+var ph := 0.0    # "blob" 이 찌그러진 방향
+
+## 모양 안쪽인지 (u, v = 가운데에서 반지름의 몇 배)
+func _in(kind: String, u: float, v: float) -> bool:
+	match kind:
+		"dia":
+			return absf(u) + absf(v) <= 1.0
+		"ang":     # 깎아지른 빙하: 모난 여섯 모
+			return absf(v) <= 0.92 and absf(u + v * 0.12) + absf(v) * 0.5 <= 1.0
+		"blob":    # 층진 바위: 물결치는 둥근 모양
+			var an := atan2(v, u)
+			return u * u + v * v <= pow(0.86 + 0.09 * sin(an * 3.0 + ph) + 0.05 * sin(an * 5.0 + ph * 2.3), 2.0)
+	return u * u + v * v <= 1.0
+
+
+## 모양 안쪽 칸들. kind "dia" 마름모 · "round" 둥근 단 · "ang" 모난 빙하 · "blob" 층진 바위. c = 가운데(칸), r = 반지름(칸), ys = 앞을 반듯하게 자른 줄 (계단 자리)
 ## 돌려주는 것: [꽉 찬 48px 칸들, 비스듬한 테두리의 8px 칸들]
 func _shape(kind: String, c: Vector2, r: Vector2, ys: int) -> Array:
 	var full := {}
@@ -274,9 +293,7 @@ func _shape(kind: String, c: Vector2, r: Vector2, ys: int) -> Array:
 			var cells: Array = []
 			for j in T:
 				for i in T:
-					var dx := absf(tx + (i + 0.5) / T - c.x) / r.x
-					var dy := absf(ty + (j + 0.5) / T - c.y) / r.y
-					if (dx + dy if kind == "dia" else dx * dx + dy * dy) <= 1.0:
+					if _in(kind, (tx + (i + 0.5) / T - c.x) / r.x, (ty + (j + 0.5) / T - c.y) / r.y):
 						cells.append(Vector2i(tx * T + i, ty * T + j))
 			if cells.size() == T * T:
 				full[Vector2i(tx, ty)] = true
@@ -290,7 +307,10 @@ func _shape(kind: String, c: Vector2, r: Vector2, ys: int) -> Array:
 func _cut_row(kind: String, c: Vector2, r: Vector2, need: float) -> int:
 	for ys in range(floori(c.y + r.y), ceili(c.y), -1):
 		var dy := (ys - c.y) / r.y
-		var hw: float = r.x * ((1.0 - dy) if kind == "dia" else sqrt(maxf(0.0, 1.0 - dy * dy)))
+		var hw := 0.0
+		while hw < 1.0 and _in(kind, hw, dy) and _in(kind, -hw, dy):
+			hw += 0.02
+		hw *= r.x
 		if hw * 2.0 >= need:
 			return ys
 	return ceili(c.y) + 1
@@ -301,8 +321,11 @@ func put(kind: String, rs: Array, lv: int, big: int, rng: RandomNumberGenerator,
 	for attempt in (big + 1) * 2:
 		var sz := big - attempt / 2
 		var r := Vector2([4.5, 5.5, 7.0][sz] + rng.randi_range(0, 1), [3.0, 3.5, 4.5][sz] + rng.randi_range(0, 1) * 0.5)
-		if kind == "round":
+		if kind == "round" or kind == "ang":
 			r *= Vector2(0.86, 0.94)
+		elif kind == "blob":
+			r *= Vector2(1.0, 1.08)
+		ph = rng.randf() * TAU
 		var dz0 := lv
 		if lv >= 2 and sz > 0 and rng.randf() < 0.65:
 			dz0 = lv - 1
@@ -637,6 +660,8 @@ func _finish() -> void:
 		for k in range(y * w, y * w + w):
 			if z[k] > 0.0:
 				f.hs[k] = mini(255, int(z[k] / Field.HU + 0.5))
+	if not f.soft:   # 계단 언덕과 섞인 막: 능선은 그림뿐이에요 (걷기 · 시야 · 공격은 평지)
+		return
 	# 꼭대기: 짚라인 기둥과 몹 무리가 서는 자리
 	var box := {}
 	for y in h:

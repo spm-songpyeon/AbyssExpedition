@@ -2,7 +2,7 @@
 //   node tools/sprite/mon_sheet.js [키…]      목록은 아래 LIST. art/enemies/<키>8.png 와 data/enemy_sprites.json 의 "pose" 를 써요
 //   node tools/sprite/mon_sheet.js -m [키…]   재기만 (몸 크기·발 높이 비교)
 // 줄 0 = 서 있기. 자세마다 몸통 크기를 서 있기에 맞추고, 몸통 가운데와 발 높이를 같은 자리에 둬요
-const fs = require('fs'), path = require('path'), P = require('./png.js'), R = path.join(__dirname, '../../'), D = R + 'docs/몬스터_새그림/', A = n => R + '받은그림/2. 몬스터/1막 잿빛 거미굴/' + n + '.png', B = n => R + '받은그림/2. 몬스터/2막 몰락한 왕성/' + n + '.png', S = n => D + '시작그림/' + n + '.png';
+const fs = require('fs'), path = require('path'), P = require('./png.js'), R = path.join(__dirname, '../../'), D = R + 'docs/몬스터_새그림/', A = n => R + '받은그림/2. 몬스터/1막 잿빛 거미굴/' + n + '.png', B = n => R + '받은그림/2. 몬스터/2막 몰락한 왕성/' + n + '.png', I = n => R + '받은그림/2. 몬스터/5막 얼어붙은 미궁/' + n + '.png', S = n => D + '시작그림/' + n + '.png';
 // walk: 걷기(뒤집어서 다음 걸음) · walk2: 다음 걸음 그림이 따로 있을 때 · atk: 공격 · 나머지는 보스 자세 이름. h = 서 있는 키(시트 px), fix = 방향이 틀린 칸 {칸: 뒤집어 쓸 칸}
 const LIST = {
   gwar: { bg: 'c', h: 150, sc: 0.4, q: { leap: 1 }, p: { idle: A('깡충거미 - 서 있기'), walk: A('깡충거미 - 걷기'), leap: A('깡충거미 - 뛰어들기') } },
@@ -14,7 +14,10 @@ const LIST = {
   shellsp: { bg: 'c', h: 150, sc: 0.42, mel: ['', 'leap'], p: { idle: A('갑각 거미 - 서 있기'), walk: A('갑각 거미 - 걷기'), leap: A('갑각 거미 - 뛰어들기') } },
   grak: { bg: 'g', h: 290, sc: 0.59, dy: 22, mel: ['crouch', 'dash'], scale: { crouch: 1.614, dash: 1.614, walk: 1.614, raise: 1.614 }, p: { idle: A('중간 보스 세리카 - 서 있기'), walk: A('중간 보스 세리카 - 걷기'), crouch: A('중간 보스 세리카 - 웅크리기'), dash: A('중간 보스 세리카 - 돌진'), raise: A('중간 보스 세리카 - 치켜들기') } },
   silk: { bg: 'g', h: 330, sc: 0.66, dy: 20, mel: ['stab', 'stab'], p: { idle: A('보스 실케라 - 서 있기'), walk: A('보스 실케라 - 걷기'), stab: A('보스 실케라 - 앞발 찌르기'), cast: A('보스 실케라 - 마법 쓰기'), raise: A('보스 실케라 - 치켜들기') } },
-  vold: { bg: 'g', h: 280, sc: 0.72, man: 1, mel: ['raise', 'slam'], scale: { walk: 1.72, walk2: 1.96, raise: 1.97, slam: 1.79 }, p: { idle: B('보스 볼드런 - 서 있기'), walk: B('보스 볼드런 - 걷기'), walk2: B('보스 볼드런 - 걷기 2'), raise: B('보스 볼드런 - 치켜들기'), slam: B('보스 볼드런 - 내리친 순간') } },
+  vold: { bg: 'g', h: 280, sc: 0.72, man: 1, mel: ['raise', 'slam'], scale: { walk: 1.72, walk2: 1.96, raise: 1.97, slam: 1.79 }, p: { idle: B('보스 볼드런 - 서 있기'), walk: B('보스 볼드런 - 걷기'), walk2: B('보스 볼드런 - 걷기 2'), raise: B('보스 볼드런 - 치켜들기'), slam: B('보스 볼드런 - 내리친 순간'), kneel: B('보스 볼드런 - 검 꽂고 무릎 꿇기') } },
+  // fixp: 자세마다 틀린 칸 · same: 모든 그림의 크기와 발자리가 똑같음 · legs: 앞·뒤를 볼 때 다리만 바꿔 디딘 다음 걸음 [칸, 자를 높이] · alias: 다른 이름으로도 부르는 자세
+  harald: { bg: 'C', h: 250, sc: 0.6, man: 1, same: 1, mid: 1, over: 90, mel: ['throw', 'dash'], fixp: { idle: { 1: 3 }, throw: { 0: 4, 3: 1, 7: 5 }, trap: { 7: 5 } }, legs: { 2: 563, 6: 548 }, alias: { crouch: 'throw', dash: 'walk' },
+    p: { idle: I('중간 보스 하랄드 - 서 있기'), walk: I('중간 보스 하랄드 - 걷기'), throw: I('중간 보스 하랄드 - 창 던지기'), trap: I('중간 보스 하랄드 - 덫 놓기') } },
 };
 // 같은 체형을 색만 바꿔 쓰는 몬스터. f(빨, 초, 파) → 새 색
 const lum = (r, g, b) => r * .35 + g * .5 + b * .15, mixc = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), tone = (l, c, k = 1) => c.map(v => l * k * v);
@@ -31,9 +34,23 @@ const VAR = {
 module.exports = { LIST, VAR };
 if (require.main !== module) return;
 // ---- 배경 지우고 칸마다 몸 덩어리 찾기
-function load(f, bg) {
-  const m = P.read(f), CW = m.w / 4 | 0, CH = m.h / 2 | 0, A = new Float32Array(m.w * m.h);
-  for (let i = 0; i < A.length; i++) { const q = i * 4, r = m.px[q], g = m.px[q + 1], b = m.px[q + 2], e = bg === 'g' ? g - Math.max(r, b) : Math.min(g, b) - r; let a = 1 - (e - 24) / 110; A[i] = a < 0 ? 0 : a > 1 ? 1 : a; if (m.px[q + 3] < 128) A[i] = 0;
+// over: 창·칼이 옆 칸으로 넘어간 그림은 칸을 양옆으로 넓혀서 읽어요 (px)
+function widen(m, ov, bg) {
+  const cw = m.w / 4 | 0, nw = cw + ov * 2, o = { w: nw * 4, h: m.h, px: Buffer.alloc(nw * 4 * m.h * 4) }, c = bg === 'g' ? [0, 255, 0, 255] : [0, 255, 255, 255];
+  for (let y = 0; y < m.h; y++) for (let k = 0; k < 4; k++) for (let x = 0; x < nw; x++) { const X = k * cw + x - ov, t = (y * o.w + k * nw + x) * 4; if (X < 0 || X >= m.w) for (let j = 0; j < 4; j++) o.px[t + j] = c[j]; else m.px.copy(o.px, t, (y * m.w + X) * 4, (y * m.w + X) * 4 + 4); }
+  return o;
+}
+function load(f, bg, over) {
+  const m = over ? widen(P.read(f), over, bg) : P.read(f), CW = m.w / 4 | 0, CH = m.h / 2 | 0, A = new Float32Array(m.w * m.h);
+  let near = null;
+  if (bg === 'C') {   // 하늘색 배경 + 푸른 그림(얼음 창): 테두리에서 이어진 배경과 꽤 큰 구멍만 지우고, 그 둘레 2칸만 섞인 색을 빼요
+    const N = A.length, W = m.w, off = i => { const q = i * 4; return m.px[q] + Math.abs(255 - m.px[q + 1]) + Math.abs(255 - m.px[q + 2]); }, mk = new Uint8Array(N), st = [];
+    const fill = (s, lim, v) => { const c = [s]; mk[s] = v; for (let h = 0; h < c.length; h++) { const p = c[h], x = p % W; for (const n of [x > 0 ? p - 1 : -1, x < W - 1 ? p + 1 : -1, p - W, p + W]) if (n >= 0 && n < N && !mk[n] && off(n) < lim) { mk[n] = v; c.push(n); } } return c; };
+    for (let i = 0; i < N; i++) { const x = i % W; if ((x === 0 || x === W - 1 || i < W || i >= N - W) && !mk[i] && off(i) < 110) fill(i, 110, 1); }
+    for (let i = 0; i < N; i++) if (!mk[i] && off(i) < 100) fill(i, 100, 2);
+    near = new Uint8Array(N); for (let i = 0; i < N; i++) if (mk[i] === 1 || mk[i] === 2) { near[i] = 2; for (let j = -2; j < 3; j++) for (let k = -2; k < 3; k++) { const n = i + j * W + k; if (n >= 0 && n < N && !near[n]) near[n] = 1; } }
+  }
+  for (let i = 0; i < A.length; i++) { if (near && near[i] !== 1) { A[i] = near[i] ? 0 : 1; continue; } const q = i * 4, r = m.px[q], g = m.px[q + 1], b = m.px[q + 2], e = bg === 'g' ? g - Math.max(r, b) : Math.min(g, b) - r; let a = 1 - (e - 24) / 110; A[i] = a < 0 ? 0 : a > 1 ? 1 : a; if (m.px[q + 3] < 128) A[i] = 0;
     if (e > 0) { if (bg === 'g') m.px[q + 1] = Math.max(r, b); else { const t = A[i] >= 1 ? 0 : e; m.px[q + 1] = g - t; m.px[q + 2] = b - t; } } }
   const cells = [];
   for (let d = 0; d < 8; d++) {
@@ -59,15 +76,16 @@ if (!only && keys.length > 1) {   // 여러 마리: 네 갈래로 나눠서 (설
 }
 const cfgF = R + 'data/enemy_sprites.json', cfg = JSON.parse(fs.readFileSync(cfgF, 'utf8'));
 for (const key of keys) {
-  const L = LIST[key], ps = Object.entries(L.p).map(([n, f]) => ({ n, ...load(f, L.bg) })), base = ps[0];
+  const L = LIST[key], ps = Object.entries(L.p).map(([n, f]) => ({ n, ...load(f, L.bg, L.over) })), base = ps[0];
+  if (L.legs) { const w = ps.find(p => p.n === 'walk'); ps.splice(ps.indexOf(w) + 1, 0, { ...w, n: 'walk2', cells: w.cells.map((c, d) => L.legs[d] ? { ...c, cut: L.legs[d] } : { ...w.cells[[4, 3, 2, 1, 0, 7, 6, 5][d]], flip: 1 }) }); }
   for (const p of ps) {
-    if (L.fix) for (const k in L.fix) p.cells[k] = { ...p.cells[L.fix[k]], flip: 1 };
-    p.r = (L.scale || {})[p.n] || med(base.cells.map((c, d) => c.mx / p.cells[d].mx));   // 몸통 두께로 크기 맞추기
+    const FX = { ...(L.fix || {}), ...((L.fixp || {})[p.n] || {}) }, C0 = p.cells.slice(); for (const k in FX) p.cells[k] = { ...C0[FX[k]], flip: 1 };
+    p.r = L.same ? 1 : (L.scale || {})[p.n] || med(base.cells.map((c, d) => c.mx / p.cells[d].mx));   // 몸통 두께로 크기 맞추기
     console.log(key, p.n.padEnd(6), '몸통 배율', p.r.toFixed(3), '몸통', p.cells.map(c => c.mx).join(' '), '키', p.cells.map(c => c.e - c.c + 1).join(' '), '발', p.cells.map(c => c.e).join(' '), '몸통가운데→발', p.cells.map(c => Math.round(c.e - c.by)).join(' '), '여백', Math.min(...p.cells.map(c => Math.min(c.a, c.CW - 1 - c.b, c.c, c.CH - 1 - c.e))));
   }
   if (only) continue;
   // 발 높이: 줄마다 서 있기와의 차이를 재서 하나로 맞춰요 (앞으로 내민 다리나 칼끝은 발보다 아래로 내려가도 돼요)
-  for (const p of ps) for (const row of [0, 4]) { const df = [0, 1, 2, 3].map(i => p.cells[row + i].e - base.cells[row + i].e / p.r).sort((a, b) => a - b)[(L.q || {})[p.n] || 0]; for (let i = 0; i < 4; i++) p.cells[row + i].foot = p === base ? p.cells[row + i].e : df + base.cells[row + i].e / p.r; }
+  for (const p of ps) for (const row of [0, 4]) { const df = L.same ? 0 : [0, 1, 2, 3].map(i => p.cells[row + i].e - base.cells[row + i].e / p.r).sort((a, b) => a - b)[(L.q || {})[p.n] || 0]; for (let i = 0; i < 4; i++) p.cells[row + i].foot = p === base ? p.cells[row + i].e : df + base.cells[row + i].e / p.r; }
   const k0 = L.h / Math.max(...base.cells.map(c => c.e - c.c + 1)); let half = 0;
   for (const p of ps) p.cells.forEach((c, d) => { const k = k0 * p.r, b = base.cells[d]; c.k = k; if (c.flip) { c.ax = c.bx; } else c.ax = c.bx;
     // 옆: 몸통 가운데를 서 있기의 몸통 가운데와 같은 자리에 (서 있기는 그림 가운데 기준). 위아래: 발 높이
@@ -77,14 +95,14 @@ for (const key of keys) {
   const o = { w: W, h: H, px: Buffer.alloc(W * H * 4) };
   ps.forEach(p => p.cells.forEach((c, d) => { const { m, A, h, dn: dn1 } = p, k = c.k, CW = c.CW, CH = c.CH;
     for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-      let ux = (x - w / 2 - c.off) / k; if (c.flip) ux = -ux - 1 / k; ux += c.ax; const uy = c.foot + 1 - (h - 2 - dn1 - y) / k; let r = 0, g = 0, b = 0, s = 0, n = 0;
+      let ux = (x - w / 2 - c.off) / k; if (c.flip) ux = -ux - 1 / k; ux += c.ax; const uy = c.foot + 1 - (h - 2 - dn1 - y) / k; if (c.cut && uy > c.cut) ux = CW - ux - 1 / k; let r = 0, g = 0, b = 0, s = 0, n = 0;
       for (let j = Math.floor(uy); j < uy + 1 / k; j++) for (let i = Math.floor(ux); i < ux + 1 / k; i++) { n++; if (i < 0 || j < 0 || i >= CW || j >= CH || !c.keep[j * CW + i]) continue; const f = (c.y0 + j) * m.w + c.x0 + i, al = A[f]; r += m.px[f * 4] * al; g += m.px[f * 4 + 1] * al; b += m.px[f * 4 + 2] * al; s += al; }
       const al = s / n; if (al < .12) continue; const q = ((p.y + y) * W + d * w + x) * 4; o.px[q] = r / s; o.px[q + 1] = g / s; o.px[q + 2] = b / s; o.px[q + 3] = Math.round(al * 255);
     } }));
   P.write(R + `art/enemies/${key}8.png`, o);
   const e = cfg[key] = cfg[key] || { src: `res://art/enemies/${key}8.png` }; e.sc = L.sc; if (L.dy) e.dy = L.dy; else delete e.dy; if (L.mel) e.mel = L.mel; else delete e.mel;
   // 그림자 폭: 서 있는 그림의 폭에 맞춰요 (칸은 공격 자세 때문에 더 넓어요)
-  e.shw = Math.round(100 * 0.37 * Math.max(...base.cells.map(c => (c.b - c.a + 1) * c.k)) / w) / 100; e.pose = Object.fromEntries(ps.slice(1).map((p, i) => [p.n, i + 1])); e.rows = ps.map(p => [p.y, p.h, p.dn]);   // 줄마다 [시작, 높이, 발 아래로 내려간 만큼]
+  e.shw = Math.round(100 * 0.37 * Math.max(...base.cells.map(c => (c.b - c.a + 1) * c.k)) / w) / 100; e.pose = Object.fromEntries(ps.slice(1).map((p, i) => [p.n, i + 1])); for (const a in L.alias || {}) e.pose[a] = e.pose[L.alias[a]]; if (L.mid) e.mid = 1; else delete e.mid; e.rows = ps.map(p => [p.y, p.h, p.dn]);   // 줄마다 [시작, 높이, 발 아래로 내려간 만큼]
   const mine = { [key]: e };
   console.log(key, '칸', w, 'x', ps.map(p => p.h).join('·'), '그림', W + 'x' + H);
   for (const v in VAR) if (VAR[v].from === key) { const V = VAR[v], q = Buffer.from(o.px); for (let i = 0; i < q.length; i += 4) if (q[i + 3]) { const c = V.f(q[i], q[i + 1], q[i + 2]); for (let j = 0; j < 3; j++) q[i + j] = Math.max(0, Math.min(255, c[j])); }

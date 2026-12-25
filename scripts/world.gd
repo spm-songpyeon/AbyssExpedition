@@ -9,6 +9,8 @@ var field: Field = null
 var interacts: Array = []      # G로 쓰는 것: 축복의 정수(orb)·축복의 제단(altar) {pos, kind, used}
 var gate: Dictionary = {}      # 보스방 관문 (중간 보스를 잡으면 열려요)
 var seal: Dictionary = {}      # 보스방 봉인: 들어가면 보스를 잡을 때까지 못 나가요 (걷기·점멸·돌진 모두)
+var fog: Node2D = null
+var _prop_at := PackedVector2Array()      # 소품을 놓은 자리
 var _field_segs := PackedVector2Array()   # 벽 테두리 선분 (마을에서 미리 계산)
 var _wall_shapes: Array[RID] = []
 var act_def: Dictionary = {}
@@ -193,6 +195,10 @@ func _ready() -> void:
 	else:
 		_populate()
 	_build_light()
+	if not in_town and not Game.tut and field != null:   # 시야 안개
+		fog = preload("res://scripts/fog.gd").new()
+		add_child(fog)
+		fog.setup(self)
 	hud = preload("res://scripts/hud.gd").new()
 	hud.world = self
 	add_child(hud)
@@ -449,30 +455,31 @@ const FIELD_SKIN := {
 		"fl0": [62, 65, 77], "fl1": [82, 86, 100], "moss": [74, 84, 64], "soil": [78, 64, 52], "has_moss": 0.0,
 		"face0": [102, 87, 79], "face1": [53, 45, 44], "top": [40, 40, 50], "rim": [120, 112, 104], "tile": 32.0, "wallh": 112.0, "ceil_dark": 1.0,
 		"sig_arch": 1.0, "acc0": [104, 28, 38], "acc1": [168, 136, 64]},
-	"ice": {   # 5막 얼어붙은 미궁: 밝고 조용한 얼음 바닥, 얼음 벽돌 벽 + 얼어붙은 그림자, 눈 덮인 윗면, 크레바스
-		"fl0": [116, 142, 178], "fl1": [136, 162, 198], "moss": [104, 116, 136], "soil": [214, 226, 240], "has_moss": 0.0,
-		"face0": [84, 124, 176], "face1": [40, 62, 104], "top": [142, 164, 194], "rim": [206, 222, 240], "wallh": 112.0, "ceil_dark": 0.85,
-		"ice": 1.0, "has_spk": 1.0, "spk": [240, 250, 255]},
-	"hell": {   # 3막 불꽃 첨탑: 흑요석 벽돌 바닥 + 웹판 용암 금, 용암 웅덩이, 허공 위에 뜬 첨탑, 떨어지는 옆면의 불빛
-		"fl0": [44, 38, 37], "fl1": [58, 48, 45], "has_moss": 0.0, "lava": 1.0, "voidc": 1.0, "obs": 1.0,
-		"face0": [75, 38, 27], "face1": [33, 16, 12], "top": [16, 6, 6], "rim": [130, 76, 52], "wallh": 112.0,
-		"vein": [255, 110, 30], "has_vein": 1.0, "cob": 13.0},
-	"desert": {   # 4막 황혼 사구: 해 질 녘 붉은 보랏빛 모래(전갈 모래색과 구분), 부드러운 모래 비탈, 긴 그림자
-		"fl0": [138, 92, 84], "fl1": [162, 112, 94], "has_moss": 0.0, "dune": 1.0,
-		"face0": [176, 122, 102], "face1": [98, 60, 78], "top": [112, 74, 72], "rim": [190, 136, 110], "sand": 1.0, "wallh": 112.0, "ceil_dark": 0.7},
+	# 3·4·5막은 땅 세 가지(0 · 1 · 2)를 섞어요 (shaders/field3.gdshader). 배열 셋 = 땅마다 값
+	"hell": {   # 3막 불꽃 첨탑: 용암 바다 위에 뜬 흑요석 섬 + 무너진 용의 신전
+		"rim0": [160, 122, 100], "rim1": [150, 128, 150], "rim2": [150, 128, 150], "jit": [0.18, 0.55, 0.55], "dirt_at": [0.68, 0.74, 2.0],
+		"grid": 32.0, "slab": 0, "amp": 1.5, "amp2": 1.0, "last": 1, "over_k": 0.75, "lava": 1.0, "sea": 1.0},
+	"desert": {   # 4막 황혼 사구: 길게 휘는 모래 능선 + 층진 붉은 협곡 + 갈라진 마른 땅
+		"rim0": [185, 131, 97], "rim1": [185, 131, 97], "rim2": [189, 138, 107], "jit": [1.0, 0.9, 0.9], "dirt_at": [2.0, 0.64, 0.66],
+		"amp": 1.7, "amp2": 0.5, "over_k": 0.5, "cap": 6.0, "cap_c": [175, 125, 94], "drift": 1.0},
+	"ice": {   # 5막 얼어붙은 미궁: 얼어붙은 호수 + 얼음 덮인 돌 미궁 + 빙하 협곡 (크레바스)
+		"rim0": [140, 162, 196], "rim1": [146, 170, 206], "rim2": [142, 168, 202], "jit": [0.8, 0.15, 0.6], "dirt_at": [0.58, 0.68, 0.62],
+		"grid": 32.0, "slab": 1, "amp": 1.6, "amp2": 0.9, "cap": 10.0, "cap_c": [134, 158, 200], "drift": 1.0, "hole": 1.0},
 }
+## 방 분위기 (field.rooms[].theme) → 땅 종류 값 (0~2). 딱 떨어지지 않게 해서 방 안에도 다른 땅이 조금씩 섞여요. 마지막은 통로
+const FIELD_MIX := {"hell": [0.2, 0.84, 0.84, 0.55], "desert": [0.12, 1.0, 1.84, 0.62], "ice": [0.14, 1.0, 1.86, 0.98]}
 
 ## 새 타일 그림(art/field/<막>/t_*.png, tools/sprite/mk_tiles.js)으로 그리는 막. 여기에 넣으면 그 막도 새 바닥이 돼요
-const FIELD_TILES := ["cave"]
+const FIELD_TILES := {"cave": "field2", "hell": "field3", "desert": "field3", "ice": "field3"}
 
 ## 막별 소품: 벽 밑 / 바닥 / 빛 나는 소품 (art/field/<막>/)
 const FIELD_PROPS := {
-	"hell": {"wall": ["brazier", "spikes", "spikes", "skulls"], "floor": ["skulls", "spikes", "brazier"],
-		"glow": {"brazier": [1.0, 0.54, 0.23, 0.85]}},
-	"desert": {"wall": ["obelisk", "buried_pillar", "dune", "dune", "pot"], "floor": ["bones", "dune", "pot", "buried_pillar"],
+	"hell": {"wall": ["brazier", "spikes", "pillar", "pillar_b", "rubble", "dragon"], "floor": ["skulls", "spikes", "brazier", "rubble", "pillar_b"],
+		"glow": {"brazier": [1.0, 0.54, 0.23, 0.85], "spikes": [1.0, 0.42, 0.16, 0.22]}},
+	"desert": {"wall": ["obelisk", "buried_pillar", "rocks", "deadtree", "pot", "cactus", "ribs"], "floor": ["bones", "bush", "pot", "rocks", "cactus", "ribs"],
 		"glow": {}, "shadow": true},
-	"ice": {"wall": ["ice_pillar", "crystal", "crystal_b", "snowrock", "snowrock"], "floor": ["snowrock", "crystal", "crystal_b"],
-		"glow": {"ice_pillar": [0.55, 0.88, 1.0, 0.55], "crystal": [0.55, 0.88, 1.0, 0.5], "crystal_b": [0.55, 0.88, 1.0, 0.5], "hearth": [1.0, 0.62, 0.25, 0.9]}},
+	"ice": {"wall": ["ice_pillar", "crystal", "crystal_b", "snowrock", "deadtree", "frozen"], "floor": ["snowrock", "crystal", "crystal_b", "deadtree"],
+		"glow": {"ice_pillar": [0.55, 0.88, 1.0, 0.3], "frozen": [0.55, 0.88, 1.0, 0.3], "crystal": [0.55, 0.88, 1.0, 0.5], "crystal_b": [0.55, 0.88, 1.0, 0.5], "hearth": [1.0, 0.62, 0.25, 0.9]}},
 }
 
 
@@ -512,7 +519,7 @@ func _build_field_floor() -> void:
 	spr.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	var mat := ShaderMaterial.new()
 	var tiles: bool = field.decor in FIELD_TILES   # 새 타일 그림으로 그리는 막
-	mat.shader = load("res://shaders/field2.gdshader" if tiles else "res://shaders/field.gdshader")
+	mat.shader = load("res://shaders/%s.gdshader" % FIELD_TILES.get(field.decor, "field"))
 	if tiles:
 		mat.set_shader_parameter("t_all", load("res://art/field/%s/t_all.png" % field.decor))
 		mat.set_shader_parameter("t_noise", load("res://art/field/t_noise.png"))
@@ -546,11 +553,17 @@ func _build_field_floor() -> void:
 									sg[k] = maxi(sg[k], field.hb[q])
 		a_sg = sg
 		mat.set_shader_parameter("has_lvl", 1.0)
-	if field.soft:   # 부드러운 언덕: 높이와 밝기
-		var hsz := Vector2i(field.cw / 2, field.ch / 2)
-		mat.set_shader_parameter("soft", ImageTexture.create_from_image(Image.create_from_data(hsz.x, hsz.y * 2, false, Image.FORMAT_R8, field.hs + field.hl)))
+	var hsz := Vector2i(field.cw / 2, field.ch / 2)
+	var hills: bool = not field.hs.is_empty()   # 부드러운 언덕: 높이와 밝기
+	if hills or FIELD_MIX.has(field.decor):
+		var lay: PackedByteArray = field.hs + field.hl
+		if not hills:
+			lay.resize(hsz.x * hsz.y * 2)
+		if FIELD_MIX.has(field.decor):
+			lay += _zone_map(hsz) + _near_map(mask, hsz)
+		mat.set_shader_parameter("soft", ImageTexture.create_from_image(Image.create_from_data(hsz.x, lay.size() / hsz.x, false, Image.FORMAT_R8, lay)))
 		mat.set_shader_parameter("soft_px", Vector2(hsz) * Field.FC * 2.0)
-		mat.set_shader_parameter("has_soft", 1.0)
+		mat.set_shader_parameter("has_soft", 1.0 if hills else 0.0)
 	mat.set_shader_parameter("aux", ImageTexture.create_from_image(Image.create_from_data(field.cw, field.ch * 3, false, Image.FORMAT_R8, a_cd + a_sg + a_hm)))
 	var skin: Dictionary = FIELD_SKIN.get(field.decor, {})
 	for k in skin:
@@ -566,6 +579,47 @@ func _build_field_floor() -> void:
 		mat.set_shader_parameter("carpet_v", 1.0 if cr.size.y > cr.size.x else 0.0)
 	spr.material = mat
 	floor_layer.add_child(spr)
+
+
+## 땅 종류 지도 (0~254 = 0~2, 16px 칸): 방마다 정한 분위기를 통로에서 부드럽게 이어요. 언덕 둘레는 그 언덕의 땅으로 똑같이
+func _zone_map(hsz: Vector2i) -> PackedByteArray:
+	const C := 128.0    # 거친 칸 (px)
+	var mix: Array = FIELD_MIX[field.decor]
+	var g := Vector2i(hsz.x / 8 + 1, hsz.y / 8 + 1)
+	var by := {}
+	for rm in field.rooms:
+		by[Vector2i(rm.gx, rm.gy)] = float(mix[int(rm.get("theme", 0))])
+	var im := Image.create(g.x, g.y, false, Image.FORMAT_R8)
+	var hall := float(mix[3])
+	for y in g.y:
+		for x in g.x:
+			var p := Vector2(field.x0 + (x + 0.5) * C, field.y0 + (y + 0.5) * C) / field.OCS
+			var q := Vector2i(roundi(p.x), roundi(p.y))
+			var o := (p - Vector2(q)).abs()
+			im.set_pixel(x, y, Color((by.get(q, hall) if maxf(o.x, o.y) < 0.385 else hall) * 127.0 / 255.0, 0, 0))
+	for wide in [3, 0]:     # 언덕 둘레를 넉넉히 채우고 → 흐려서 서서히 섞이게 → 언덕 자리만 다시 한 땅으로
+		for t in field.ters:
+			var r := Rect2i(int(t.i0) * 48 / 128 - wide, int(t.j0) * 48 / 128 - wide, 0, 0)
+			r.end = Vector2i((int(t.i0) + int(t.w)) * 48 / 128 + 1 + wide, (int(t.j0) + int(t.h) + int(t.z)) * 48 / 128 + 1 + wide)
+			im.fill_rect(r, Color(float(field.rooms[t.room].get("theme", 0)) * 127.0 / 255.0, 0, 0))
+		if wide > 0:
+			im.resize(g.x / 3 + 1, g.y / 3 + 1, Image.INTERPOLATE_TRILINEAR)
+			im.resize(g.x, g.y, Image.INTERPOLATE_CUBIC)
+	im.resize(g.x * 8, g.y * 8, Image.INTERPOLATE_BILINEAR)
+	return im.get_region(Rect2i(Vector2i.ZERO, hsz)).get_data()
+
+
+## 바닥에 가까운 정도 (0~255, 16px 칸): 3막 용암 바다가 섬 둘레에서만 환하게
+func _near_map(mask: Image, hsz: Vector2i) -> PackedByteArray:
+	if field.decor != "hell":
+		var o := PackedByteArray()
+		o.resize(hsz.x * hsz.y)
+		return o
+	var im: Image = mask.duplicate()
+	im.resize(maxi(1, field.cw / 32), maxi(1, field.ch / 32), Image.INTERPOLATE_TRILINEAR)
+	im.resize(hsz.x, hsz.y, Image.INTERPOLATE_BILINEAR)
+	im.convert(Image.FORMAT_R8)
+	return im.get_data()
 
 
 ## 새 타일 바닥의 밑그림: 매끈한 벽 테두리 · 벽 높이 · 그늘을 처음 한 번만 그려 두고 계속 다시 써요
@@ -723,6 +777,7 @@ func _build_field_decor() -> void:
 		return
 	if FIELD_PROPS.has(field.decor):
 		_build_props_decor(FIELD_PROPS[field.decor])
+		_build_moving_props()
 		return
 	if field.decor != "cave":
 		return
@@ -819,7 +874,10 @@ func _build_props_decor(pr: Dictionary) -> void:
 				_prop_lit(str(pr.wall[rng.randi() % pr.wall.size()]), p + Vector2(0, 8), glow)
 		if not boss_room:
 			for k in rng.randi_range(1, 3):
-				_prop_lit(str(pr.floor[rng.randi() % pr.floor.size()]), dungeon.random_floor_near(c, R * 0.85, R * 0.4), glow)
+				var n := str(pr.floor[rng.randi() % pr.floor.size()])
+				var p := dungeon.random_floor_near(c, R * 0.85, R * 0.4)
+				if dungeon.even(p, 30.0):   # 계단·절벽 끝에는 안 놓아요
+					_prop_lit(n, p, glow)
 	# 5막: 시작 방에 모닥불, 보스 방 네 귀퉁이에 얼음 기둥
 	if field.decor == "ice":
 		for q in field.igloos:
@@ -839,7 +897,95 @@ func _build_props_decor(pr: Dictionary) -> void:
 					_prop_lit("ice_pillar", q, glow)
 
 
+## 3·4·5막의 움직이는 소품: 벽 횃불(4·5막), 맵 밖 용암 바다의 불기둥(3막).
+## 몬스터 공격으로 헷갈리지 않게 불기둥은 걸어 다닐 수 없는 곳에만 둬요. 모든 컴퓨터에서 같은 자리
+func _build_moving_props() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = Game.run_seed * 13 + Game.act * 977 + 53
+	var d := dungeon
+	var layer := Node2D.new()
+	layer.z_index = -6
+	add_child(layer)
+	var torch: String = {"desert": "torch", "ice": "torch_ice"}.get(field.decor, "")
+	var base := PackedInt32Array()     # 벽 바로 아래 바닥 칸
+	var far := PackedInt32Array()      # 바닥에서 세 칸 넘게 떨어진 곳
+	for y in range(5, d.h - 3):
+		for x in range(4, d.w - 4):
+			if d.grid[y * d.w + x] == 1:
+				if torch != "" and d.grid[(y - 1) * d.w + x] == 0:
+					base.append(y * d.w + x)
+			elif torch == "" and (x * 7 + y * 13) % 5 == 0 and _far_from_floor(x, y):
+				far.append(y * d.w + x)
+	var hole := {}                     # 5막 얼음 틈
+	for k in field.hole_k:
+		hole[k] = true
+	var put: Array[Vector2] = []
+	for n in mini(600, base.size() * 3):
+		if put.size() >= 44:
+			break
+		var k: int = base[rng.randi() % base.size()]
+		var p := d.center_of(Vector2i(k % d.w, k / d.w))
+		while d.walkable(p + Vector2(0, -8)) and p.y > d.center_of(Vector2i(0, k / d.w)).y - 72.0:
+			p.y -= 8.0
+		if not d.walkable(p) or d.kind_at(p) != 0 or d.kind_at(p + Vector2(0, -16)) != 0 or d.near_ig(p, 170.0):
+			continue
+		var ok := true
+		for o in [-32.0, 32.0]:   # 양옆도 똑같이 곧은 벽이어야 해요
+			ok = ok and d.walkable(p + Vector2(o, 8)) and not d.walkable(p + Vector2(o, -16)) and not d.walkable(p + Vector2(o, -56))
+			for up in [16.0, 40.0]:
+				var hp := p + Vector2(o * 0.5, -up)
+				ok = ok and not hole.has(int(hp.y / Field.FC) * field.cw + int(hp.x / Field.FC))
+		for q in put:
+			ok = ok and q.distance_to(p) > 420.0
+		for q in _prop_at:                # 다른 소품에 가려지는 자리는 빼요
+			ok = ok and (absf(q.x - p.x) > 74.0 or absf(q.y - p.y) > 90.0)
+		if not ok:
+			continue
+		put.append(p)
+		var s := ObjFX.prop(torch, 1.6, rng.randf() * 2.0)
+		s.position = p + Vector2(0, -34)
+		layer.add_child(s)
+		s.lamp = _small_light(s.position + Vector2(0, -30), Color(1.0, 0.62, 0.28) if torch == "torch" else Color(0.45, 0.78, 1.0), 0.75)
+	put.clear()
+	for n in mini(500, far.size() * 2):
+		if put.size() >= 26:
+			break
+		var k: int = far[rng.randi() % far.size()]
+		var p := d.center_of(Vector2i(k % d.w, k / d.w))
+		var ok := true
+		for q in put:
+			ok = ok and q.distance_to(p) > 330.0
+		if not ok:
+			continue
+		put.append(p)
+		var s := ObjFX.prop("geyser", 1.8, rng.randf() * 9.0)
+		s.gap = rng.randf_range(2.5, 6.0)
+		s.position = p
+		layer.add_child(s)
+		s.lamp = _small_light(p + Vector2(0, -50), Color(1.0, 0.5, 0.18), 0.8)
+
+
+## 둘레(위로 다섯 칸, 옆·아래로 세 칸)에 바닥이 없고, 그 너머 가까이에는 바닥이 있어서 놀 때 보이는 자리
+func _far_from_floor(x: int, y: int) -> bool:
+	var d := dungeon
+	for j in range(maxi(0, y - 5), mini(d.h, y + 4)):
+		for i in range(maxi(0, x - 3), mini(d.w, x + 4)):
+			if d.grid[j * d.w + i] == 1:
+				return false
+	for o in [Vector2i(5, 0), Vector2i(-5, 0), Vector2i(0, -7), Vector2i(0, 5), Vector2i(4, 4), Vector2i(-4, 4)]:
+		if d.is_floor(Vector2i(x, y) + o):
+			return true
+	return false
+
+
 func _prop_lit(n: String, foot: Vector2, glow: Dictionary) -> void:
+	if ObjFX.SHEET.has(n):   # 움직이는 소품 (화로)
+		var a := ObjFX.prop(n, 1.6, fmod(foot.x * 0.013 + foot.y * 0.007, 3.0))
+		a.position = foot
+		ent_layer.add_child(a)
+		var ga: Array = glow[n]
+		a.lamp = _small_light(foot + Vector2(0, -78), Color(ga[0], ga[1], ga[2]), ga[3])
+		return
 	var s := _field_prop(ent_layer, n, foot)
 	if field.decor == "desert":   # 낮은 해(왼쪽) → 오른쪽으로 길게 눕는 그림자
 		if _shadows == null:
@@ -1016,6 +1162,7 @@ func _field_prop(layer: Node2D, n: String, foot: Vector2) -> Sprite2D:
 	s.offset = Vector2(-s.texture.get_width() / 2.0, -s.texture.get_height())
 	s.scale = Vector2(2, 2)
 	s.position = foot
+	_prop_at.append(foot)
 	s.flip_h = field.decor == "cave" and int(foot.x * 0.37 + foot.y * 0.61) % 2 != 0   # 같은 그림이 나란히 있어도 덜 똑같게
 	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	layer.add_child(s)
@@ -1107,7 +1254,7 @@ func _town_sprite(n: String, foot: Vector2) -> Sprite2D:
 	return s
 
 
-func _small_light(p: Vector2, c: Color, energy: float) -> void:
+func _small_light(p: Vector2, c: Color, energy: float) -> PointLight2D:
 	var l := PointLight2D.new()
 	var gt := GradientTexture2D.new()
 	gt.width = 64
@@ -1124,6 +1271,7 @@ func _small_light(p: Vector2, c: Color, energy: float) -> void:
 	l.energy = energy
 	l.position = p
 	add_child(l)
+	return l
 
 
 func _spawn_from_pool(pool: Array, r: Rect2i) -> void:
@@ -2599,6 +2747,11 @@ func _build_dens() -> void:
 func _den_wake(k: String) -> void:
 	if _den.has(k) and is_instance_valid(_den[k].e):
 		_den[k].e.rest = ""
+		if _den[k].e.sprite._pose.has("kneel"):   # 무릎 꿇고 있던 왕이 일어나는 동안 (자세는 enemy_sprite._calm)
+			if _den[k].e._bai == null:
+				_den[k].e._bai = BossAI.new(_den[k].e)
+			_den[k].e._bai.busy = 0.9
+			_den[k].e.sprite._calm = 0.9
 		_den[k].out = 0.0
 
 
@@ -2844,6 +2997,8 @@ func _reveal_at(pos: Vector2) -> void:
 	var c := dungeon.cell_of(pos)
 	for oy in range(-9, 10):
 		for ox in range(-12, 13):
+			if fog != null and ox * ox + oy * oy > 110:   # 안개가 있는 막: 눈에 보인 만큼만 (반지름 10.5칸)
+				continue
 			var q := c + Vector2i(ox, oy)
 			if q.x >= 0 and q.y >= 0 and q.x < dungeon.w and q.y < dungeon.h:
 				var i := q.y * dungeon.w + q.x
@@ -2931,18 +3086,30 @@ func _draw() -> void:
 	# 보스방 관문: 창살 (1막은 _web_gate 의 거미줄)
 	if not gate.is_empty() and not gate.open and field.decor != "cave":
 		var r := Rect2(gate.pos - gate.size / 2, gate.size)
-		var col := Color(0.35, 0.33, 0.36)
-		draw_rect(r, Color(0, 0, 0, 0.35))
 		var vert: bool = gate.size.y > gate.size.x
-		var n := 16
-		for k in n + 1:
-			var f := float(k) / n
-			if vert:
-				var y := r.position.y + r.size.y * f
-				draw_line(Vector2(r.position.x - 6, y), Vector2(r.end.x + 6, y), col, 5)
-			else:
-				var x := r.position.x + r.size.x * f
-				draw_line(Vector2(x, r.position.y - 40), Vector2(x, r.end.y), col, 5)
+		var c0: Color = {"hell": Color(0.46, 0.36, 0.33), "desert": Color(0.6, 0.42, 0.31), "ice": Color(0.44, 0.56, 0.72)}.get(field.decor, Color(0.42, 0.4, 0.43))
+		var ink := Color(0.05, 0.04, 0.06)
+		var x0 := roundf(gate.pos.x) if vert else r.position.x
+		var y0 := r.position.y if vert else roundf(r.get_center().y) + 8.0
+		var n := maxi(3, roundi((r.size.y if vert else r.size.x) / (27.0 if vert else 20.0)))
+		if vert:
+			draw_rect(Rect2(x0 - 16, y0, 32, r.size.y + 6), Color(0, 0, 0, 0.35))
+		else:
+			draw_rect(Rect2(x0, y0 - 8, r.size.x, 18), Color(0, 0, 0, 0.35))
+			for q in [18.0, 44.0]:      # 가로대
+				draw_rect(Rect2(x0, y0 - q - 5, r.size.x, 10), ink)
+				draw_rect(Rect2(x0, y0 - q - 3, r.size.x, 6), c0 * 0.8)
+				draw_rect(Rect2(x0, y0 - q - 3, r.size.x, 2), c0 * 1.35)
+		for k in n + 1:                 # 끝이 뾰족한 쇠말뚝
+			var b := Vector2(x0, y0 + r.size.y * k / n) if vert else Vector2(x0 + r.size.x * k / n, y0)
+			if vert:      # 옆문: 두 줄로 엇갈려 세워요
+				b.x += 9.0 if k % 2 == 0 else -9.0
+			b = (b / 2.0).round() * 2.0
+			draw_colored_polygon(PackedVector2Array([b + Vector2(-6, 2), b + Vector2(-6, -56), b + Vector2(0, -70), b + Vector2(6, -56), b + Vector2(6, 2)]), ink)
+			draw_colored_polygon(PackedVector2Array([b + Vector2(-4, 0), b + Vector2(-4, -55), b + Vector2(0, -65), b + Vector2(4, -55), b + Vector2(4, 0)]), c0)
+			draw_rect(Rect2(b + Vector2(-4, -55), Vector2(2, 55)), c0 * 1.5)
+			draw_rect(Rect2(b + Vector2(2, -55), Vector2(2, 55)), c0 * 0.6)
+			draw_rect(Rect2(b + Vector2(-6, -50), Vector2(12, 4)), ink)
 	if portal_pos != Vector2.INF:   # 포털 발밑 빛 (문은 _obj_tick 의 그림)
 		var col := _portal_color()
 		draw_set_transform(portal_pos + Vector2(0, 8), 0, Vector2(1, 0.42))
@@ -3075,7 +3242,7 @@ func _attack_click(p: Vector2) -> void:
 	var bm := INF
 	var me := float(player.stats.rng) + 300.0
 	for e in _enemy_list:
-		if e.dead or e.untargetable():
+		if e.dead or e.untargetable() or unseen(e):
 			continue
 		var dp: float = e.position.distance_to(p)
 		if dp < AMOVE_R + e.radius and dp < bp:
@@ -3101,17 +3268,22 @@ const NOAIM := ["trk_roll", "gun_roll", "dual_evade"]   # 피해 없는 구르�
 ## 방향키 조작의 자동 조준 (웹판 autoAim): 공격 중인 적 → 720 안 가장 가까운 적 → 바라보는 방향 220
 func auto_aim() -> Vector2:
 	var t = player.target
-	if t != null and is_instance_valid(t) and not t.dead and t.position.distance_to(player.position) < 720:
+	if t != null and is_instance_valid(t) and not t.dead and not unseen(t) and t.position.distance_to(player.position) < 720:
 		return t.position
 	var best: Enemy = null
 	var bd := 720.0
 	for e in _enemy_list:
-		if not e.dead and not e.untargetable() and e.position.distance_to(player.position) < bd:
+		if not e.dead and not e.untargetable() and not unseen(e) and e.position.distance_to(player.position) < bd:
 			bd = e.position.distance_to(player.position)
 			best = e
 	if best:
 		return best.position
 	return player.position + Vector2.from_angle(player.face) * 220
+
+
+## 안개 속에 있어서 내 화면에 안 보이는 적 (scripts/fog.gd 가 투명하게 만들어요)
+func unseen(e: Node2D) -> bool:
+	return fog != null and e.modulate.a < 0.02
 
 
 ## 방향키 조작이면 마우스 클릭 이동·공격을 안 받아요 (휴대폰·튜토리얼은 빼고: 튜토리얼은 클릭하면 마우스 조작으로 바뀌어요)
@@ -3123,7 +3295,7 @@ func _click(p: Vector2, fresh: bool) -> void:
 	var best: Enemy = null
 	var bd := 1e9
 	for e in _enemy_list:
-		if e.dead or e.untargetable():   # 은신·무적 부하는 클릭해도 공격하지 않아요
+		if e.dead or e.untargetable() or unseen(e):   # 은신·무적 부하, 안개 속 적은 클릭해도 공격하지 않아요
 			continue
 		var c: Vector2 = e.position + Vector2(0, -e.radius * 0.6)
 		var d := c.distance_to(p)

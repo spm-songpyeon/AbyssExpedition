@@ -149,7 +149,7 @@ func setup(w: Node, k: String, ep: int, diff: int, act_i: int) -> void:
 	collision_mask = 1
 	var cs := CollisionShape2D.new()
 	var sh := CircleShape2D.new()
-	sh.radius = radius * 0.8
+	sh.radius = radius * 0.8 if boss != "" else minf(radius * 0.8, 14.0)   # 벽에만 부딪혀요. 길찾기 폭(28px)보다 크면 좁은 틈에 끼었어요 (맞는 범위는 radius 그대로)
 	cs.shape = sh
 	add_child(cs)
 	sprite = EnemySprite.new()
@@ -377,6 +377,10 @@ func _die(src: Node) -> void:
 
 
 var _line_t := 0.0           # 곧장 갈 수 있는지 다시 볼 때까지 (0.1초마다)
+var _snag_t := 0.0          # 모서리에 걸렸는지 재는 시간
+var _snag_p := Vector2.INF
+var _free_t := 0.0
+var _free_v := Vector2.ZERO
 var _line_ok := false
 var air: Height.Air = null   # 뛰어내리는 중·절벽을 기어오르는 중 (scripts/height.gd)
 var hang := 0.0            # 벽에 매달려 있는 높이 (0 = 땅). 가까이 가면 벽을 타고 내려와요 (terrain.gd 가 정해요)
@@ -563,12 +567,27 @@ func _physics_process(dt: float) -> void:
 		if _repath <= 0 or _path.is_empty():
 			_path = world.dungeon.path(position, p.position, key in CLIMB, radius * 0.8)
 			_repath = 0.5
-		while _path.size() > 0 and position.distance_to(_path[0]) < 20:
+		while _path.size() > 0:
+			var far := position.distance_to(_path[0])
+			if far >= 20.0 or (far > 6.0 and _path.size() > 1 and not world.dungeon._clear_wide(position, _path[1], 14.0)):   # 모서리를 돌기 전에는 길목을 건너뛰지 않아요
+				break
 			_path.remove_at(0)
 		if _path.size() > 0:
 			dir = (_path[0] - position).normalized()
 			goal = _path[0]
 	var s := spd * slow_mul()
+	if _flinch <= 0.0 and s > 40.0:   # 모서리에 몸이 걸려 0.6초 동안 제자리면 잠깐 가장 트인 쪽으로 비켜서요
+		_snag_t += dt
+		if _snag_t >= 0.6:
+			if position.distance_to(_snag_p) < 8.0:
+				_free_t = 0.4
+				_free_v = world.dungeon.open_way(position, dir)
+			_snag_t = 0.0
+			_snag_p = position
+	if _free_t > 0.0:
+		_free_t -= dt
+		dir = _free_v
+		_repath = 0.0
 	if _flinch > 0.0:   # 맞아서 움찔하는 동안 걸음 멈춤
 		s = 0.0
 	elif Height.step(self, world.dungeon, dir, goal, key in CLIMB):

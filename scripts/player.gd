@@ -450,7 +450,7 @@ func attack_now() -> void:
 	var best: Enemy = null
 	var bd := 720.0
 	for e in world.enemies():
-		if e.dead or e.untargetable() or (e.dummy and not world.in_town):
+		if e.dead or e.untargetable() or world.unseen(e) or (e.dummy and not world.in_town):
 			continue
 		var d := position.distance_to(e.position)
 		if d < bd and Height.sight(world.dungeon, position, e.position):
