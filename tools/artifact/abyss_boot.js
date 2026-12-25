@@ -237,11 +237,11 @@ window.abyssNet = (function () {
 			R = hasClaude ? (rootRoom ? await rootRoom.join('abyss-' + String(code).toLowerCase()) : null) : (RELAY ? await relayRoom(code) : localRoom(code));
 		} catch (e) { R = null; why = (e && (e.code || e.message)) || ''; }
 		if (!R) {
-			const m = !hasClaude ? (why === 'full' ? '방이 가득 찼어요.' : '게임 서버에 연결하지 못했어요 (' + (why || '연결') + '). 인터넷을 확인하고 잠시 뒤에 다시 해 주세요.')
-				: !rootRoom ? '방 기능을 쓸 수 없어요. Claude 에 로그인한 채로 아티팩트 페이지에서 열어 주세요.'
-				: why === 'not_permitted' ? '이 계정은 방에 들어갈 권한이 없어요. (아티팩트 주인에게 권한을 받아 주세요)'
-				: why === 'limit_reached' ? '지금은 방을 더 열 수 없어요. 잠시 뒤에 다시 해 주세요.'
-				: '방에 들어가지 못했어요' + (why ? ' (' + why + ')' : '') + '. 잠시 뒤에 다시 해 주세요.';
+			const m = !hasClaude ? (why === 'full' ? '방이 가득 찼습니다.' : '게임 서버에 연결하지 못했습니다 (' + (why || '연결') + '). 인터넷을 확인하고 잠시 뒤에 다시 해 주세요.')
+				: !rootRoom ? '방 기능을 쓸 수 없습니다. Claude 에 로그인한 채로 아티팩트 페이지에서 열어 주세요.'
+				: why === 'not_permitted' ? '이 계정은 방에 들어갈 권한이 없습니다. (아티팩트 주인에게 권한을 받아 주세요)'
+				: why === 'limit_reached' ? '지금은 방을 더 열 수 없습니다. 잠시 뒤에 다시 해 주세요.'
+				: '방에 들어가지 못했습니다' + (why ? ' (' + why + ')' : '') + '. 잠시 뒤에 다시 해 주세요.';
 			ev({ t: 'joinfail', m }); return;
 		}
 		dirty = true;
@@ -458,10 +458,10 @@ window.abyssNet = (function () {
 		try { const o = JSON.parse(lget('abyss-mailc') || '{}'); if (o && typeof o === 'object') MAIL.claim = o; } catch (e) { }
 		try { const c = JSON.parse(lget('abyss-mailcode') || '[]'); if (Array.isArray(c)) MAIL.codes = c.slice(0, 20); } catch (e) { }
 		ready.then(async () => {
-			if (!db || !me || !me.id) { ev({ t: 'mailoff', m: hasClaude ? 'Claude 계정에 로그인해야 우편함을 쓸 수 있어요.' : '우편함은 Claude 아티팩트에서만 열려요.' }); MAIL.on = false; return; }
+			if (!db || !me || !me.id) { ev({ t: 'mailoff', m: hasClaude ? 'Claude 계정에 로그인해야 우편함을 쓸 수 있습니다.' : '우편함은 Claude 아티팩트에서만 열립니다.' }); MAIL.on = false; return; }
 			try { const c = await db.doc('mailr/' + me.id).get(); if (c.exists) { const d = c.data() || {}; if (d.c && typeof d.c === 'object') for (const k in d.c) if (!MAIL.claim[k]) MAIL.claim[k] = d.c[k]; } } catch (e) { }
 			lset('abyss-mailc', JSON.stringify(MAIL.claim));
-			db.collection('mail').onSnapshot((sn) => { MAIL.list = sn.docs.map((d) => ({ id: d.id, m: d.data() || {} })); mailPush(); }, () => ev({ t: 'mailoff', m: '우편함을 불러오지 못했어요.' }));
+			db.collection('mail').onSnapshot((sn) => { MAIL.list = sn.docs.map((d) => ({ id: d.id, m: d.data() || {} })); mailPush(); }, () => ev({ t: 'mailoff', m: '우편함을 불러오지 못했습니다.' }));
 			if (me.isOwner) db.collection('mailr').onSnapshot((sn) => {
 				const st = {};
 				for (const d of sn.docs) { const c = (d.data() || {}).c || {}; for (const k in c) st[k] = (st[k] || 0) + 1; }
@@ -490,16 +490,16 @@ window.abyssNet = (function () {
 		const hit = h && MAIL.list.find((d) => d.m.ch === h && live(d.m));
 		const used = h && MAIL.list.find((d) => d.m.ch === h && MAIL.claim[d.id]);
 		if (used) { ev({ t: 'mailmsg', ok: false, m: '이미 사용한 쿠폰입니다.' }); return; }
-		if (!hit) { ev({ t: 'mailmsg', ok: false, m: '올바르지 않거나 기한이 지난 쿠폰 코드예요.' }); return; }
+		if (!hit) { ev({ t: 'mailmsg', ok: false, m: '올바르지 않거나 기한이 지난 쿠폰 코드입니다.' }); return; }
 		if (!MAIL.codes.includes(h)) { MAIL.codes.push(h); lset('abyss-mailcode', JSON.stringify(MAIL.codes)); }
-		ev({ t: 'mailmsg', ok: true, m: '쿠폰이 등록됐어요. 우편을 확인하세요.' });
+		ev({ t: 'mailmsg', ok: true, m: '쿠폰이 등록됐습니다. 우편을 확인하세요.' });
 		mailPush();
 	}
 	// 운영자: 보내기 {title, body, b, sh, days, to:'*'|'nm'|'code', v}
 	async function mailSend(json) {
 		let o = {};
 		try { o = JSON.parse(json); } catch (e) { }
-		if (!db || !me || !me.isOwner) { ev({ t: 'mailmsg', ok: false, m: '운영자만 보낼 수 있어요.' }); return; }
+		if (!db || !me || !me.isOwner) { ev({ t: 'mailmsg', ok: false, m: '운영자만 보낼 수 있습니다.' }); return; }
 		const title = String(o.title || '').trim().slice(0, 60);
 		if (!title) { ev({ t: 'mailmsg', ok: false, m: '제목을 입력하세요.' }); return; }
 		const now = Date.now();
@@ -509,12 +509,12 @@ window.abyssNet = (function () {
 		if (o.to === 'nm') { if (!v) { ev({ t: 'mailmsg', ok: false, m: '받을 사람 이름을 입력하세요.' }); return; } doc.nm = v.slice(0, 40); }
 		else if (o.to === 'code') { if (!v) { ev({ t: 'mailmsg', ok: false, m: '쿠폰 코드를 입력하세요.' }); return; } doc.ch = await hash(v); }
 		else doc.to = '*';
-		try { await db.collection('mail').add(doc); ev({ t: 'mailmsg', ok: true, m: '우편을 보냈어요.', sent: true }); }
+		try { await db.collection('mail').add(doc); ev({ t: 'mailmsg', ok: true, m: '우편을 보냈습니다.', sent: true }); }
 		catch (e) { ev({ t: 'mailmsg', ok: false, m: '보내기 실패: ' + ((e && e.code) || '오류') }); }
 	}
 	function mailDelete(id) {
 		if (!db || !me || !me.isOwner) return;
-		db.doc('mail/' + id).delete().then(() => ev({ t: 'mailmsg', ok: true, m: '우편을 회수했어요.' })).catch(() => ev({ t: 'mailmsg', ok: false, m: '회수 실패' }));
+		db.doc('mail/' + id).delete().then(() => ev({ t: 'mailmsg', ok: true, m: '우편을 회수했습니다.' })).catch(() => ev({ t: 'mailmsg', ok: false, m: '회수 실패' }));
 	}
 
 	// 렉 측정기: 1초 동안 센 것 (게임이 0.5초마다 물어봐요)
@@ -784,9 +784,9 @@ window.abyssSave = (function () {
 		bar.id = 'abyss-tabs';
 		bar.style.cssText = 'position:fixed;left:50%;top:8px;transform:translateX(-50%);z-index:9000;display:flex;gap:12px;align-items:center;max-width:94vw;box-sizing:border-box;padding:8px 8px 8px 14px;background:#17120e;border:1px solid #8c6b38;border-radius:4px;color:#e6dfcf;font:14px/1.4 sans-serif;word-break:keep-all';
 		const t = document.createElement('span');
-		t.textContent = '게임이 다른 탭에도 열려 있어요. 안 쓰는 탭은 닫아 주세요.';
+		t.textContent = '게임이 다른 탭에도 열려 있습니다. 안 쓰는 탭은 닫아 주세요.';
 		const x = document.createElement('button');
-		x.textContent = '알겠어요';
+		x.textContent = '확인';
 		x.style.cssText = 'flex:none;min-height:36px;padding:0 12px;background:#2a2016;border:1px solid #8c6b38;border-radius:4px;color:#f2c24f;font:bold 14px sans-serif;cursor:pointer';
 		x.onclick = () => { hidden = true; hide(); };
 		bar.append(t, x);
