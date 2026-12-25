@@ -363,8 +363,10 @@ func _mortax(p: Node2D, dt: float, cd: float, now_awk: bool) -> void:
 			after(i * 0.25, func():
 				if _gone() or e.stun > 0:
 					return
-				e.face = a
-				b.zone("cone", e.position, {"a": a, "len": 560.0, "h": 0.32, "delay": 0.6, "dmg": e.dmg * 0.9, "col": Color.html("#ff4a2a")}))
+				b.zone("cone", e.position, {"a": a, "aim": false, "len": 560.0, "h": 0.32, "delay": 0.6, "dmg": e.dmg * 0.9, "col": Color.html("#ff4a2a")}))
+			after(maxf(0.0, i * 0.25 + 0.38), func():   # 불길이 터질 때 그쪽을 보고 있게
+				if not _gone() and e.stun <= 0:
+					b.aim(a, 0.32))
 		w().log_msg("모르탁스가 몸을 돌리며 불길을 뿜습니다 — 등 뒤로 피하세요!", Color.html("#ff8a7a"))
 	if now_awk:   # 하늘로 날아올라 운석 12개 → 내려찍기
 		fly = 3.6

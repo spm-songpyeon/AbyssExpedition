@@ -15,7 +15,7 @@ const GOLD := Color(0.95, 0.76, 0.31)
 const KEYS := ["Q", "W", "E", "R"]
 const STAT_ROWS := [
 	["hp", "최대 체력", "%d"], ["mp", "최대 마나", "%d"], ["ad", "공격력", "%.1f"], ["ap", "주문력", "%.1f"],
-	["ar", "방어력", "%.1f"], ["as", "공격 속도", "%.2f/초"], ["cr", "치명타 확률", "%%"], ["cdm", "치명타 피해 추가", "%%"],
+	["ar", "방어력", "%.1f"], ["as", "공격 속도", "%.2f/초"], ["cr", "치명타 확률 (평타)", "%%"], ["cdm", "치명타 피해 (평타)", "%%"],
 	["ha", "스킬 가속", "%%"], ["cs", "시전속도 증가", "%%"], ["ls", "생명력 흡수", "%%"], ["spd", "이동 속도", "%d"], ["rng", "사거리", "%d"],
 	["rg", "체력 재생", "%.2f/초"], ["mr", "마나 재생", "%.2f/초"], ["bd", "엘리트·보스 피해", "%%"], ["th", "가시", "%%"],
 ]
@@ -202,7 +202,7 @@ func _fill_bag(p: Player) -> void:
 				break
 		if bd.is_empty():
 			continue
-		bl += "[color=#d8b4ff]✦ %s[/color]%s  [color=#cfc6b4]%s[/color]\n" % [bd.n, (" ×%d" % seen[id]) if int(seen[id]) > 1 else "", bd.d]
+		bl += "[color=#d8b4ff]◆ %s[/color]%s  [color=#cfc6b4]%s[/color]\n" % [bd.n, (" ×%d" % seen[id]) if int(seen[id]) > 1 else "", bd.d]
 	v.add_child(_rt(bl.strip_edges() if bl != "" else "[color=#9c958a]아직 축복이 없어요[/color]", 13))
 
 
@@ -249,7 +249,7 @@ func _fill_char(p: Player) -> void:
 	for r in STAT_ROWS:
 		var v := float(p.stats.get(r[0], 0.0))
 		var s: String = ("%d%%" % int(round(v * 100))) if r[2] == "%%" else (r[2] % v)
-		var cell := _rt("[color=#9c958a]%s[/color]  [b]%s[/b]" % [r[1], s], 15)
+		var cell := _rt("[color=#9c958a]%s[/color]  [b]%s[/b]" % [world.hud.shop.crit_txt(r[1]), s], 15)
 		cell.custom_minimum_size = Vector2(196, 0)
 		g.add_child(cell)
 	var extra: Array = []

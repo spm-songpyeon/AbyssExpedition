@@ -81,7 +81,7 @@ func _ready() -> void:
 	ch.add_child(ic)
 	_cur = _label("", 22, GOLD, font)
 	ch.add_child(_cur)
-	top.add_child(_btn("✕ 닫기", close, Vector2(100, 40)))
+	top.add_child(_btn("닫기", close, Vector2(100, 40)))
 	# 가운데: 왼쪽 목록 / 오른쪽 자세히
 	var mid := Fit.flip(16)
 	v.add_child(mid)
@@ -267,7 +267,7 @@ func _card(u: Dictionary, lv: int) -> Control:
 	r1.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	v.add_child(r1)
 	var locked := why != "" and why != "휘장 부족" and lv < mx
-	var nm := _label(("🔒 " if locked else "") + str(u.n), 17, (DIM if locked else (GOLD if lv >= mx else Color.WHITE)), font)
+	var nm := _label(("(잠김) " if locked else "") + str(u.n), 17, (DIM if locked else (GOLD if lv >= mx else Color.WHITE)), font)
 	nm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	r1.add_child(nm)
 	var cost := "최대" if lv >= mx else "휘장 %d" % int(u.c[lv])
@@ -322,7 +322,7 @@ func _fill_detail() -> void:
 	if u.has("req"):
 		var r := Meta.upg_def(str(u.req))
 		var ok: bool = int(_up().get(u.req, 0)) >= r.c.size()
-		_detail.add_child(_label(("✓ " if ok else "🔒 ") + "%s 최대 단계 필요" % r.n, 14, GREEN if ok else RED, font_r))
+		_detail.add_child(_label(("✓ " if ok else "× ") + "%s 최대 단계 필요" % r.n, 14, GREEN if ok else RED, font_r))
 	var gap := Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_detail.add_child(gap)

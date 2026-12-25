@@ -35,7 +35,7 @@ func _ready() -> void:
 	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(sub)
-	top.add_child(_btn("✕ 닫기", close, Vector2(100, 40)))
+	top.add_child(_btn("닫기", close, Vector2(100, 40)))
 	v.add_child(_label("① 바꿀 칸을 누르세요", 14, DIM, font_r))
 	_slots = HBoxContainer.new()
 	_slots.add_theme_constant_override("separation", 14)

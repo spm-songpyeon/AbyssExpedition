@@ -443,7 +443,13 @@ void fragment() {
 				if (sig_arch > 0.5) {
 					float wx = mod(x, 168.0);
 					float r2 = wallh - k;
-					if (wx >= 66.0 && wx <= 94.0 && r2 >= 8.0 && r2 <= 48.0) {
+					bool win = wx >= 64.0 && wx <= 96.0 && r2 >= 6.0 && r2 <= 50.0;
+					if (win) {   // 창은 양옆으로 벽 앞면이 똑같이 이어질 때만 (모서리에 걸린 반쪽 창이 옆선을 따라 번지지 않게)
+						vec2 wc = vec2(x - wx + 81.0, y + 1.0) - origin;
+						vec4 el = texture(pre, (wc - vec2(20.0, 0.0)) / map_px); vec4 er = texture(pre, (wc + vec2(20.0, 0.0)) / map_px);
+						win = max(el.r, er.r) < 0.45 && max(abs(el.g - e.g), abs(er.g - e.g)) * 160.0 < 3.0;
+					}
+					if (win) {
 						float dx = abs(wx - 80.0);
 						float arch = r2 - 10.0 - dx * dx / 12.0;
 						if (arch >= 0.0 && dx < 12.0 && r2 <= 46.0) {

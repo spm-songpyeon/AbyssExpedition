@@ -27,12 +27,15 @@ var pat := true               # 5막 추위: 패턴·특수 공격 (몬스터 �
 var visual := false           # 멀티: 방장이 보낸 장판 (내 캐릭터만 내 화면에서 맞았는지 봐요)
 
 var _t := 0.0
+var _boss := false             # 보스가 깐 장판: 그 보스가 쓰러지면 피해 없이 바로 사라져요
+var _over := false
 var _fired := false
 var _next := 0.0
 
 
 func _ready() -> void:
 	z_index = -4
+	_boss = is_instance_valid(src) and src is Enemy and src.boss != ""
 	if pat and is_instance_valid(src) and src is Enemy and src.boss != "":   # 보스가 큰 기술을 준비하는 소리
 		Sfx.play("boss_%s_warn" % src.key, src.position)
 	if not visual and Net.online and Net.is_host:   # 다른 사람 화면에도 경고가 보이게
@@ -118,6 +121,12 @@ func _hit(mult: float) -> void:
 
 func _physics_process(dt: float) -> void:
 	_t += dt
+	if _boss and not _over and (not is_instance_valid(src) or src.dead):   # 이긴 뒤에 남은 용암·예고에 다치지 않게
+		_over = true
+		create_tween().tween_property(self, "modulate:a", 0.0, 0.4).finished.connect(queue_free)
+	if _over:
+		queue_redraw()
+		return
 	if not _fired and _t >= delay:
 		_fired = true
 		if pat and is_instance_valid(src) and src is Enemy and src.boss != "":   # 보스 기술이 터지는 소리

@@ -153,7 +153,7 @@ func _ready() -> void:
 
 	# ---- 닫기 X (오른쪽 위, 손가락으로도 누르기 쉽게 크게)
 	var x := Button.new()
-	x.text = "✕"
+	x.text = "×"
 	x.custom_minimum_size = Vector2(54, 54)
 	x.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
 	x.offset_left = -70

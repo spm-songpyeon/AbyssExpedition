@@ -1,6 +1,6 @@
 extends CanvasLayer
 ## 보물상자 열기 연출 (뱀파이어 서바이버 류): 어두워짐 → 상자 흔들림 → 빛 기둥(결과 색) → 뚜껑 열림·결과 → 당첨 글자.
-## 혼자: 게임이 멈춘 동안 화면 가득, 클릭·G·Space 로 건너뛰고 한 번 더 누르면 닫혀요.
+## 혼자: 게임이 멈춘 동안 화면 가득, 클릭·G·Space·Enter 로 건너뛰고 한 번 더 누르면 닫혀요. 안 눌러도 결과가 나오고 조금 뒤 저절로 닫혀요.
 ## 멀티: 게임이 안 멈추니 가운데 작은 창으로만 보여 주고, 입력을 막지 않고 저절로 닫혀요.
 ## 처음 판은 제미나이가 만들고, 고친 곳: 클릭 건너뛰기(_input), 타원 그리기, 멀티 자동 닫기, 이름(마법의 돌·물약).
 
@@ -8,6 +8,7 @@ const ICON_HPOT := "res://art/icons/util/pot_hp.png"
 const ICON_MPOT := "res://art/icons/util/pot_mp.png"
 const ICON_STONE := "res://art/icons/util/stone.png"
 const ONLINE_CLOSE := 3.8   # 멀티: 결과 글자까지 보고 나서 저절로 닫혀요 (보는 동안 무적)
+const SOLO_CLOSE := 2.6     # 혼자: 결과 글자가 나온 뒤 이만큼 지나면 저절로 닫혀요
 
 class _StageCanvas extends Control:
 	var owner_layer: CanvasLayer
@@ -29,10 +30,12 @@ var _icon_rect: TextureRect
 var _title_label: Label
 var _sub_label: Label
 var _counter_label: Label
+var _hint_label: Label
 
 var _elapsed: float = 0.0
 var _phase: int = 0
 var _finished: bool = false
+var _fin_t: float = 0.0          # 결과가 나온 뒤 지난 시간
 var _closing: bool = false
 
 var _box_scale: float = 0.2
@@ -88,6 +91,13 @@ func _ready() -> void:
 	_sub_label.visible = false
 	_stage.add_child(_sub_label)
 
+	_hint_label = Label.new()
+	_hint_label.text = "누르면 바로 받아요 (G · 클릭)"
+	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_hint_label.visible = false
+	_stage.add_child(_hint_label)
+
 	_apply_font_sizes()
 	if not get_viewport().size_changed.is_connected(_on_viewport_resized):
 		get_viewport().size_changed.connect(_on_viewport_resized)
@@ -104,6 +114,7 @@ func play(kind: String, pct: int, label: String, gold: int, done: Callable) -> v
 	_elapsed = 0.0
 	_phase = 0
 	_finished = false
+	_fin_t = 0.0
 	_closing = false
 	_box_scale = 0.2
 	_box_shake_x = 0.0
@@ -183,6 +194,11 @@ func _apply_font_sizes() -> void:
 	_sub_label.add_theme_color_override("font_color", Color(0.96, 0.94, 0.88, 1.0))
 	_sub_label.add_theme_color_override("font_outline_color", Color(0.06, 0.04, 0.03, 1.0))
 	_sub_label.add_theme_constant_override("outline_size", max(2, int(round(4.0 * scale_f))))
+
+	_hint_label.add_theme_font_size_override("font_size", int(round(17.0 * scale_f)))
+	_hint_label.add_theme_color_override("font_color", Color(0.78, 0.74, 0.68, 0.95))
+	_hint_label.add_theme_color_override("font_outline_color", Color(0.06, 0.04, 0.03, 1.0))
+	_hint_label.add_theme_constant_override("outline_size", max(2, int(round(3.0 * scale_f))))
 
 	_counter_label.add_theme_font_size_override("font_size", counter_size)
 	_counter_label.add_theme_color_override("font_color", Color(1.0, 0.85, 0.25, 1.0))
@@ -306,6 +322,7 @@ func _on_chest_opened() -> void:
 func _show_result_text() -> void:
 	_sub_label.text = _build_result_sentence()
 	_sub_label.visible = true
+	_hint_label.visible = not _online
 
 func _build_result_sentence() -> String:
 	var item_text := _label if not _label.is_empty() else _default_kind_name()
@@ -363,7 +380,7 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		triggered = true
 	elif event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode in [KEY_G, KEY_SPACE]:
+		if event.keycode in [KEY_G, KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]:
 			triggered = true
 	if not triggered:
 		return
@@ -416,6 +433,11 @@ func _process(delta: float) -> void:
 	if _online and _elapsed >= ONLINE_CLOSE:
 		_finish_and_close()
 		return
+	if _finished and not _online:
+		_fin_t += delta
+		if _fin_t >= SOLO_CLOSE:
+			_finish_and_close()
+			return
 	_icon_bob = sin(_elapsed * 5.0) * 6.0
 
 	if _kind == "gold" and _counter_label.visible:
@@ -482,6 +504,8 @@ func _update_ui_positions() -> void:
 	var sub_y_offset := 88.0 * scale_f + (1.0 - _text_pop_ratio) * 18.0 * scale_f
 	_sub_label.size = Vector2(maxf(240.0, area.size.x * 0.92), 42.0 * scale_f)
 	_sub_label.position = center + Vector2(-_sub_label.size.x * 0.5, sub_y_offset)
+	_hint_label.size = _sub_label.size
+	_hint_label.position = _sub_label.position + Vector2(0.0, 40.0 * scale_f)
 
 func _draw_stage(canvas: Control) -> void:
 	var vp := get_viewport().get_visible_rect().size

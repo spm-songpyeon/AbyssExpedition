@@ -191,11 +191,11 @@ func calc() -> void:
 	var hpp := 0.0   # 최대 체력 % (축복·패시브·휘장 강화 모두 더해요)
 	for b in Game.boons:
 		match b:
-			"atk": adp += 0.15
-			"ap": app += 0.2
+			"atk": adp += 0.03
+			"ap": app += 0.04
 			"as": asb += 0.15
 			"cs": s.cs += 0.12
-			"cr": s.cr += 0.12
+			"cr": s.cr += 0.04
 			"hp": hpp += 0.18
 			"ar": s.ar += 20.0
 			"ls": s.ls += 0.02
@@ -203,11 +203,11 @@ func calc() -> void:
 			"ms": s.ms += 0.12
 			"ms2":
 				s.ms += 0.08
-				s.bd += 0.08
+				s.bd += 0.04
 			"gm": s.gm += 0.3
 			"kh": s.khB += 1.0
 			"km": s.km += 1.0
-			"bd": s.bd += 0.25
+			"bd": s.bd += 0.05
 			"mana": s.mr += 1.2   # 샘솟는 마나: 마나 재생 +1.2 (예전: 재생 2배 + 최대 마나 20%)
 			"petd": s.pet += 0.2
 	# 스킬 증강 (능력치 쪽) — 모두 더해요
@@ -649,9 +649,26 @@ func _physics_process(dt: float) -> void:
 	var want := velocity.length()
 	var was := position
 	move_and_slide()
+	if kv != Vector2.ZERO:
+		_corner(dt, kv * move_spd(), was)
 	_unstick(dt, want, was)
 	sprite.face = face
 	sprite.moving = moving and velocity.length() > 5
+
+
+## 모서리 비켜 가기: 벽은 8px 계단이라, 몸이 벽 끝에 몇 픽셀만 걸려도 정면 충돌로 완전히 멈췄어요.
+## 방향키로 미는데 거의 못 나아가고, 옆으로 15px 안쪽에 뚫린 길이 있으면 그쪽으로 조금씩 비켜 줘요
+func _corner(dt: float, v: Vector2, was: Vector2) -> void:
+	if get_slide_collision_count() == 0 or (position - was).dot(v) > v.length_squared() * dt * 0.2:
+		return
+	var d := v.normalized()
+	var sd := d.orthogonal()
+	for k in [4.0, 8.0, 12.0, 15.0]:
+		for s in [1.0, -1.0]:
+			var o: Vector2 = sd * s * k
+			if not test_move(global_transform, o) and not test_move(global_transform.translated(o), d * 16.0):
+				move_and_collide(sd * s * minf(k, v.length() * dt))
+				return
 
 
 ## 끼임 풀기: 벽 선 바깥(바닥이 아닌 곳)에서 움직이려는데 0.5초 동안 24px 도 못 나아가면 마지막 바닥 자리로 돌아가요
@@ -791,8 +808,9 @@ func _land_attack() -> void:
 	if buff.has("cloak") and Game.al("sn_wcrit") > 0:   # 암살: 은폐 중 첫 공격 확정 치명타
 		buff.erase("cloak")
 		sure = true
-	if sure:
-		dmg *= 1.5 + float(stats.cdm)
+	var elf: bool = mf != null and mf.sure_crit()   # 신화 요정왕의 대검
+	if sure or elf:
+		dmg *= 1.5 + float(stats.cdm) + (0.4 if elf else 0.0)
 		crit_ok = false
 		shown = true
 	dmg *= 1.0 + basic_bonus()

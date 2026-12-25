@@ -65,7 +65,7 @@ var _all_clear := false          # 모든 적을 잡았는지
 var camp_offer := false          # 모든 적을 잡음 → G로 보스 앞 모닥불로 갈 수 있어요
 var _town_ready: Dictionary = {}  # 멀티(방장): 막 돌파 축복을 다 고른 사람
 var _town_wait := -1.0           # 멀티(방장): 동료를 기다리는 남은 시간 (다 되면 모두 마을로)
-var _labels: Node2D             # 글씨(대장간·북문·훈련장·DPS) 그리는 층
+var _labels: Node2D             # 글씨(상점·북문·훈련장·DPS) 그리는 층
 var _shadows: Node2D           # 4막 소품 그림자
 var _decor: Node2D              # 목책·울타리·모닥불 그리는 층
 var _font: Font
@@ -860,7 +860,26 @@ func _build_den(wall_layer: Node2D, used: Array[Vector2]) -> void:
 
 
 ## 3·4·5막 소품: 벽 밑 (벽에 기대는 것) + 바닥 (방 가운데는 싸움 자리라 비워요) + 빛
-var _ig_spr: Array = []   # 얼음집: 뒤로 돌아가면 비쳐 보여요
+var _fade_spr: Array = []   # 얼음집·대장간·제단·집: 내 영웅이 뒤로 돌아가면 비쳐 보여요. [그림, 가리는 네모(발밑 기준), 지금 진하기]
+func _fade_add(s: Sprite2D) -> void:
+	var r := s.get_rect()
+	_fade_spr.append([s, Rect2(r.position * s.scale, r.size * s.scale), 1.0])
+
+
+func _fade_tick() -> void:
+	for q in _fade_spr:
+		var s: Sprite2D = q[0]
+		if not is_instance_valid(s):
+			continue
+		var d: Vector2 = player.position - s.position
+		var r: Rect2 = q[1]
+		# 발이 그림 뒤에 있고, 허리 위까지 그림에 묻힐 때만
+		var a := 0.45 if d.y < 0.0 and d.y > r.position.y + 30.0 and d.x > r.position.x + 12.0 and d.x < r.end.x - 12.0 else 1.0
+		if a != q[2]:
+			q[2] = a
+			s.create_tween().tween_property(s, "modulate:a", a, 0.18)
+
+
 func _build_props_decor(pr: Dictionary) -> void:
 	var rng := dungeon.rng
 	var glow: Dictionary = pr.get("glow", {})
@@ -883,7 +902,7 @@ func _build_props_decor(pr: Dictionary) -> void:
 		for q in field.igloos:
 			var s := _field_prop(ent_layer, "igloo_b" if q[1] else "igloo", dungeon.fpos(q[0]) + Vector2(0, 34))
 			s.offset.y += 7.0
-			_ig_spr.append(s)
+			_fade_add(s)
 			if not q[1]:      # 안에서 새어 나오는 불빛
 				_small_light(s.position + Vector2(0, 6), Color(1.0, 0.66, 0.34), 0.55)
 		var s0: Dictionary = field.rooms[0]
@@ -1139,8 +1158,11 @@ func _moonshafts() -> void:
 			if xc < fx or xc >= fx + F:
 				continue
 			var full := true
+			for o in [-3, -2, 2, 3]:   # 양옆 벽 밑동이 나란할 때만 창이 있어요 (셰이더와 같게)
+				if field.at(i + o, j) != 1:
+					full = false
 			for q in range(1, 9):
-				for o in [-2, -1, 0, 1, 2]:
+				for o in [-3, -2, -1, 0, 1, 2, 3]:
 					if field.at(i + o, j - q) == 1:
 						full = false
 			if not full or seen.has(xc * 100000 + j):
@@ -1210,7 +1232,10 @@ func _silk(c: Vector2, R: float) -> void:
 func _build_town() -> void:
 	var tw: Dictionary = dungeon.town
 	for s in tw.sprites:      # 발밑 기준이라 캐릭터와 앞뒤가 자연스럽게 겹쳐요. s[3] = 비스듬한 집의 앞 귀퉁이가 더 내려온 만큼
-		_town_sprite(s[0], Vector2(s[1], s[2])).offset.y += float(s[3])
+		var sp := _town_sprite(s[0], Vector2(s[1], s[2]))
+		sp.offset.y += float(s[3])
+		if sp.texture.get_width() >= 110 and sp.texture.get_height() >= 130:   # 집·큰 나무 뒤
+			_fade_add(sp)
 	for r in tw.rails:        # 절벽 끝 난간
 		_town_sprite("rail", Vector2(r[0], r[1])).scale = Vector2(2, 2)
 	for q in tw.lamps:
@@ -1585,20 +1610,38 @@ func boss_mark() -> Vector2:
 	return dungeon.fpos(Vector2(field.br.cx, field.br.cy))
 
 
-## 상점(대장간): 랜덤으로 고른 상점(shop) 방 위쪽에 건물, 그 앞에 대장장이 — 처음부터 쓸 수 있어요
+## 상점(수상한 상인): 랜덤으로 고른 상점(shop) 방에 후드 쓴 상인과 짐수레 — 처음부터 쓸 수 있어요 (그림: tools/sprite/mk_merchant.js)
 ## 보스방 앞 야영지(camp)에는 모닥불만 남아요
+var _merchant: Sprite2D = null
+var _merch_t := 0.0
+var _merch_hi := false   # 첫 인사를 했는지
+const MERCH_HI := ["거기 자네… 좋은 물건 있는데, 보고 가겠나?", "쉿… 비싼 건 아니야. 자네한테만 특별히.", "이 깊은 데까지 살아서 왔다고? 흐흐, 손님이구먼.", "출처는 묻지 말고… 물건만 보라고."]
+const MERCH_BYE := "오늘 장사는 끝이야. 살아서 또 보자고."
 func _build_camp_smithy() -> void:
 	for rm in field.rooms:
 		if not rm.get("shop", false):
 			continue
-		var sm := Sprite2D.new()
-		sm.texture = DB.tex("res://art/town/smithy_town.png")
-		sm.centered = false
-		sm.offset = Vector2(-264, -285)
-		sm.position = dungeon.fpos(Vector2(rm.cx, rm.cy - 40))
-		sm.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		ent_layer.add_child(sm)
-		town_npc = sm.position + Vector2(0, 60)
+		var c := dungeon.fpos(Vector2(rm.cx, rm.cy))
+		for q in [["merchant_cart", c + Field.CART_AT, Vector2(-92, -192), 1, Vector2(66, 20)], ["merchant", c + Field.MERCHANT_AT, Vector2(-50, -103), 9, Vector2(30, 9)]]:
+			var sh := Node2D.new()   # 발밑 그림자
+			sh.position = q[1]
+			sh.z_index = -1
+			sh.draw.connect(func() -> void:
+				sh.draw_set_transform(Vector2(2, -4), 0, Vector2(1, q[4].y / q[4].x))
+				sh.draw_circle(Vector2.ZERO, q[4].x, Color(0, 0, 0, 0.34)))
+			ent_layer.add_child(sh)
+			var sm := Sprite2D.new()
+			sm.texture = DB.tex("res://art/town/%s.png" % q[0])
+			sm.hframes = q[3]
+			sm.centered = false
+			sm.offset = q[2]
+			sm.position = q[1]
+			sm.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+			ent_layer.add_child(sm)
+			_fade_add(sm)
+			_merchant = sm
+		_small_light(c + Field.CART_AT + Vector2(20, -140), Color(1, 0.75, 0.45), 0.4)   # 수레에 매단 등불
+		town_npc = _merchant.position + Vector2(0, 36)
 	for rm in field.rooms:
 		if not rm.get("camp", false):
 			continue
@@ -1612,8 +1655,18 @@ func _build_camp_smithy() -> void:
 		_put_obj("fire", camp_fire + Vector2(0, 6), 2.0)
 		_small_light(camp_fire + Vector2(0, -10), Color(1, 0.6, 0.3), 0.45)
 		return
-	if town_npc != Vector2.INF:
-		_small_light(town_npc + Vector2(0, -120), Color(1, 0.75, 0.45), 0.35)
+
+
+## 상인: 숨 쉬는 그림 8장 + 가끔 눈 깜빡. 처음 다가가면 말을 걸어요
+func _merchant_tick(dt: float) -> void:
+	if _merchant == null:
+		return
+	_merch_t += dt
+	var k := int(_merch_t / 0.17)
+	_merchant.frame = 8 if k % 27 == 26 else k % 8
+	if not _merch_hi and player.position.distance_to(town_npc) < 260.0:
+		_merch_hi = true
+		_bubbles[_merchant] = [MERCH_BYE if shop_uses >= SHOP_MAX else MERCH_HI[absi(Game.run_seed + Game.act) % MERCH_HI.size()], 5.0]
 
 
 ## 마을 대장간: 가까이 가면 저절로 열려요. 닫고 나서는 한 번 멀어졌다가 다시 와야 또 열려요
@@ -1633,7 +1686,7 @@ func _smith_auto() -> void:
 		_smith_open()
 
 
-## 대장간 열기: 던전 상점은 2번까지 (마을은 제한 없음)
+## 상점 열기: 던전 상점(상인)은 2번까지 (마을은 제한 없음)
 func _smith_open() -> void:
 	if not in_town:
 		if shop_uses >= SHOP_MAX:
@@ -1668,14 +1721,24 @@ func _use_camp() -> void:
 	save_cp("모닥불")
 
 
+## 지도에 그려지는 곳인지 (한 번 본 곳) — 지도에 상점·모닥불이 보이면 S·B로도 갈 수 있게
+func _on_map(pos: Vector2) -> bool:
+	var d := dungeon
+	if d == null or seen.is_empty():
+		return false
+	var c := d.cell_of(pos)
+	return c.x >= 0 and c.y >= 0 and c.x < d.w and c.y < d.h and seen[c.y * d.w + c.x] == 1
+
+
 ## 던전 규칙: 상점·모닥불 찾기, 포탈 여는 중, 모든 적을 잡으면 모닥불 앞으로
 func _dungeon_tick(dt: float) -> void:
 	if in_town or player == null or player.dead:
 		return
-	if not found_shop and town_npc != Vector2.INF and player.position.distance_to(town_npc) < 450:
+	_merchant_tick(dt)
+	if not found_shop and town_npc != Vector2.INF and (player.position.distance_to(town_npc) < 450 or _on_map(town_npc)):
 		found_shop = true
 		_tp_hint()
-	if not found_camp and camp_fire != Vector2.INF and player.position.distance_to(camp_fire) < 450:
+	if not found_camp and camp_fire != Vector2.INF and (player.position.distance_to(camp_fire) < 450 or _on_map(camp_fire)):
 		found_camp = true
 		_tp_hint()
 	if _tp_t >= 0:
@@ -1856,16 +1919,30 @@ func _open_gate() -> void:
 	shake(8)
 	# 카메라가 보스방을 3.4초 비춰요 (그동안 게임은 멈춰요)
 	var to := dungeon.fpos(Vector2(field.br.cx, field.br.cy)) - player.position
+	var lamp: PointLight2D = null
 	Net.pause(get_tree(), true)
+	if fog != null:   # 아직 안 가 본 보스 방이 새까맣지 않게, 비추는 동안만 안개를 걷어요
+		fog.process_mode = Node.PROCESS_MODE_ALWAYS
+		var at := player.position + to
+		var ft := create_tween()
+		ft.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+		ft.tween_method(func(r: float): fog.peek = Vector3(at.x, at.y, r), 1.0, float(field.br.R) * 1.35, 0.5).set_trans(Tween.TRANS_SINE)
+		lamp = _small_light(at, Color(1.0, 0.94, 0.86), 1.3)
+		lamp.texture_scale *= 4.0
 	cam.process_mode = Node.PROCESS_MODE_ALWAYS   # 멈춘 동안에도 카메라는 움직여요
 	var tw := create_tween()
 	tw.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
-	tw.tween_property(cam, "offset", to, 0.7).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(cam, "offset", to + Vector2(0, -130), 0.7).set_trans(Tween.TRANS_SINE)   # 보스가 글자에 가리지 않게 조금 위를 비춰요
 	tw.tween_callback(func(): hud.banner("길이 열렸습니다", m))
 	tw.tween_interval(2.0)
 	tw.tween_property(cam, "offset", Vector2.ZERO, 0.7).set_trans(Tween.TRANS_SINE)
 	tw.tween_callback(func():
 		cam.process_mode = Node.PROCESS_MODE_INHERIT
+		if fog != null:
+			fog.peek = Vector3.ZERO
+			fog.process_mode = Node.PROCESS_MODE_INHERIT
+		if lamp:
+			lamp.queue_free()
 		Net.pause(get_tree(), false))
 
 
@@ -1888,6 +1965,7 @@ func _altar_sprite(p: Vector2, blue: bool) -> void:
 	base.offset = Vector2(0, -81)
 	base.position = p + Vector2(0, 60)
 	ent_layer.add_child(base)
+	_fade_add(base)
 	var cry := Sprite2D.new()
 	cry.texture = DB.tex("res://art/town/altar_cry.png")
 	cry.scale = Vector2(0.85, 0.85)
@@ -1920,7 +1998,7 @@ func near_interact() -> Dictionary:
 	return best
 
 
-## 던전 상점(대장간) 가까이인지: G·이용하기 버튼·S 로 열 수 있어요
+## 던전 상점(수상한 상인) 가까이인지: G·이용하기 버튼·S 로 열 수 있어요
 const SHOP_R := 160.0
 func _near_shop() -> bool:
 	return not in_town and town_npc != Vector2.INF and player != null and not player.dead and player.position.distance_to(town_npc) < SHOP_R
@@ -2178,6 +2256,7 @@ func _on_level(lv: int) -> void:
 ## 고를 증강이 남아 있으면, 340 안에 적이 없고 다른 창이 없을 때 저절로 열어요 (나중에를 누르면 20초 쉼)
 var aug_later := 0.0
 var _aug_t := 0.0
+var boss_fell := 0.0         # 보스가 쓰러지는 모습을 다 볼 때까지 증강 창을 미뤄요 (enemy.gd cry_death 가 정해요)
 
 
 func _net_tick(dt: float) -> void:
@@ -2601,7 +2680,8 @@ func net_portal() -> void:
 func _aug_check(dt: float) -> void:
 	aug_later -= dt
 	_aug_t -= dt
-	if _leaving or Game.aug_pick <= 0 or aug_later > 0 or _aug_t > 0 or player.dead or not hud.free_screen():   # 포털로 떠나는 중에는 증강 창을 안 띄워요
+	boss_fell -= dt
+	if boss_fell > 0.0 or _leaving or Game.aug_pick <= 0 or aug_later > 0 or _aug_t > 0 or player.dead or not hud.free_screen():   # 포털로 떠나는 중에는 증강 창을 안 띄워요
 		return
 	_aug_t = 0.4
 	for e in _enemy_list:
@@ -2927,7 +3007,15 @@ func _evo_screen(dt: float) -> void:
 		_evo_ui = null
 
 
+var _cam_at := Vector2.INF
+var _cam_snap := 0   # 앞으로 몇 프레임 동안 카메라를 바로 붙일지
 func _process(dt: float) -> void:
+	if player.position.distance_to(_cam_at) > 500.0:   # 순간이동·이어하기: 카메라가 새까만 곳을 가로질러 날아오지 않게 바로 옮겨요
+		_cam_snap = 6
+	_cam_at = player.position
+	if _cam_snap > 0:
+		_cam_snap -= 1
+		cam.reset_smoothing()
 	_evo_screen(dt)
 	_sleep_tick(dt)
 	if chest_fx != null and is_instance_valid(chest_fx) and not player.dead:   # 상자 열기 연출을 보는 동안 무적
@@ -2967,10 +3055,9 @@ func _process(dt: float) -> void:
 	if _seen_t <= 0:
 		_seen_t = 0.2
 		_reveal()
-		for s in _ig_spr:
-			var d: Vector2 = player.position - s.position
-			s.modulate.a = 0.45 if absf(d.x) < 100.0 and d.y < -40.0 and d.y > -170.0 else 1.0
-	if _want_smith and town_npc != Vector2.INF and player.position.distance_to(town_npc) < 90:
+		_fade_tick()
+	# 짐수레에 막혀 90까지 못 다가가도, 걸음을 멈춘 자리가 상점 거리 안이면 열어요
+	if _want_smith and town_npc != Vector2.INF and player.position.distance_to(town_npc) < (SHOP_R if player.path.is_empty() else 90.0):
 		_want_smith = false
 		_smith_near = true
 		player.path = PackedVector2Array()
@@ -3204,7 +3291,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if mid_dead and found_camp:
 			_open_tp(camp_fire + Vector2(0, 70), "보스 앞 모닥불")
 		else:
-			log_msg("중간 보스를 잡고 보스 앞 모닥불을 찾으면 B로 이동할 수 있어요", Color(0.66, 0.6, 0.53))
+			log_msg("보스 앞 모닥불을 아직 못 찾았어요. 한 번 찾으면 B로 바로 갈 수 있어요" if mid_dead else "중간 보스를 잡고 보스 앞 모닥불을 찾으면 B로 이동할 수 있어요", Color(0.66, 0.6, 0.53))
 	if ev.is_action_pressed("shop"):
 		if in_town or (town_npc != Vector2.INF and player.position.distance_to(town_npc) < SHOP_R):
 			_smith_open()
@@ -3212,10 +3299,10 @@ func _unhandled_input(ev: InputEvent) -> void:
 			_open_tp(town_npc + Vector2(0, 70), "상점")
 		elif Game.s_calls > 0:   # 룬 보급로: 어디서나 대장간 부르기
 			Game.s_calls -= 1
-			log_msg("보급로: 대장간을 불렀습니다 (남은 횟수 %d)" % Game.s_calls, Color(0.8, 0.7, 1))
+			log_msg("보급로: 상인을 불렀습니다 (남은 횟수 %d)" % Game.s_calls, Color(0.8, 0.7, 1))
 			hud.shop.open_shop()
 		else:
-			log_msg("대장간에 가까이 가야 합니다", Color(0.66, 0.6, 0.53))
+			log_msg("이 막의 상인을 아직 못 찾았어요. 한 번 찾으면 S로 바로 갈 수 있어요" if mid_dead else "상점을 열려면 수상한 상인에게 가까이 가야 해요", Color(0.66, 0.6, 0.53))
 	if ev.is_action_pressed("char"):
 		hud.info.toggle("char")
 	if ev.is_action_pressed("skills"):
@@ -3292,6 +3379,8 @@ func keys_only() -> bool:
 
 
 func _click(p: Vector2, fresh: bool) -> void:
+	if fresh:
+		_want_smith = false   # 상인을 눌렀다가 다른 곳을 누르면 그만둬요 (나중에 저절로 열려 이용 횟수가 깎이지 않게)
 	var best: Enemy = null
 	var bd := 1e9
 	for e in _enemy_list:
@@ -3380,7 +3469,8 @@ func _draw_bubbles() -> void:
 func _draw_labels() -> void:
 	_draw_bubbles()
 	if not in_town and town_npc != Vector2.INF:
-		_label(town_npc + Vector2(0, -150), "대장간", Color(0.95, 0.76, 0.31))
+		if not _bubbles.has(_merchant):   # 말하는 동안에는 말풍선 자리
+			_label(town_npc + Vector2(0, -152), "수상한 상인", Color(0.95, 0.76, 0.31))
 	if not in_town and camp_fire != Vector2.INF:
 		_label(camp_fire + Vector2(0, -70), "모닥불", Color(1, 0.72, 0.42), 13)
 	if not in_town and Practice.on():   # 테스트 서버: 필드에 놓은 짚인형도 DPS 표시
@@ -3712,7 +3802,7 @@ func _build_shrine() -> void:
 		for a in interacts:   # 제단·모닥불·상자 근처면 빼요
 			if a.pos.distance_to(c) < 300.0:
 				clash = true
-		for f in [camp_fire, town_npc]:   # 보스 앞 모닥불·상점(대장간) 근처도 빼요
+		for f in [camp_fire, town_npc]:   # 보스 앞 모닥불·상점 근처도 빼요
 			if f != Vector2.INF and f.distance_to(c) < 500.0:
 				clash = true
 		if clash:
@@ -3958,7 +4048,8 @@ func make_cp() -> Dictionary:
 		"hp": player.hp / float(player.stats.hp), "mp": player.mp / float(player.stats.mp),
 		"lv": player.lv, "xp": player.xp, "gold": player.gold, "pots": player.pots.duplicate(), "stones": player.stones,
 		"dead": dead_i, "n_en": _n_en, "used": used, "orbs": orbs,
-		"mid": mid_dead, "fc": found_camp, "fs": found_shop, "cu": camp_uses, "su": shop_uses, "clr": _all_clear}
+		"mid": mid_dead, "fc": found_camp, "fs": found_shop, "cu": camp_uses, "su": shop_uses, "clr": _all_clear,
+		"seen": [dungeon.w, seen.size(), Marshalls.raw_to_base64(seen.compress(FileAccess.COMPRESSION_DEFLATE))]}
 
 
 ## 맵을 다 만든 뒤 불러요: 저장된 게 이 막 것이면 되돌려요
@@ -4031,6 +4122,13 @@ func _cp_restore() -> void:
 		player.reset_physics_interpolation()
 		for m in mercs:
 			m.place_near_player()
+	var sv: Array = c.get("seen", [])   # 밝혀 둔 지도도 그대로 (맵 크기가 바뀐 판이면 새로 밝혀요)
+	if sv.size() == 3 and int(sv[0]) == dungeon.w and int(sv[1]) == seen.size():
+		var b := Marshalls.base64_to_raw(str(sv[2])).decompress(seen.size(), FileAccess.COMPRESSION_DEFLATE)
+		if b.size() == seen.size():
+			seen = b
+			if fog != null:
+				fog.remember(b)
 	_tp_hint()
 	player.buff["inv"] = 2.0   # 몬스터 옆에서 이어질 수 있어서 처음 2초는 무적
 	log_msg("저장한 곳부터 이어서 합니다.", Color(0.6, 1, 0.7))

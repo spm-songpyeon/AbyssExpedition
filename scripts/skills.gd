@@ -220,8 +220,9 @@ func nearest(c: Vector2, r: float, skip: Array = []) -> Enemy:
 	return best
 
 
+## 스킬 치명타는 비전 마법만
 func can_crit() -> bool:
-	return p.pas == "resonate" or p.buff.has("crit_next")
+	return p.pas == "resonate"
 
 
 ## 스킬 피해 한 번. 치명타는 '마력 공명'(비전 마법) 패시브일 때만.
@@ -235,7 +236,7 @@ func hit(e: Enemy, d: float, magic: bool, crit_ok := false, crit_d := -1.0) -> f
 		d = (crit_d * _mul) if crit_d > 0 else d * (1.5 + float(p.stats.cdm))
 		if p.pas == "resonate":
 			p.mp = minf(p.stats.mp, p.mp + (V("ea_mana") if A("ea_mana") > 0 else 3.0))
-	if p.mf:   # 신화: 학살 스택·확정 치명타
+	if p.mf:   # 신화: 학살 스택 · (비전 마법) 요정왕 확정 치명타
 		var sm: Array = p.mf.skill_mod(d, crit)
 		d = sm[0]
 		crit = sm[1]
@@ -440,6 +441,7 @@ func on_basic_hit(e: Enemy, d: float, a: float) -> void:
 		p.mf.on_basic(e)
 	if e == null or not is_instance_valid(e):
 		return
+	var was_crit := e.last_crit   # 아래의 추가 피해들이 last_crit 를 지우기 전에
 	var c := e.position
 	_core_basic(e, d)
 	if p.buff.has("volley"):   # 속사 궁수: 집중 사격 중 기본 공격도 사냥꾼의 표식
@@ -512,7 +514,7 @@ func on_basic_hit(e: Enemy, d: float, a: float) -> void:
 		p.cd[0] = maxf(0.0, p.cd[0] - V("ee_acool"))
 	if A("ea_atk") > 0 and not e.dead:
 		e.take_hit((_ad() + _ap()) * V("ea_atk") / 100.0, true, p, false)
-	if A("ea_acrit") > 0 and e.last_crit:
+	if A("ea_acrit") > 0 and was_crit:
 		p.cd[0] = maxf(0.0, p.cd[0] - 1.0)
 	# 건슬링거
 	if A("gn_ric") > 0 and randf() < V("gn_ric") / 100.0:
@@ -729,9 +731,10 @@ func cast(i: int, aim: Vector2) -> void:
 		# ------------------------------------------------ 저격수
 		"sni_aim":
 			var n := 1 + int(float(p.stats.cr) / 0.25)
+			if A("sn_qcr") > 0 and randf() < V("sn_qcr") / 100.0:   # 약점 포착: 한 발 더
+				n += 1
+			d *= 1.0 + V("sn_qcd") / 100.0   # 관통 탄두
 			var e0 := nearest(aim, 200)
-			var qcr := float(p.stats.cr) + V("sn_qcr") / 100.0
-			var qcd := 1.5 + float(p.stats.cdm) + V("sn_qcd") / 100.0
 			for s in n:
 				later(0.12 * s, func():
 					var aa := a if e0 == null or e0.dead else (e0.position - p.position).angle()
@@ -740,11 +743,7 @@ func cast(i: int, aim: Vector2) -> void:
 					var pr := shoot(aa, dd, false, "sni_aim" if SheetFX.has("sni_aim_proj") else "bullet", 1300, 900, 0, 10)
 					pr.scale_k = 1.0
 					pr.hit_fx = "sni_aim_hit"
-					pr.hit_fx_r = 40.0
-					if A("sn_qcr") > 0 or A("sn_qcd") > 0:   # 정조준 사격은 증강이 있으면 치명타가 터져요
-						pr.hit_fn = func(e):
-							var cr := randf() < qcr
-							return e.take_hit(dd * (qcd if cr else 1.0), false, p, false, cr))
+					pr.hit_fx_r = 40.0)
 			w.shake(3)
 		"sni_cloak":
 			p.buff["cloak"] = 2.0 + V("sn_wd")

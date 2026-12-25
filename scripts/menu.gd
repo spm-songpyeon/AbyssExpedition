@@ -539,7 +539,7 @@ func _refresh_room() -> void:
 		var top := Net.open_ep()
 		for i in DB.episodes.size():   # 모두 기준: 누군가 아직 못 연 에피소드는 잠가요
 			if i > top:
-				eps.set_item_text(i, "🔒 " + str(DB.episodes[i].n))
+				eps.set_item_text(i, "(잠김) " + str(DB.episodes[i].n))
 				eps.set_item_disabled(i, true)
 		right.add_child(_row2("에피소드", eps))
 		var dfs := _option(DB.diff.map(func(e): return str(e.n)), int(o.diff), func(i): Net.set_opts(int(Net.opts.ep), i))
@@ -1085,12 +1085,14 @@ func _slot_card(i: int) -> Control:
 		for b in DB.builds.get(r.hero, []):
 			if b.id == r.build:
 				bn = " · " + str(b.n)
+		var cp = r.get("cp")   # 하던 맵 저장이 있으면 그때의 레벨 (carry 는 막에 들어올 때 값이라 낮게 나왔어요)
+		var lv := int(cp.lv) if cp is Dictionary and cp.has("lv") else int(r.carry.get("lv", 1))
 		var where := "%d막 앞 마을" % (int(r.act) + 1) if r.in_town else "%d막" % (int(r.act) + 1)
 		var box := _card(340, 0)
 		var bv: VBoxContainer = box.get_meta("v")
 		bv.add_theme_constant_override("separation", 2)
 		bv.add_child(_label("진행 중인 원정", 13, Color(0.55, 0.85, 1), false, font_r))
-		bv.add_child(_label("%s%s · Lv %d" % [hn, bn, int(r.carry.get("lv", 1))], 16, Color.WHITE, false))
+		bv.add_child(_label("%s%s · Lv %d" % [hn, bn, lv], 16, Color.WHITE, false))
 		bv.add_child(_label("%s %s · %s" % [DB.episodes[int(r.ep)].n, DB.diff[int(r.diff)].n, where], 14, DIM, false, font_r))
 		v.add_child(box)
 		v.add_child(_wide_btn("이 원정대로 시작", func(): _enter(i), true))

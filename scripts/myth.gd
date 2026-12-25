@@ -142,7 +142,7 @@ func on_basic(e: Node) -> void:
 				n.a2 = _N("a2") + 1
 				if _N("a2") % 4 == 0:
 					t.a2 = 3.0
-					_say("요정왕: 스킬 확정 치명타")
+					_say("요정왕: 확정 치명타")
 			"m_a4":
 				n.a4 = mini(10, _N("a4") + 1)
 				t.a4 = 3.0
@@ -200,7 +200,7 @@ func on_cast(i: int, cost: float, aim: Vector2) -> void:
 					if e != null:
 						n.a5 = 0
 						t.a5cd = 25.0
-						e.take_hit(float(p.stats.ad) * 7.77, false, p, true)
+						e.take_hit(float(p.stats.ad) * 7.77, false, p)
 						FX.ring(p.world.fx_layer, e.position, 60, Color(1, 0.3, 0.2), 0.5)
 						FX.burst(p.world.fx_layer, e.position, Color(1, 0.4, 0.2), 30, 260)
 						_say("종말!", Color(1, 0.35, 0.25))
@@ -264,6 +264,11 @@ func _shadow(i: int, aim: Vector2) -> void:
 
 
 # ---------------------------------------------------------------- 스킬 피해 (skills.gd hit)
+## 요정왕의 대검: 3초 동안 기본 공격이 무조건 치명타 (player.gd _basic_attack 이 물어봐요)
+func sure_crit() -> bool:
+	return _T("a2") > 0
+
+
 ## 맞히기 전: [피해, 치명타] 를 돌려줘요
 func skill_mod(d: float, crit: bool) -> Array:
 	for _id in Game.myths():   # 신화 여러 개: 하나씩 모두
@@ -273,7 +278,7 @@ func skill_mod(d: float, crit: bool) -> Array:
 					d *= 1.0 + _N("a1k") * (0.03 if _N("a1h") == 0 else 0.008)
 					n.a1h = _N("a1h") + 1
 			"m_a2":
-				if _T("a2") > 0:
+				if _T("a2") > 0 and p.pas == "resonate":   # 스킬 치명타는 비전 마법만
 					var cdm := float(p.stats.cdm)
 					if crit:
 						d *= (1.9 + cdm) / (1.5 + cdm)
@@ -399,9 +404,9 @@ func show_list() -> Array:
 					add.call("학살 스택", "10스택 이상에서 스킬을 쓰면 스킬 피해 +스택×3%", "", _N("a1"))
 			"m_a2":
 				if _T("a2") > 0:
-					add.call("요정왕", "스킬이 확정 치명타", "a2")
+					add.call("요정왕", "확정 치명타 · 치명타 피해 +40%", "a2")
 				else:
-					add.call("요정왕 준비", "기본 공격 4번째마다 3초간 스킬 확정 치명타", "", _N("a2") % 4)
+					add.call("요정왕 준비", "기본 공격 4번째마다 3초간 확정 치명타", "", _N("a2") % 4)
 			"m_a4":
 				if _T("a4") > 0:
 					add.call("광란", "스택당 공격력 +0.5 · 공격 속도 +15%", "a4", _N("a4"))

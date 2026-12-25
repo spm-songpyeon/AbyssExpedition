@@ -53,7 +53,7 @@ var ters: Array = []         # 높은 덩어리: {i0, j0, w, h (칸), st: [[시�
 var _sd := 0
 
 var _rs := 0                 # seeded() 상태
-var camp_smithy := true      # 상점(대장간) 방 건물 자리 비우기
+var camp_smithy := true      # 상점(수상한 상인)이 있는지
 var tut := false             # 튜토리얼: 방 5개를 한 줄로 (시작 → 몹·제단 → 몹·상점 → 모닥불 → 보스)
 
 
@@ -210,7 +210,16 @@ func step(budget_us: int) -> bool:
 		var fin := false
 		match _ph:
 			1: fin = _st_warp(t0, budget_us)
-			2: fin = _st_cells(t0, budget_us)
+			2:
+				match int(_m.get("sub", 0)):
+					0: fin = _st_cells(t0, budget_us)
+					1: fin = _st_round(t0, budget_us)
+					2: fin = _st_tall()
+					3: fin = decor == "castle" or _st_round(t0, budget_us)
+				if fin and int(_m.get("sub", 0)) < 3:
+					_m.sub = int(_m.get("sub", 0)) + 1
+					_pk = 0
+					fin = false
 			3: fin = _st_flood(t0, budget_us)
 			4: fin = _st_trim(t0, budget_us)
 			5: fin = _st_specks(t0, budget_us)
@@ -220,7 +229,10 @@ func step(budget_us: int) -> bool:
 			9: fin = _st_floor(t0, budget_us)
 			10: fin = _st_face(t0, budget_us)
 			11: fin = _st_dist1(t0, budget_us)
-			12: fin = _st_dist2(t0, budget_us)
+			12:
+				fin = _st_dist2(t0, budget_us)
+				if fin:
+					_shop_block()
 		if fin:
 			_ph += 1
 			_pk = 0
@@ -423,7 +435,7 @@ func _gen_rooms(ai: int, act: Dictionary, diff: int, ep: int) -> void:
 	alt = _shuffle(alt).slice(0, _ri(3))
 	for i in alt:
 		rooms[i]["altar"] = true
-	# 상점(대장간) 방: 시작·야영지·중간 보스·보스·제단 방을 뺀 방 중 하나를 무작위로 (원정마다 같은 자리)
+	# 상점(수상한 상인) 방: 시작·야영지·중간 보스·보스·제단 방을 뺀 방 중 하나를 무작위로 (원정마다 같은 자리)
 	var shp: Array = []
 	for i in range(1, rooms.size()):
 		var r: Dictionary = rooms[i]
@@ -645,7 +657,7 @@ func _mask_setup() -> void:
 	ch = ceili((bounds.size.y + 2 * M) / FC)
 	a = PackedByteArray()
 	a.resize(cw * ch)
-	var ice := decor == "ice"
+	var ice := decor == "ice" or decor == "castle"   # 2막 성벽과 5막 미궁은 거의 곧게
 	_m = {"TW": (230.0 if decor == "hell" else 120.0) * S, "WA": (60.0 if ice else 360.0) * S, "WB": (10.0 if ice else 70.0) * S}
 	var arv := PackedFloat32Array()   # 보스·중간 보스 싸움터: cx, cy, R, 네모(1/0) 를 4개씩
 	for r3 in rooms:
@@ -943,6 +955,148 @@ func _cell(i: int, j: int, G: int, gw: int, TW: float, WXg: PackedFloat32Array, 
 
 
 ## 3) 시작 방에서 닿는 곳 찾기: 가로로 이어진 바닥 한 줄(끝에서 끝)을 한 덩어리로 다뤄요. seen 은 줄의 첫 칸에만 표시
+## 2-2) 벽 다듬기: 가늘게 삐져나온 뿔과 톱니를 깎고 모서리를 둥글려요 (여기에 몸이 걸려서 자꾸 멈췄어요)
+## 4×4 칸 평균을 낸 뒤 다시 펴서 반 넘게 바닥인 칸만 바닥으로 해요. 그림 기능으로 한 번에 계산해서 빨라요 (64줄씩 나눠요)
+const RND_H := 64
+const RND_M := 16
+func _st_round(t0: int, b: int) -> bool:
+	if _pk == 0:
+		_m.raw = a
+		_m.rnd = PackedByteArray()
+	var raw: PackedByteArray = _m.raw
+	var w4 := ceili(cw / 4.0) * 4
+	while _pk < ch:
+		var r0 := maxi(0, _pk - RND_M)
+		var r1 := mini(ch, _pk + RND_H + RND_M)
+		var h4 := ceili((r1 - r0) / 4.0) * 4
+		var im := Image.create_from_data(cw, r1 - r0, false, Image.FORMAT_L8, raw.slice(r0 * cw, r1 * cw))
+		im.adjust_bcs(255.0, 1.0, 1.0)      # 0·1 → 0·255
+		im.crop(w4, h4)
+		im.shrink_x2()
+		im.shrink_x2()
+		im.resize(w4, h4, Image.INTERPOLATE_BILINEAR)
+		im.crop(cw, r1 - r0)
+		im.adjust_bcs(1.0, 400.0, 1.0)      # 반 넘으면 255, 아니면 0
+		im.adjust_bcs(1.5 / 255.0, 1.0, 1.0)      # 255 → 1 (소수점이 잘려 0 이 되지 않게 1.5)
+		var e := mini(ch, _pk + RND_H)
+		_m.rnd.append_array(im.get_data().slice((_pk - r0) * cw, (e - r0) * cw))
+		_pk = e
+		if _over(t0, b) and _pk < ch:
+			return false
+	a = _m.rnd
+	_m.erase("rnd")
+	_m.erase("raw")
+	return true
+
+
+## 2-3) 벽 세우기: 얇은 벽 덩어리는 앞면이 잘려서 벽이 바닥에 누운 것처럼 보였어요.
+## 덩어리를 뒤쪽(북쪽)으로 두껍게 해서 앞면 112px 과 윗면이 늘 다 보이게 해요. 뒤쪽 길이 좁아지면 거기까지만.
+## 2막은 그 전에 96px 칸에 맞춰서 곧은 성벽과 네모난 기둥으로 만들어요. 3막은 벽 대신 낭떠러지라 안 해요
+const TALL := 20          # 벽 덩어리의 가장 얇은 두께 (칸) = 앞면 14 + 윗면 6
+const TALL_KEEP := 16     # 뒤쪽에 꼭 남겨 두는 길 폭 (칸)
+const BRICK := 12         # 2막 성벽 한 덩이 (칸)
+func _st_tall() -> bool:
+	if decor == "hell":
+		return true
+	var im := Image.create_from_data(cw, ch, false, Image.FORMAT_L8, a)
+	var w := cw
+	var h := ch
+	var need := TALL
+	var keep := TALL_KEEP
+	var wide := 14            # 윗선을 맞출 때 옆으로 보는 칸
+	if decor == "castle":
+		w = ceili(cw / float(BRICK))
+		h = ceili(ch / float(BRICK))
+		need = 2
+		keep = 2
+		wide = 3
+		im.adjust_bcs(255.0, 1.0, 1.0)
+		im.crop(w * BRICK, h * BRICK)
+		im.shrink_x2()
+		im.shrink_x2()
+		im.resize(w, h, Image.INTERPOLATE_BILINEAR)   # 덩이 가운데 값
+		im.adjust_bcs(1.0, 400.0, 1.0)
+		im.adjust_bcs(1.5 / 255.0, 1.0, 1.0)
+	im.rotate_90(CLOCKWISE)   # 세로줄을 가로줄로 눕혀요: 한 줄이 남쪽 → 북쪽
+	var t := im.get_data()
+	var runs := []            # 세로줄마다 안쪽 벽 [남쪽 끝, 북쪽 끝, 그 뒤 벽, …]
+	for i in w:
+		var r := PackedInt32Array()
+		var o := i * h
+		var f := t.find(1, o)
+		while f >= 0 and f < o + h:
+			var s := t.find(0, f)
+			var e := t.find(1, s) if s >= 0 else -1
+			if e < 0 or e >= o + h:
+				break
+			var g := t.find(0, e)
+			r.append_array([s - o, e - o, (g - o) if g >= 0 and g < o + h else h])
+			f = e
+		runs.append(r)
+	for i in w:
+		var r: PackedInt32Array = runs[i]
+		for k in range(0, r.size(), 3):
+			if r[k + 1] - r[k] >= need:
+				continue
+			var s0 := r[k]
+			var lim := h
+			for dir in [-1, 1]:   # 옆으로 이어진 벽의 가장 남쪽 끝에 맞춰서 윗선을 평평하게 (뿔이 안 생기게)
+				var sa := r[k]
+				var ea := r[k + 1]
+				for n in range(1, wide + 1):
+					var j: int = i + dir * n
+					if j < 0 or j >= w:
+						break
+					var q: PackedInt32Array = runs[j]
+					var hit := -1
+					for m in range(0, q.size(), 3):
+						if q[m] < ea and q[m + 1] > sa:
+							hit = m
+							break
+					if hit < 0:
+						break
+					sa = q[hit]
+					ea = q[hit + 1]
+					if ea - sa >= need:
+						lim = mini(lim, ea)
+						break
+					s0 = mini(s0, sa)
+			for y in range(r[k + 1], mini(mini(s0 + need, lim), r[k + 2] - keep)):
+				t[i * h + y] = 0
+	im = Image.create_from_data(h, w, false, Image.FORMAT_L8, t)
+	im.rotate_90(COUNTERCLOCKWISE)
+	if decor == "castle":
+		im.resize(w * BRICK, h * BRICK, Image.INTERPOLATE_NEAREST)
+		im.crop(cw, ch)
+	a = im.get_data()
+	for rm in rooms:   # 보스·중간 보스 싸움터와 그 문은 줄이지 않아요
+		if not (rm.get("boss", false) or rm.get("midb", false)):
+			continue
+		var R: float = rm.R
+		if decor == "castle":   # 덩이 칸과 어긋난 조각이 모서리에 남지 않게 둘레를 벽으로 두르고, 문 앞 길을 다시 내요
+			var o := R + BRICK * FC
+			_box(rm.cx - o, rm.cy - o, rm.cx + o, rm.cy + o, 0)
+			_box(rm.cx - R, rm.cy - R, rm.cx + R, rm.cy + R, 1)
+			for dd in rm.doors:
+				var c := Vector2(rm.cx + dd.dx * (R + OHF) / 2.0, rm.cy + dd.dy * (R + OHF) / 2.0)
+				var v := Vector2((OHF - R) / 2.0 + FC, 125.0) if dd.dx != 0 else Vector2(125.0, (OHF - R) / 2.0 + FC)
+				_box(c.x - v.x, c.y - v.y, c.x + v.x, c.y + v.y, 1)
+			continue
+		for j in range(maxi(0, ceili((rm.cy - R - y0) / FC)), mini(ch, floori((rm.cy + R - y0) / FC))):
+			var dy: float = y0 + j * FC + FC / 2.0 - rm.cy
+			var hw: float = R if rm.sq else sqrt(maxf(0.0, R * R - dy * dy))
+			for i in range(maxi(0, ceili((rm.cx - hw - x0) / FC)), mini(cw, floori((rm.cx + hw - x0) / FC))):
+				a[j * cw + i] = 1
+	return true
+
+
+## 네모 하나를 통째로 벽(0)이나 바닥(1)으로 (게임 px). 칸 가운데가 네모 안이면 넣어요
+func _box(ax: float, ay: float, bx: float, by: float, v: int) -> void:
+	for j in range(maxi(0, ceili((ay - y0) / FC - 0.5)), mini(ch, floori((by - y0) / FC + 0.5))):
+		for i in range(maxi(0, ceili((ax - x0) / FC - 0.5)), mini(cw, floori((bx - x0) / FC + 0.5))):
+			a[j * cw + i] = v
+
+
 func _st_flood(t0: int, b: int) -> bool:
 	if _pk == 0:
 		_pk = 1
@@ -1107,7 +1261,6 @@ func _st_build(t0: int, b: int) -> bool:
 
 
 func _build6() -> void:
-	_mask_shop()
 	await _mask_terraces()
 	if decor == "desert" and not tut:   # 4막: 바위 언덕이 없는 방에는 모래 능선
 		hl.resize((cw / 2) * (ch / 2))
@@ -1151,17 +1304,25 @@ func _rest() -> void:
 		await _go
 
 
-## 상점(대장간) 건물 자리
-func _mask_shop() -> void:
+## 상점(수상한 상인) 자리: 방 가운데에서 본 수레와 상인 발밑
+const CART_AT := Vector2(52, -58)
+const MERCHANT_AT := Vector2(-52, -30)
+## 수레와 상인은 지나갈 수 없어요. 바닥 그림을 다 만든 뒤에 막아서, 벽으로 그려지지는 않아요
+func _shop_block() -> void:
 	for rm in rooms:
-		if camp_smithy and rm.get("shop", false):
-			var fx0: float = rm.cx - 196
-			var fy0: float = rm.cy - 60 - 112
-			var fx1: float = rm.cx + 196
-			var fy1: float = rm.cy - 60
-			for j in range(maxi(0, floori((fy0 - y0) / FC)), mini(ch - 1, floori((fy1 - y0) / FC)) + 1):
-				for i in range(maxi(0, floori((fx0 - x0) / FC)), mini(cw - 1, floori((fx1 - x0) / FC)) + 1):
+		if not (camp_smithy and rm.get("shop", false)):
+			continue
+		var o := Vector2(rm.cx - x0, rm.cy - y0)
+		for r: Rect2 in [Rect2(o + CART_AT + Vector2(-56, -44), Vector2(120, 44)), Rect2(o + MERCHANT_AT + Vector2(-16, -14), Vector2(32, 16))]:
+			var p := Vector2i((r.position / FC).round())
+			var q := Vector2i((r.end / FC).round())
+			for j in range(p.y, q.y):
+				for i in range(p.x, q.x):
 					a[j * cw + i] = 0
+			var c := [Vector2(p) * FC, Vector2(q.x, p.y) * FC, Vector2(q) * FC, Vector2(p.x, q.y) * FC]
+			for k in 4:
+				segs.append(c[k])
+				segs.append(c[(k + 1) % 4])
 
 
 # ------------------------------------------------------------------ 높은 지형 (1~5막)

@@ -14,7 +14,7 @@ var max_dist := 600.0
 var radius := 8.0
 var spr := ""              # data FX 프레임 이름 (없으면 원으로)
 var col := Color(1, 0.85, 0.5)
-var crit_ok := true
+var crit_ok := false       # 평타만 켜요 (player.gd _basic_shot)
 var basic := false         # 평타면 생명력 흡수
 var on_hit: Callable
 var hit_fn: Callable       # 있으면 피해를 이 함수가 줘요 (스킬: 치명타·표식 등을 스킬 코드가 처리)

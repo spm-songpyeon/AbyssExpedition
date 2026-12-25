@@ -308,7 +308,7 @@ func _pick_target(dt: float, p: Player) -> void:
 	_retgt = 0.6
 	var pt = p.target
 	if pt and is_instance_valid(pt) and not pt.dead and pt.position.distance_to(position) < 600:
-		target = pt
+		target = _guard_of(pt, p)
 		return
 	var best: Node2D = null
 	var bd := 1e9
@@ -319,7 +319,16 @@ func _pick_target(dt: float, p: Player) -> void:
 		if d < bd:
 			bd = d
 			best = x
-	target = best
+	target = _guard_of(best, p)
+
+
+## 무적의 엘리트는 때려도 소용없으니, 줄로 이어진 동료가 가까우면 그쪽부터 잡아요
+func _guard_of(e: Node2D, p: Player) -> Node2D:
+	if e is Enemy and "invuln" in e.elite:
+		var l = e._link
+		if is_instance_valid(l) and not l.dead and not l.untargetable() and l.position.distance_to(p.position) < 600.0:
+			return l
+	return e
 
 
 func _follow(p: Player, spd: float) -> void:
@@ -397,7 +406,12 @@ func _go(to: Vector2, spd: float) -> void:
 			place_near_player()
 
 
-func _hit(e: Node2D, d: float, magic: bool, crit_ok := true) -> float:
+## 스킬 치명타는 비전 마법만 (플레이어와 같아요)
+func _sk_crit() -> bool:
+	return str(bdef().get("id", "")) == "arcane"
+
+
+func _hit(e: Node2D, d: float, magic: bool, crit_ok: bool) -> float:
 	if e and is_instance_valid(e) and not e.dead:
 		return e.take_hit(d, magic, self, crit_ok)
 	return 0.0
@@ -422,7 +436,7 @@ func _basic(e: Node2D) -> void:
 	var magic := h in ["pri", "nec", "bard", "ele"]
 	var d: float = (float(stats.ap) * 0.9 + 1.0) if magic else float(stats.ad)
 	if melee():
-		_lifesteal(_hit(e, d, magic))
+		_lifesteal(_hit(e, d, magic, true))
 		FX.slash(world.fx_layer, e.position, face, 50, Color(1, 0.95, 0.85))
 		return
 	var pr := Projectile.new()
@@ -436,7 +450,7 @@ func _basic(e: Node2D) -> void:
 	pr.max_dist = rng() + 80
 	pr.home = e
 	pr.hit_fn = func(x):
-		var got: float = x.take_hit(d, magic, self)
+		var got: float = x.take_hit(d, magic, self, true)
 		if is_instance_valid(self):
 			_lifesteal(got)
 		return got
@@ -540,7 +554,7 @@ func _try(i: int, k: Dictionary, ai: Dictionary, e: Node2D) -> bool:
 				return false
 			for x in world.enemies():
 				if not x.dead and x.position.distance_to(position) < r + x.radius and Height.area_hits(world.dungeon, position, x.position):
-					_hit(x, d, magic, false)
+					_hit(x, d, magic, _sk_crit())
 					_fx_hit(x, ai)
 			FX.ring(world.fx_layer, position, r, col, 0.4)
 			_after_hl(ai)
@@ -552,7 +566,7 @@ func _try(i: int, k: Dictionary, ai: Dictionary, e: Node2D) -> bool:
 			FX.beam(world.fx_layer, c, col, 18)
 			for x in world.enemies():
 				if not x.dead and x.position.distance_to(c) < r + x.radius and Height.area_hits(world.dungeon, c, x.position):
-					_hit(x, d, magic, false)
+					_hit(x, d, magic, _sk_crit())
 					_fx_hit(x, ai)
 			FX.ring(world.fx_layer, c, r, col, 0.4)
 		"shot", "fan":
@@ -576,7 +590,7 @@ func _try(i: int, k: Dictionary, ai: Dictionary, e: Node2D) -> bool:
 					pr.home = e
 				pr.hit_fn = func(x):
 					_fx_hit(x, ai)
-					return x.take_hit(d, magic, self, false)
+					return x.take_hit(d, magic, self, _sk_crit() if is_instance_valid(self) else false)
 				world.proj_layer.add_child(pr)
 		"heal":   # 은하의 마력: 체력 30 + 주문력 80%
 			var lo := _lowest(0.75)

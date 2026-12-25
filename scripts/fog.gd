@@ -1,5 +1,5 @@
 extends Node2D
-## 시야 안개 (스타크래프트처럼): 안 가 본 곳은 완전한 암흑, 가 봤지만 지금 안 보이는 곳은 지형만 어렴풋이.
+## 시야 안개 (스타크래프트처럼): 안 가 본 곳은 완전한 암흑, 가 봤지만 지금 안 보이는 곳은 지형만 조금 어둡게 (몬스터는 숨어요).
 ## 시야 끝(FAR)은 가장 먼 몬스터 사거리(430)보다 넓어요 — 안 보이는 적에게 맞지 않게.
 ## 멀티에서는 파티원이 보는 곳도 함께 보이고, 보스·중간 보스 방은 들어가면 방 전체가 보여요 (예고 장판을 봐야 하니까)
 
@@ -14,6 +14,7 @@ var _val := PackedByteArray()      # 칸마다 가 본 정도 0~255
 var _grow := PackedInt32Array()    # 지금 밝아지는 칸
 var _last := {}                    # 눈 번호 → 마지막 칸 (칸이 바뀔 때만 다시 봐요)
 var _room := {}                    # 방 번호 → 밝아진 정도 0~1
+var peek := Vector3.ZERO           # 잠깐 비춰 주는 곳 (자리 xy · 반지름): 가 본 곳으로 치지 않아요
 var _t := 0.0
 var _org := Vector2.ZERO
 var _p0 := Vector2.INF             # 지난 물리 틱과 이번 틱의 내 자리 (화면은 그 사이를 매끄럽게 이어 그려요)
@@ -83,6 +84,11 @@ func _tick(dt: float) -> void:
 				eyes.append(Vector4(z.to.x, z.to.y, 90.0, 210.0))
 	while eyes.size() > 12:
 		eyes.pop_back()
+	var seen := eyes.size()          # 여기까지만 가 본 곳으로 남겨요
+	if peek.z > 0.0:
+		seen = mini(seen, 11)
+		eyes.resize(seen)
+		eyes.append(Vector4(peek.x, peek.y, peek.z, peek.z + 170.0))
 	for e in w._enemy_list:          # 지나온 곳에는 지형만 보이고, 지금 눈에 안 닿는 적은 이름표·체력바까지 숨어요
 		if is_instance_valid(e) and e.visible:
 			var a := 0.0
@@ -99,7 +105,7 @@ func _tick(dt: float) -> void:
 	if _t > 0.0:
 		return
 	_t = 0.06
-	for k in eyes.size():
+	for k in seen:
 		_open(k, eyes[k])
 	_brighten()
 
@@ -120,6 +126,15 @@ func _open(k: int, e: Vector4) -> void:
 			if _val[i] == 0 and Vector2(x - c.x, y - c.y).length() * TS <= r:
 				_val[i] = 1
 				_grow.append(i)
+
+
+## 이어하기: 전에 밝혀 둔 곳을 처음부터 밝게 (칸마다 0 = 안 가 봄)
+func remember(seen: PackedByteArray) -> void:
+	for i in mini(seen.size(), _val.size()):
+		if seen[i] > 0:
+			_val[i] = 255
+	_im.set_data(w.dungeon.w, w.dungeon.h, false, Image.FORMAT_R8, _val)
+	_tx.update(_im)
 
 
 func _brighten() -> void:

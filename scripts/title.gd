@@ -236,7 +236,7 @@ func _refresh() -> void:
 		_ep_btns[i].button_pressed = i == _ep
 		var op := Meta.ep_open(i)
 		_ep_btns[i].disabled = not op
-		_ep_btns[i].text = str(DB.episodes[i].n) if op else "🔒 " + str(DB.episodes[i].n)
+		_ep_btns[i].text = str(DB.episodes[i].n) if op else "(잠김) " + str(DB.episodes[i].n)
 		_ep_btns[i].tooltip_text = "" if op else "%s 어려움을 깨면 열려요" % DB.episodes[i - 1].n
 	for i in _diff_btns.size():
 		_diff_btns[i].button_pressed = i == _diff

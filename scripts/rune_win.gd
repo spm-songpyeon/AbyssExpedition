@@ -45,7 +45,7 @@ func _ready() -> void:
 	_shards = _chip(top, "res://art/runes/shard.png", Color(0.75, 0.85, 1))
 	_cshards = _chip(top, "res://art/runes/shard.png", Color(0.95, 0.7, 1), Color(1.3, 0.7, 1.4))
 	_cur = _chip(top, "res://art/icons/glyph/badge.png", GOLD)
-	top.add_child(_btn("✕ 닫기", close, Vector2(100, 40)))
+	top.add_child(_btn("닫기", close, Vector2(100, 40)))
 	# 장착 칸
 	_slots = Fit.row(10)
 	v.add_child(_slots)
@@ -124,7 +124,7 @@ func refresh() -> void:
 	var nslot := int(Meta.data.get("slots", 0))
 	if nslot < Meta.SLOTC.size():
 		var c: int = Meta.SLOTC[nslot]
-		var b := _btn("🔒 칸 열기\n휘장 %d" % c, func():
+		var b := _btn("잠긴 칸 열기\n휘장 %d" % c, func():
 			if Meta.badges() >= c:
 				Meta.data.badges = Meta.badges() - c
 				Meta.data.slots = nslot + 1

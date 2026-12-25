@@ -111,7 +111,7 @@ func _build() -> void:
 	_tab("이동")
 	_head("이동")
 	_row([["마을로", _go_town], ["중간보스로", _to_mid], ["보스로", _to_boss]])
-	_row([["대장간 앞", _to_smith], ["모닥불 앞", _to_camp], ["마우스 위치로", _to_mouse]])
+	_row([["상인 앞", _to_smith], ["모닥불 앞", _to_camp], ["마우스 위치로", _to_mouse]])
 	var acts := []
 	for a in DB.acts.size():
 		acts.append(["%d막" % (a + 1), _go_act.bind(a)])
@@ -501,7 +501,7 @@ func _to_boss() -> void:
 
 func _to_smith() -> void:
 	if world.town_npc == Vector2.INF:
-		_say("이 맵에는 대장간이 없어요.", Color(1, 0.6, 0.45))
+		_say("이 맵에는 상인이 없어요.", Color(1, 0.6, 0.45))
 		return
 	_tp(world.town_npc + Vector2(0, 70))
 

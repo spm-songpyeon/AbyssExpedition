@@ -22,7 +22,7 @@ const TIER_N := ["", "일반", "레어", "전설", "신화"]
 const TIER_C := [Color.WHITE, Color(0.78, 0.68, 0.55), Color(0.8, 0.85, 0.92), Color(1, 0.82, 0.35), Color(1, 0.55, 0.25)]
 const STAT_N := {
 	"ad": ["공격력", 0], "ap": ["주문력", 0], "ar": ["방어력", 0], "hp": ["최대 체력", 0], "mp": ["최대 마나", 0],
-	"cr": ["치명타 확률", 1], "cdm": ["치명타 피해", 1], "ls": ["생명력 흡수", 1], "th": ["받은 피해 반사", 1],
+	"cr": ["치명타 확률 (평타)", 1], "cdm": ["치명타 피해 (평타)", 1], "ls": ["생명력 흡수", 1], "th": ["받은 피해 반사", 1],
 	"as": ["공격 속도", 1], "ha": ["스킬 가속", 1], "mr": ["마나 재생/초", 0], "rg": ["체력 재생/초", 0],
 	"cs": ["시전속도 증가", 1], "apm": ["주문력", 1], "bd": ["엘리트·보스 피해", 1],
 	"pet": ["소환물 피해", 1], "ally": ["아군 회복·보호", 1],
@@ -64,9 +64,11 @@ func setup(w: Node, f: Font, fr: Font) -> void:
 	bg.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	add_child(bg)
 	var dim := ColorRect.new()
-	dim.color = Color(0, 0, 0, 0.3)
+	dim.color = Color(0, 0, 0, 0.3) if Game.in_town else Color(0.045, 0.035, 0.055, 0.97)   # 던전: 대장간 그림 대신 어둠 속의 상인
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(dim)
+	if not Game.in_town:
+		_merchant_bg()
 	var center := CenterContainer.new()
 	add_child(center)
 	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -87,7 +89,7 @@ func setup(w: Node, f: Font, fr: Font) -> void:
 	# 제목 줄
 	var top := HBoxContainer.new()
 	v.add_child(top)
-	top.add_child(_lbl("원정대 대장간", 24, GOLD, font, true))
+	top.add_child(_lbl("원정대 대장간" if Game.in_town else "수상한 상인", 24, GOLD, font, true))
 	_money = _lbl("", 17, Color.WHITE, font)
 	top.add_child(_money)
 	var close := Button.new()
@@ -132,6 +134,29 @@ func setup(w: Node, f: Font, fr: Font) -> void:
 	# 내 아이템 칸
 	_inv_row = Fit.row(6)
 	v.add_child(_inv_row)
+
+
+## 던전 상점 창 뒤: 왼쪽에 짐수레, 오른쪽에 후드 쓴 상인 (필드에 서 있는 그림 그대로 크게)
+func _merchant_bg() -> void:
+	for q in [["merchant_cart", Rect2(0, 0, 172, 222), 2.0, 0.0, -96.0], ["merchant", Rect2(0, 0, 92, 106), 3.0, 1.0, -222.0]]:
+		var at := AtlasTexture.new()
+		at.atlas = DB.tex("res://art/town/%s.png" % q[0])
+		at.region = q[1]
+		var t := TextureRect.new()
+		t.texture = at
+		t.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		t.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		var s: Vector2 = q[1].size * q[2]
+		t.anchor_left = q[3]
+		t.anchor_right = q[3]
+		t.anchor_top = 1.0
+		t.anchor_bottom = 1.0
+		t.offset_left = q[4]
+		t.offset_right = q[4] + s.x
+		t.offset_top = -s.y - 24.0
+		t.offset_bottom = -24.0
+		add_child(t)
 
 
 func _lbl(t: String, sz: int, c: Color, f: Font, expand := false) -> Label:
@@ -433,6 +458,9 @@ func _detail(gold: int, stones: int) -> Control:
 		var cost := "조합비 %dG" % Game.price(sel)
 		if Game.STONE_COST[t] > 0 and who < 0:
 			cost += " · 마법의 돌 %d" % Game.STONE_COST[t]
+			var all_s := int(Game.buy_plan(sel).stones)
+			if all_s > int(Game.STONE_COST[t]):   # 아직 없는 중간 재료를 만드는 돌까지 (안 적으면 3개만 있으면 되는 줄 알아요)
+				cost += " (없는 재료까지 모두 %d개)" % all_s
 		cost += "   (전부 새로 사면 %dG)" % Game.full_cost(sel)
 		v.add_child(_lbl(cost, 13, Color(0.78, 0.74, 0.66), font_r))
 	# 이걸로 만들 수 있는 아이템
@@ -458,7 +486,7 @@ func _detail(gold: int, stones: int) -> Control:
 	var buy := Button.new()
 	buy.text = "구매  %dG%s%s" % [int(bp.gold), "  · 돌 %d" % int(bp.stones) if int(bp.stones) > 0 and who < 0 else "", "   (가진 재료 %d개 사용)" % u.size() if u.size() > 0 else ""]
 	if why != "":
-		buy.text = "%s  (%dG)" % [why, int(bp.gold)]
+		buy.text = "%s  (%s)" % [why, _need(bp, stones)]
 		buy.disabled = true
 	buy.custom_minimum_size = Vector2(0, 40)
 	buy.add_theme_font_override("font", font)
@@ -649,7 +677,25 @@ func _stats_text(st: Dictionary) -> String:
 			out.append("%s +%d%%" % [nm[0], roundi(v * 100)])
 		else:
 			out.append("%s +%s" % [nm[0], str(v) if v != floor(v) else str(int(v))])
-	return ", ".join(out)
+	return crit_txt(", ".join(out))
+
+
+## 치명타는 평타에만 터지지만 비전 마법 빌드는 스킬에도 터져요 → 그 빌드에게는 글도 그렇게 보여 줘요 (상점에서는 지금 고른 사람 기준)
+func crit_txt(s: String) -> String:
+	var b := str(Game.build)
+	if visible and who >= 0 and who < Game.mercs.size():
+		b = str(Game.mercs[who].b)
+	return s.replace("(평타)", "(평타 · 스킬)") if b == "arcane" else s
+
+
+## 지금 사려면 모두 얼마나 드는지: 1200G · 마법의 돌 4개 (지금 3개)
+func _need(bp: Dictionary, have: int) -> String:
+	var s := "%dG" % int(bp.gold)
+	if who < 0 and int(bp.stones) > 0:
+		s += " · 마법의 돌 %d개" % int(bp.stones)
+		if have < int(bp.stones):
+			s += "(지금 %d개)" % have
+	return s
 
 
 func _item_info(id: String, bp: Dictionary, why: String) -> String:
@@ -666,7 +712,7 @@ func _item_info(id: String, bp: Dictionary, why: String) -> String:
 		var u: Array = bp.used
 		s += "\n[color=#ffffff]%s 사요 · %dG%s[/color]" % ["두 번 톡 하면" if Game.touch else "두 번 클릭하면", int(bp.gold), "  (가진 재료 %d개를 써요)" % u.size() if u.size() > 0 else ""]
 	else:
-		s += "\n[color=#ff7a70]%s · %dG 필요[/color]" % [why, int(bp.gold)]
+		s += "\n[color=#ff7a70]%s · %s 필요[/color]" % [why, _need(bp, world.player.stones)]
 	return s
 
 

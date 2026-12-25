@@ -71,9 +71,22 @@ func zone(kind: String, pos: Vector2, o: Dictionary) -> EZone:
 	z.kind = kind
 	z.position = pos
 	for k in o:
-		z.set(k, o[k])
+		if k != "aim":
+			z.set(k, o[k])
 	_w().fx_layer.add_child(z)
+	if (kind == "cone" or kind == "line") and pos == e.position and o.has("a") and o.get("aim", true):   # 몸에서 뻗는 공격: 끝날 때까지 그쪽을 봐요
+		aim(float(o.a), float(o.get("delay", 0.5)) + 0.3)
 	return z
+
+
+var _aim_a := 0.0
+var _aim_t := 0.0
+## 정한 방향을 잠깐 바라봐요 (공격 방향과 그림이 어긋나지 않게)
+func aim(a: float, tm: float) -> void:
+	_aim_a = a
+	_aim_t = tm
+	e.face = a
+	e.sprite.face = a
 
 
 ## 보스 탄환 (slow: 맞으면 둔화)
@@ -158,6 +171,7 @@ func tick(dt: float, p: Node2D) -> bool:
 	var sp := (0.65 if enr else 1.0) * (1.0 / 1.3 if e.key == "mortax" else 1.0) * (evo.spm() if evo else 1.0)
 	for n in ["a", "b", "c"]:
 		t[n] -= dt
+	_aim_t -= dt
 	var half := not _sum and e.hp < e.mhp * 0.5
 	if half:
 		_sum = true
@@ -219,7 +233,7 @@ func tick(dt: float, p: Node2D) -> bool:
 		busy -= dt
 		e.velocity = Vector2.ZERO
 		e.sprite.moving = false
-		e.face = _ang(p)
+		e.face = _aim_a if _aim_t > 0 else _ang(p)
 		e.sprite.face = e.face
 		return true
 	return false
@@ -317,6 +331,7 @@ func _patterns(p: Node2D, sp: float, enr: bool, half: bool) -> void:
 				for j in n:
 					zone("line", e.position, {"a": a0 + (j - (n - 1) / 2.0) * 0.42, "len": 640.0, "w": 46.0, "delay": 1.1, "dmg": e.dmg * 1.2, "col": Color.html("#ffd86b"),
 						"on_fire": func(_z): _w().shake(4.0)})
+				aim(a0, 1.4)
 				_log("네페르칸이 태양의 힘을 모읍니다!", "#ffd86b")
 			if t.b <= 0:
 				t.b = 5.0 * sp

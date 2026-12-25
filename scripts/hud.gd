@@ -190,6 +190,14 @@ var _ft: Array = []
 func _input(ev: InputEvent) -> void:
 	if ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode == KEY_F3:
 		show_fps = not show_fps
+	if _pick_key(ev):     # 카드 고르기: 숫자·방향키로 고르고 Enter 로 확인
+		get_viewport().set_input_as_handled()
+		return
+	# 게임이 멈춘 동안에는 월드가 키를 못 받아요 → 일시정지 창은 여기서 Esc (휴대폰: 뒤로 가기) 로 닫아요
+	if _pause.visible and ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode == KEY_ESCAPE:
+		toggle_pause()
+		get_viewport().set_input_as_handled()
+		return
 	if party.input(ev):   # Tab: 우리 팀 창
 		get_viewport().set_input_as_handled()
 		return
@@ -703,7 +711,7 @@ func _meter() -> void:
 	var tot := 0.0
 	for r in rows:
 		tot += r[1]
-	var y: float = 90.0 + (_frames_h + 8.0 if _frames_h > 0 else 0.0)   # 파티원·용병 창 아래
+	var y: float = _frames_y() + (_frames_h + 8.0 if _frames_h > 0 else 0.0)   # 파티원·용병 창 아래
 	if Fit.tall:   # 세로 화면: 보스 체력바 아래
 		y = maxf(y, 284.0)
 	var h := 30 + rows.size() * 20 + 28
@@ -744,13 +752,18 @@ func _fmt(v: float) -> String:
 var _frames_h := 0.0   # 왼쪽 위 파티원·용병 창 높이 (피해 집계가 그 아래로)
 
 
+## 파티원·용병 창이 시작하는 높이: 포탈 키 안내 줄(S 상점으로 · B 모닥불로)이 떠 있으면 그 아래로
+func _frames_y() -> float:
+	return 118.0 if not Game.touch and world.tp_keys() != "" else 90.0
+
+
 func _merc_frames() -> void:
 	var ms: Array = world.mercs.filter(func(m): return is_instance_valid(m))
 	var gs: Array = world.others.values().filter(func(g): return is_instance_valid(g))
 	_frames_h = 0.0
 	if ms.is_empty() and gs.is_empty():
 		return
-	var y := 90.0
+	var y := _frames_y()
 	_frames_h = 10.0 + gs.size() * 44 + ms.size() * 44
 	_panel(Rect2(14, y, 240, _frames_h))
 	if Game.touch:   # 휴대폰: 파티 칸을 누르면 우리 팀 장비 창 (PC 는 Tab)
@@ -1567,7 +1580,7 @@ func _fill_boons(cards: Array) -> void:
 		n.add_theme_color_override("font_color", GOLD)
 		v.add_child(n)
 		var d := Label.new()
-		d.text = str(b.d)
+		d.text = shop.crit_txt(str(b.d))
 		d.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		d.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		d.add_theme_font_override("font", font_r)
@@ -1586,7 +1599,7 @@ func _fill_boons(cards: Array) -> void:
 			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		btn.pressed.connect(_pick_card.bind("boon", btn, str(b.n), _fx_pick.bind(btn, "boon", str(b.id), str(b.n))))
 		row.add_child(_fx_slot(btn, BOON_TINT))
-	_pick_open("boon", _boon_box)
+	_pick_open("boon", _boon_box, _fx_cards)
 	if Game.rerolls > 0:
 		var rr := _btn("새로고침 (%d)" % Game.rerolls, func():
 			if _pick_wait("boon"):
@@ -1895,7 +1908,7 @@ func _fill_augs() -> void:
 		v.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		btn.pressed.connect(_pick_card.bind("aug", btn, str(x.n), _fx_pick.bind(btn, "aug", str(x.id), str(x.n))))
 		row.add_child(_fx_slot(btn, AUG_TINT))
-	_pick_open("aug", _aug_box)
+	_pick_open("aug", _aug_box, _fx_cards)
 	var bar := Fit.flip(14)
 	bar.alignment = BoxContainer.ALIGNMENT_CENTER
 	_aug_box.add_child(bar)
@@ -1941,8 +1954,8 @@ func _pick_wait(kind: String) -> bool:
 
 
 ## 카드 줄 아래에 확인 버튼을 붙이고 잠금을 시작해요
-func _pick_open(kind: String, box: Container) -> void:
-	var ok := _btn("카드를 고르세요", _pick_ok.bind(kind))
+func _pick_open(kind: String, box: Container, cards: Array) -> void:
+	var ok := _btn("카드를 고르세요" + ("" if Game.touch else "   (%s 누르고 Enter)" % ("1" if cards.size() == 1 else "1~%d" % cards.size())), _pick_ok.bind(kind))
 	ok.disabled = true
 	ok.focus_mode = Control.FOCUS_NONE
 	ok.custom_minimum_size = Vector2(360, 54)
@@ -1955,7 +1968,42 @@ func _pick_open(kind: String, box: Container) -> void:
 		sb.set_corner_radius_all(6)
 		ok.add_theme_stylebox_override(st, sb)
 	box.add_child(ok)
-	_pk[kind] = {"t": PICK_LOCK, "ok": ok, "btn": null, "act": Callable()}
+	_pk[kind] = {"t": PICK_LOCK, "ok": ok, "btn": null, "act": Callable(), "cards": cards.duplicate()}
+
+
+## 키보드로 카드 고르기: 숫자(1·2·3)나 방향키로 고르고 Enter·스페이스로 확인해요. 마우스와 똑같이 창이 뜬 직후에는 안 눌려요
+func _pick_key(ev: InputEvent) -> bool:
+	if not (ev is InputEventKey and ev.pressed) or _pk.is_empty() or map_open or _pause.visible or chat_open():
+		return false
+	var kind := ""
+	for k in _pk:   # 증강 창과 축복 창이 함께 떠 있으면 위에 보이는 쪽
+		if is_instance_valid(_pk[k].ok) and _pk[k].ok.is_visible_in_tree() and (kind == "" or (k == "aug") == (_aug.get_index() > _boon.get_index())):
+			kind = k
+	if kind == "":
+		return false
+	var s: Dictionary = _pk[kind]
+	var cards: Array = s.cards.filter(func(c): return is_instance_valid(c))
+	var key: int = ev.keycode
+	var to := -1
+	if key >= KEY_1 and key < KEY_1 + cards.size():
+		to = key - KEY_1
+	elif key >= KEY_KP_1 and key < KEY_KP_1 + cards.size():
+		to = key - KEY_KP_1
+	elif key in [KEY_LEFT, KEY_UP, KEY_RIGHT, KEY_DOWN] and not cards.is_empty():
+		var step := 1 if key in [KEY_RIGHT, KEY_DOWN] else -1
+		var at := cards.find(s.btn)
+		to = (0 if step > 0 else cards.size() - 1) if at < 0 else posmod(at + step, cards.size())
+	elif not key in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE]:
+		return false
+	if ev.echo:   # 누르고 있던 키 (이동하던 방향키)는 무시해요
+		return true
+	if to >= 0:
+		cards[to].pressed.emit()
+	elif _fx_busy:
+		_fx.skip()
+	else:
+		_pick_ok(kind)
+	return true
 
 
 ## 카드 누름: 선택만 (고른 카드는 금색 굵은 테두리, 나머지는 어둡게)
@@ -1985,7 +2033,7 @@ func _pick_card(kind: String, btn: Button, title: String, act: Callable) -> void
 		for c in _fx_now:
 			if is_instance_valid(c) and (_aug_box if kind == "aug" else _boon_box).is_ancestor_of(c):
 				c.modulate = Color.WHITE if c == btn else Color(0.6, 0.6, 0.6)
-	s.ok.text = "확인 · %s" % title
+	s.ok.text = "확인 · %s%s" % [title, "" if Game.touch else "   (Enter)"]
 	s.ok.disabled = false
 
 
@@ -2148,7 +2196,7 @@ func show_salt(title: String, desc: String, stones: int, ok: Callable, reroll: C
 		_close_salt()
 		ok.call()))
 	_boon_box.add_child(btn)
-	_pick_open("salt", _boon_box)
+	_pick_open("salt", _boon_box, [btn])
 	var rr := _btn("다시 뽑기 · 마법의 돌 1 (보유 %d)" % stones, func():
 		if _pick_wait("salt"):
 			return

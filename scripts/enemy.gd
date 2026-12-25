@@ -160,8 +160,9 @@ func setup(w: Node, k: String, ep: int, diff: int, act_i: int) -> void:
 	_acd = randf_range(0.3, 1.2)
 
 
+## 치명타는 기본 공격에만 터져요 (crit_ok = true 는 평타만 보내요). 비전 마법은 스킬도 터지고, 그 판정은 skills.gd hit 이 해서 show_crit 으로 알려 줘요
 ## fixed = 고정 피해: 방어력·표식·치명타·피해 증가를 모두 무시하고 raw 그대로 (지옥불 정령 화염 오라)
-func take_hit(raw: float, magic: bool, src: Node, crit_ok: bool = true, show_crit: bool = false, fixed: bool = false) -> float:
+func take_hit(raw: float, magic: bool, src: Node, crit_ok: bool = false, show_crit: bool = false, fixed: bool = false) -> float:
 	if dead or (_bai != null and _bai.hid > 0):
 		return 0.0
 	if rest != "":   # 방 밖에서 친 것
@@ -231,6 +232,7 @@ func _dmg_num(txt: String, col: Color, sz: int, magic: bool) -> void:
 ## 죽는 소리 (멀티: 다른 사람 화면에서는 world.net_edie 가 불러요)
 func cry_death() -> void:
 	if boss != "":
+		world.boss_fell = 2.6
 		Sfx.play("boss_%s_death" % key, position)
 	else:
 		Sfx.mon(key, "death", position)
@@ -1311,6 +1313,8 @@ func _elite_tick(dt: float, p: Node2D) -> bool:
 		z.col = Color(0.55, 0.85, 0.55)
 		var me := self
 		z.on_fire = func(zz):
+			if not is_instance_valid(me):   # 경고 사이에 죽어서 사라졌으면 묶지 않아요
+				return
 			for t in me._foes():
 				if t.position.distance_to(zz.position) < 200.0 + 14.0:
 					me.world.status_on(t, "root", 1.2)

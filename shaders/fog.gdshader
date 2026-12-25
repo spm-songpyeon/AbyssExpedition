@@ -6,7 +6,7 @@ uniform vec2 org;
 uniform vec2 size;
 uniform vec4 eye[12];     // 자리 xy · 또렷한 거리 · 완전히 안 보이는 거리
 uniform int n = 0;
-uniform float dim = 0.24; // 가 봤지만 지금은 안 보이는 곳의 밝기
+uniform float dim = 0.6;  // 가 봤지만 지금은 안 보이는 곳의 밝기
 varying vec2 wp;
 
 void vertex() { wp = VERTEX; }

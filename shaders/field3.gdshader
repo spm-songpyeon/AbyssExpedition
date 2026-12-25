@@ -26,7 +26,7 @@ uniform float grid = 0.0;            // 판석 크기 (점). 0 이면 판석 없
 uniform int slab = 0;                // 판석인 땅
 uniform float over_k = 0.0;          // 겹치는 무늬 (3막 용암 금 · 4막 모래 물결)
 uniform float lava = 0.0;
-uniform float sea = 0.0;             // 1 = 벽 대신 용암 바다 (신전 자리에만 무너진 벽)
+uniform float sea = 0.0;             // 1 = 벽 대신 땅과 맞닿은 용암 바다
 uniform float hole = 0.0;            // 크레바스가 있는 막
 uniform float cap = 0.0;             // 벽·절벽 위에 덮인 눈·모래 두께
 uniform vec3 cap_c = vec3(210.0, 224.0, 240.0);
@@ -114,22 +114,14 @@ vec3 ground(vec2 p, float near, float hh, out float glow, out int t) {
 	return c * (0.93 + texture(t_noise, d / 256.0 * 0.31 + 0.13).g * 0.16);
 }
 
-// 3막 신전 벽이 남아 있는 높이 (0 = 벽이 없어서 용암 바다가 바로 보여요). x = 벽 밑자리
-float ruin(vec2 foot, out int t) {
-	float col = floor(foot.x / 32.0);
-	vec2 q = vec2(col * 32.0 + 16.0, floor(foot.y / 64.0) * 64.0);
-	float z = zone(q);
-	t = z < 0.62 ? 0 : 1;
-	if (t == 1) return 0.0;
-	float n = texture(t_noise, vec2(col * 0.021, 0.37 + floor(foot.y / 640.0) * 0.13)).r;
-	float s = texture(t_noise, vec2(col * 0.37 + 0.2, 0.71)).a;
-	return clamp(floor((n - 0.34) * 22.0 + s * 2.6) / 6.0, 0.0, 1.0) * wallh;
-}
-vec3 lava_sea(vec2 d, vec2 uv, float e) {   // 섬 가까이는 뜨겁게 빛나고, 멀리는 식은 껍질로 어두워져요
-	vec3 c = tl(d, vec2(512.0), vec2(0.0, 512.0)).rgb;
+// 땅 바로 아래에 찰랑이는 용암: 땅과 함께 움직이고(떠 있는 섬처럼 보이지 않게), 제자리에서 일렁이며 천천히 흘러요
+vec3 lava_sea(vec2 p, vec2 uv) {
+	vec2 q = floor(p / 2.0);
+	vec2 wv = (texture(t_noise, q / 256.0 * 0.45 + vec2(TIME * 0.011, -TIME * 0.007)).rg - 0.5) * 22.0;
+	vec3 c = tl(floor(q + wv + vec2(TIME * 2.2, 0.0)), vec2(512.0), vec2(0.0, 512.0)).rgb;
 	float near = stk(soft, 3.0, 4.0, uv);
-	float beat = 0.86 + 0.3 * texture(t_noise, d / 256.0 * 0.4 + vec2(TIME * 0.006, TIME * 0.004)).r;
-	return c * mix(0.42, 1.32, smoothstep(0.0, 0.42, near)) * beat * (e > 0.2 ? 0.8 : 1.0);
+	float beat = 0.86 + 0.30 * texture(t_noise, q / 256.0 * vec2(0.4, 0.7) + vec2(TIME * 0.008, 0.0)).r;
+	return c * mix(0.46, 0.80, smoothstep(0.0, 0.42, near)) * beat;
 }
 
 void fragment() {
@@ -205,13 +197,8 @@ void fragment() {
 				}
 				if (e.r < 0.6) c *= 0.7;                                   // 벽이 바닥에 닿는 선
 			} else {
-				float H = 0.0; int tr;
-				if (e.b < 0.42) H = ruin(p - vec2(0.0, e.b * 96.0), tr);
-				if (H > 8.0) { c *= 1.0 - 0.5 * min(1.0, H / 60.0) * (1.0 - smoothstep(0.0, 0.42, e.b)); if (e.b < 0.05) c *= 0.7; }
-				else {
-					if (e.r < 0.6) c = mix(c, rimc(t), 0.75); else if (e.r < 0.68) c *= 0.7;      // 섬 가장자리
-				}
-				c += vec3(0.30, 0.09, 0.02) * smoothstep(0.1, 0.8, e.a) * (H > 8.0 ? 0.25 : 1.0);   // 아래에서 올라오는 용암 빛
+				if (e.r < 0.6) c = mix(c, rimc(t), 0.7); else if (e.r < 0.68) c *= 0.74;      // 땅 가장자리
+				c += vec3(0.20, 0.065, 0.015) * smoothstep(0.05, 0.75, e.a);               // 바로 옆 용암이 비추는 빛
 			}
 			c = mix(c, c0, glow);
 			if (up(k)) {   // 언덕 위: 높을수록 밝게 + 닳은 가장자리
@@ -250,25 +237,25 @@ void fragment() {
 	} else {
 		float k = e.g * 160.0;                                           // 아래쪽 바닥까지의 거리
 		if (sea > 0.5) {
-			// -------------------------------------------- 3막 맵 밖: 무너진 신전 벽 · 섬 옆면 · 용암 바다
-			int tr = 0; float H = e.g < 0.99 ? ruin(p + vec2(0.0, k), tr) : 0.0;
-			float q = e.b * 96.0; float side = 58.0 + (nw.g - 0.5) * 10.0;
-			if (k < H + 12.0 && H > 4.0) {
-				int tn; float Hl = ruin(p + vec2(-32.0, k), tn); float Hr = ruin(p + vec2(32.0, k), tn); float x = mod(p.x, 32.0);
-				if (k < H) {
-					c = t_face(0, vec2(d.x, (wallh - k) / 2.0)) * mix(1.1, 0.62, (wallh - k) / wallh);
-					if (k > H - 3.0) c = rimc(0) * 1.1; else if (k > H - 8.0) c *= 0.7;
-					if (k > Hl && x < 4.0) c = rimc(0) * 0.85; else if (k > Hr && x > 27.0) c *= 0.42;      // 부서진 옆면
-					if (k < 6.0) c *= 0.55; else if (k < 20.0) c *= 0.8;
-				} else { c = t_top(0, d) * 1.9; if (k > H + 9.0) c *= 0.5; }
-			} else if (e.b < 0.99 && q < side) {
-				int t = near3(z0);
-				c = t_face(t == 0 ? 0 : 1, vec2(d.x, q / 2.0 + (t == 0 ? 14.0 : 0.0))) * mix(1.05, 0.5, q / side);
-				c += vec3(0.55, 0.16, 0.03) * smoothstep(0.35, 1.0, q / side);
-				if (q < 4.0) c *= 0.6;
+			// -------------------------------------------- 3막 맵 밖: 낮은 바위 턱 바로 아래에 용암이 닿아 있어요
+			float q = e.b < 0.99 ? e.b * 192.0 : 999.0;                      // 위쪽 땅에서 내려온 거리
+			float lip = 26.0 + (nw.g - 0.5) * 16.0;                          // 턱 높이
+			float beat = sin(TIME * 1.3 + nw.b * 9.0 + p.x * 0.02) * 0.5 + 0.5;   // 가장자리가 찰랑이는 정도
+			if (q < lip) {
+				float u = q / lip;
+				c = t_face(1, vec2(d.x, q / 2.0)) * mix(0.95, 0.62, u);
+				c += vec3(0.55, 0.17, 0.03) * smoothstep(0.35, 1.0, u) * (0.75 + beat * 0.25);     // 달궈진 밑동
+				if (q < 3.0) c *= 0.6;
+			} else if (e.r > 0.30) {
+				c = t_face(1, d) * 0.5 + vec3(0.26, 0.075, 0.015);      // 옆·위쪽 가장자리: 용암에 잠긴 바위
 			} else {
-				c = lava_sea(d, uv, e.r);
-				if (e.b < 0.99 && q < side + 5.0) c = vec3(1.0, 0.72, 0.34) * 1.2;      // 섬에 닿은 용암
+				c = lava_sea(p, uv);
+				float rim = max(q < 900.0 ? 1.0 - (q - lip) / 26.0 : 0.0, 1.0 - (0.30 - e.r) / 0.30 * 0.62 - (e.r < 0.004 ? 1.0 : 0.0));   // 1 = 바위에 닿은 자리
+				rim = clamp(rim, 0.0, 1.0);
+				float hot = 0.86 - beat * 0.13;
+				if (rim > hot) c = vec3(1.0, 0.80, 0.42);                      // 바위에 닿아 하얗게 달궈진 선
+				else if (rim > hot - 0.14) c = vec3(0.99, 0.55, 0.17);
+				else c += vec3(0.42, 0.15, 0.03) * smoothstep(0.0, 0.8, max(rim, (1.0 - e.a) * 0.8));
 			}
 		} else if (k <= wallh) {
 			// -------------------------------------------- 벽 앞면

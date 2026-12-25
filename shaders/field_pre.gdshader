@@ -2,7 +2,7 @@ shader_type canvas_item;
 render_mode blend_disabled, unshaded;
 // 맵에 들어갈 때 딱 한 번 그려 두는 밑그림 (world.gd _field_pre). field2.gdshader 가 이 그림만 읽어서 가벼워요
 // 1번째: 8px 칸 마스크 → 매끈한 테두리 (R, 0.5 = 벽과 바닥의 경계)
-// 2번째: R 테두리 · G 벽에서 아래 바닥까지 거리(÷160px) · B 바닥에서 위쪽 벽까지 거리(÷96px, 벽에서는 위쪽 바닥까지) · A 벽에 가까운 정도
+// 2번째: R 테두리 · G 벽에서 아래 바닥까지 거리(÷160px) · B 바닥에서 위쪽 벽까지 거리(÷96px), 벽에서는 위쪽 바닥까지(÷192px) · A 벽에 가까운 정도
 uniform sampler2D src : filter_linear, repeat_disable;
 uniform int pass_no = 0;
 uniform vec2 px;      // 밑그림 전체 크기 (게임 px)
@@ -29,9 +29,9 @@ void fragment() {
 				a = v;
 			}
 			a = m;
-			for (int q = 1; q <= 24; q++) {   // 3막: 허공 위쪽의 바닥까지 (떨어지는 옆면)
+			for (int q = 1; q <= 48; q++) {   // 3막: 허공 위쪽의 바닥까지 (떨어지는 옆면)
 				float v = s(p - vec2(0.0, float(q) * 4.0));
-				if (v > 0.5) { b = (float(q) - (v - 0.5) / max(v - a, 0.001)) * 4.0 / 96.0; break; }
+				if (v > 0.5) { b = (float(q) - (v - 0.5) / max(v - a, 0.001)) * 4.0 / 192.0; break; }
 				a = v;
 			}
 		} else {
