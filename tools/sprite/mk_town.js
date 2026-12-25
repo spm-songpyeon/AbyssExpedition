@@ -126,7 +126,7 @@ const HOUSES = [['smithy_t', '../smithy_town', 560, 529, -0.14, 196, 125], ['sho
 const IM = {}, SPR = [], block = []; // 막힌 칸 네모
 for (const [out, src, x, y, s, hw, dep] of HOUSES) { const im = png.read(GEN + src + '.png'), add = Math.ceil(Math.abs(s) * im.w); execFileSync('node', [path.join(__dirname, 'tilt.js'), GEN + src + '.png', GEN + out + '.png', String(s)]); SPR.push([out, x, y, Math.round(add / 2)]); IM[out] = png.read(GEN + out + '.png'); block.push({ x, y, s, hw, dep });
   const X = A(x), Y = A(y); for (let dx = -im.w / 4 + 4; dx < im.w / 4 + 16; dx++) for (let dy = -46; dy < 46; dy++) { const o = Math.max(0, dx - im.w / 4 + 2), k = dy - dx * s; if (k < 6 - o * 0.5 && k > -34 + o * 2.2) G.mul(X + dx, Y + dy, k > 2 ? 0.8 : 0.62); } }
-const PROPS = [['barrels', 795, 566, 52, 40], ['well', 1205, 1060, 55, 50], ['cart', 1440, 905, 70, 50], ['crates', 1355, 1090, 62, 46], ['logs', 1035, 1545, 58, 40], ['board', 690, 872, 56, 26], ['planter', 1105, 860, 66, 44], ['planter', 1062, 1062, 66, 44], ['planter', 742, 1052, 66, 44], ['planter', 1048, 612, 0, 0], ['crates', 1430, 1520, 62, 46], ['logs', 350, 1230, 0, 0]].filter(p => p[3]);
+const PROPS = [['barrels', 1512, 590, 52, 40], ['well', 1205, 1060, 55, 50], ['cart', 1440, 905, 70, 50], ['crates', 1355, 1090, 62, 46], ['logs', 1035, 1545, 58, 40], ['board', 690, 872, 56, 26], ['planter', 1105, 860, 66, 44], ['planter', 1062, 1062, 66, 44], ['planter', 742, 1052, 66, 44], ['planter', 1048, 612, 0, 0], ['crates', 1430, 1520, 62, 46], ['logs', 350, 1230, 0, 0]].filter(p => p[3]);
 for (const [n, x, y, hw, dep] of PROPS) { SPR.push([n, x, y, 0]); block.push({ x, y, s: 0, hw, dep }); }
 const LAMPS = [[832, 420], [1022, 650], [778, 650], [1090, 772], [786, 1132], [1012, 1132], [768, 1356], [968, 1500]];
 LAMPS.forEach(([x, y]) => block.push({ x, y, s: 0, hw: 10, dep: 14 }));
@@ -151,6 +151,7 @@ for (const [ax, ay, s] of T) { const xi = cl(Math.round(ax), 0, N - 1); if (ay <
   let hit = false; for (let u = -44; u <= 44 && !hit; u += 22) for (let v = -132; v <= 0; v += 22) if (walkAt(X + u, Y + v)) { hit = true; break; }
   for (const [n, x, y] of SPR.slice(0, 4)) { const im = IM[n]; if (Math.abs(X - x) < im.w / 2 + 6 && Y > y - 60 && Y - 120 < y) hit = true; }
   if (hit) { if (H(s, 1, 83) < 0.6 && !walkAt(X, Y - 30) && !walkAt(X - 24, Y) && !walkAt(X + 24, Y)) bush(G, Math.round(ax), Math.round(ay), s, H(s, 2, 83) < 0.35); continue; }
+  if (Math.abs(X - 1512) < 90 && Y > 520 && Y < 700) continue;   // 상점 오른쪽 통 자리
   tree(G, Math.round(ax), Math.round(ay), s + 7, ss(0.98, 1.35, Math.max(Math.abs(X - 900) / 640, Math.abs(Y - 905) / 690)) * 1.3); nt++; }
 BUSH.forEach(([x, y, f], i) => bush(G, Math.round(A(x)), Math.round(A(y)), i * 7 + 3, f));
 // 북문 · 남쪽 길목: 돌기둥
