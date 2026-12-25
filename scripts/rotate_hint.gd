@@ -32,9 +32,9 @@ func _process(dt: float) -> void:
 func _draw_c() -> void:
 	var s := _c.size
 	var al := clampf(minf(_t / 0.3, (SHOW - _t) / 0.6), 0.0, 1.0)
-	var t := "가로로 돌리면 더 넓게 보여요"
+	var t := "가로로 돌리면 더 넓게 보입니다"
 	var w := _font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x
-	var r := Rect2(s.x / 2 - (w + 90) / 2, s.y - 78, w + 90, 56)
+	var r := Rect2(s.x / 2 - (w + 90) / 2, s.y * 0.3, w + 90, 56)   # 아래에 두면 큰 단추(다음 · 출발)를 가려요
 	_c.draw_rect(r, Color(0.05, 0.04, 0.06, 0.92 * al))
 	_c.draw_rect(r, Color(0.95, 0.76, 0.31, 0.8 * al), false, 2.0)
 	# 휴대폰 그림이 옆으로 눕는 모양

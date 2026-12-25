@@ -70,7 +70,7 @@ func show_screen(n: String) -> void:
 		_lobby_shown = false
 	Web.lobby_watch(n == "multi" and Net.by_code())
 	if n == "multi":
-		_nick_l.text = "%s(으)로 참가해요" % Meta.team_name()
+		_nick_l.text = "%s(으)로 참가합니다" % Meta.team_name()
 		_back_refresh()
 	if n == "slots":
 		_arm = ""
@@ -102,7 +102,7 @@ func _acct_line() -> void:
 	_acct_l.text = "아이디 %s" % Meta.who if on else "아이디 없이 하는 중"
 	_acct_b.text = "  %s  " % ("아이디 바꾸기" if on else "아이디로 들어가기")
 	_acct_b.visible = Meta.acct.url != ""
-	_acct_s.text = Meta.acct.state_text() if on else "이 기기에만 저장돼요"
+	_acct_s.text = Meta.acct.state_text() if on else "이 기기에만 저장됩니다"
 	_acct_s.add_theme_color_override("font_color", {"ok": Color(0.6, 0.9, 0.6), "out": Color(1, 0.6, 0.5)}.get(Meta.acct.state, DIM) if on else DIM)
 	_acct_m.visible = on and not _idw.movable().is_empty()
 
@@ -170,7 +170,7 @@ func _back_refresh() -> void:
 func _on_back() -> void:
 	var err := Net.rejoin(_my_name())
 	_status.add_theme_color_override("font_color", Color(0.56, 0.89, 1) if err == "" else Color(1, 0.6, 0.5))
-	_status.text = err if err != "" else "하던 원정에 다시 들어가는 중… (방에 아무도 없으면 조금 더 걸려요)"
+	_status.text = err if err != "" else "하던 원정에 다시 들어가는 중… (방에 아무도 없으면 조금 더 걸립니다)"
 	_back_refresh()
 
 
@@ -248,13 +248,13 @@ func _build_multi_web(cols: BoxContainer) -> void:
 	cols.add_child(host)
 	var hv: VBoxContainer = host.get_meta("v")
 	hv.add_child(_label("방 만들기 (방장)", 20, GOLD, false))
-	hv.add_child(_label("방장의 화면이 몬스터를 움직여요.\n만든 방은 '열린 방' 목록에 올라가요.", 14, DIM, false, font_r))
+	hv.add_child(_label("방장의 기기에서 몬스터를 움직입니다.\n만든 방은 '열린 방' 목록에 올라갑니다.", 14, DIM, false, font_r))
 	hv.add_child(_label("방 이름", 15, Color.WHITE, false))
 	_rname = _field(_default_room_name(), 300)
 	_rname.max_length = 20
 	_rname.placeholder_text = _default_room_name()
 	hv.add_child(_rname)
-	hv.add_child(_label("비밀번호 (비우면 누구나 들어와요)", 15, Color.WHITE, false))
+	hv.add_child(_label("비밀번호 (비우면 누구나 들어옵니다)", 15, Color.WHITE, false))
 	_rpw = _field("", 300)
 	_rpw.max_length = 12
 	_rpw.placeholder_text = "영문·숫자 (선택)"
@@ -305,7 +305,7 @@ func _on_lobby(list: Array) -> void:
 	for c in _lobby_box.get_children():
 		c.queue_free()
 	if list.is_empty():
-		_lobby_box.add_child(_label("열린 방이 없어요. 방을 만들거나 방 코드를 넣어 주세요.", 14, DIM, false, font_r))
+		_lobby_box.add_child(_label("열린 방이 없습니다. 방을 만들거나 방 코드를 넣어 주세요.", 14, DIM, false, font_r))
 		return
 	for r in list:
 		var h := HBoxContainer.new()
@@ -351,7 +351,7 @@ func _on_join_code(code: String, locked: bool) -> void:
 	var pw := _jpw.text.strip_edges() if is_instance_valid(_jpw) else ""
 	if locked and pw == "":
 		_status.add_theme_color_override("font_color", Color(1, 0.75, 0.5))
-		_status.text = "잠긴 방이에요. 아래 '비밀번호' 칸에 넣고 다시 참가를 눌러 주세요."
+		_status.text = "잠긴 방입니다. 아래 '비밀번호' 칸에 넣고 다시 참가를 눌러 주세요."
 		if is_instance_valid(_jpw):
 			_jpw.grab_focus()
 		return
@@ -369,10 +369,10 @@ func _build_multi_ip(cols: BoxContainer, cf: ConfigFile) -> void:
 	cols.add_child(host)
 	var hv: VBoxContainer = host.get_meta("v")
 	hv.add_child(_label("방 만들기 (방장)", 20, GOLD, false))
-	hv.add_child(_label("내 컴퓨터가 몬스터를 돌리고, 친구가 들어와요.", 14, DIM, false, font_r))
+	hv.add_child(_label("내 컴퓨터에서 몬스터를 움직이고 친구가 참가합니다.", 14, DIM, false, font_r))
 	hv.add_child(_kv("내 IP", _local_ip()))
 	hv.add_child(_kv("포트", str(Net.PORT)))
-	hv.add_child(_label("같은 와이파이가 아니면 공유기 포트 열기나\n가상 랜(ZeroTier·Tailscale)이 필요해요.", 12, Color(0.75, 0.7, 0.6), false, font_r))
+	hv.add_child(_label("같은 와이파이가 아니면 공유기 포트 열기나\n가상 랜(ZeroTier·Tailscale)이 필요합니다.", 12, Color(0.75, 0.7, 0.6), false, font_r))
 	hv.add_child(_small_btn("방 만들기", _on_host))
 	# 오른쪽: 참가하기
 	var join := _card(410, 250)
@@ -470,7 +470,7 @@ func _on_host() -> void:
 		return
 	_my_ready = false
 	Net.set_pick(_my_h, _my_b, false)
-	_chat_lines = [("— 방을 만들었어요. 친구에게 방 코드 %s 를 알려 주세요 (열린 방 목록에도 보여요)" % Net.room_code) if Net.by_code() else ("— 방을 만들었어요. 친구에게 IP %s 를 알려 주세요" % _local_ip())]
+	_chat_lines = [("— 방을 만들었습니다. 친구에게 방 코드 %s 를 알려 주세요 (열린 방 목록에도 보입니다)" % Net.room_code) if Net.by_code() else ("— 방을 만들었습니다. 친구에게 IP %s 를 알려 주세요" % _local_ip())]
 	show_screen("room")
 	_refresh_room()
 
@@ -525,14 +525,14 @@ func _refresh_room() -> void:
 	for id in ids:
 		var r: Dictionary = Net.roster[id]
 		var st := "방장" if id == Net.host_id else ("준비 완료" if r.r else "고르는 중")
-		left.add_child(_player_slot([str(r.n) + ("  (나)" if id == Net.me else ""), str(r.h), _build_name(str(r.h), str(r.b)), st, id == Net.host_id or r.r, _meta_line(r)]))
+		left.add_child(_player_slot([str(r.n) + ("  (나)" if id == Net.me else ""), str(r.h), _build_name(str(r.h), str(r.b)), st, id == Net.host_id or r.r, _meta_line(r), str(r.b)]))
 	for k in Net.MAXP - ids.size():
 		left.add_child(_player_slot(["", "", "", "", false]))
 	# 오른쪽: 원정 설정, 내 영웅, 채팅
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 8)
 	row.add_child(right)
-	right.add_child(_label("원정 설정" + ("" if Net.is_host else " (방장이 정해요)"), 18, GOLD, false))
+	right.add_child(_label("원정 설정" + ("" if Net.is_host else " (방장이 정합니다)"), 18, GOLD, false))
 	var o: Dictionary = Net.opts
 	if Net.is_host:
 		var eps := _option(DB.episodes.map(func(e): return str(e.n)), int(o.ep), func(i): Net.set_opts(i, int(Net.opts.diff)))
@@ -547,8 +547,8 @@ func _refresh_room() -> void:
 	else:
 		right.add_child(_kv("에피소드", str(DB.episodes[int(o.ep)].n)))
 		right.add_child(_kv("난이도", str(DB.diff[int(o.diff)].n)))
-	right.add_child(_label("에피소드는 방에 있는 모두가 연 곳까지만 고를 수 있어요", 13, DIM, false, font_r))
-	right.add_child(_label("내 영웅 (용병은 멀티에서 안 써요)", 18, GOLD, false))
+	right.add_child(_label("에피소드는 방에 있는 모두가 연 곳까지만 고를 수 있습니다", 13, DIM, false, font_r))
+	right.add_child(_label("내 영웅 (멀티에서는 용병을 쓸 수 없습니다)", 18, GOLD, false))
 	var hs := _option(HEROES.map(func(h): return str(DB.heroes[h].name)), HEROES.find(_my_h), func(i):
 		_my_h = HEROES[i]
 		_my_b = ""
@@ -577,7 +577,7 @@ func _refresh_room() -> void:
 		b.disabled = locked or Meta.slot < 0
 		mb.add_child(b)
 	if locked:
-		mb.add_child(_label("준비 취소 후 바꿀 수 있어요", 13, DIM, false, font_r))
+		mb.add_child(_label("준비 취소 후 바꿀 수 있습니다", 13, DIM, false, font_r))
 	right.add_child(_row2("", mb))
 	var chat := _card(400, 150)
 	right.add_child(chat)
@@ -787,15 +787,11 @@ func _player_slot(pl: Array) -> Control:
 	h.add_theme_constant_override("separation", 12)
 	v.add_child(h)
 	if str(pl[0]) == "":
-		h.add_child(_label("빈 자리 — 방 코드를 알려 주면 들어와요" if Net.by_code() else "빈 자리 — IP를 알려 주면 들어와요", 15, Color(0.55, 0.52, 0.48), false, font_r))
+		h.add_child(_label("빈 자리 — 방 코드를 알려 주면 들어옵니다" if Net.by_code() else "빈 자리 — IP를 알려 주면 들어옵니다", 15, Color(0.55, 0.52, 0.48), false, font_r))
 		return c
-	var port := DB.tex("res://art/portraits/%s.png" % pl[1])
 	var tr := TextureRect.new()
-	if port:
-		var at := AtlasTexture.new()
-		at.atlas = port
-		at.region = Rect2(60, 0, 190, 190)
-		tr.texture = at
+	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	tr.texture = load("res://scripts/pick_ui.gd").face(str(pl[1]), str(pl[6]) if pl.size() > 6 else "")
 	tr.custom_minimum_size = Vector2(52, 52)
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -964,14 +960,14 @@ func _build_slots() -> Control:
 			x.custom_minimum_size.y = 34
 		hd.add_child(x)
 	body.add_child(hd)
-	body.add_child(_label("슬롯마다 휘장·휘장 강화·원정 기록이 따로 저장돼요. 원정 중에는 마을·막에 들어갈 때마다 자동 저장돼요.", 14, DIM, false, font_r))
+	body.add_child(_label("슬롯마다 휘장·휘장 강화·원정 기록이 따로 저장됩니다. 원정 중에는 마을·막에 들어갈 때마다 자동 저장됩니다.", 14, DIM, false, font_r))
 	Fit.wrap_tall(body.get_child(-1))
 	_slot_row = Fit.flip(14)
 	body.add_child(_slot_row)
 	_slot_msg = _label("", 15, GOLD, false)
 	body.add_child(_slot_msg)
 	if not Meta.keeps():
-		_slot_msg.text = "⚠ 이 브라우저 창은 저장이 남지 않아요. 비공개(시크릿) 창이면 일반 창으로 열어 주세요"
+		_slot_msg.text = "⚠ 이 브라우저 창은 저장이 남지 않습니다. 비공개(시크릿) 창이면 일반 창으로 열어 주세요"
 	_slot_back = _small_btn("← 메인 화면", func(): show_screen("main"))
 	_slot_back.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	body.add_child(_slot_back)
@@ -1037,7 +1033,7 @@ func _slot_card(i: int) -> Control:
 		var g := Control.new()
 		g.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		v.add_child(g)
-		v.add_child(_label("새 기록을 시작해요", 15, DIM, true, font_r))
+		v.add_child(_label("새 기록을 시작합니다", 15, DIM, true, font_r))
 		v.add_child(_wide_btn("새로 시작", func(): _name_dlg(i, true), true))
 		var im := _small_btn("저장 코드로 불러오기", func(): _code_dlg(i, false))
 		im.add_theme_font_size_override("font_size", 13)
@@ -1097,7 +1093,7 @@ func _slot_card(i: int) -> Control:
 		v.add_child(box)
 		v.add_child(_wide_btn("이 원정대로 시작", func(): _enter(i), true))
 		var key := "quit%d" % i
-		var q := _wide_btn("정말 포기할까요? (한 번 더)" if _arm == key else "원정 포기 (휘장 정산)", func():
+		var q := _wide_btn("한 번 더 누르면 포기합니다" if _arm == key else "원정 포기 (휘장 정산)", func():
 			if _arm != key:
 				_arm = key
 				_fill_slots()
@@ -1106,7 +1102,7 @@ func _slot_card(i: int) -> Control:
 			Meta.use_slot(i)
 			Meta.resume()
 			var res := Meta.settle(false)
-			_slot_msg.text = "슬롯 %d: 원정을 포기했어요 · 휘장 +%d (보유 %d)" % [i + 1, int(res.got), int(res.total)]
+			_slot_msg.text = "슬롯 %d: 원정을 포기했습니다 · 휘장 +%d (보유 %d)" % [i + 1, int(res.got), int(res.total)]
 			_fill_slots())
 		q.add_theme_color_override("font_color", Color(1, 0.6, 0.5))
 		v.add_child(q)
@@ -1122,14 +1118,14 @@ func _slot_card(i: int) -> Control:
 		cr.add_child(cb)
 	v.add_child(cr)
 	var dk := "del%d" % i
-	var del := _small_btn("정말 지울까요? 되돌릴 수 없어요" if _arm == dk else "슬롯 지우기", func():
+	var del := _small_btn("한 번 더 누르면 지웁니다. 되돌릴 수 없습니다" if _arm == dk else "슬롯 지우기", func():
 		if _arm != dk:
 			_arm = dk
 			_fill_slots()
 			return
 		_arm = ""
 		Meta.erase_slot(i)
-		_slot_msg.text = "슬롯 %d을 지웠어요" % (i + 1)
+		_slot_msg.text = "슬롯 %d번을 지웠습니다" % (i + 1)
 		_fill_slots())
 	del.add_theme_color_override("font_color", Color(1, 0.55, 0.45) if _arm == dk else Color(0.7, 0.62, 0.55))
 	del.add_theme_font_size_override("font_size", 13)
@@ -1174,7 +1170,7 @@ func _name_dlg(i: int, is_new: bool) -> void:
 	psb.bg_color = Color(0.09, 0.075, 0.06)
 	root.get_meta("panel").add_theme_stylebox_override("panel", psb)
 	var body: VBoxContainer = root.get_meta("body")
-	body.add_child(_label("원정대장의 이름을 정해 주세요 (한글 %d자, 영어 %d자까지). 멀티플레이에서도 이 이름으로 보여요." % [Meta.NAME_KO, Meta.NAME_MAX], 14, DIM, false, font_r))
+	body.add_child(_label("원정대장의 이름을 정해 주세요 (한글 %d자, 영어 %d자까지). 멀티플레이에서도 이 이름으로 보입니다." % [Meta.NAME_KO, Meta.NAME_MAX], 14, DIM, false, font_r))
 	body.get_child(-1).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var le := _field(Meta.slot_name(i) if not is_new else Meta.old_name(), 470)
 	le.max_length = Meta.NAME_MAX
@@ -1193,7 +1189,7 @@ func _name_dlg(i: int, is_new: bool) -> void:
 			msg.text = "이름을 적어 주세요"
 			return
 		if Meta.name_long(n):
-			msg.text = "이름이 너무 길어요 (한글 %d자, 영어 %d자까지)" % [Meta.NAME_KO, Meta.NAME_MAX]
+			msg.text = "이름이 너무 깁니다 (한글 %d자, 영어 %d자까지)" % [Meta.NAME_KO, Meta.NAME_MAX]
 			return
 		_cdlg.queue_free()
 		_cdlg = null
@@ -1256,8 +1252,8 @@ func _code_dlg(i: int, out: bool) -> void:
 	psb.bg_color = Color(0.09, 0.075, 0.06)
 	root.get_meta("panel").add_theme_stylebox_override("panel", psb)
 	var body: VBoxContainer = root.get_meta("body")
-	body.add_child(_label("이 코드를 복사해서 다른 곳(exe ↔ 웹판)의 저장 슬롯 화면에서 '저장 코드로 불러오기'에 붙여 넣으면 이 슬롯이 그대로 옮겨져요." if out
-		else "다른 곳에서 복사한 저장 코드를 아래 칸에 붙여 넣어 주세요. 불러오면 이 슬롯의 기록은 코드 내용으로 바뀌어요.", 14, DIM, false, font_r))
+	body.add_child(_label("이 코드를 복사해서 다른 곳(exe ↔ 웹판)의 저장 슬롯 화면에서 '저장 코드로 불러오기'에 붙여 넣으면 이 슬롯이 그대로 옮겨집니다." if out
+		else "다른 곳에서 복사한 저장 코드를 아래 칸에 붙여 넣어 주세요. 불러오면 이 슬롯의 기록은 코드 내용으로 바뀝니다.", 14, DIM, false, font_r))
 	body.get_child(-1).autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	var te := TextEdit.new()
 	Fit.msize(te, Vector2(780, 170), Vector2(560, 200))
@@ -1283,21 +1279,21 @@ func _code_dlg(i: int, out: bool) -> void:
 		row.add_child(_small_btn("복사하기", func():
 			te.select_all()
 			_clip_set(te.text)
-			msg.text = "복사했어요." if OS.has_feature("web") or OS.has_feature("mobile") else "복사했어요. 안 되면 칸을 눌러 Ctrl+A, Ctrl+C 로 복사해 주세요."))
+			msg.text = "복사했습니다." if OS.has_feature("web") or OS.has_feature("mobile") else "복사했습니다. 안 되면 칸을 눌러 Ctrl+A, Ctrl+C 로 복사해 주세요."))
 	else:
-		te.placeholder_text = "여기를 누르면 붙여넣기 창이 열려요 (AE1- 로 시작하는 저장 코드)" if OS.has_feature("web") else "AE1- 로 시작하는 저장 코드를 여기에 붙여 넣어요"
+		te.placeholder_text = "여기를 누르면 붙여넣기 창이 열립니다 (AE1- 로 시작하는 저장 코드)" if OS.has_feature("web") else "AE1- 로 시작하는 저장 코드를 여기에 붙여 넣으세요"
 		if not OS.has_feature("web"):
 			row.add_child(_small_btn("클립보드에서 붙여넣기", func(): te.text = DisplayServer.clipboard_get()))
 		else:
 			row.add_child(_big(_small_btn("붙여넣기", func(): _web_paste(te, msg))))
-			web_paste_tap(te, msg, "붙여 넣었어요. '이 슬롯에 불러오기'를 눌러 주세요.")
+			web_paste_tap(te, msg, "붙여 넣었습니다. '이 슬롯에 불러오기'를 눌러 주세요.")
 		var armed := [false]
 		var go := _small_btn("이 슬롯에 불러오기", func(): pass)
 		go.add_theme_color_override("font_color", GOLD)
 		go.pressed.connect(func():
 			if Meta.peek(i) != null and not armed[0]:
 				armed[0] = true
-				go.text = "지금 기록을 덮어써요. 한 번 더 누르면 불러와요"
+				go.text = "지금 기록을 덮어씁니다. 한 번 더 누르면 불러옵니다"
 				return
 			var err := Meta.import_code(i, te.text)
 			if err != "":
@@ -1307,7 +1303,7 @@ func _code_dlg(i: int, out: bool) -> void:
 				return
 			_cdlg.queue_free()
 			_cdlg = null
-			_slot_msg.text = "슬롯 %d에 저장 코드를 불러왔어요" % (i + 1)
+			_slot_msg.text = "슬롯 %d에 저장 코드를 불러왔습니다" % (i + 1)
 			_fill_slots())
 		row.add_child(go)
 		if not OS.has_feature("web"):
@@ -1364,7 +1360,7 @@ func web_paste_tap(te: TextEdit, msg: Label, done: String) -> void:
 			_web_paste(te, msg, done))
 
 
-func _web_paste(te: TextEdit, msg: Label, done := "붙여 넣었어요. '이 슬롯에 불러오기'를 눌러 주세요.") -> void:
+func _web_paste(te: TextEdit, msg: Label, done := "붙여 넣었습니다. '이 슬롯에 불러오기'를 눌러 주세요.") -> void:
 	te.release_focus()
 	DisplayServer.window_set_ime_active(false)
 	JavaScriptBridge.eval(_PASTE_JS, true)

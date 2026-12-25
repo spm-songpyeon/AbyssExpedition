@@ -1,275 +1,265 @@
 extends Control
-## 타이틀: 영웅·에피소드·난이도를 고르고 원정 시작
+## 원정 준비: 1 영웅 고르기(hero_detail.gd · 얼굴 클로즈업과 전투 장면) → 2 에피소드·난이도 고르기(pick_ep.gd · 현상수배 게시판) → 원정 출발
+## 여기는 두 화면을 이어 주는 틀: 위쪽 줄(뒤로 · 단계 · 룬 · 휘장 강화), 고른 것 기억하기, 화면이 바뀌는 움직임
 
-const Fit := preload("res://scripts/phone_fit.gd")   # 휴대폰 화면 맞춤 (창 키우기 · 세로 화면)
+const Fit := preload("res://scripts/phone_fit.gd")   # 휴대폰 화면 맞춤 (세로 화면)
+const UI := preload("res://scripts/pick_ui.gd")
+const PickEp := preload("res://scripts/pick_ep.gd")
+const ORDER := ["glad", "pal", "barb", "trk", "sni", "gun", "ele", "nec", "pri", "bard"]
+const GOLD := Color(0.95, 0.76, 0.31)
+
 var font: Font
 var _hero := "glad"
+var _build := ""
 var _ep := 0
 var _diff := 1
-var _hero_btns: Dictionary = {}
-var _ep_btns: Array = []
-var _diff_btns: Array = []
-var _info: Label
+var _step := 0
+var _s1: HeroDetail
+var _s2: Control
+var _bar: Control            # 위쪽 줄
+var _back: Button
+var _team: Label
+var _steps: HBoxContainer
+var _right: HBoxContainer
 var _upg_btn: Button
 var _rune_btn: Button
 var _spell_btn: Button
-
-const ORDER := ["glad", "pal", "barb", "trk", "sni", "gun", "ele", "nec", "pri", "bard"]
-const GOLD := Color(0.95, 0.76, 0.31)
+var _win: Control            # 열려 있는 창 (룬 · 휘장 · 스펠)
+var _busy := 0.0             # 화면이 바뀌는 동안은 눌러도 넘어가지 않게 (연달아 눌러 바로 출발하는 일 막기)
+var _gone := false
 
 
 func _ready() -> void:
 	font = load("res://fonts/Pretendard-Bold.otf")
 	set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(preload("res://scripts/menu_scene.gd").new(0.5, false))   # 뒤에는 메인화면과 같은 돌바닥을 어둡게
-
-	var box := VBoxContainer.new()
-	box.set_anchors_preset(Control.PRESET_CENTER)
-	box.custom_minimum_size = Vector2(900, 0)
-	box.position = Vector2(-450, -300)
-	box.add_theme_constant_override("separation", 14)
-	var hold := Control.new()
-	hold.set_anchors_preset(Control.PRESET_FULL_RECT)
-	hold.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(hold)
-	hold.add_child(box)
-	if Game.touch:   # 휴대폰: 위쪽 단추 줄만 남기고 꽉 차게
-		Fit.center(box, Vector2(900, 0), Vector2(560, 0))
-		Fit.on(hold, func(t: bool): hold.offset_top = 150.0 if t else 72.0)
-		Fit.win(hold, box)
-
-	var t := _label("심연의 원정대", 54, GOLD)
-	box.add_child(t)
-	t.visible = not Game.touch   # 휴대폰: 제목 자리까지 고르는 칸을 크게
-	box.add_child(_label("Godot 버전 · 시험판 %s" % ProjectSettings.get_setting("application/config/version", ""), 15, Color(0.8, 0.75, 0.65)))
-
-	box.get_child(-1).visible = not Game.touch
-	box.add_child(_label("영웅", 18, Color.WHITE))
-	var grid := GridContainer.new()
-	Fit.cols(grid, 5, 3)
-	if Game.touch:
-		grid.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	grid.add_theme_constant_override("h_separation", 10)
-	grid.add_theme_constant_override("v_separation", 10)
-	box.add_child(grid)
-	for h in ORDER:
-		var b := Button.new()
-		var hd: Dictionary = DB.heroes[h]
-		b.text = "%s\n%s" % [hd.name, hd.who]   # 직업 이름 아래에 영웅 이름
-		b.custom_minimum_size = Vector2(170, 58)
-		b.toggle_mode = true
-		b.add_theme_font_override("font", font)
-		b.add_theme_font_size_override("font_size", 16)
-		var port := DB.tex("res://art/portraits/%s.png" % h)
-		if port:
-			var at := AtlasTexture.new()
-			at.atlas = port
-			at.region = Rect2(60, 0, 190, 190)
-			b.icon = at
-			b.expand_icon = true
-			b.icon_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.pressed.connect(_pick_hero.bind(h))
-		grid.add_child(b)
-		_hero_btns[h] = b
-	_info = Label.new()
-	_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	Fit.msize(_info, Vector2(900, 48), Vector2(560, 48))
-	_info.add_theme_color_override("font_color", Color(0.85, 0.82, 0.75))
-	box.add_child(_info)
-
-	box.add_child(_label("에피소드", 18, Color.WHITE))
-	var er := Fit.row(8)
-	if er is FlowContainer:
-		er.alignment = FlowContainer.ALIGNMENT_CENTER
-	box.add_child(er)
-	for i in DB.episodes.size():
-		var b := _toggle(str(DB.episodes[i].n), _pick_ep.bind(i))
-		er.add_child(b)
-		_ep_btns.append(b)
-
-	box.add_child(_label("난이도", 18, Color.WHITE))
-	var dr := Fit.row(8)
-	if dr is FlowContainer:
-		dr.alignment = FlowContainer.ALIGNMENT_CENTER
-	box.add_child(dr)
-	for i in DB.diff.size():
-		var b := _toggle(str(DB.diff[i].n), _pick_diff.bind(i))
-		dr.add_child(b)
-		_diff_btns.append(b)
-
-	var go := Button.new()
-	go.text = "원정 시작"
-	go.custom_minimum_size = Vector2(260, 56)
-	go.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	go.add_theme_font_override("font", font)
-	go.add_theme_font_size_override("font_size", 22)
-	go.pressed.connect(_start)
-	box.add_child(go)
-	var back := Button.new()
-	back.text = "  ← 메인 화면  " if not Practice.on() else "  테스트 서버 끄기  "
-	back.position = Vector2(20, 20)
-	back.custom_minimum_size = Vector2(0, Game.th(0))
-	back.add_theme_font_override("font", font)
-	back.add_theme_font_size_override("font_size", 16)
-	back.pressed.connect(func():
-		if Practice.on():
-			get_tree().quit()
-			return
-		Meta.menu_to = "main"
-		get_tree().change_scene_to_file("res://scenes/menu.tscn"))
-	add_child(back)
-	# 휘장 강화 (오른쪽 위)
-	_upg_btn = Button.new()
-	_upg_btn.position = Vector2(1036, 120)   # 오른쪽 위 세로 줄: 스펠 · 룬 · 휘장 강화
-	_upg_btn.custom_minimum_size = Vector2(224, 46)
-	_upg_btn.icon = DB.tex("res://art/icons/glyph/badge.png")
-	_upg_btn.expand_icon = true
-	_upg_btn.add_theme_font_override("font", font)
-	_upg_btn.add_theme_font_size_override("font_size", 16)
-	_upg_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_upg_btn.add_theme_color_override("font_color", GOLD)
-	_upg_btn.pressed.connect(open_upg)
-	add_child(_upg_btn)
-	# 룬 (휘장 강화 왼쪽)
-	_rune_btn = Button.new()
-	_rune_btn.position = Vector2(1036, 68)
-	_rune_btn.custom_minimum_size = Vector2(224, 46)
-	_rune_btn.icon = DB.tex("res://art/runes/shard.png")
-	_rune_btn.expand_icon = true
-	_rune_btn.add_theme_font_override("font", font)
-	_rune_btn.add_theme_font_size_override("font_size", 16)
-	_rune_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_rune_btn.add_theme_color_override("font_color", Color(0.85, 0.75, 1))
-	_rune_btn.pressed.connect(open_runes)
-	add_child(_rune_btn)
-	# 스펠 (룬 왼쪽)
-	_spell_btn = Button.new()
-	_spell_btn.position = Vector2(1036, 16)
-	_spell_btn.custom_minimum_size = Vector2(224, 46)
-	_spell_btn.expand_icon = true
-	_spell_btn.add_theme_font_override("font", font)
-	_spell_btn.add_theme_font_size_override("font_size", 16)
-	_spell_btn.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	_spell_btn.add_theme_color_override("font_color", Color(0.56, 0.89, 1))
-	_spell_btn.pressed.connect(open_spells)
-	_spell_btn.visible = Player.SPELLS_ON   # 스펠을 뺐어요
-	add_child(_spell_btn)
-	if Game.touch:   # 휴대폰: 오른쪽 위에 (가로 = 나란히 한 줄, 세로 = 두 줄)
-		var bs := [_upg_btn, _rune_btn] + ([_spell_btn] if Player.SPELLS_ON else [])
-		for i in bs.size():
-			var b: Button = bs[i]
-			b.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-			b.grow_horizontal = Control.GROW_DIRECTION_BEGIN
-			Fit.on(b, func(t: bool): b.position = Vector2(size.x - 244 - (0 if t else i * 234), 20 + (i * 54 if t else 0)))
-	var sl := _label("%s · 슬롯 %d" % [Meta.team_name(), Meta.slot + 1] if Meta.slot >= 0 else "", 14, Color(0.8, 0.75, 0.65))
-	sl.position = Vector2(24, 64)
-	add_child(sl)
+	add_child(preload("res://scripts/menu_scene.gd").new(0.62, false))   # 뒤에는 메인화면과 같은 돌바닥을 어둡게
+	_remember()
+	_s1 = HeroDetail.new()
+	_s1.font = font
+	_s1.hero = _hero
+	_s1.build = _build
+	_s1.on_pick = func(h: String, b: String):
+		_hero = h
+		_build = b
+	_s1.on_next = go_step.bind(1)
+	add_child(_s1)
+	_s2 = PickEp.new()
+	_s2.font = font
+	_s2.on_pick = func(e: int, d: int):
+		_ep = e
+		_diff = d
+	_s2.on_go = _start
+	_s2.visible = false
+	add_child(_s2)
+	_make_bar()
+	resized.connect(_lay)
+	Fit.on(self, func(_t: bool): _lay.call_deferred())
 	_refresh()
+	_lay()
+	_busy = 0.45
+	_s1.enter()
+	UI.slide(_bar, Vector2(0, -40), 0.05)
 	if Meta.open_upg:
 		Meta.open_upg = false
 		open_upg()
 
 
-func open_spells() -> void:
-	var w := SpellWin.new(font, load("res://fonts/Pretendard-Regular.otf"))
-	w.on_close = _refresh
-	add_child(w)
+## 마지막에 한 영웅·빌드와, 지금 열린 가장 높은 에피소드를 미리 골라 둬요
+func _remember() -> void:
+	var l := str(Meta.data.get("last", "")).split("/")
+	if l.size() == 2 and l[0] in ORDER:
+		_hero = l[0]
+		_build = l[1]
+	for i in DB.episodes.size():
+		if Meta.ep_open(i):
+			_ep = i
 
 
-func open_runes() -> void:
-	var w := RuneWin.new(font, load("res://fonts/Pretendard-Regular.otf"), _hero)
-	w.on_close = _refresh
-	add_child(w)
+func _make_bar() -> void:
+	_bar = Control.new()
+	_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_bar)
+	_back = UI.word("", 17, Color(0.84, 0.79, 0.7), font, _go_back)
+	_bar.add_child(_back)
+	_team = UI.lab("%s · 슬롯 %d" % [Meta.team_name(), Meta.slot + 1] if Meta.slot >= 0 else "", 14, UI.DIM, font, 4)
+	_bar.add_child(_team)
+	_steps = HBoxContainer.new()
+	_steps.add_theme_constant_override("separation", 12)
+	_bar.add_child(_steps)
+	for i in 2:
+		if i == 1:
+			var ln := ColorRect.new()
+			ln.color = UI.EDGE
+			ln.custom_minimum_size = Vector2(44, 2)
+			ln.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			ln.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_steps.add_child(ln)
+		_steps.add_child(UI.word(["1  영웅", "2  에피소드 · 난이도"][i], 17, UI.DIM, font, go_step.bind(i)))
+	_right = HBoxContainer.new()
+	_right.add_theme_constant_override("separation", 8)
+	_bar.add_child(_right)
+	_spell_btn = _chip("", Color(0.56, 0.89, 1), open_spells)
+	_spell_btn.visible = Player.SPELLS_ON   # 스펠을 뺐어요
+	_rune_btn = _chip("res://art/runes/shard.png", Color(0.85, 0.75, 1), open_runes)
+	_upg_btn = _chip("res://art/icons/glyph/badge.png", GOLD, open_upg)
 
 
-func open_upg() -> void:
-	var w := UpgWin.new(font, load("res://fonts/Pretendard-Regular.otf"))
-	w.on_close = _refresh
-	add_child(w)
-
-
-func _label(s: String, sz: int, c: Color) -> Label:
-	var l := Label.new()
-	l.text = s
-	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	l.add_theme_font_override("font", font)
-	l.add_theme_font_size_override("font_size", sz)
-	l.add_theme_color_override("font_color", c)
-	l.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
-	l.add_theme_constant_override("outline_size", 6)
-	return l
-
-
-func _toggle(s: String, cb: Callable) -> Button:
+func _chip(icon: String, c: Color, cb: Callable) -> Button:
 	var b := Button.new()
-	b.text = s
-	b.toggle_mode = true
-	b.custom_minimum_size = Vector2(150, 40)
+	b.focus_mode = Control.FOCUS_NONE
+	b.custom_minimum_size = Vector2(0, 48 if Game.touch else 36)
+	if icon != "":
+		b.icon = DB.tex(icon)
+	b.add_theme_constant_override("icon_max_width", 22)
+	b.add_theme_constant_override("h_separation", 7)
 	b.add_theme_font_override("font", font)
+	b.add_theme_font_size_override("font_size", UI.fs(15))
+	b.add_theme_color_override("font_color", c)
+	b.add_theme_color_override("font_hover_color", c.lightened(0.4))
+	for st in [["normal", 0.09, UI.EDGE], ["hover", 0.15, Color(c, 0.8)], ["pressed", 0.06, c]]:
+		var s := UI.box(Color(st[1], st[1] * 0.85, st[1] * 0.75, 0.92), st[2], 1, 6)
+		s.content_margin_left = 12
+		s.content_margin_right = 12
+		b.add_theme_stylebox_override(st[0], s)
 	b.pressed.connect(cb)
+	_right.add_child(b)
 	return b
 
 
-func _pick_hero(h: String) -> void:
-	_hero = h
-	_refresh()
-	_open_detail(h)   # 전체화면 자세히 보기 (오른쪽 위 X 로 닫기)
-
-
-func _pick_ep(i: int) -> void:
-	if Meta.ep_open(i):   # 잠긴 에피소드는 고를 수 없어요
-		_ep = i
-	_refresh()
-
-
-func _pick_diff(i: int) -> void:
-	_diff = i
-	_refresh()
+func _lay() -> void:
+	if _right == null:
+		return
+	var w := size.x
+	var top := 112.0 if Fit.tall else 62.0
+	_bar.size = Vector2(w, top)
+	_bar.set_meta("at", Vector2.ZERO)
+	var rs := _right.get_combined_minimum_size()
+	_right.size = rs
+	_right.position = Vector2(w - 24 - rs.x, 10 if Fit.tall else (top - rs.y) / 2.0)
+	_back.size = _back.get_combined_minimum_size()
+	_back.position = Vector2(24, _right.position.y + (rs.y - _back.size.y) / 2.0)
+	var ss := _steps.get_combined_minimum_size()
+	_steps.size = ss
+	_steps.position = Vector2((w - ss.x) / 2.0, 62 if Fit.tall else (top - ss.y) / 2.0)
+	_team.size = _team.get_combined_minimum_size()
+	_team.position = Vector2(_back.position.x + _back.size.x + 16, _back.position.y + (_back.size.y - _team.size.y) / 2.0 + 1)
+	_team.visible = _team.position.x + _team.size.x < (_right if Fit.tall else _steps).position.x - 12
+	for p in [_s1, _s2]:
+		p.top = top
+		p.size = size
+		p.position = Vector2.ZERO
+		p.lay()
 
 
 func _refresh() -> void:
-	for h in _hero_btns:
-		_hero_btns[h].button_pressed = h == _hero
-	while _ep > 0 and not Meta.ep_open(_ep):
-		_ep -= 1
-	for i in _ep_btns.size():
-		_ep_btns[i].button_pressed = i == _ep
-		var op := Meta.ep_open(i)
-		_ep_btns[i].disabled = not op
-		_ep_btns[i].text = str(DB.episodes[i].n) if op else "(잠김) " + str(DB.episodes[i].n)
-		_ep_btns[i].tooltip_text = "" if op else "%s 어려움을 깨면 열려요" % DB.episodes[i - 1].n
-	for i in _diff_btns.size():
-		_diff_btns[i].button_pressed = i == _diff
-	var hd: Dictionary = DB.heroes[_hero]
-	var bn: Array = []
-	for b in DB.builds.get(_hero, []):
-		bn.append(str(b.n))
-	_info.text = "%s %s — %s\n%s\n빌드: %s  (원정 시작을 누르면 빌드를 골라요)" % [hd.name, hd.who, hd.role, hd.bio, " / ".join(bn)]
-	_info.text += "\n" + Meta.reward_hint(_ep, _diff)
-	if _ep + 1 < DB.episodes.size() and not Meta.ep_open(_ep + 1):
-		_info.text += "  ·  어려움을 깨면 %s 열림" % DB.episodes[_ep + 1].n
-	if _upg_btn:
-		_upg_btn.text = " 휘장 강화 · 보유 %d" % Meta.badges()
-	if _spell_btn:   # 스펠 버튼: 지금 고른 D·F 이름과 아이콘
+	_back.text = ("‹ 테스트 서버 끄기" if Practice.on() else "‹ 메인 화면") if _step == 0 else "‹ 영웅 다시 고르기"
+	for i in 2:
+		var b: Button = _steps.get_child(i * 2)
+		b.add_theme_color_override("font_color", GOLD if i == _step else UI.DIM)
+	_upg_btn.text = "휘장 강화 · %d" % Meta.badges()
+	_rune_btn.text = "룬 · %d" % Meta.data.get("runes", {}).size()
+	_rune_btn.visible = Meta.slot >= 0
+	if Player.SPELLS_ON:   # 스펠 버튼: 지금 고른 D·F 이름과 아이콘
 		var sp := Player.spell_list()
-		_spell_btn.text = " 스펠 · %s / %s" % [sp[0].n, sp[1].n]
+		_spell_btn.text = "스펠 · %s / %s" % [sp[0].n, sp[1].n]
 		_spell_btn.icon = DB.tex("res://art/icons/spell/%s.png" % sp[0].id)
-	if _rune_btn:
-		var nr := 0
-		for k in Meta.data.get("runes", {}):
-			nr += 1
-		_rune_btn.text = " 룬 · 보유 %d" % nr
-		_rune_btn.visible = Meta.slot >= 0
+	_lay.call_deferred()
 
 
-func _start() -> void:   # 원정 시작: 고른 영웅의 자세히 보기를 열어요 (거기서 빌드 고르고 원정 출발)
-	_open_detail(_hero)
+## 화면 넘기기: 앞 화면이 빠지고 나서 다음 화면이 들어와요
+func go_step(i: int) -> void:
+	if i == _step or _busy > 0.0 or _gone:
+		return
+	_step = i
+	_busy = 0.75 if i == 1 else 0.5
+	_refresh()
+	if i == 1:
+		_s1.leave()
+		_s2.open(_hero, _build, _ep, _diff)
+	else:
+		_s2.leave()
+		_s1.enter(0.16)
 
 
-## 영웅 자세히 보기 (전체화면): 빌드 탭 · 스킬 시연 · 원정 출발
-func _open_detail(h: String) -> void:
-	var d := HeroDetail.open(self, h, font)
-	d.go_info = "%s · %s" % [DB.episodes[_ep].n, DB.diff[_diff].n]
-	d.on_go = func(build: String):
-		Game.new_run(_hero, _diff, _ep, build)
-		get_tree().change_scene_to_file("res://scenes/world.tscn")
+func _go_back() -> void:
+	if _gone:
+		return
+	if _step == 1:
+		go_step(0)
+		return
+	if Practice.on():
+		get_tree().quit()
+		return
+	_gone = true
+	Meta.menu_to = "main"
+	get_tree().change_scene_to_file("res://scenes/menu.tscn")
+
+
+func _process(dt: float) -> void:
+	_busy = maxf(0.0, _busy - dt)
+
+
+## 키보드: 방향키 = 고르기, Enter = 다음·출발, Esc = 뒤로
+func _unhandled_key_input(ev: InputEvent) -> void:
+	if not ev.is_pressed() or _gone or is_instance_valid(_win):
+		return
+	var s: Control = _s1 if _step == 0 else _s2
+	var d := 0
+	if _step == 0 and _s1.key(ev):   # 1·2 = 빌드, Q W E R = 스킬 보기
+		pass
+	elif ev.is_action_pressed("ui_cancel"):
+		if _step == 1 or not _s1.back():
+			_go_back()
+	elif ev.is_action_pressed("ui_accept") and not ev.is_echo():
+		if _step == 0:
+			go_step(1)
+		elif _busy <= 0.0:
+			_s2.go()
+	elif _step == 0 and (ev.is_action_pressed("ui_down") or ev.is_action_pressed("ui_up")):   # 얼굴이 두 줄이라 위아래 = 다른 줄
+		_s1.move(0, 1)
+	elif ev.is_action_pressed("ui_right") or ev.is_action_pressed("ui_down"):
+		d = 1
+	elif ev.is_action_pressed("ui_left") or ev.is_action_pressed("ui_up"):
+		d = -1
+	else:
+		return
+	if d != 0:
+		s.move(d)
+	if is_inside_tree():
+		get_viewport().set_input_as_handled()
+
+
+func open_spells() -> void:
+	_open(SpellWin.new(font, load("res://fonts/Pretendard-Regular.otf")))
+
+
+func open_runes() -> void:
+	_open(RuneWin.new(font, load("res://fonts/Pretendard-Regular.otf"), _hero))
+
+
+func open_upg() -> void:
+	_open(UpgWin.new(font, load("res://fonts/Pretendard-Regular.otf")))
+
+
+func _open(w: Control) -> void:
+	w.on_close = _refresh
+	_win = w
+	add_child(w)
+
+
+## 원정 출발: 도장이 찍힌 뒤 어두워지며 넘어가요
+func _start() -> void:
+	if _gone or _busy > 0.0 or not Meta.ep_open(_ep):
+		return
+	_gone = true
+	_s2.stamp()
+	var f := ColorRect.new()
+	f.color = Color(0, 0, 0, 0)
+	f.set_anchors_preset(Control.PRESET_FULL_RECT)
+	add_child(f)
+	var t := create_tween()
+	t.tween_interval(0.42)
+	t.tween_property(f, "color:a", 1.0, 0.3)
+	t.tween_callback(func():
+		Game.new_run(_hero, _diff, _ep, _build)
+		get_tree().change_scene_to_file("res://scenes/world.tscn"))

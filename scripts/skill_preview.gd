@@ -59,6 +59,9 @@ class PreviewStage extends Node2D:
 	func can_land(p: Vector2) -> bool:   # 순간이동·돌진 도착 자리 (연습장 안이면 어디든)
 		return dungeon.walkable(p)
 
+	func in_locked_boss(_p: Vector2) -> bool:   # 연습장에는 보스방이 없어요 (없으면 돌진·구르기 시연이 오류로 멈춰요)
+		return false
+
 	func _ready() -> void:
 		_keep_build = Game.build
 		Game.build = build
@@ -136,6 +139,9 @@ class FakeDungeon extends RefCounted:
 		return absf(_p.x) < 560 and absf(_p.y) < 360
 
 	func line_clear(_a: Vector2, _b: Vector2) -> bool:
+		return true
+
+	func walk_clear(_a: Vector2, _b: Vector2, _r: float) -> bool:   # 해골·지옥불 정령이 걸을 때 물어봐요
 		return true
 
 	func keep_out(b: Node2D, _safe: Vector2) -> Vector2:   # 벽이 없으니 늘 그 자리 그대로

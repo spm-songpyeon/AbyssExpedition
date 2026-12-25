@@ -44,9 +44,12 @@ func _process(dt: float) -> bool:
 					e.queue_free()
 			e0.set_physics_process(false)
 			var rr: float = float(p.stats.rng) * 0.6 + 20
-			e0.position = p.position + Vector2(rr, 0)
-			while not cs.dungeon.walkable(e0.position) or not cs.dungeon.line_clear(p.position, e0.position):
-				e0.position = e0.position.rotated(0.5)
+			e0.hp = 400.0   # 도중에 쓰러지지 않게
+			e0.mhp = 400.0
+			for i in 36:   # 영웅 둘레를 돌며 트인 자리에 (안 되면 조금씩 가까이)
+				e0.position = p.position + Vector2.from_angle(i * 0.5) * rr * (1.0 if i < 13 else 0.6)
+				if cs.dungeon.walkable(e0.position) and cs.dungeon.line_clear(p.position, e0.position):
+					break
 			hp0 = e0.hp
 			print("[1] 가만히 있으면 자동 공격 (%s, 사거리 %.0f)" % [hero, p.stats.rng])
 			step = 1

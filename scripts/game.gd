@@ -105,11 +105,18 @@ func set_weak_flash(v: bool) -> void:
 	cf.save(LITE_FILE)
 
 
+## 줄이 바뀔 때 낱말 가운데서 끊기지 않게 ("가까/운" → "가까운"). 화면에 붙는 글 칸마다 한국어 줄바꿈 규칙을 달아요
+func _keep_words(n: Node) -> void:
+	if (n is Label or n is RichTextLabel) and n.language == "":
+		n.language = "ko@lw=phrase"
+
+
 func _ready() -> void:
 	var lcf := ConfigFile.new()
 	if lcf.load(LITE_FILE) == OK:
 		lite = int(lcf.get_value("gfx", "lite", -1))
 		weak_flash = bool(lcf.get_value("gfx", "weak_flash", false))
+	get_tree().node_added.connect(_keep_words)
 	_setup_input()
 	touch = OS.has_feature("mobile") or OS.has_feature("web_android") or OS.has_feature("web_ios") or _web_finger()
 	var tf := Node.new()   # 터치 도우미: 두 번 톡 = 더블클릭, 손가락으로 목록 끌어 스크롤
@@ -431,13 +438,13 @@ func can_buy(id: String, gold: int, stones: int) -> String:
 	var t := int(DB.items[id].t)
 	var bp := buy_plan(id)
 	if (bp.left as Array).size() + 1 > inv_cap():
-		return "아이템 칸이 가득 찼어요"
+		return "아이템 칸이 가득 찼습니다"
 	if t == 4 and has_myth(id):   # 신화는 여러 개 살 수 있어요 (같은 것은 효과가 겹치지 않아서 1개만)
-		return "이미 가진 신화 아이템이에요"
+		return "이미 가진 신화 아이템입니다"
 	if gold < int(bp.gold):
-		return "골드가 부족해요"
+		return "골드가 부족합니다"
 	if stones < int(bp.stones):
-		return "마법의 돌이 부족해요"
+		return "마법의 돌이 부족합니다"
 	return ""
 
 
@@ -587,7 +594,9 @@ func aug_text(x: Dictionary, lv: int, to := 0) -> String:
 		return d
 	var v: Array = x.v
 	var s: String = str(v[maxi(0, lv - 1)]) if to <= 0 else "%s → %s" % [v[maxi(0, lv - 1)], v[to - 1]]
-	return d.replace("{v}", "[color=#ffd36a]%s[/color]" % s)
+	# {u} = 부호를 뗀 값 ("+10%" → "10%"): "~가 {u} 증가합니다" 처럼 문장에 쓸 때
+	var u := s.replace("+", "").replace("-", "").replace("×", "")
+	return d.replace("{v}", "[color=#ffd36a]%s[/color]" % s).replace("{u}", "[color=#ffd36a]%s[/color]" % u)
 
 
 ## 카드 n장: 강화할 수 있는 증강이 있으면 1장 이상 강화 카드, Lv5 이상인데 R 증강이 없으면 R 증강 먼저 (웹판 규칙)

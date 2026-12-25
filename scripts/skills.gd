@@ -246,7 +246,7 @@ func hit(e: Enemy, d: float, magic: bool, crit_ok := false, crit_d := -1.0) -> f
 		_faith_ms = Time.get_ticks_msec()
 		p.faith += 1
 		if p.faith == 5:
-			say("신앙 5스택", Color(1, 0.95, 0.6))
+			say("신앙 5중첩", Color(1, 0.95, 0.6))
 	if p.buff.has("slowsong"):
 		e.slow = maxf(e.slow, 1.5 if A("bh_eslow") > 0 else 1.0)
 		if A("bh_edmg") > 0:
@@ -420,6 +420,31 @@ func shield_ally(a: Node2D, v: float) -> void:
 		if p.mf:
 			p.mf.on_support(a)
 		a.add_shield(v * p.res_mul() * (1.0 + float(p.stats.get("shp", 0.0))))
+
+
+## 활력의 선율 공격 속도 (증강까지): 다른 사람에게 보낼 때 함께 보내요
+func _vigor_as() -> float:
+	return V("bh_qas") / 100.0 if A("bh_qas") > 0 else 0.25
+
+
+## 아군에게 버프 주기: 나·용병은 바로, 멀티의 다른 사람에게는 그 사람 컴퓨터로 보내요 (amt = 세기, 0이면 기본값)
+func buff_ally(a: Node2D, k: String, t: float, amt := 0.0) -> void:
+	if a is Ghost:
+		a.give_buff(k, t, amt)
+	else:
+		a.buff[k] = maxf(float(a.buff.get(k, 0.0)), t)
+
+
+## 나와 가장 가까운 아군 (용병 · 멀티의 다른 사람, 소환수 빼고). 없으면 null
+func nearest_ally() -> Node2D:
+	var best: Node2D = null
+	var bd := 1e9
+	for a in allies(99999, false):
+		var d: float = a.position.distance_to(p.position)
+		if d < bd:
+			bd = d
+			best = a
+	return best
 
 
 func say(s: String, c := Color(1, 0.95, 0.8)) -> void:
@@ -844,7 +869,7 @@ func cast(i: int, aim: Vector2) -> void:
 					SheetFX.attach(al, "pri_shield", 120.0, 2.0, Vector2(0, -30), 0.7)
 		"pri_save":
 			for al in allies(99999):
-				al.buff["inv"] = 1.0
+				buff_ally(al, "inv", 1.0)
 				heal_ally(al, al.stats.hp)
 				if al is Node2D:
 					SheetFX.attach(al, "pri_save_shield", 120.0, 1.0, Vector2(0, -30), 0.7)
@@ -1353,8 +1378,9 @@ func cast(i: int, aim: Vector2) -> void:
 		"bard_vigor":
 			var vd := (6.0 + V("bh_qd")) * (1.0 + float(p.stats.get("buffp", 0.0)))   # 룬 고무: 버프 효과
 			p.buff["vigor"] = vd
+			p.vigor_in = 0.0
 			for m in allies(400, false):
-				m.buff["haste"] = vd
+				buff_ally(m, "haste" if m is Merc else "vigor", vd, _vigor_as())
 			if SheetFX.has("bard_vigor"):   # 높은음자리 빛 터짐 + 나·용병 발밑에 도는 악보 고리 (지속 동안)
 				SheetFX.area(w.fx_layer, "bard_vigor", p.position + Vector2(0, -30), 90, 0.5)
 				for al in allies(400):
@@ -1385,7 +1411,7 @@ func cast(i: int, aim: Vector2) -> void:
 					p.buff["vigor"] = 3.0
 					for al in allies(400):
 						if al != p:
-							al.buff["haste"] = 3.0
+							buff_ally(al, "haste" if al is Merc else "vigor", 3.0, _vigor_as())
 						shield_ally(al, (al.stats.hp * 0.12 + _ap() * 0.8) * half)
 					var e := nearest(p.position, 500)
 					if e:
@@ -1546,7 +1572,8 @@ func cast(i: int, aim: Vector2) -> void:
 			for e in got:
 				if not SheetFX.shown("arc_mana_hit"):
 					FX.ring(w.fx_layer, e.position, 80, Color(0.6, 0.5, 1), 0.3, true)
-				later(0.15, func(): SheetFX.area(w.fx_layer, "arc_mana_hit", e.position + Vector2(0, -20), 80.0, 0.4, false, 0.85, 0))   # 마나 폭발
+				var bp: Vector2 = e.position + Vector2(0, -20)   # 그 사이 쓰러져 사라져도 터지는 그림은 나오게
+				later(0.15, func(): SheetFX.area(w.fx_layer, "arc_mana_hit", bp, 80.0, 0.4, false, 0.85, 0))   # 마나 폭발
 				for e2 in _in(e.position, 80):
 					if not e2 in burst:
 						burst.append(e2)

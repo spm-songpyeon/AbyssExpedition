@@ -21,7 +21,7 @@ const VAL := {
 	"shield": [2, "보호막 최대 체력 %d%%"],
 	"fore": [1, "원정 시작 증강 +%d"], "fore5": [1, "Lv 5 증강 +%d"], "augn": [1, "증강 카드 +%d장"],
 	"mana": [3, "스킬 마나 소모 -%d%%"], "cast": [3, "시전속도 증가 +%d%%"], "cast2": [3, "시전속도 증가 +%d%%"],
-	"haste": [2, "스킬 쿨타임 감소 +%d%%"], "haste2": [2, "스킬 쿨타임 감소 +%d%%"], "fate": [1, "증강 무료 다시 뽑기 %d번"],
+	"haste": [2, "재사용 대기시간 감소 +%d%%"], "haste2": [2, "재사용 대기시간 감소 +%d%%"], "fate": [1, "증강 무료 다시 뽑기 %d번"],
 	"gold": [60, "시작 골드 +%d"], "gold2": [60, "시작 골드 +%d"], "ms": [2, "이동 속도 +%d%%"], "ms2": [2, "이동 속도 +%d%%"],
 	"vault": [1, "시작 마법의 돌 +%d"], "pot": [1, "시작 체력 물약 +%d"], "reroll": [1, "막마다 축복 새로고침 %d번"], "camp": [1, "모닥불 쉬기 +%d번"],
 	"merchant": [5, "대장간 가격 -%d%%"],
@@ -61,7 +61,7 @@ func _ready() -> void:
 	top.add_theme_constant_override("separation", 14)
 	v.add_child(top)
 	top.add_child(_label("휘장 강화", 30, GOLD, font))
-	var sub_t := "원정에서 모은 휘장으로 영구히 강해져요 · 언제든 무료로 환불할 수 있어요"
+	var sub_t := "원정에서 모은 휘장으로 영구히 강화합니다 · 언제든 무료로 환불할 수 있습니다"
 	var sub := _label(sub_t, 14, DIM, font_r)
 	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -122,7 +122,7 @@ func _ready() -> void:
 		Meta.save()
 		refresh(), Vector2(260, 38))
 	bot.add_child(_reset)
-	var hint := _label("카드를 눌러 고르고, 오른쪽 [강화]로 올려요 · ESC 닫기" if not Game.touch else "카드를 눌러 고르고, [강화]로 올려요", 13, DIM, font_r)
+	var hint := _label("카드를 고르고 오른쪽 [강화]를 누르세요 · ESC 닫기" if not Game.touch else "카드를 고르고 [강화]를 누르세요", 13, DIM, font_r)
 	hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	bot.add_child(hint)
@@ -234,7 +234,7 @@ func refresh() -> void:
 			_grid.add_child(_card(u, int(up.get(u.id, 0))))
 	_fill_detail()
 	var sp := Meta.spent(up)
-	_reset.text = ("정말 모두 환불할까요? (한 번 더)" if _reset_arm else "모두 환불 (휘장 +%d)" % sp)
+	_reset.text = ("한 번 더 누르면 모두 환불" if _reset_arm else "모두 환불 (휘장 +%d)" % sp)
 	_reset.add_theme_color_override("font_color", RED if _reset_arm else Color.WHITE)
 	_reset.disabled = sp <= 0
 
@@ -335,7 +335,7 @@ func _fill_detail() -> void:
 		b.add_theme_stylebox_override("hover", _box(Color(0.55, 0.4, 0.15), GOLD))
 	_detail.add_child(b)
 	if why != "" and lv < mx:
-		_detail.add_child(_label(why if why != "휘장 부족" else "휘장이 %d개 더 필요해요" % (int(u.c[lv]) - Meta.badges()), 14, RED, font_r))
+		_detail.add_child(_label(why if why != "휘장 부족" else "휘장이 %d개 더 필요합니다" % (int(u.c[lv]) - Meta.badges()), 14, RED, font_r))
 	var rb := _btn("1단계 환불" + ("  (휘장 +%d)" % int(u.c[lv - 1]) if lv > 0 else ""), refund.bind(sel), Vector2(340, 40))
 	rb.disabled = lv <= 0
 	_detail.add_child(rb)

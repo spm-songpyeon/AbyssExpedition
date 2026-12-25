@@ -10,22 +10,22 @@ const STONE := Color(0.56, 0.89, 1)
 const EDGE := Color(0.55, 0.45, 0.3, 0.9)
 ## 탭 옆 한 줄 설명 (처음 쓰는 사람도 탭마다 뭐가 있는지 알게)
 const TAB_HELP := {
-	"t1": "싼 기본 아이템 · 모아서 레어·전설을 만들어요 · 두 번 누르면 바로 구매",
-	"t2": "일반 아이템을 합쳐 만드는 중간 아이템",
-	"t3": "가장 강한 아이템 · 누르면 조합도, 재료를 하나씩 사 모아도 돼요",
+	"t1": "레어·전설 아이템의 재료입니다 · 두 번 누르면 바로 구매",
+	"t2": "일반 아이템을 조합해 만듭니다",
+	"t3": "재료를 하나씩 모아 만드는 강력한 아이템입니다 · 누르면 조합식 보기",
 	"util": "물약 · 마법의 돌 · 장화(원정당 1개) · 능력치 강화",
 	"skill": "골드와 마법의 돌로 스킬 재사용 대기시간 줄이기 (연마)",
-	"merc": "용병 고용 (최대 3명, 마을에서만) · 멀티플레이에서는 쓸 수 없어요",
+	"merc": "용병 고용 (최대 3명, 마을에서만) · 멀티플레이에서는 쓸 수 없습니다",
 }
 const TABS := [["t1", "일반"], ["t2", "레어"], ["t3", "전설"], ["t4", "신화"], ["util", "유틸"], ["skill", "스킬"], ["merc", "용병"]]
 const TIER_N := ["", "일반", "레어", "전설", "신화"]
 const TIER_C := [Color.WHITE, Color(0.78, 0.68, 0.55), Color(0.8, 0.85, 0.92), Color(1, 0.82, 0.35), Color(1, 0.55, 0.25)]
 const STAT_N := {
 	"ad": ["공격력", 0], "ap": ["주문력", 0], "ar": ["방어력", 0], "hp": ["최대 체력", 0], "mp": ["최대 마나", 0],
-	"cr": ["치명타 확률 (평타)", 1], "cdm": ["치명타 피해 (평타)", 1], "ls": ["생명력 흡수", 1], "th": ["받은 피해 반사", 1],
-	"as": ["공격 속도", 1], "ha": ["스킬 가속", 1], "mr": ["마나 재생/초", 0], "rg": ["체력 재생/초", 0],
+	"cr": ["치명타 확률", 1], "cdm": ["치명타 피해", 1], "ls": ["생명력 흡수", 1], "th": ["받은 피해 반사", 1],
+	"as": ["공격 속도", 1], "ha": ["재사용 대기시간 감소", 1], "mr": ["마나 재생/초", 0], "rg": ["체력 재생/초", 0],
 	"cs": ["시전속도 증가", 1], "apm": ["주문력", 1], "bd": ["엘리트·보스 피해", 1],
-	"pet": ["소환물 피해", 1], "ally": ["아군 회복·보호", 1],
+	"pet": ["소환수 피해", 1], "ally": ["아군 회복·보호", 1],
 	"ms": ["이동 속도", 1], "healp": ["회복량", 1], "shp": ["보호막량", 1], "thf": ["피해 반사(고정)", 0],
 }
 
@@ -43,7 +43,7 @@ var _inv_row: Container
 var _sell_pending := ""
 var _stat_lbl: RichTextLabel   # 아래 능력치 줄 (나 또는 고른 용병)
 var _from_inv := false          # 아이템 바에서 고른 아이템이면 오른쪽에 판매 버튼
-const NO_G := "골드가 부족해요"
+const NO_G := "골드가 부족합니다"
 const STONE_ICON := "stone"   # 마법의 돌 그림 (없으면 글자만)
 var _fire_pending := -1
 var who := -1                 # 아이템을 누구 것으로 사나: -1 = 나, 0~ = 용병 번호 (용병은 자기 골드로, 마법의 돌 없이)
@@ -238,7 +238,7 @@ func refresh() -> void:
 
 ## 능력치 줄: 체력 · 마나 · 공격력 · 주문력 · 방어력 · 공격 속도 · 치명타 · 스킬 가속 · 생명력 흡수 · 이동 속도
 const SHOP_STATS := [["hp", "체력", "%d"], ["mp", "마나", "%d"], ["ad", "공격력", "%.1f"], ["ap", "주문력", "%.1f"], ["ar", "방어력", "%.1f"],
-	["as", "공격 속도", "%.2f"], ["cr", "치명타", "%%"], ["ha", "스킬 가속", "%%"], ["ls", "흡혈", "%%"], ["spd", "이동 속도", "%d"]]
+	["as", "공격 속도", "%.2f"], ["cr", "치명타", "%%"], ["ha", "재사용 대기시간 감소", "%%"], ["ls", "생명력 흡수", "%%"], ["spd", "이동 속도", "%d"]]
 func _stat_line(p: Player) -> void:
 	var st: Dictionary = p.stats
 	var who_n := "내 능력치"
@@ -263,7 +263,7 @@ func _who_row() -> void:
 		who = -1
 		return
 	var row := Fit.row(6)
-	row.add_child(_lbl("누구 것을 살까요?  ", 15, GOLD, font))
+	row.add_child(_lbl("구매할 대상  ", 15, GOLD, font))
 	for i in range(-1, Game.mercs.size()):
 		var b := Button.new()
 		b.toggle_mode = true
@@ -279,7 +279,7 @@ func _who_row() -> void:
 			refresh())
 		row.add_child(b)
 	if who >= 0:
-		row.add_child(_lbl("  용병은 자기 골드로 사고, 마법의 돌은 안 들어요", 13, Color(0.56, 0.89, 1), font_r))
+		row.add_child(_lbl("  용병은 자기 골드로 구매하며 마법의 돌이 필요 없습니다", 13, Color(0.56, 0.89, 1), font_r))
 	_body.add_child(row)
 
 
@@ -325,7 +325,7 @@ func _item_grid(t: int, gold: int, stones: int) -> Control:
 			grid.add_child(_item_cell(id, Game.buy_plan(id), Game.can_buy(id, gold, stones)))
 		v.add_child(grid)
 	if not any:
-		v.add_child(_lbl("아직 %s 아이템이 없어요." % TIER_N[t], 16, Color(0.6, 0.6, 0.6), font_r))
+		v.add_child(_lbl("아직 %s 아이템이 없습니다." % TIER_N[t], 16, Color(0.6, 0.6, 0.6), font_r))
 	return v
 
 
@@ -415,7 +415,7 @@ func _detail(gold: int, stones: int) -> Control:
 	v.add_theme_constant_override("separation", 6)
 	pc.add_child(v)
 	if sel == "":
-		var l := _lbl("아이템을 누르면\n여기에 조합식이 보여요.\n\n%s\n아래 내 아이템을 누르면 하위·상위 아이템이 보여요." % ("같은 칸을 두 번 톡 하면 바로 사요." if Game.touch else "두 번 클릭하거나 오른쪽 클릭하면 바로 사요."), 15, Color(0.65, 0.62, 0.55), font_r)
+		var l := _lbl("아이템을 누르면\n여기에 조합식이 보입니다.\n\n%s\n아래 내 아이템을 누르면 하위·상위 아이템이 보입니다." % ("같은 칸을 두 번 누르면 바로 구매합니다." if Game.touch else "두 번 클릭하거나 오른쪽 클릭하면 바로 구매합니다."), 15, Color(0.65, 0.62, 0.55), font_r)
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -497,7 +497,7 @@ func _detail(gold: int, stones: int) -> Control:
 	var inv: Array = Game.inv if who < 0 else Game.mercs[who].get("inv", [])
 	if _from_inv and inv.has(id):   # 아이템 바에서 고른 아이템: 판매 (두 번 눌러 확인)
 		var sell := Button.new()
-		sell.text = ("정말 팔까요? 한 번 더 누르면 판매 (+%dG)" if _sell_pending == id else "판매  +%dG") % Game.sell_value(id)
+		sell.text = ("한 번 더 누르면 판매 (+%dG)" if _sell_pending == id else "판매  +%dG") % Game.sell_value(id)
 		sell.custom_minimum_size = Vector2(0, 34)
 		sell.add_theme_font_override("font", font)
 		sell.add_theme_font_size_override("font_size", 15)
@@ -685,7 +685,7 @@ func crit_txt(s: String) -> String:
 	var b := str(Game.build)
 	if visible and who >= 0 and who < Game.mercs.size():
 		b = str(Game.mercs[who].b)
-	return s.replace("(평타)", "(평타 · 스킬)") if b == "arcane" else s
+	return s.replace("(기본 공격)", "(기본 공격 · 스킬)") if b == "arcane" else s
 
 
 ## 지금 사려면 모두 얼마나 드는지: 1200G · 마법의 돌 4개 (지금 3개)
@@ -710,7 +710,7 @@ func _item_info(id: String, bp: Dictionary, why: String) -> String:
 		s += "\n[color=#c8c0b0]조합: %s + 조합비 %dG%s  (전부 새로 사면 %dG)[/color]" % [" + ".join(parts), Game.price(id), " · 돌 %d" % Game.STONE_COST[t] if Game.STONE_COST[t] > 0 and who < 0 else "", Game.full_cost(id)]
 	if why == "":
 		var u: Array = bp.used
-		s += "\n[color=#ffffff]%s 사요 · %dG%s[/color]" % ["두 번 톡 하면" if Game.touch else "두 번 클릭하면", int(bp.gold), "  (가진 재료 %d개를 써요)" % u.size() if u.size() > 0 else ""]
+		s += "\n[color=#ffffff]%s 구매합니다 · %dG%s[/color]" % ["두 번 누르면" if Game.touch else "두 번 클릭하면", int(bp.gold), "  (가진 재료 %d개 사용)" % u.size() if u.size() > 0 else ""]
 	else:
 		s += "\n[color=#ff7a70]%s · %s 필요[/color]" % [why, _need(bp, world.player.stones)]
 	return s
@@ -749,7 +749,7 @@ func _try_buy(id: String) -> void:
 ## 휴대폰: 올려 볼 수가 없어서 처음 톡은 설명만, 같은 칸을 한 번 더 톡 하면 사요 (이어서 톡 하면 계속 사요)
 ## why = 지금 못 사는 이유 (없으면 "")
 var _armed := ""
-func _on_buy(b: Button, key: String, info: Callable, why: String, act: Callable, word := "사요") -> void:
+func _on_buy(b: Button, key: String, info: Callable, why: String, act: Callable, word := "구매합니다") -> void:
 	var tell := func():
 		var t: String = info.call()
 		if Game.touch:
@@ -783,10 +783,10 @@ func _util_tab(p: Player) -> void:
 	var left := Game.STONE_BUY.size() - Game.stone_buys
 	var sp: int = Game.STONE_BUY[Game.stone_buys] if left > 0 else 0
 	var sic: Texture2D = load("res://art/icons/util/%s.png" % STONE_ICON) if ResourceLoader.exists("res://art/icons/util/%s.png" % STONE_ICON) else null
-	var sb := _cell(sic, "마법의 돌", ("%dG · 남은 %d개" % [sp, left]) if left > 0 else "이번 원정에 다 샀어요", Color.WHITE, Color.WHITE if left > 0 and p.gold >= sp else Color(1, 0.5, 0.45), 228)
+	var sb := _cell(sic, "마법의 돌", ("%dG · 남은 %d개" % [sp, left]) if left > 0 else "이번 원정에서 모두 구매했습니다", Color.WHITE, Color.WHITE if left > 0 and p.gold >= sp else Color(1, 0.5, 0.45), 228)
 	if left <= 0:
 		sb.modulate = Color(0.6, 0.6, 0.6)
-	_on_buy(sb, "stone", func(): return "[b]마법의 돌 사기[/b]   원정마다 3개까지 (600G → 1000G → 1500G)", "이번 원정에 다 샀어요" if left <= 0 else ("" if p.gold >= sp else NO_G), func():
+	_on_buy(sb, "stone", func(): return "[b]마법의 돌 사기[/b]   원정마다 3개까지 (600G → 1000G → 1500G)", "이번 원정에서 모두 구매했습니다" if left <= 0 else ("" if p.gold >= sp else NO_G), func():
 		if Game.stone_buys >= Game.STONE_BUY.size() or p.gold < int(Game.STONE_BUY[Game.stone_buys]):
 			return
 		p.gold -= int(Game.STONE_BUY[Game.stone_buys])
@@ -808,7 +808,7 @@ func _util_tab(p: Player) -> void:
 		var b := _cell(ic, nm + " 팔기", "+%dG · 가진 수 %d" % [price, have], Color.WHITE, Color(0.6, 1, 0.6) if have > 0 else Color(0.6, 0.55, 0.5), 228)
 		if have <= 0:
 			b.modulate = Color(0.6, 0.6, 0.6)
-		_on_buy(b, "sell%d" % i, func(): return "[b]%s 팔기[/b]   1개를 %dG에 팝니다" % [nm, price], "" if have > 0 else "가진 것이 없어요", func():
+		_on_buy(b, "sell%d" % i, func(): return "[b]%s 팔기[/b]   1개를 %dG에 팝니다" % [nm, price], "" if have > 0 else "가진 것이 없습니다", func():
 			if i < 2:
 				if p.pots[i] <= 0:
 					return
@@ -820,7 +820,7 @@ func _util_tab(p: Player) -> void:
 			p.gold += price
 			Sfx.play("buy")
 			world.log_msg("%s 판매 +%dG" % [nm, price], GOLD)
-			refresh(), "팔아요")
+			refresh(), "판매합니다")
 		rs.add_child(b)
 	_body.add_child(rs)
 	_body.add_child(_lbl("장화 (원정당 1개)", 15, GOLD, font))
@@ -834,7 +834,7 @@ func _util_tab(p: Player) -> void:
 			_edge(b, GOLD)
 		elif Game.boots != "":
 			b.modulate = Color(0.55, 0.55, 0.55)
-		_on_buy(b, "boots_" + id, func(): return "[b]%s[/b]   %s%s" % [bt.n, bt.d, "" if Game.boots == "" or own or Game.touch else "\n[color=#ff7a70]장화는 원정당 1개예요[/color]"], "신고 있어요" if Game.boots == id else ("장화는 원정당 1개예요" if Game.boots != "" else ("" if p.gold >= int(bt.c) else NO_G)), func():
+		_on_buy(b, "boots_" + id, func(): return "[b]%s[/b]   %s%s" % [bt.n, bt.d, "" if Game.boots == "" or own or Game.touch else "\n[color=#ff7a70]장화는 원정당 1개입니다[/color]"], "장착 중" if Game.boots == id else ("장화는 원정당 1개입니다" if Game.boots != "" else ("" if p.gold >= int(bt.c) else NO_G)), func():
 			if Game.boots == "" and p.gold >= int(bt.c):
 				p.gold -= int(bt.c)
 				Game.boots = id
@@ -842,7 +842,7 @@ func _util_tab(p: Player) -> void:
 				refresh())
 		r2.add_child(b)
 	_body.add_child(r2)
-	_body.add_child(_lbl("스탯 강화 (살 때마다 50G씩 비싸져요)", 15, GOLD, font))
+	_body.add_child(_lbl("능력치 강화 (살 때마다 가격 +50G)", 15, GOLD, font))
 	var r3 := Fit.row(6)
 	for u in DB.supg:
 		var k := str(u.id)
@@ -866,7 +866,7 @@ func _skill_tab(p: Player) -> void:
 		if str(b[0]) == p.nbr:
 			br = str(b[1]) if b.size() > 1 else p.nbr
 	if br != "":
-		_body.add_child(_lbl("빌드: %s — 원정 중에는 바꿀 수 없어요" % br, 14, Color(0.8, 0.75, 0.65), font_r))
+		_body.add_child(_lbl("빌드: %s — 원정 중에는 바꿀 수 없습니다" % br, 14, Color(0.8, 0.75, 0.65), font_r))
 	var row := Fit.row(6)
 	var keys := ["Q", "W", "E", "R"]
 	for i in 4:
@@ -879,7 +879,7 @@ func _skill_tab(p: Player) -> void:
 		var sub := "최대 단계" if mx else "%dG · 마법의 돌 %d" % [g, s]
 		var b := _cell(world.hud._icons[i] if world.hud._icons.size() > i else null, "%s %s  %d/3" % [keys[i], k.n, lvl], sub, Color.WHITE, GOLD if mx else (Color.WHITE if ok else Color(1, 0.5, 0.45)), 228)
 		var red := "1초" if i == 3 else "0.5초"
-		_on_buy(b, "sk%d" % i, func(): return "[b]%s 연마[/b]   단계마다 재사용 대기 −%s (지금 %.1f초)" % [k.n, red, p.skill_cd(i)], "최대 단계예요" if mx else ("" if ok else "골드나 마법의 돌이 부족해요"), func():
+		_on_buy(b, "sk%d" % i, func(): return "[b]%s 연마[/b]   단계마다 재사용 대기시간 -%s (지금 %.1f초)" % [k.n, red, p.skill_cd(i)], "최대 단계입니다" if mx else ("" if ok else "골드나 마법의 돌이 부족합니다"), func():
 			var l2 := int(Game.sk_up[i])
 			if l2 >= 3:
 				return
@@ -891,7 +891,7 @@ func _skill_tab(p: Player) -> void:
 				Game.sk_up[i] = l2 + 1
 				refresh()
 			else:
-				world.log_msg("골드나 마법의 돌이 부족해요", Color(1, 0.5, 0.45)), "연마해요")
+				world.log_msg("골드나 마법의 돌이 부족합니다", Color(1, 0.5, 0.45)), "연마합니다")
 		row.add_child(b)
 	_body.add_child(row)
 
@@ -913,7 +913,7 @@ func _inv(p: Player) -> void:
 			b.expand_icon = true
 			if sel == id and _from_inv:
 				_edge(b, GOLD)
-			b.mouse_entered.connect(func(): _info.text = "[b]%s[/b]   %s\n[color=#c8b896]누르면 하위·상위 아이템을 보여 줘요 (판매는 오른쪽 판매 버튼)[/color]" % [DB.items[id].n, _stats_text(DB.items[id].get("s", {}))])
+			b.mouse_entered.connect(func(): _info.text = "[b]%s[/b]   %s\n[color=#c8b896]누르면 하위·상위 아이템을 보여 줍니다 (판매는 오른쪽 판매 버튼)[/color]" % [DB.items[id].n, _stats_text(DB.items[id].get("s", {}))])
 			b.pressed.connect(func(): _pick_inv(id))
 		_inv_row.add_child(b)
 
@@ -954,13 +954,13 @@ func _sell_inv(id: String) -> void:
 ## 용병 탭: 최대 3명, 한 명에 60G. 마을에서만 고용 (웹판 mercHire). 영웅마다 용병 빌드 2가지.
 func _merc_tab(p: Player) -> void:
 	if Net.online:
-		_body.add_child(_lbl("멀티플레이에서는 용병을 쓰지 않아요. 친구와 함께 싸우세요!", 15, GOLD, font))
+		_body.add_child(_lbl("멀티플레이에서는 용병을 쓰지 않습니다. 친구와 함께 싸우세요.", 15, GOLD, font))
 		return
 	var n: int = Game.mercs.size()
-	_body.add_child(_lbl("내 용병 (%d/%d)   쓰러지면 다음 맵에서 체력 50%%로 되살아나요" % [n, Game.MERC_MAX], 15, GOLD, font))
+	_body.add_child(_lbl("내 용병 (%d/%d)   쓰러지면 다음 맵에서 체력 50%%로 되살아납니다" % [n, Game.MERC_MAX], 15, GOLD, font))
 	var r1 := Fit.row(6)
 	if n == 0:
-		r1.add_child(_lbl("아직 용병이 없어요. 아래에서 고용하세요.", 14, Color(0.7, 0.66, 0.6), font_r))
+		r1.add_child(_lbl("아직 용병이 없습니다. 아래에서 고용하세요.", 14, Color(0.7, 0.66, 0.6), font_r))
 	for i in n:
 		var d: Dictionary = Game.mercs[i]
 		var bd: Dictionary = DB.mb[d.h][int(d.b)]
@@ -980,7 +980,7 @@ func _merc_tab(p: Player) -> void:
 		r1.add_child(b)
 	_body.add_child(r1)
 	var can: bool = (world.in_town or Game.tut or Practice.on()) and n < Game.MERC_MAX and p.gold >= Game.MERC_COST
-	_body.add_child(_lbl("고용하기  %dG  (용병은 %dG를 들고 와서, 공격·주문력·방어 탭에서 자기 아이템을 사요)%s" % [Game.MERC_COST, Game.MERC_GOLD0, "" if world.in_town else ("   (원래는 마을에서만 고용할 수 있어요 · 튜토리얼이라 여기서도 돼요)" if Game.tut else "   (마을에서만 고용할 수 있어요)")], 15, GOLD, font))
+	_body.add_child(_lbl("고용하기  %dG  (%dG를 들고 옵니다 · 공격·주문력·방어 탭에서 용병 아이템 구매)%s" % [Game.MERC_COST, Game.MERC_GOLD0, "" if world.in_town else ("   (튜토리얼에서만 필드 고용 가능)" if Game.tut else "   (마을에서만 고용할 수 있습니다)")], 15, GOLD, font))
 	var g := GridContainer.new()
 	Fit.cols(g, 4, 2)
 	g.add_theme_constant_override("h_separation", 6)
@@ -991,7 +991,7 @@ func _merc_tab(p: Player) -> void:
 			var b := _cell(_hero_icon(h), "%s · %s" % [DB.heroes[h].name, bd.n], "%dG" % Game.MERC_COST, Color.WHITE, Color.WHITE if can else Color(1, 0.5, 0.45), 228)
 			if not can:
 				b.modulate = Color(0.7, 0.7, 0.7)
-			var why := "용병은 %d명까지예요" % Game.MERC_MAX if n >= Game.MERC_MAX else ("" if can else (NO_G if p.gold < Game.MERC_COST else "용병은 마을에서만 고용해요"))
+			var why := "용병은 %d명까지 고용할 수 있습니다" % Game.MERC_MAX if n >= Game.MERC_MAX else ("" if can else (NO_G if p.gold < Game.MERC_COST else "용병은 마을에서만 고용할 수 있습니다"))
 			_on_buy(b, "merc_%s%d" % [h, bi], func(): return "[b]%s 용병 · %s[/b]   %s" % [DB.heroes[h].name, bd.n, bd.d], why, func():
 				if (world.in_town or Game.tut or Practice.on()) and Game.mercs.size() < Game.MERC_MAX and p.gold >= Game.MERC_COST:
 					p.gold -= Game.MERC_COST
@@ -999,7 +999,7 @@ func _merc_tab(p: Player) -> void:
 					var m: Merc = world.add_merc_node(Game.mercs.size() - 1)
 					FX.burst(world.fx_layer, m.position, Color(0.56, 0.89, 1), 20, 180)
 					world.log_msg("%s 용병을 고용했습니다." % DB.heroes[h].name, Color(0.56, 0.89, 1))
-					refresh(), "고용해요")
+					refresh(), "고용합니다")
 			g.add_child(b)
 	_body.add_child(g)
 

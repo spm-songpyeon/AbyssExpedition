@@ -83,6 +83,7 @@ const FALL := {
 	"bard_chorus": ["lute_note", 0.7, 2.0], "bard_finale": ["lute_note", 0.6, 2.0], "ele_meteor": ["hit_big", 0.55, 3.0], "ele_overflow": ["magic_bolt", 0.7, 2.0]}
 
 static var _me: Sfx = null
+static var quiet := 0.0      # 전투 장면 미리보기(battle_show.gd)가 도는 동안 자리가 있는 소리를 줄이는 정도 (dB)
 var _files := {}             # 이름 → [경로...]
 var _info := {}              # 경로 → {s: 스트림, st: 시작, en: 끝, db: 크기}
 var _voices: Array = []      # [{p: 플레이어, key, end, base}]
@@ -291,6 +292,8 @@ func _play(key: String, pos, vol_db: float) -> void:
 		if d > FAR:
 			return
 		dist_db = -12.0 * clampf((d - NEAR) / (FAR - NEAR), 0.0, 1.0)
+	if pos != null:
+		dist_db += quiet
 	var fam := _fam(key)
 	if _now - float(_last.get(fam, -9.0)) < _gap(fam):
 		return

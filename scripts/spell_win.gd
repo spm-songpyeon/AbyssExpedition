@@ -31,7 +31,7 @@ func _ready() -> void:
 	top.add_theme_constant_override("separation", 14)
 	v.add_child(top)
 	top.add_child(_label("스펠", 30, BLUE, font))
-	var sub := _label("원정에서 D·F 키로 쓰는 주문 2개를 골라요 · 언제든 바꿀 수 있어요", 14, DIM, font_r)
+	var sub := _label("원정에서 D·F 키로 쓸 스펠 2개를 고르세요 · 언제든 바꿀 수 있습니다", 14, DIM, font_r)
 	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	top.add_child(sub)

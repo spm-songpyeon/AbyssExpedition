@@ -108,7 +108,7 @@ func _next() -> void:
 	if int(q[2]) == 0:   # 묶음의 첫 조각: 모으는 파일을 새로
 		var f := FileAccess.open(_tmp(k), FileAccess.WRITE)
 		if f == null:
-			_fail("파일을 쓸 수 없어요")
+			_fail("파일을 쓸 수 없습니다")
 			return
 		f.close()
 	_cur_k = k
@@ -116,7 +116,7 @@ func _next() -> void:
 	_http.timeout = 120.0
 	_http.request_completed.connect(_on_part, CONNECT_ONE_SHOT)
 	if _http.request(Packs.url() + q[1]) != OK:
-		_fail("받기를 시작하지 못했어요")
+		_fail("받기를 시작하지 못했습니다")
 
 
 func _tmp(k: String) -> String:
@@ -125,7 +125,7 @@ func _tmp(k: String) -> String:
 
 func _on_part(res: int, code: int, _h, _b) -> void:
 	if res != HTTPRequest.RESULT_SUCCESS or code != 200:
-		_fail("받다가 끊겼어요 (%d/%d)" % [res, code])
+		_fail("받다가 끊겼습니다 (%d/%d)" % [res, code])
 		return
 	var q: Array = _queue.pop_front()
 	var k: String = q[0]
@@ -133,7 +133,7 @@ func _on_part(res: int, code: int, _h, _b) -> void:
 	var data := FileAccess.get_file_as_bytes(part_path)
 	var f := FileAccess.open(_tmp(k), FileAccess.READ_WRITE)
 	if f == null:
-		_fail("파일을 쓸 수 없어요")
+		_fail("파일을 쓸 수 없습니다")
 		return
 	f.seek_end()
 	f.store_buffer(data)
@@ -146,7 +146,7 @@ func _on_part(res: int, code: int, _h, _b) -> void:
 		var sha := FileAccess.get_sha256(_tmp(k))
 		if sha != str(p.get("sha", "")):
 			DirAccess.remove_absolute(_tmp(k))
-			_fail("받은 파일이 깨졌어요")
+			_fail("받은 파일이 깨졌습니다")
 			return
 		var final := Packs.dir().path_join("%s-%s.pck" % [k, str(p.hash).left(12)])
 		if FileAccess.file_exists(final):
@@ -179,7 +179,7 @@ func _apply() -> void:
 	if OS.has_feature("mobile"):
 		_title.text = "업데이트 완료!"
 		_bar.value = 100
-		_info.text = "앱을 닫았다가 다시 열면 새 판으로 시작해요."
+		_info.text = "앱을 닫았다가 다시 열면 새 판으로 시작합니다."
 		_info.get_parent().add_child(_btn("앱 닫기", Packs.restart))
 		return
 	if _title:
@@ -195,8 +195,8 @@ func _fail(why: String) -> void:
 	if not _title:
 		_finish()
 		return
-	_title.text = "업데이트를 받지 못했어요"
-	_info.text = why + "\n지금 판으로 계속할 수 있어요. 다음에 켤 때 다시 받아요."
+	_title.text = "업데이트를 받지 못했습니다"
+	_info.text = why + "\n지금 판으로 계속할 수 있습니다. 다음에 켤 때 다시 받습니다."
 	_info.get_parent().add_child(_btn("지금 판으로 계속", _finish))
 
 
@@ -250,7 +250,7 @@ func _build_ui() -> void:
 	v.add_child(_bar)
 	_info = _label("준비 중…", 16, Color(0.9, 0.86, 0.78), font_r)
 	v.add_child(_info)
-	v.add_child(_label("바뀐 부분만 받아요. 저장(휘장·룬·진행)은 그대로예요.", 14, Color(0.7, 0.9, 0.7), font_r))
+	v.add_child(_label("바뀐 부분만 받습니다. 저장(휘장·룬·진행)은 그대로입니다.", 14, Color(0.7, 0.9, 0.7), font_r))
 
 
 func _label(s: String, sz: int, c: Color, f: Font) -> Label:

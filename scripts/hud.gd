@@ -56,7 +56,7 @@ func _ready() -> void:
 	canvas.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR   # 아이콘은 매끈한 그림
 	add_child(canvas)
 	_mm_make()
-	_portrait = DB.tex("res://art/portraits/%s.png" % Game.hero)
+	_portrait = load("res://scripts/pick_ui.gd").face(Game.hero, Game.build)
 	_build_pause()
 	_build_end()
 	_build_settle()
@@ -447,9 +447,9 @@ func _on_draw() -> void:
 	_txt(Vector2(26, 74), hint, 12, Color(0.7, 0.68, 0.62), font_r)
 	var tk: String = world.tp_keys()
 	if tk != "" and not Game.touch:   # 포탈 키 안내 (휴대폰은 오른쪽 버튼으로)
-		var kw := font_r.get_string_size("포탈  " + tk, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 24
+		var kw := font_r.get_string_size("포털  " + tk, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x + 24
 		_panel(Rect2(14, 86, maxf(240.0, kw), 26))
-		_txt(Vector2(26, 104), "포탈", 13, Color(0.6, 0.85, 1), font_r)
+		_txt(Vector2(26, 104), "포털", 13, Color(0.6, 0.85, 1), font_r)
 		_txt(Vector2(62, 104), tk, 13, Color(0.92, 0.9, 0.85), font_r)
 	# 오른쪽 위: 마법의 돌·골드·시간
 	var tt := int(Game.run_time)   # 원정 전체 시간 (막을 옮겨도 이어져요)
@@ -783,7 +783,7 @@ func _merc_frames() -> void:
 		var mr := Rect2(92, top + 18, 152, 9)
 		if away:
 			canvas.draw_rect(r, Color(0, 0, 0, 0.6))
-			_txt(Vector2(98, top + 12), "다른 곳에 있어요", 11, Color(0.7, 0.66, 0.6), font_r)
+			_txt(Vector2(98, top + 12), "다른 곳에 있습니다", 11, Color(0.7, 0.66, 0.6), font_r)
 		elif g.dead:
 			canvas.draw_rect(r, Color(0, 0, 0, 0.6))
 			_txt(Vector2(98, top + 12), "쓰러짐", 11, Color(0.85, 0.55, 0.55), font_r)
@@ -848,7 +848,7 @@ func _boss_bar() -> void:
 		return
 	var s := canvas.size
 	var r := Rect2(s.x / 2 - 260, 254.0 if Fit.tall else 20.0, 520, 16)   # 세로 화면: 미니맵 아래
-	_txt_c(Vector2(s.x / 2, r.position.y - 4), ("중간 보스 · " if b.boss == "mid" else "") + b.display_name, 15, Color(1, 0.75, 0.55))
+	_txt_c(Vector2(s.x / 2, r.position.y - 4), ("중간보스 · " if b.boss == "mid" else "") + b.display_name, 15, Color(1, 0.75, 0.55))
 	_bar(r, b.hp / b.mhp, Color(0.75, 0.18, 0.15), "%d / %d" % [int(ceil(b.hp)), int(b.mhp)])
 	canvas.draw_rect(r, EDGE, false, 1)
 
@@ -913,8 +913,7 @@ func _bottom_bar(p: Player) -> void:
 	var pr := Rect2(r.position + Vector2(10, 8), Vector2(72, 72))
 	canvas.draw_rect(pr, Color(0.15, 0.12, 0.1))
 	if _portrait:
-		var tw := float(_portrait.get_width())
-		canvas.draw_texture_rect_region(_portrait, pr, Rect2(tw * 0.18, 0, tw * 0.64, tw * 0.64))
+		canvas.draw_texture_rect(_portrait, pr, false)
 	else:
 		_txt_c(pr.get_center() + Vector2(0, 8), str(p.def.name).substr(0, 1), 30, GOLD)
 	canvas.draw_rect(pr, EDGE, false, 1.5)
@@ -1167,7 +1166,7 @@ func _tip_text(p: Player, i: int) -> String:
 		if float(e[1]) >= 0.0:
 			extra += "  [color=#9c958a]%.1f초[/color]" % float(e[1])
 		if int(e[2]) > 1:
-			extra += "  [color=#f2c14e]%s %d[/color]" % ["양" if str(e[0]) == "shield" else "스택", int(e[2])]
+			extra += "  [color=#f2c14e]%s %d[/color]" % ["양" if str(e[0]) == "shield" else "중첩", int(e[2])]
 		return "[b][color=%s]%s[/color][/b]%s
 [color=#cfc6b4]%s[/color]" % [("#ffa64a" if str(e[0]) == "myth" else "#8fe39a") if d[2] else "#ff7a6e", d[0], extra, d[1]]
 	if i >= 100:   # 장비 칸
@@ -1182,7 +1181,7 @@ func _tip_text(p: Player, i: int) -> String:
 		var t := "[b]%s[/b]%s\n[color=#cfc6b4]%s[/color]" % [it.n, "  [color=#f2c14e]신화[/color]" if Game.has_myth(id) else "", shop._stats_text(it.get("s", {}))]
 		if it.has("my"):
 			t += "\n[color=#f2c14e]%s[/color]" % it.my
-		return t + "\n[color=#9c958a]대장간에서 %dG에 팔 수 있어요[/color]" % Game.sell_value(id)
+		return t + "\n[color=#9c958a]대장간에서 %dG에 팔 수 있습니다[/color]" % Game.sell_value(id)
 	if i < 4:
 		return info.skill_text(p, i)
 	if i < 6:
@@ -1191,7 +1190,7 @@ func _tip_text(p: Player, i: int) -> String:
 		return "[b]%s %s[/b]\n[color=#cfc6b4]%s[/color]\n[color=#9c958a]재사용 %d초[/color]" % [["D", "F"][i - 4], sp.n, d, int(sp.cd)]
 	var nm := "체력 물약" if i == 6 else "마나 물약"
 	var e := "최대 체력 40% 회복" if i == 6 else "최대 마나 50% 회복"
-	return "[b]%d %s[/b]  [color=#f2c14e]×%d[/color]\n[color=#cfc6b4]%s[/color]\n[color=#9c958a]대장간에서 %dG에 사고, %dG에 팔 수 있어요[/color]" % [i - 5, nm, p.pots[i - 6], e, Game.POT_COST, Game.POT_SELL]
+	return "[b]%d %s[/b]  [color=#f2c14e]×%d[/color]\n[color=#cfc6b4]%s[/color]\n[color=#9c958a]대장간에서 %dG에 사고, %dG에 팔 수 있습니다[/color]" % [i - 5, nm, p.pots[i - 6], e, Game.POT_COST, Game.POT_SELL]
 
 
 ## 하단 칸 아이콘 (docs/icons.md 규칙: 빌드 전용 아이콘이 있으면 그것, 없으면 영웅 기본)
@@ -1287,7 +1286,7 @@ func _build_pause() -> void:
 		gv.add_theme_color_override("font_color", Color(1, 0.6, 0.5))
 		gv.pressed.connect(func():
 			if gv.text == "원정 포기":
-				gv.text = "정말 포기할까요? (한 번 더)"
+				gv.text = "한 번 더 누르면 포기합니다"
 				return
 			gv.text = "원정 포기"
 			world.run_end(false, true))
@@ -1721,7 +1720,7 @@ func show_runes(got: Array, cb: Callable) -> void:
 		_boon_box.add_child(sp)
 	if Meta.last_cshards > 0:
 		var cl := Label.new()
-		cl.text = "핵심 룬 파편 +%d  (보유 %d · %d개면 핵심 룬 하나를 얻어요)" % [Meta.last_cshards, int(Meta.data.get("cshards", 0)), Meta.CSHARD_COST]
+		cl.text = "핵심 룬 파편 +%d  (보유 %d · %d개면 핵심 룬 하나를 얻습니다)" % [Meta.last_cshards, int(Meta.data.get("cshards", 0)), Meta.CSHARD_COST]
 		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cl.add_theme_font_override("font", font)
 		cl.add_theme_color_override("font_color", Color(0.95, 0.7, 1))
@@ -1823,7 +1822,7 @@ func close_augs() -> void:
 	world.aug_later = 20.0
 
 
-const SLOT_TAG := {0: "Q", 1: "W", 2: "E", 3: "R", "atk": "평타", "pas": "패시브"}
+const SLOT_TAG := {0: "Q", 1: "W", 2: "E", 3: "R", "atk": "기본", "pas": "패시브"}
 
 
 func _fill_augs() -> void:
@@ -1838,7 +1837,7 @@ func _fill_augs() -> void:
 	t.add_theme_color_override("font_color", Color(0.55, 0.85, 1))
 	_aug_box.add_child(t)
 	var sub := Label.new()
-	sub.text = "하나를 고르고 확인을 누르세요. 가진 증강을 또 고르면 강화돼요 (스킬 피해 +20%%, 재사용 대기 -8%%).%s" % ("  ·  남은 선택 %d" % Game.aug_pick if Game.aug_pick > 1 else "")
+	sub.text = "하나를 고르고 확인을 누르세요. 이미 가진 증강을 고르면 강화됩니다 (스킬 피해 +20%%, 재사용 대기시간 -8%%).%s" % ("  ·  남은 선택 %d" % Game.aug_pick if Game.aug_pick > 1 else "")
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_font_override("font", font_r)
 	sub.add_theme_color_override("font_color", Color(0.8, 0.82, 0.88))
@@ -2156,7 +2155,7 @@ func show_salt(title: String, desc: String, stones: int, ok: Callable, reroll: C
 	t.add_theme_color_override("font_color", Color(0.56, 0.89, 1))
 	_boon_box.add_child(t)
 	var sub := Label.new()
-	sub.text = "막마다 한 번, 무작위 강화 효과 하나를 얻습니다 (나에게만 적용).\n카드를 누르고 확인을 누르세요. 마음에 들지 않으면 마법의 돌로 다시 뽑을 수 있어요."
+	sub.text = "막마다 한 번, 무작위 강화 효과 하나를 얻습니다 (나에게만 적용).\n카드를 누르고 확인을 누르세요. 마음에 들지 않으면 마법의 돌로 다시 뽑을 수 있습니다."
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_font_override("font", font_r)
 	sub.add_theme_color_override("font_color", Color(0.85, 0.8, 0.75))

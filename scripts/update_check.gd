@@ -136,13 +136,13 @@ func _show(nv: String, cur: String, url: String, note: String) -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 14)
 	pc.add_child(v)
-	v.add_child(_label("새 버전이 나왔어요!", 28, GOLD, font))
+	v.add_child(_label("새 버전이 나왔습니다", 28, GOLD, font))
 	v.add_child(_label("지금 %s  →  새 버전 %s" % [cur, nv], 18, Color.WHITE, font))
 	if note != "":
 		var n := _label(note, 15, Color(0.85, 0.8, 0.72), font_r)
 		n.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		v.add_child(n)
-	v.add_child(_label("새 파일로 바꿔도 저장(휘장·룬·진행)은 그대로 이어져요.", 14, Color(0.7, 0.9, 0.7), font_r))
+	v.add_child(_label("새 파일로 바꿔도 저장(휘장·룬·진행)은 그대로 이어집니다.", 14, Color(0.7, 0.9, 0.7), font_r))
 	var h := HBoxContainer.new()
 	h.alignment = BoxContainer.ALIGNMENT_CENTER
 	h.add_theme_constant_override("separation", 14)

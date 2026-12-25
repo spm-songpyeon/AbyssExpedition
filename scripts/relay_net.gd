@@ -142,7 +142,7 @@ func join(code: String, id: int, nm: String) -> void:
 	var err := _open()
 	if err != OK:
 		_ws = null
-		_ev({"t": "joinfail", "m": "게임 서버에 연결하지 못했어요. 인터넷을 확인해 주세요."})
+		_ev({"t": "joinfail", "m": "게임 서버에 연결하지 못했습니다. 인터넷을 확인해 주세요."})
 		return
 	_joining = true
 	_join_t = _now()
@@ -231,7 +231,7 @@ func _fail(why: String) -> void:
 		_ws.close()
 	_ws = null
 	if was:
-		_ev({"t": "joinfail", "m": "방이 가득 찼어요." if why == "full" else "게임 서버에 연결하지 못했어요 (%s). 인터넷을 확인하고 잠시 뒤에 다시 해 주세요." % why})
+		_ev({"t": "joinfail", "m": "방이 가득 찼습니다." if why == "full" else "게임 서버에 연결하지 못했습니다 (%s). 인터넷을 확인하고 잠시 뒤에 다시 해 주세요." % why})
 
 
 func _process(dt: float) -> void:

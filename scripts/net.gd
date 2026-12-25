@@ -199,7 +199,7 @@ func host(nm: String) -> String:
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_server(PORT, MAXP - 1)
 	if err != OK:
-		return "방을 만들 수 없어요 (포트 %d 가 이미 쓰이는 중일 수 있어요)" % PORT
+		return "방을 만들 수 없습니다 (포트 %d 가 이미 쓰이는 중일 수 있습니다)" % PORT
 	multiplayer.multiplayer_peer = peer
 	online = true
 	is_host = true
@@ -216,7 +216,7 @@ func join(ip: String, port: int, nm: String) -> String:
 	var peer := ENetMultiplayerPeer.new()
 	var err := peer.create_client(ip, port)
 	if err != OK:
-		return "접속할 수 없어요 (IP를 확인해 주세요)"
+		return "접속할 수 없습니다 (IP를 확인해 주세요)"
 	multiplayer.multiplayer_peer = peer
 	online = true
 	is_host = false
@@ -326,9 +326,9 @@ func _watch_away() -> void:
 		away[id] = on
 		var nm := str(roster[id].get("n", "누군가"))
 		if on:
-			_chat_local(("— 방장 %s 님이 잠시 자리를 비웠어요 (8초 안에 안 돌아오면 다른 사람이 방장을 이어받아요)" if id == host_id else "— %s 님이 잠시 자리를 비웠어요") % nm)
+			_chat_local(("— 방장 %s 님이 잠시 자리를 비웠습니다 (8초 안에 돌아오지 않으면 다른 사람이 방장을 이어받습니다)" if id == host_id else "— %s 님이 잠시 자리를 비웠습니다") % nm)
 		else:
-			_chat_local("— %s 님이 돌아왔어요" % nm)
+			_chat_local("— %s 님이 돌아왔습니다" % nm)
 
 
 func leave() -> void:
@@ -388,29 +388,29 @@ func _on_failed() -> void:
 	var nm := my_name
 	leave()
 	if in_w and Time.get_ticks_msec() < _retry_until:   # 아직 인터넷이 안 돌아왔어요 → 1분 동안 3초마다 다시 해 봐요
-		_show_wait("인터넷이 돌아오기를 기다리는 중…\n1분 안에 돌아오면 저절로 다시 들어가요")
+		_show_wait("인터넷이 돌아오기를 기다리는 중…\n1분 안에 돌아오면 저절로 다시 들어갑니다")
 		get_tree().create_timer(3.0).timeout.connect(func():
 			if online or _retry_until == 0 or world() == null:
 				return
 			if rejoin(nm) != "":
-				_to_menu("인터넷 연결이 끊겨서 방에서 나왔어요.")
+				_to_menu("인터넷 연결이 끊겨서 방에서 나왔습니다.")
 			else:
 				_show_wait("방에 다시 들어가는 중…"))
 		return
 	if in_w:   # 원정 중에 끊겨서 다시 들어가려다 못 들어갔어요
-		_to_menu("방에 다시 들어가지 못했어요. 인터넷이 돌아오면 '하던 원정에 다시 들어가기'를 눌러 주세요.")
+		_to_menu("방에 다시 들어가지 못했습니다. 인터넷이 돌아오면 '하던 원정에 다시 들어가기'를 눌러 주세요.")
 	elif fm != "":
 		net_error.emit(fm)
 	elif by_code():
-		net_error.emit("방을 찾지 못했어요. 방 코드가 맞는지, 방장이 아직 방에 있는지 확인해 주세요.")
+		net_error.emit("방을 찾지 못했습니다. 방 코드가 맞는지, 방장이 아직 방에 있는지 확인해 주세요.")
 	else:
-		net_error.emit("접속에 실패했어요. IP·포트와 방장의 방화벽을 확인해 주세요.")
+		net_error.emit("접속에 실패했습니다. IP·포트와 방장의 방화벽을 확인해 주세요.")
 
 
 func _on_server_gone() -> void:
 	var fm := _fail_msg()
 	leave()
-	last_error = fm if fm != "" else "방장과 연결이 끊겼어요."
+	last_error = fm if fm != "" else "방장과 연결이 끊겼습니다."
 	net_error.emit(last_error)
 	var tr := get_tree()
 	tr.paused = false
@@ -454,13 +454,13 @@ func _hello(nm: String, e: int, pw: String, u: String) -> void:
 	if running and _let_back(id, nm, u):
 		return
 	if room_pw != "" and pw != room_pw:
-		_kick.rpc_id(id, "비밀번호가 틀렸어요.")
+		_kick.rpc_id(id, "비밀번호가 틀렸습니다.")
 		return
 	if _started():
-		_kick.rpc_id(id, "이미 원정이 시작된 방이에요.")
+		_kick.rpc_id(id, "이미 원정이 시작된 방입니다.")
 		return
 	if roster.size() >= MAXP:
-		_kick.rpc_id(id, "방이 꽉 찼어요 (최대 %d명)." % MAXP)
+		_kick.rpc_id(id, "방이 꽉 찼습니다 (최대 %d명)." % MAXP)
 		return
 	roster[id] = {"n": nm, "h": "glad", "b": "", "r": false, "e": e, "u": u}
 	_chat_all("— %s님이 방에 들어왔습니다" % nm)
@@ -475,7 +475,7 @@ func _kick(why: String) -> void:
 	leave()
 	if was_back:   # 그 방이 이미 다른 원정을 하고 있어요 → 다시 들어갈 곳이 없어요
 		rj_clear()
-		why = "하던 원정이 이미 끝났어요."
+		why = "하던 원정이 이미 끝났습니다."
 	if in_w:
 		_to_menu(why)
 	else:
@@ -550,7 +550,7 @@ func _fit_ep() -> void:
 	var m := open_ep()
 	if int(opts.get("ep", 0)) > m:
 		opts["ep"] = m
-		_chat_all("— 아직 열지 않은 사람이 있어서 %s로 바꿨어요" % DB.episodes[m].n)
+		_chat_all("— 아직 열지 않은 사람이 있어서 %s로 바꿨습니다" % DB.episodes[m].n)
 
 
 func set_opts(ep: int, diff: int) -> void:
@@ -1081,7 +1081,7 @@ func _conn_evs(p: RoomPeer, now: int) -> void:
 					get_tree().paused = false
 					world().player.buff["inv"] = 3.0   # 끊긴 사이 몰려온 몬스터에게 바로 쓰러지지 않게
 					_need_sync = not is_host
-				_chat_local("— 다시 연결됐어요")
+				_chat_local("— 다시 연결됐습니다")
 			"lost":
 				_lost()
 				return
@@ -1089,17 +1089,17 @@ func _conn_evs(p: RoomPeer, now: int) -> void:
 				var id := int(e[1])
 				if roster.has(id) and not _away_at.has(id):
 					_away_at[id] = now
-					_chat_local("— %s님의 연결이 끊겼어요. 다시 들어오기를 기다려요" % str(roster[id].get("n", "누군가")))
+					_chat_local("— %s님의 연결이 끊겼습니다. 다시 들어오기를 기다립니다" % str(roster[id].get("n", "누군가")))
 					if world():
 						world().net_peer_away(id)   # 끊긴 사람은 몬스터가 못 때려요
 	for id in _away_at.keys():
 		if int(p.last_from.get(id, 0)) > int(_away_at[id]):
 			_away_at.erase(id)
-			_chat_local("— %s님이 다시 연결됐어요" % str(roster.get(id, {}).get("n", "누군가")))
+			_chat_local("— %s님이 다시 연결됐습니다" % str(roster.get(id, {}).get("n", "누군가")))
 	if _down_at > 0:
 		if world():
 			get_tree().paused = true
-		_show_wait("연결이 끊겼어요. 다시 연결하는 중… (%d초)" % maxi(0, 25 - (now - _down_at) / 1000))
+		_show_wait("연결이 끊겼습니다. 다시 연결하는 중… (%d초)" % maxi(0, 25 - (now - _down_at) / 1000))
 	if _hello_at > 0 and now - _hello_at > 15000:   # 인사했는데 방장이 답이 없어요
 		_hello_at = 0
 		_on_failed()
@@ -1148,7 +1148,7 @@ func _watch_host(p: RoomPeer, now: int) -> void:
 		if running and now > _grace_until and p.last_from.has(host_id):
 			quiet = maxi(quiet, now - int(p.last_from[host_id]))
 	if running and world() and quiet >= HOST_WAIT - DROP_WAIT + 400:   # 남은 사람은 튕긴 게 아니에요: 곧 이어진다고 크게 알려요
-		_note("%s님(방장)의 연결이 끊겼어요\n원정은 그대로예요 · %d초 뒤 다른 사람이 이어받아요" % [str(roster.get(host_id, {}).get("n", "방장")), maxi(1, ceili((HOST_WAIT - quiet) / 1000.0))])
+		_note("%s님(방장)의 연결이 끊겼습니다\n원정은 그대로입니다 · %d초 뒤 다른 사람이 이어받습니다" % [str(roster.get(host_id, {}).get("n", "방장")), maxi(1, ceili((HOST_WAIT - quiet) / 1000.0))])
 	else:
 		_note("")
 	if quiet < HOST_WAIT:
@@ -1179,8 +1179,8 @@ func _become_host() -> void:
 	var w := world()
 	if w:
 		w.net_host_now()
-	_chat_all("— 이제 %s님이 방장이에요" % my_name)
-	_host_banner("내가 방장이에요")
+	_chat_all("— 이제 %s님이 방장입니다" % my_name)
+	_host_banner("내가 방장입니다")
 	_push_roster()
 
 
@@ -1215,7 +1215,7 @@ func _newhost(t: int, r: Dictionary, o: Dictionary, g: Dictionary) -> void:
 		w.net_again()
 	_need_sync = running
 	_sync_at = Time.get_ticks_msec() + 1000
-	_host_banner("이제 %s님이 방장이에요" % str(r.get(id, {}).get("n", "다른 사람")))
+	_host_banner("이제 %s님이 방장입니다" % str(r.get(id, {}).get("n", "다른 사람")))
 	if not running and r.has(me) and not _last_pick.is_empty():
 		_pick.rpc_id(id, _last_pick[0], _last_pick[1], false if was else _last_pick[2], my_ep(), my_core(), Meta.slot)
 	roster_changed.emit()
@@ -1329,7 +1329,7 @@ func rejoin(nm: String) -> String:
 	leave()
 	_rj = can_rejoin()
 	if _rj.is_empty():
-		return "다시 들어갈 원정이 없어요"
+		return "다시 들어갈 원정이 없습니다"
 	join_pw = str(_rj.get("pw", ""))
 	return join_room(str(_rj.code), nm, true)
 
@@ -1340,7 +1340,7 @@ func _lost() -> void:
 	var w := world()
 	if w == null or not running:
 		_on_server_gone()
-		last_error = "인터넷 연결이 끊겨서 방에서 나왔어요."
+		last_error = "인터넷 연결이 끊겨서 방에서 나왔습니다."
 		net_error.emit(last_error)
 		return
 	_retry_until = Time.get_ticks_msec() + 60000
@@ -1349,7 +1349,7 @@ func _lost() -> void:
 	get_tree().paused = true
 	var nm := my_name
 	if rejoin(nm) != "":
-		_to_menu("인터넷 연결이 끊겨서 방에서 나왔어요.")
+		_to_menu("인터넷 연결이 끊겨서 방에서 나왔습니다.")
 		return
 	_show_wait("방에 다시 들어가는 중…")
 
@@ -1383,7 +1383,7 @@ func _let_back(id: int, nm: String, u: String) -> bool:
 	r.n = nm
 	roster[id] = r
 	_push_roster()
-	_chat_all("— %s님이 다시 들어왔어요" % nm)
+	_chat_all("— %s님이 다시 들어왔습니다" % nm)
 	var w := world()
 	var here: bool = w != null and not w._leaving
 	_welcome.rpc_id(id, Game.run_seed, opts, w.act_i if here else Game.act, w.in_town if here else Game.in_town)
@@ -1486,7 +1486,7 @@ func _host_banner(t: String) -> void:
 	_note("")
 	var w := world()
 	if running and w and w.hud:
-		w.hud.banner(t, "원정은 그대로 이어져요")
+		w.hud.banner(t, "원정은 그대로 이어집니다")
 
 
 func _show_wait(t: String) -> void:

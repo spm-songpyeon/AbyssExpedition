@@ -155,7 +155,7 @@ func _build() -> void:
 
 	_head("스킬 강화 제단")
 	_row([["제단 창 열기 (무작위)", _salt_open], ["전부 빼기", _salt_clear]])
-	_salt = _option(["Q 스킬 피해 +%", "W 스킬 피해 +%", "E 스킬 피해 +%", "R 스킬 피해 +%", "기본 공격 피해 +%", "회복량·보호막 +%", "이동기 재사용 대기 -%", "버프 지속시간 +초", "패시브 효과 +%"])
+	_salt = _option(["Q 스킬 피해 +%", "W 스킬 피해 +%", "E 스킬 피해 +%", "R 스킬 피해 +%", "기본 공격 피해 +%", "회복량·보호막 +%", "이동기 재사용 대기시간 -%", "버프 지속시간 +초", "패시브 효과 +%"])
 	_box.add_child(_salt)
 	var sr := HBoxContainer.new()
 	sr.add_child(_lbl("수치 (실제 제단: 3~15%, 버프 0.3~1.5초)", 12, Color(0.85, 0.85, 0.8)))
@@ -251,7 +251,7 @@ func _build() -> void:
 	_row([["아이템·강화 전부 빼기", _items_clear]])
 
 	_head("전투")
-	_row([["무적", _tog.bind("god")], ["재사용 대기 없음", _tog.bind("nocd")], ["마나 무한", _tog.bind("infmp")]], null, true)
+	_row([["무적", _tog.bind("god")], ["재사용 대기시간 없음", _tog.bind("nocd")], ["마나 무한", _tog.bind("infmp")]], null, true)
 	_row([["체력·마나 가득", _heal], ["주변 적 모두 처치", _kill_all]])
 	_row([["짚인형 놓기 (마우스)", _dummy], ["짚인형 치우기", _dummy_clear]])
 	var mn := []
@@ -450,7 +450,7 @@ func _go_act(a: int) -> void:
 
 func _field_only() -> bool:
 	if world.in_town or world.field == null:
-		_say("필드(막)에서만 돼요. 위의 '1막' 같은 버튼으로 먼저 들어가세요.", Color(1, 0.6, 0.45))
+		_say("필드(막)에서만 됩니다. 위의 '1막' 같은 버튼으로 먼저 들어가세요.", Color(1, 0.6, 0.45))
 		return false
 	return true
 
@@ -469,7 +469,7 @@ func _to_mid() -> void:
 	if not _field_only():
 		return
 	if world.mid_room.is_empty() or world.mid_ref == null or not is_instance_valid(world.mid_ref) or world.mid_ref.dead:
-		_say("이 막에는 살아 있는 중간보스가 없어요.", Color(1, 0.6, 0.45))
+		_say("이 막에는 살아 있는 중간보스가 없습니다.", Color(1, 0.6, 0.45))
 		return
 	var m: Dictionary = world.mid_room
 	var c: Vector2 = world.dungeon.fpos(Vector2(m.cx, m.cy))
@@ -481,7 +481,7 @@ func _to_boss() -> void:
 	if not _field_only():
 		return
 	if world.field.br.is_empty() or world.boss_ref == null or not is_instance_valid(world.boss_ref) or world.boss_ref.dead:
-		_say("이 막에는 살아 있는 보스가 없어요.", Color(1, 0.6, 0.45))
+		_say("이 막에는 살아 있는 보스가 없습니다.", Color(1, 0.6, 0.45))
 		return
 	# 관문을 조용히 열어요 (카메라 연출 없이)
 	var g: Dictionary = world.gate
@@ -501,14 +501,14 @@ func _to_boss() -> void:
 
 func _to_smith() -> void:
 	if world.town_npc == Vector2.INF:
-		_say("이 맵에는 상인이 없어요.", Color(1, 0.6, 0.45))
+		_say("이 맵에는 상인이 없습니다.", Color(1, 0.6, 0.45))
 		return
 	_tp(world.town_npc + Vector2(0, 70))
 
 
 func _to_camp() -> void:
 	if world.camp_fire == Vector2.INF:
-		_say("이 맵에는 모닥불이 없어요.", Color(1, 0.6, 0.45))
+		_say("이 맵에는 모닥불이 없습니다.", Color(1, 0.6, 0.45))
 		return
 	_tp(world.camp_fire + Vector2(0, 80))
 
@@ -525,7 +525,7 @@ func _to_mouse() -> void:
 ## 용병 소지금 (고용한 용병 모두에게 각각)
 func _mgold(n: int) -> void:
 	if Game.mercs.is_empty():
-		_say("고용한 용병이 없어요")
+		_say("고용한 용병이 없습니다")
 		return
 	var t: Array = []
 	for d in Game.mercs:
@@ -548,7 +548,7 @@ func _refresh_shop() -> void:
 func _lv_up() -> void:
 	var p := _p()
 	if p.lv >= DB.lvmax:
-		_say("이미 최대 레벨이에요.")
+		_say("이미 최대 레벨입니다.")
 		return
 	p.xp = p.xp_need()
 	p.gain_xp(0.001)
@@ -596,10 +596,10 @@ func _aug_add() -> void:
 	var id: String = _aug_ids[_aug.selected]
 	var x := Game.aug_def(id)
 	if Game.al(id) == 0 and Game.aug_blocked(x):
-		_say("%s 은(는) 가진 증강과 같이 가질 수 없어요 (서로 반대 효과)" % x.n, Color(1, 0.6, 0.45))
+		_say("%s 은(는) 가진 증강과 같이 가질 수 없습니다 (서로 반대 효과)" % x.n, Color(1, 0.6, 0.45))
 		return
 	if Game.al(id) >= Game.aug_max(x):
-		_say("%s 은(는) 이미 최대 레벨이에요." % x.n)
+		_say("%s 은(는) 이미 최대 레벨입니다." % x.n)
 		return
 	Game.augs[id] = Game.al(id) + 1
 	_p().calc()
@@ -611,7 +611,7 @@ func _aug_clear() -> void:
 	Game.aug_pick = 0
 	Game.aug_hold = []
 	_p().calc()
-	_say("증강을 모두 뺐어요")
+	_say("증강을 모두 뺐습니다")
 
 
 func _boon_add() -> void:
@@ -656,7 +656,7 @@ func _salt_add() -> void:
 func _salt_clear() -> void:
 	Game.salt = Game.salt_blank()
 	_p().calc()
-	_say("스킬 강화 제단 효과를 모두 뺐어요")
+	_say("스킬 강화 제단 효과를 모두 뺐습니다")
 
 
 ## 가진 제단 효과 (바뀔 때만 다시 써요)
@@ -694,7 +694,7 @@ func _rune_show() -> void:
 	var on := (str(Meta.data.get("core", "")) == id) if Meta.is_core(id) else Meta.equipped().has(id)
 	_rune_desc.text = "[b]%s[/b]  ·  %s\nLv %d: %s" % [r.n, ("낀 상태 Lv %d" % Meta.rune_lv(id)) if on else "안 낌", int(_rune_lv.value), Meta.rune_txt(id, int(_rune_lv.value))]
 	if Meta.is_core(id):
-		_rune_desc.text += "\n[color=#bfa8ff]핵심 룬은 하나만 낄 수 있어요 (끼면 다른 핵심 룬은 빠져요)[/color]"
+		_rune_desc.text += "\n[color=#bfa8ff]핵심 룬은 하나만 낄 수 있습니다 (끼면 다른 핵심 룬은 빠집니다)[/color]"
 
 
 ## 룬 끼기: 일반 룬은 칸이 모자라면 칸을 늘려서 다 끼워요 (테스트용)
@@ -736,7 +736,7 @@ func _rune_clear() -> void:
 	Meta.data["core"] = ""
 	Meta.data["slots"] = 0
 	_p().calc()
-	_say("룬을 모두 뺐어요")
+	_say("룬을 모두 뺐습니다")
 	_rune_show()
 
 
@@ -745,7 +745,7 @@ func _upg_show() -> void:
 	var lv := Meta.up_r(str(u.id))
 	_upg_desc.text = "[b]%s[/b]  ·  %d / %d 단계\n%s (단계마다)" % [u.n, lv, u.c.size(), u.d]
 	if str(u.id) in UPG_START:
-		_upg_desc.text += "\n[color=#ffb070]원정을 시작할 때 들어가는 강화예요 → 바꾼 뒤 '처음 상태로' 를 눌러야 적용돼요[/color]"
+		_upg_desc.text += "\n[color=#ffb070]원정을 시작할 때 들어가는 강화입니다 → 바꾼 뒤 '처음 상태로' 를 눌러야 적용됩니다[/color]"
 
 
 func _upg_step(n: int) -> void:
@@ -769,7 +769,7 @@ func _upg_all(full: bool) -> void:
 			up[u.id] = u.c.size()
 	Meta.data["up"] = up
 	_p().calc()
-	_say("휘장 강화를 모두 %s 했어요 (시작 골드·물약 등은 '처음 상태로' 후 적용)" % ("최대로" if full else "0으로"), Color(1, 0.85, 0.45))
+	_say("휘장 강화를 모두 %s 했습니다 (시작 골드·물약 등은 '처음 상태로' 후 적용)" % ("최대로" if full else "0으로"), Color(1, 0.85, 0.45))
 	_upg_show()
 
 
@@ -802,7 +802,7 @@ func _spl_set() -> void:
 	var d := str(ks[_spl_d.selected])
 	var f := str(ks[_spl_f.selected])
 	if d == f:
-		_say("D 와 F 에 같은 스펠은 넣을 수 없어요", Color(1, 0.6, 0.45))
+		_say("D 와 F 에 같은 스펠은 넣을 수 없습니다", Color(1, 0.6, 0.45))
 		return
 	Meta.data["spl"] = [d, f]
 	var p := _p()
@@ -854,7 +854,7 @@ func _tab_go(nm: String) -> void:
 func _boon_clear() -> void:
 	Game.boons = []
 	_p().calc()
-	_say("축복을 모두 뺐어요")
+	_say("축복을 모두 뺐습니다")
 
 
 func _items_clear() -> void:
@@ -865,7 +865,7 @@ func _items_clear() -> void:
 	Game.sk_up = [0, 0, 0, 0]
 	_p().calc()
 	_refresh_shop()
-	_say("아이템·보조 강화·스킬 연마를 모두 뺐어요")
+	_say("아이템·보조 강화·스킬 연마를 모두 뺐습니다")
 
 
 # ------------------------------------------------------------------ 전투
@@ -876,7 +876,7 @@ func _tog(first: bool, k: String) -> bool:
 			"god": Practice.god = not Practice.god
 			"nocd": Practice.nocd = not Practice.nocd
 			"infmp": Practice.infmp = not Practice.infmp
-		_say("%s %s" % [{"god": "무적", "nocd": "재사용 대기 없음", "infmp": "마나 무한"}[k], "켬" if _val(k) else "끔"])
+		_say("%s %s" % [{"god": "무적", "nocd": "재사용 대기시간 없음", "infmp": "마나 무한"}[k], "켬" if _val(k) else "끔"])
 	return _val(k)
 
 
@@ -893,7 +893,7 @@ func _heal() -> void:
 	p.mp = p.stats.mp
 	for i in p.cd.size():
 		p.cd[i] = 0.0
-	_say("체력·마나 가득, 재사용 대기 초기화")
+	_say("체력·마나 가득, 재사용 대기시간 초기화")
 
 
 func _kill_all() -> void:

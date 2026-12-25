@@ -15,8 +15,8 @@ const GOLD := Color(0.95, 0.76, 0.31)
 const KEYS := ["Q", "W", "E", "R"]
 const STAT_ROWS := [
 	["hp", "최대 체력", "%d"], ["mp", "최대 마나", "%d"], ["ad", "공격력", "%.1f"], ["ap", "주문력", "%.1f"],
-	["ar", "방어력", "%.1f"], ["as", "공격 속도", "%.2f/초"], ["cr", "치명타 확률 (평타)", "%%"], ["cdm", "치명타 피해 (평타)", "%%"],
-	["ha", "스킬 가속", "%%"], ["cs", "시전속도 증가", "%%"], ["ls", "생명력 흡수", "%%"], ["spd", "이동 속도", "%d"], ["rng", "사거리", "%d"],
+	["ar", "방어력", "%.1f"], ["as", "공격 속도", "%.2f/초"], ["cr", "치명타 확률", "%%"], ["cdm", "치명타 피해", "%%"],
+	["ha", "재사용 대기시간 감소", "%%"], ["cs", "시전속도 증가", "%%"], ["ls", "생명력 흡수", "%%"], ["spd", "이동 속도", "%d"], ["rng", "사거리", "%d"],
 	["rg", "체력 재생", "%.2f/초"], ["mr", "마나 재생", "%.2f/초"], ["bd", "엘리트·보스 피해", "%%"], ["th", "가시", "%%"],
 ]
 
@@ -166,7 +166,7 @@ func _fill_bag(p: Player) -> void:
 		h.add_child(r)
 		g.add_child(h)
 	if Game.inv.is_empty():
-		v.add_child(_rt("[color=#9c958a]아직 아이템이 없어요[/color]", 13))
+		v.add_child(_rt("[color=#9c958a]아직 아이템이 없습니다[/color]", 13))
 	if Game.boots != "":
 		for bt in DB.boots:
 			if str(bt.id) == Game.boots:
@@ -183,7 +183,7 @@ func _fill_bag(p: Player) -> void:
 		var where: String = KEYS[sl] if sl is int and sl >= 0 and sl < 4 else "패시브"
 		var lv := Game.al(id)
 		al += "[color=#8cd9ff]◆ %s%s[/color] [color=#9c958a](%s)[/color]  [color=#cfc6b4]%s[/color]\n" % [x.n, (" Lv %d" % lv) if Game.aug_max(x) > 1 else "", where, Game.aug_text(x, lv)]
-	v.add_child(_rt(al.strip_edges() if al != "" else "[color=#9c958a]아직 증강이 없어요[/color]", 13))
+	v.add_child(_rt(al.strip_edges() if al != "" else "[color=#9c958a]아직 증강이 없습니다[/color]", 13))
 	v.add_child(HSeparator.new())
 	# 축복 (같은 축복은 ×n)
 	v.add_child(_rt("[b][color=#d8b4ff]축복[/color][/b]  [color=#9c958a]%d개[/color]" % Game.boons.size(), 16))
@@ -203,7 +203,7 @@ func _fill_bag(p: Player) -> void:
 		if bd.is_empty():
 			continue
 		bl += "[color=#d8b4ff]◆ %s[/color]%s  [color=#cfc6b4]%s[/color]\n" % [bd.n, (" ×%d" % seen[id]) if int(seen[id]) > 1 else "", bd.d]
-	v.add_child(_rt(bl.strip_edges() if bl != "" else "[color=#9c958a]아직 축복이 없어요[/color]", 13))
+	v.add_child(_rt(bl.strip_edges() if bl != "" else "[color=#9c958a]아직 축복이 없습니다[/color]", 13))
 
 
 const PasInfo := preload("res://scripts/passive_info.gd")
@@ -237,7 +237,7 @@ func _passive_box(p: Player) -> Control:
 func passive_text(p: Player, with_aug := true) -> String:
 	var pas: Dictionary = p.bdef.get("pas", {})
 	var now: String = PasInfo.state(p).now
-	return "[b][color=#f2c14e]%s[/color][/b]  [color=#9c958a]패시브 · 누르지 않아도 저절로 적용돼요[/color]\n[color=#cfc6b4]%s[/color]" % [pas.get("n", "-"), pas.get("d", "")] + ("\n[color=#9fd27a]지금: %s[/color]" % now if now != "" else "") + (_aug_lines("pas") if with_aug else "")
+	return "[b][color=#f2c14e]%s[/color][/b]  [color=#9c958a]패시브 · 항상 적용됩니다[/color]\n[color=#cfc6b4]%s[/color]" % [pas.get("n", "-"), pas.get("d", "")] + ("\n[color=#9fd27a]지금: %s[/color]" % now if now != "" else "") + (_aug_lines("pas") if with_aug else "")
 
 
 func _fill_char(p: Player) -> void:
@@ -291,7 +291,7 @@ func _fill_skill(p: Player) -> void:
 		left.add_child(h)
 	var other := _aug_lines("atk") + _aug_lines("pas")
 	if other != "" or Game.aug_pick > 0:
-		left.add_child(_rt("[b]평타·패시브 증강[/b]" + (other if other != "" else "
+		left.add_child(_rt("[b]기본 공격·패시브 증강[/b]" + (other if other != "" else "
 [color=#7d776c]없음[/color]") + ("
 [color=#8cd9ff]고를 수 있는 증강 %d개 — G[/color]" % Game.aug_pick if Game.aug_pick > 0 else ""), 13))
 	var side := VBoxContainer.new()

@@ -30,8 +30,8 @@ static func state(p: Player) -> Dictionary:
 			o.n = p.gale_n if p.buff.has("gale") else 0
 			o.hot = o.n >= o.max
 			o.left = float(p.buff.get("gale", 0.0)) / 3.0 if o.n > 0 else -1.0
-			o.s = "공속 +%d%%" % (20 + 10 * o.n)
-			o.now = "공격 속도 +20%%, 공격력 −10%% (항상) · 돌진 %d/%d번 쌓임 → 공격 속도 +%d%% 더" % [o.n, o.max, 10 * o.n]
+			o.s = "공격 속도 +%d%%" % (20 + 10 * o.n)
+			o.now = "공격 속도 +20%%, 공격력 -10%% (항상) · 돌진 %d/%d중첩 → 공격 속도 +%d%% 더" % [o.n, o.max, 10 * o.n]
 			if Game.al("du_swift") > 0:
 				o.now += " · 쌓인 동안 이동 속도 +%d%%" % int(Game.av("du_swift"))
 		"mark":
@@ -51,7 +51,7 @@ static func state(p: Player) -> Dictionary:
 			o.on = m > 0
 			o.s = "거리 +%d%%" % m
 			var near := 50 if Game.al("sn_p2") > 0 else 0
-			o.now = ("대상까지 거리 %d → 피해 +%d%%" % [int(p.position.distance_to(t.position)), m]) if ok else ("폭격 중 → 피해 +%d%%" % m if m > 0 else "대상이 없어요")
+			o.now = ("대상까지 거리 %d → 피해 +%d%%" % [int(p.position.distance_to(t.position)), m]) if ok else ("폭격 중 → 피해 +%d%%" % m if m > 0 else "대상이 없습니다")
 			o.now += " (%d부터 세지고 %d 넘으면 최대) · 치명타 피해 +%s%% (항상)" % [400 - near, 500 - near, _n(30 * k)]
 		"overcharge":
 			o.max = sk.charge_need()
@@ -75,7 +75,7 @@ static func state(p: Player) -> Dictionary:
 			o.hot = o.n >= o.max
 			o.on = o.n > 0
 			o.s = "준비!" if o.hot else "%d / %d" % [o.n, o.max]
-			o.now = "%s · 유성 %d개 (1개 피해 %s)" % ["다음 스킬에 유성이 함께 떨어져요!" if o.hot else "신앙 %d/%d" % [o.n, o.max], int(Game.av("pj_met")) if Game.al("pj_met") > 0 else 3, _n(3 + 0.9 * ap)]
+			o.now = "%s · 유성 %d개 (1개 피해 %s)" % ["다음 스킬에 유성이 함께 떨어집니다!" if o.hot else "신앙 %d/%d" % [o.n, o.max], int(Game.av("pj_met")) if Game.al("pj_met") > 0 else 3, _n(3 + 0.9 * ap)]
 		"lore":
 			var c := 0.75 if Game.al("nm_conv") > 0 else 0.5
 			o.s = "주문 +%s" % _n(float(st.ad) * c)
@@ -97,7 +97,7 @@ static func state(p: Player) -> Dictionary:
 			var m := p.blood_mul()
 			o.on = bk > 0.01
 			o.hot = bk >= 1.0
-			o.s = "공속 +%d%%" % int(40 * bk * m)
+			o.s = "공격 속도 +%d%%" % int(40 * bk * m)
 			o.now = "체력 %d%% → 공격 속도 +%d%%, 생명력 흡수 +%d%% · 적중하면 체력 %s 회복" % [int(100 * p.hp / float(st.hp)), int(40 * bk * m), int(10 * bk * m), _n(p.vamp_amt())]
 		"axes":
 			var need := 3 if Game.al("ba_wrist") > 0 else 4
@@ -107,8 +107,8 @@ static func state(p: Player) -> Dictionary:
 				o.now += " · 도끼를 주워 공격 속도 +20%"
 		"cannon":
 			var b := int(Game.av("gc_heavy")) if Game.al("gc_heavy") > 0 else 130
-			o.s = "평타 +%d%%" % b
-			o.now = "항상 적용: 기본 공격 피해 +%d%%, 공격 속도 −45%% · 맞은 자리 반경 %d에 피해의 35%%" % [b, 95 if Game.al("gc_boom") > 0 else 70]
+			o.s = "피해 +%d%%" % b
+			o.now = "항상 적용: 기본 공격 피해 +%d%%, 공격 속도 -45%% · 맞은 자리 반경 %d에 피해의 35%%" % [b, 95 if Game.al("gc_boom") > 0 else 70]
 		"twin":
 			var h := int(Game.av("gt_hit")) if Game.al("gt_hit") > 0 else 60
 			o.s = "2발 %d%%" % h
@@ -144,7 +144,7 @@ static func state(p: Player) -> Dictionary:
 			o.on = sk._el != ""
 			o.hot = sk._el2 == "fire" and sk._el == "frost"
 			o.s = "번개 +%d%%" % (tune + 15) if o.hot else ("직전 %s" % EL.get(sk._el, "") if o.on else "원소 대기")
-			o.now = "화염 → 서리까지 이었어요: 다음에 번개를 쓰면 피해 +%d%%!" % (tune + 15) if o.hot else (("직전 원소 %s → 다른 원소를 쓰면 피해 +%d%%" % [EL.get(sk._el, ""), tune]) if o.on else "아직 쓴 원소가 없어요. 스킬을 쓰면 시작돼요") + " (화염 → 서리 → 번개로 이으면 번개 +%d%%)" % (tune + 15)
+			o.now = "화염 → 서리까지 이었습니다: 다음에 번개를 쓰면 피해 +%d%%!" % (tune + 15) if o.hot else (("직전 원소 %s → 다른 원소를 쓰면 피해 +%d%%" % [EL.get(sk._el, ""), tune]) if o.on else "아직 쓴 원소가 없습니다. 스킬을 쓰면 시작됩니다") + " (화염 → 서리 → 번개로 이으면 번개 +%d%%)" % (tune + 15)
 		"resonate":
 			var cr := int(round(minf(1.0, float(st.cr)) * 100))
 			o.on = cr > 0

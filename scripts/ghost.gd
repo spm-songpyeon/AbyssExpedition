@@ -164,6 +164,11 @@ func add_shield(v: float) -> void:
 	FX.text_at(world.fx_layer, position + Vector2(0, -62), "보호막 %d" % int(v), Color(0.7, 0.85, 1), 13)
 
 
+## 버프 (구원 무적 · 활력의 선율 · 신화 성배·세계수의 자애) → 그 사람 컴퓨터에서 켜져요. 받는 쪽: world.net_help
+func give_buff(k: String, t: float, amt := 0.0) -> void:
+	Net.help(peer, "b:%s:%.3f" % [k, amt], t)
+
+
 func _draw() -> void:
 	draw_set_transform(Vector2.ZERO, 0, Vector2(1, 0.5))
 	draw_circle(Vector2(0, 2), 16, Color(0, 0, 0, 0.3))

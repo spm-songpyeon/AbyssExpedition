@@ -13,10 +13,10 @@ var sliders := {}
 var scr_btns := {}
 const LITE_ROWS := [[-1, "자동"], [0, "모두 보기"], [1, "남의 것 줄이기"], [2, "모두 줄이기"]]
 const LITE_TIPS := [
-	"자동: 웹판으로 여럿이 할 때만 다른 사람 스킬 효과를 줄여요. 혼자 할 땐 모두 보여요.",
-	"모두 보기: 모든 스킬 효과를 보여요.",
-	"남의 것 줄이기: 내 스킬 효과는 보이고, 다른 사람 스킬 효과 그림은 그리지 않아요.",
-	"모두 줄이기: 스킬 효과 그림을 그리지 않아요 (가장 가벼워요). 몬스터·보스 경고 표시는 그대로예요.",
+	"자동: 웹판으로 여럿이 할 때만 다른 사람 스킬 효과를 줄입니다. 혼자 할 때는 모두 보여 줍니다.",
+	"모두 보기: 모든 스킬 효과를 보여 줍니다.",
+	"남의 것 줄이기: 내 스킬 효과는 보이고, 다른 사람 스킬 효과 그림은 그리지 않습니다.",
+	"모두 줄이기: 스킬 효과 그림을 그리지 않습니다 (가장 가볍습니다). 몬스터·보스 경고 표시는 그대로입니다.",
 ]
 var _lite_tip: Label
 const SCREEN_ROWS := [["window", "창모드"], ["borderless", "전체창모드"], ["full", "전체화면"]]
@@ -71,7 +71,7 @@ func _ready() -> void:
 		kt.add_theme_font_size_override("font_size", 13)
 		kt.add_theme_color_override("font_color", Color(0.7, 0.66, 0.6))
 		v.add_child(kt)
-	v.add_child(_head("그래픽 · 스킬 효과 (렉이 심하면 줄여 보세요)"))
+	v.add_child(_head("그래픽 · 스킬 효과 (화면이 끊기면 줄여 보세요)"))
 	v.add_child(_lite_row())
 	_lite_tip = Label.new()
 	_lite_tip.add_theme_font_override("font", font_r)

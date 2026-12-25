@@ -142,7 +142,7 @@ func on_basic(e: Node) -> void:
 				n.a2 = _N("a2") + 1
 				if _N("a2") % 4 == 0:
 					t.a2 = 3.0
-					_say("요정왕: 확정 치명타")
+					_say("요정왕: 반드시 치명타")
 			"m_a4":
 				n.a4 = mini(10, _N("a4") + 1)
 				t.a4 = 3.0
@@ -186,7 +186,7 @@ func before_cast(_i: int) -> void:
 					t.a1 = 1.2
 					n.a1k = _N("a1")
 					n.a1h = 0
-					_say("학살 %d스택" % _N("a1"), Color(1, 0.4, 0.35))
+					_say("학살 %d중첩" % _N("a1"), Color(1, 0.4, 0.35))
 				n.a1 = 0
 
 
@@ -214,7 +214,7 @@ func on_cast(i: int, cost: float, aim: Vector2) -> void:
 				if _T("p2cd") <= 0 and randf() < (0.15 if i == 3 else 0.3):
 					t.p2cd = 5.0
 					p.cd[i] = 0.0
-					_say("재사용 대기 초기화!", Color(0.6, 0.85, 1))
+					_say("재사용 대기시간 초기화!", Color(0.6, 0.85, 1))
 			"m_p4":
 				if _T("p4sl") <= 0:
 					t.p4sl = 2.0
@@ -233,6 +233,12 @@ func on_cast(i: int, cost: float, aim: Vector2) -> void:
 				if _N("p9") % 3 == 0:
 					t.p9 = 2.0
 					_say("생명수: 피해 +30%", Color(0.5, 1, 0.7))
+					var al: Node2D = p.skills.nearest_ally()   # 가장 가까운 아군(용병·멀티의 다른 사람)도 함께
+					if al:
+						p.skills.buff_ally(al, "m_p9", 2.0)
+						FX.ring(p.world.fx_layer, al.position, 40, Color(0.5, 1, 0.7), 0.4)
+						if al is Merc:
+							FX.text_at(p.world.fx_layer, al.position + Vector2(0, -72), "피해 +30%", Color(0.5, 1, 0.7), 12)
 			"m_p11":
 				n.p11a = mini(5, _N("p11a") + 1)
 				t.p11a = 3.0
@@ -337,6 +343,11 @@ func out_mul() -> float:
 	return m
 
 
+## 내 생명수의 성배가 켜져 있는지 (아군 것과 겹치지 않게)
+func chalice() -> bool:
+	return _T("p9") > 0.0 and Game.has_myth("m_p9")
+
+
 # ---------------------------------------------------------------- 받는 쪽
 ## 맞았을 때 (player.gd take_hit, 체력을 깎은 다음). 쓰러질 피해면 true 를 돌려주면 살아남아요
 func on_hurt(d: float) -> bool:
@@ -382,8 +393,8 @@ func on_shielded() -> void:
 
 ## 아군(나 말고)을 회복·보호막 했을 때 (skills.gd heal_ally · shield_ally)
 func on_support(a: Node) -> void:
-	if Game.has_myth("m_p8") and a != p and a.get("buff") is Dictionary:
-		a.buff["m_p8"] = 3.0
+	if Game.has_myth("m_p8") and a != p:
+		p.skills.buff_ally(a, "m_p8", 3.0)
 
 
 # ---------------------------------------------------------------- 버프 칸 표시 (hud.gd _buff_bar)
@@ -399,22 +410,22 @@ func show_list() -> Array:
 		match _id:
 			"m_a1":
 				if _T("a1") > 0:
-					add.call("학살", "이번 스킬 피해 증가 (%d스택)" % _N("a1k"), "a1", _N("a1k"))
+					add.call("학살", "이번 스킬 피해 증가 (%d중첩)" % _N("a1k"), "a1", _N("a1k"))
 				elif _N("a1") > 0:
-					add.call("학살 스택", "10스택 이상에서 스킬을 쓰면 스킬 피해 +스택×3%", "", _N("a1"))
+					add.call("학살 중첩", "10중첩 이상일 때 스킬 피해 +중첩×3%", "", _N("a1"))
 			"m_a2":
 				if _T("a2") > 0:
-					add.call("요정왕", "확정 치명타 · 치명타 피해 +40%", "a2")
+					add.call("요정왕", "기본 공격이 반드시 치명타 · 치명타 피해 +40%", "a2")
 				else:
-					add.call("요정왕 준비", "기본 공격 4번째마다 3초간 확정 치명타", "", _N("a2") % 4)
+					add.call("요정왕 준비", "4번째 기본 공격마다 3초 동안 기본 공격이 반드시 치명타", "", _N("a2") % 4)
 			"m_a4":
 				if _T("a4") > 0:
-					add.call("광란", "스택당 공격력 +0.5 · 공격 속도 +15%", "a4", _N("a4"))
+					add.call("광란", "중첩당 공격력 +0.5 · 공격 속도 +15%", "a4", _N("a4"))
 			"m_a5":
 				if _T("a5cd") > 0:
-					add.call("종말 대기", "다시 쓸 수 있을 때까지", "a5cd")
+					add.call("종말 대기", "다시 발동할 수 있을 때까지", "a5cd")
 				elif _N("a5") > 0:
-					add.call("종말 준비", "스킬 7번째에 가까운 적에게 큰 피해", "", _N("a5"))
+					add.call("종말 준비", "7번째 스킬마다 가까운 적에게 큰 피해", "", _N("a5"))
 			"m_a6":
 				if _T("a6as") > 0:
 					add.call("질풍 (공격 속도)", "공격 속도 +50%", "a6as")
@@ -427,10 +438,10 @@ func show_list() -> Array:
 					add.call("칠흑갑옷 (피해)", "주는 피해 +35%", "a9dmg")
 			"m_p2":
 				if _T("p2cd") > 0:
-					add.call("초기화 대기", "재사용 대기 초기화를 다시 할 수 있을 때까지", "p2cd")
+					add.call("초기화 대기", "다시 초기화할 수 있을 때까지", "p2cd")
 			"m_p3":
 				if _N("p3") > 0:
-					add.call("마력 과다", "10스택이면 다음 공격 +50%", "", _N("p3"))
+					add.call("마력 과다", "10중첩이면 다음 공격 +50%", "", _N("p3"))
 			"m_p4":
 				if _T("p4ms") > 0:
 					add.call("이동 속도", "이동 속도 +40%", "p4ms")
@@ -444,15 +455,15 @@ func show_list() -> Array:
 				if _T("p9") > 0:
 					add.call("생명수", "주는 피해 +30%", "p9")
 				else:
-					add.call("생명수 준비", "스킬 3번째마다 2초간 피해 +30%", "", _N("p9") % 3)
+					add.call("생명수 준비", "3번째 스킬마다 2초 동안 피해 +30%", "", _N("p9") % 3)
 			"m_p11":
 				if _T("p11a") > 0:
-					add.call("공격력 스택", "스택당 공격력 +2", "p11a", _N("p11a"))
+					add.call("공격력 중첩", "중첩당 공격력 +2", "p11a", _N("p11a"))
 				if _T("p11b") > 0:
-					add.call("주문력 스택", "스택당 주문력 +2", "p11b", _N("p11b"))
+					add.call("주문력 중첩", "중첩당 주문력 +2", "p11b", _N("p11b"))
 			"m_t2":
 				if _T("t2") > 0:
-					add.call("맞을수록 단단", "스택당 체력 재생 +0.2 · 10스택마다 방어력 +5", "t2", _N("t2"))
+					add.call("맞을수록 단단", "중첩당 체력 재생 +0.2 · 10중첩마다 방어력 +5", "t2", _N("t2"))
 			"m_t4":
 				if _T("t4r") > 0:
 					add.call("오크 족장 회복", "5초 동안 최대 체력 40% 회복", "t4r")

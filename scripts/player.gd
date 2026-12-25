@@ -52,6 +52,7 @@ var _pois_a := 0.0
 var move_a := 0.0                  # 방향키로 마지막에 나아가던 방향 (구르기류 스킬)
 var pas := ""                      # 빌드 패시브 id
 var skills: Skills
+var vigor_in := 0.0                # 다른 사람이 준 활력의 선율 공격 속도 (0 = 내 것)
 var mf = null                      # 신화 아이템 고유 효과 (scripts/myth.gd)
 var crit_n := 0                    # 잔상 회피: 확정 치명타 남은 평타 수
 var gale_n := 0                    # 칼바람 쌓인 수
@@ -523,6 +524,8 @@ func _physics_process(dt: float) -> void:
 		buff[b] -= dt
 		if buff[b] <= 0:
 			buff.erase(b)
+			if b == "vigor":
+				vigor_in = 0.0
 			match b:
 				"gale": gale_n = 0
 				"res": res_n = 0
@@ -718,7 +721,8 @@ func _attack_interval() -> float:
 	if hero == "barb" and Meta.core_v("c_barb") > 0.0 and hp <= float(stats.hp) * Meta.BARB_LOW[Meta.rune_lv("c_barb") - 1]: k += Meta.core_v("c_barb")   # 핵심 룬 피의 광란
 	if buff.has("frenzy"): k += 0.25
 	if buff.has("thirst") and Game.al("br_wad") == 0: k += 0.4
-	if buff.has("vigor"): k += Game.av("bh_qas") / 100.0 if Game.al("bh_qas") > 0 else 0.25
+	if buff.has("vigor"): k += vigor_in if vigor_in > 0.0 else (Game.av("bh_qas") / 100.0 if Game.al("bh_qas") > 0 else 0.25)
+	if buff.has("m_p8"): k += 0.15   # 다른 사람의 신화 세계수의 자애
 	if buff.has("axe"): k += 0.2
 	if buff.has("gale"): k += 0.1 * gale_n
 	if pas == "blood": k += 0.4 * blood_k() * blood_mul()
@@ -756,6 +760,7 @@ func move_spd() -> float:
 	if buff.has("barrage"): m += Game.av("gt_rmove") / 100.0
 	if buff.has("swift"): m += Meta.core_v("c_swift")   # 핵심 룬 질주
 	if buff.has("ghost"): m += 0.6   # 스펠 유체화
+	if buff.has("m_p8"): m += 0.15   # 다른 사람의 신화 세계수의 자애
 	var cm: float = 0.85 if world != null and world.has_method("cold_map") and world.cold_map() else 1.0   # 5막 추위: 이동 속도 -15%
 	if buff.has("chill"): m -= 0.3   # 냉기의 엘리트에게 맞으면 둔화
 	return float(stats.spd) * maxf(0.2, 1.0 + m) * (0.6 if buff.has("hazslow") else 1.0) * (0.7 if buff.has("chill") else 1.0) * cm   # 서리 망령·냉기: -30% 에 한 번 더 ×0.7 (약 51%)   # 함정 둔화 (거미줄·모래폭풍·눈보라)
@@ -1048,7 +1053,7 @@ func cast(i: int, aim: Vector2) -> void:
 	if dead or not _dash.is_empty() or air != null or buff.has("stun"):
 		return
 	if buff.has("silence"):   # 침묵시키는 엘리트: 스킬·스펠 못 써요
-		world.log_msg("침묵: 스킬을 쓸 수 없어요", Color(0.7, 0.7, 0.85))
+		world.log_msg("침묵: 스킬을 쓸 수 없습니다", Color(0.7, 0.7, 0.85))
 		return
 	if i >= 4:
 		if SPELLS_ON:

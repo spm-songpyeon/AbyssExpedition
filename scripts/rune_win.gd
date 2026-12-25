@@ -36,7 +36,7 @@ func _ready() -> void:
 	top.add_theme_constant_override("separation", 14)
 	v.add_child(top)
 	top.add_child(_label("룬", 30, PURPLE, font))
-	var sub_t := "원정 성공 보상으로 얻은 룬을 끼워요 · 핵심 룬 1개 + 일반 룬 여러 개 · 언제든 바꿀 수 있어요"
+	var sub_t := "핵심 룬 1개와 일반 룬 여러 개를 장착할 수 있습니다 · 언제든 바꿀 수 있습니다"
 	var sub := _label(sub_t, 14, DIM, font_r)
 	sub.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sub.size_flags_vertical = Control.SIZE_SHRINK_CENTER
@@ -74,7 +74,7 @@ func _ready() -> void:
 	_detail = VBoxContainer.new()
 	_detail.add_theme_constant_override("separation", 9)
 	dp.add_child(_detail)
-	var hint := _label("룬은 원정 성공 때 무작위로 얻어요 · 최대 레벨 룬은 파편으로 바뀌어요 · 룬 파편 %d개 → 일반 룬, 핵심 룬 파편 %d개 → 핵심 룬 · ESC 닫기" % [Meta.SHARD_COST, Meta.CSHARD_COST], 13, DIM, font_r)
+	var hint := _label("원정에 성공하면 무작위 룬을 얻습니다 · 이미 최대 레벨인 룬은 파편으로 바뀝니다 · 룬 파편 %d개 → 일반 룬, 핵심 룬 파편 %d개 → 핵심 룬 · ESC 닫기" % [Meta.SHARD_COST, Meta.CSHARD_COST], 13, DIM, font_r)
 	Fit.wrap_tall(hint)
 	v.add_child(hint)
 	refresh()
@@ -288,14 +288,14 @@ func _fill_rdetail() -> void:
 		_detail.add_child(_label("다음 레벨 (같은 룬을 또 얻으면)", 13, DIM, font_r))
 		_detail.add_child(_wrap(Meta.rune_txt(sel, lv + 1), 17, GREEN))
 	if r.has("hero") and hero != "" and str(r.hero) != hero:
-		_detail.add_child(_wrap("⚠ %s 전용 룬이에요. 지금 고른 영웅(%s)에게는 효과가 없어요." % [DB.heroes[str(r.hero)].name, DB.heroes[hero].name], 13, Color(1, 0.75, 0.45)))
+		_detail.add_child(_wrap("⚠ %s 전용 룬입니다. 지금 고른 영웅(%s)에게는 효과가 없습니다." % [DB.heroes[str(r.hero)].name, DB.heroes[hero].name], 13, Color(1, 0.75, 0.45)))
 	var gap := Control.new()
 	gap.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_detail.add_child(gap)
 	if lv > 0:
 		var on := _is_on(sel)
 		var full := not core and not on and Meta.equipped().size() >= Meta.rslots()
-		var b := _btn("해제" if on else ("칸이 가득 찼어요" if full else ("장착 (지금 핵심 룬과 바꾸기)" if core and str(Meta.data.get("core", "")) != "" else "장착")), _toggle_eq.bind(sel), Vector2(340, 52))
+		var b := _btn("해제" if on else ("칸이 가득 찼습니다" if full else ("장착 (지금 핵심 룬과 바꾸기)" if core and str(Meta.data.get("core", "")) != "" else "장착")), _toggle_eq.bind(sel), Vector2(340, 52))
 		b.add_theme_font_size_override("font_size", 19)
 		b.disabled = full
 		if not on and not full:
@@ -303,7 +303,7 @@ func _fill_rdetail() -> void:
 			b.add_theme_stylebox_override("hover", _box(Color(0.4, 0.28, 0.55), GOLD))
 		_detail.add_child(b)
 		if full:
-			_detail.add_child(_label("다른 일반 룬을 먼저 해제하거나 칸을 여세요", 13, RED, font_r))
+			_detail.add_child(_label("다른 일반 룬을 해제하거나 잠긴 칸을 여세요", 13, RED, font_r))
 	elif core:
 		var cs := int(Meta.data.get("cshards", 0))
 		var cb := _btn("핵심 룬 파편 %d개로 얻기" % Meta.CSHARD_COST, _buy_shard.bind(sel), Vector2(340, 52))
@@ -311,7 +311,7 @@ func _fill_rdetail() -> void:
 		cb.disabled = cs < Meta.CSHARD_COST
 		_detail.add_child(cb)
 		if cs < Meta.CSHARD_COST:
-			_detail.add_child(_wrap("핵심 룬 파편이 %d개 더 필요해요. 에피소드 2부터 원정을 성공하면 모여요 (에피소드 2 어려움은 1%%, 에피소드 3부터는 핵심 룬 자체도 확률로 나와요)." % (Meta.CSHARD_COST - cs), 13, DIM))
+			_detail.add_child(_wrap("핵심 룬 파편이 %d개 더 필요합니다. 파편은 에피소드 2를 완수하면 얻습니다. 에피소드 3부터는 파편 대신 핵심 룬이 확률로 나옵니다." % (Meta.CSHARD_COST - cs), 13, DIM))
 	else:
 		var sh := int(Meta.data.get("shards", 0))
 		var b := _btn("파편 %d개로 얻기" % Meta.SHARD_COST, _buy_shard.bind(sel), Vector2(340, 52))
@@ -319,7 +319,7 @@ func _fill_rdetail() -> void:
 		b.disabled = sh < Meta.SHARD_COST
 		_detail.add_child(b)
 		if sh < Meta.SHARD_COST:
-			_detail.add_child(_label("파편이 %d개 더 필요해요" % (Meta.SHARD_COST - sh), 13, RED, font_r))
+			_detail.add_child(_label("파편이 %d개 더 필요합니다" % (Meta.SHARD_COST - sh), 13, RED, font_r))
 
 
 func _wrap(s: String, sz: int, c: Color) -> Label:

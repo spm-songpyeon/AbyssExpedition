@@ -71,7 +71,7 @@ func _ready() -> void:
 	v.add_theme_constant_override("separation", 10)
 	pc.add_child(v)
 	v.add_child(_lbl("우편함", 26, GOLD, font))
-	v.add_child(_lbl("보상은 고른 저장 슬롯에 들어가요. 우편 하나는 한 번만 받을 수 있어요.", 13, DIM, font_r))
+	v.add_child(_lbl("보상은 고른 저장 슬롯에 들어갑니다. 우편 하나는 한 번만 받을 수 있습니다.", 13, DIM, font_r))
 	var sr := HBoxContainer.new()
 	sr.add_theme_constant_override("separation", 8)
 	sr.add_child(_lbl("받을 슬롯", 15, Color.WHITE, font))
@@ -245,7 +245,7 @@ func _draw_list() -> void:
 		cv.add_child(rr)
 		_list.add_child(card)
 	if _box.is_empty():
-		_list.add_child(_lbl("받은 우편이 없어요.", 14, DIM, font_r))
+		_list.add_child(_lbl("받은 우편이 없습니다.", 14, DIM, font_r))
 	_all_btn.visible = ready > 1
 	_all_btn.text = "  모두 받기 (%d)  " % ready
 
@@ -264,7 +264,7 @@ var _asking := false
 ## 받기: GitHub 우편은 여기서 바로, 웹판 우편은 아티팩트에 물어봐요
 func _claim(ids: Array) -> void:
 	if Meta.peek(_slot) == null:
-		_say(false, "고른 슬롯이 비어 있어요.")
+		_say(false, "고른 슬롯이 비어 있습니다.")
 		return
 	var gids := ids.filter(func(i): return str(i).begins_with("gh:"))
 	var wids := ids.filter(func(i): return not str(i).begins_with("gh:"))
@@ -279,13 +279,13 @@ func _claim(ids: Array) -> void:
 			if not is_inside_tree():
 				return
 			if Meta.acct.state != "ok":
-				_say(false, "아이디로 할 때는 서버에 연결돼야 우편을 받을 수 있어요. 잠시 뒤 다시 눌러 주세요.")
+				_say(false, "아이디로 할 때는 서버에 연결돼야 우편을 받을 수 있습니다. 잠시 뒤 다시 눌러 주세요.")
 				return
 		var got: Array = _gh.claim(gids, _slot, Meta.slot_name(_slot))
 		_on_claimed(got)
 		if got.is_empty():
-			_say(false, "다른 기기에서 이미 받은 우편이에요." if gids.all(func(i): return _gh._got_of(str(i).trim_prefix("gh:")) != null)
-				else "이 우편은 다른 원정대 전용이에요. 위의 '받을 슬롯'을 확인해 주세요.")
+			_say(false, "다른 기기에서 이미 받은 우편입니다." if gids.all(func(i): return _gh._got_of(str(i).trim_prefix("gh:")) != null)
+				else "이 우편은 다른 원정대 전용입니다. 위의 '받을 슬롯'을 확인해 주세요.")
 		elif Meta.who != "":
 			Meta.acct.sync()   # 받은 기록을 바로 올려요
 		_gbox = _gh.box()
@@ -306,20 +306,20 @@ func _reg_code() -> void:
 	if _gh.used(t, who):
 		_say(false, "이미 사용한 쿠폰입니다.")
 	elif _gh.locked(t, who):
-		_say(false, "정해진 원정대만 쓸 수 있는 쿠폰이에요. 위의 '받을 슬롯'을 확인해 주세요.")
+		_say(false, "정해진 원정대만 쓸 수 있는 쿠폰입니다. 위의 '받을 슬롯'을 확인해 주세요.")
 	elif _gh.code(t, who):
-		_on_msg(true, "쿠폰이 등록됐어요. 우편을 확인하세요.", false)
+		_on_msg(true, "쿠폰이 등록됐습니다. 우편을 확인하세요.", false)
 		_gbox = _gh.box()
 		_merge()
 	elif Web.on:
 		Web.mail_code(t)
 	else:
-		_say(false, "올바르지 않거나 기한이 지난 쿠폰 코드예요." if _gh.ready_ else "우편을 불러오는 중이에요. 잠시 뒤 다시 눌러 주세요.")
+		_say(false, "올바르지 않거나 기한이 지난 쿠폰 코드입니다." if _gh.ready_ else "우편을 불러오는 중입니다. 잠시 뒤 다시 눌러 주세요.")
 
 
 func _on_claimed(got: Array) -> void:
 	if got.is_empty():
-		_say(false, "받을 수 있는 우편이 없어요.")
+		_say(false, "받을 수 있는 우편이 없습니다.")
 		return
 	var b := 0
 	var sh := 0
@@ -329,11 +329,11 @@ func _on_claimed(got: Array) -> void:
 		sh += int(g.sh)
 		cs += int(g.get("cs", 0))
 	if Meta.peek(_slot) == null:
-		_say(false, "고른 슬롯이 비어 있어요.")
+		_say(false, "고른 슬롯이 비어 있습니다.")
 		return
 	Meta.add_reward(_slot, b, sh, cs)
 	_slot_opt.set_item_text(_slot, "슬롯 %d · %s · 휘장 %d" % [_slot + 1, Meta.slot_name(_slot), int(Meta.peek(_slot).badges)])
-	_say(true, "우편 %d통을 받았어요: %s (슬롯 %d)" % [got.size(), _rew(b, sh, cs), _slot + 1])
+	_say(true, "우편 %d통을 받았습니다: %s (슬롯 %d)" % [got.size(), _rew(b, sh, cs), _slot + 1])
 
 
 func _on_msg(ok: bool, t: String, sent: bool) -> void:

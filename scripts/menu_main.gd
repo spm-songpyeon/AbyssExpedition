@@ -231,8 +231,8 @@ func _lay() -> void:
 	if has:
 		_set_row(_new, h2, 30 if tch else 26, "", DIM, false)
 	else:
-		_set_row(_new, h1, 38 if tch else 34, "영웅을 골라 혼자 떠나요", Color(0.95, 0.8, 0.55), true)
-	_set_row(_co, h2, 30 if tch else 26, "하던 방에 다시 들어갈 수 있어요 · " + bk if bk != "" else "최대 4명", BLUE if bk != "" else DIM, false)
+		_set_row(_new, h1, 38 if tch else 34, "영웅을 골라 혼자 떠나기", Color(0.95, 0.8, 0.55), true)
+	_set_row(_co, h2, 30 if tch else 26, "하던 방에 다시 참가 가능 · " + bk if bk != "" else "최대 4명", BLUE if bk != "" else DIM, false)
 	_rows.add_theme_constant_override("separation", 4 if tch else 2)
 	_rows.size = Vector2(size.x - x * 2 if tall else 470.0, 0)
 	_low.size = Vector2(_rows.size.x, 0)
@@ -300,7 +300,7 @@ func _open_ask() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	p.add_child(v)
-	for l in [["진행 중인 원정이 있어요", 24, GOLD, font], [_run_text(), 17, TXT, font], ["새로 떠나면 이 원정은 여기서 끝나고, 모은 휘장은 정산해서 넣어 드려요.", 16, DIM, font_r]]:
+	for l in [["진행 중인 원정이 있습니다", 24, GOLD, font], [_run_text(), 17, TXT, font], ["새로 떠나면 이 원정은 여기서 끝나고, 모은 휘장은 정산하여 지급합니다.", 16, DIM, font_r]]:
 		var lb := _lab(l[0], l[1], l[2], l[3])
 		lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART

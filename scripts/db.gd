@@ -82,7 +82,7 @@ func _j(name: String) -> Variant:
 	var path := "res://data/%s.json" % name
 	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
-		push_error("데이터를 못 읽었어요: " + path)
+		push_error("데이터를 못 읽었습니다: " + path)
 		return {}
 	return JSON.parse_string(f.get_as_text())
 

@@ -195,6 +195,8 @@ func take_hit(raw: float, magic: bool, src: Node, crit_ok: bool = false, show_cr
 		raw *= 1.2
 	if src is Player and src.mf:   # 신화: 주는 피해 증가 (수호기사·생명수·마력과다)
 		raw *= src.mf.out_mul()
+	if (src is Player or src is Merc) and src.buff.has("m_p9") and not (src is Player and src.mf and src.mf.chalice()):   # 아군이 준 신화 생명수의 성배 (내 성배와는 겹치지 않아요)
+		raw *= 1.3
 	if src and boss != "" and float(src.stats.get("bd", 0.0)) > 0:
 		raw *= 1.0 + float(src.stats.bd)          # 엘리트·보스에게 주는 피해
 	var d := raw * DB.armor_mul(maxf(0.0, ar - (ar_down if ar_down_t > 0 else 0.0)), magic)

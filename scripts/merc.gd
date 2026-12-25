@@ -203,7 +203,7 @@ func take_hit(raw: float, magic: bool, src: Node) -> void:
 		sh_layers.clear()
 		target = null
 		sprite.modulate = Color(0.5, 0.5, 0.5, 0.6)
-		world.log_msg("%s이(가) 쓰러졌습니다. 부활의 성소나 다음 맵에서 되살아나요." % nm, Color(1, 0.6, 0.5))
+		world.log_msg("%s이(가) 쓰러졌습니다. 부활의 성소나 다음 맵에서 되살아납니다." % nm, Color(1, 0.6, 0.5))
 
 
 func heal_by(v: float) -> void:
@@ -266,7 +266,7 @@ func _physics_process(dt: float) -> void:
 	pets = pets.filter(func(x): return is_instance_valid(x))
 	if position.distance_to(p.position) > 760:
 		place_near_player()
-	var spd := float(DB.heroes[h].spd)
+	var spd := float(DB.heroes[h].spd) * (1.15 if buff.has("m_p8") else 1.0)   # 신화 세계수의 자애
 	var town_idle: bool = world.in_town and world.enemies().all(func(e): return not e.dummy or e.position.distance_to(p.position) > 400)
 	if town_idle:
 		_follow(p, spd)

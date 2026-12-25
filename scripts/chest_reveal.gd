@@ -92,7 +92,7 @@ func _ready() -> void:
 	_stage.add_child(_sub_label)
 
 	_hint_label = Label.new()
-	_hint_label.text = "누르면 바로 받아요 (G · 클릭)"
+	_hint_label.text = "G 또는 클릭: 바로 받기"
 	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_hint_label.visible = false

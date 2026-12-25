@@ -132,19 +132,19 @@ func _hint() -> Array:
 	var tc := Game.touch
 	var keys := Game.ctrl == "keys"
 	match step - 1:
-		-1: return ["스킬 증강", "스킬 하나를 더 강하게 바꿔요 · 카드를 누르고 확인 (레벨이 오르면 또 나와요)"]
-		0: return ["앞으로 걸어가요", "왼쪽 조이스틱으로 움직여요" if tc else ("방향키로 걸어가요 · 땅을 클릭해도 돼요" if keys else "땅을 클릭하면 걸어가요 · 방향키도 돼요")]
-		1: return ["거미 3마리를 잡아요", "공격 버튼 · Q 버튼 (회전 베기)" if tc else ("Q 회전 베기 · 스킬은 가까운 몹을 알아서 노려요" if keys else "몹을 클릭하면 공격 · Q 회전 베기")]
+		-1: return ["스킬 증강", "스킬을 강하게 바꾸는 카드입니다 · 하나를 누르고 확인 (레벨이 오르면 또 나옵니다)"]
+		0: return ["앞으로 이동하세요", "왼쪽 조이스틱으로 움직이세요" if tc else ("방향키로 이동하세요 · 땅을 클릭해도 됩니다" if keys else "땅을 클릭해 이동하세요 · 방향키도 됩니다")]
+		1: return ["거미 3마리를 처치하세요", "공격 버튼 · Q 버튼 (회전 베기)" if tc else ("Q 회전 베기 · 스킬은 가까운 적을 자동으로 노립니다" if keys else "적을 클릭하면 공격 · Q 회전 베기")]
 		2: return ["축복의 제단", "가까이 가서 G 버튼 → 축복 하나 고르고 확인" if tc else "가까이 가서 G → 축복 하나 고르고 확인"]
-		5: return ["거미 떼!", "E 돌진 · R 대지 분쇄 버튼으로 한꺼번에" if tc else ("E 돌진 · R 대지 분쇄 (가까운 몹 쪽으로)" if keys else "E 돌진은 커서 쪽으로 · R 대지 분쇄로 한꺼번에")]
-		3: return ["보물상자", "가까이 가서 G 버튼으로 열기 · 골드·물약·마법의 돌이 나와요 (가끔 미믹!)" if tc else "가까이 가서 G로 열기 · 골드·물약·마법의 돌이 나와요 (가끔 미믹!)"]
+		5: return ["거미 떼!", "E 돌진 · R 대지 분쇄 버튼으로 한꺼번에" if tc else ("E 돌진 · R 대지 분쇄 (가까운 적 쪽으로)" if keys else "E 돌진은 커서 쪽으로 · R 대지 분쇄로 한꺼번에")]
+		3: return ["보물상자", "가까이 가서 G 버튼으로 열기 · 골드·물약·마법의 돌이 나옵니다 (가끔 미믹!)" if tc else "가까이 가서 G로 열기 · 골드·물약·마법의 돌이 나옵니다 (가끔 미믹!)"]
 		4: return ["필드 상점 (수상한 상인)", ("가까이 가서 상점 이용하기" if tc else "가까이 가서 G") + (" 버튼으로" if tc else "로") + " 열어 보세요 · 다 보면 Esc로 닫기"]
-		6: return ["보스 앞 모닥불", "몹을 다 잡으면 여기로 자동 이동 · G: 체력·마나·쿨타임 회복 · 찾아 두면 B로 순간이동"]
+		6: return ["보스 앞 모닥불", "G로 쉬면 체력·마나·재사용 대기시간 회복 · 한 번 찾으면 B로 이동"]
 		7:
 			var sp: Array = world.player.SPELLS   # 내가 고른 스펠 그대로 (처음엔 회복·점멸)
 			if not Player.SPELLS_ON:
-				return ["보스 실케라", "바닥에 패턴이 보여요! 피하세요! · 1 체력 물약 · 2 마나 물약"]
-			return ["보스 실케라", "바닥에 패턴이 보여요! 피하세요! · D %s · F %s" % [sp[0].n, sp[1].n]]
+				return ["보스 실케라", "바닥에 표시된 공격을 피하세요! · 1 체력 물약 · 2 마나 물약"]
+			return ["보스 실케라", "바닥에 표시된 공격을 피하세요! · D %s · F %s" % [sp[0].n, sp[1].n]]
 	return ["준비 끝!", ""]
 
 
@@ -239,13 +239,13 @@ func _unhandled_input(ev: InputEvent) -> void:
 		for a in ["move_left", "move_right", "move_up", "move_down"]:
 			if ev.is_action_pressed(a):
 				Game.ctrl = "keys"
-				notice("방향키 조작으로 바뀌었어요", "스킬은 가까운 몹을 알아서 노려요 · 점멸은 걸어가는 쪽으로")
+				notice("방향키 조작으로 바뀌었습니다", "스킬은 가까운 적을 자동으로 노립니다 · 점멸은 걸어가는 쪽으로")
 				return
 	if ev is InputEventMouseButton and ev.pressed and ev.button_index == MOUSE_BUTTON_LEFT and Game.ctrl != "mouse":
 		if world.hud.mouse_on_ui():
 			return
 		Game.ctrl = "mouse"
-		notice("마우스 조작으로 바뀌었어요", "스킬·점멸은 커서 쪽으로 나가요")
+		notice("마우스 조작으로 바뀌었습니다", "스킬·점멸은 커서 쪽으로 나갑니다")
 
 
 func notice(a: String, b: String) -> void:

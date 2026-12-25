@@ -145,7 +145,7 @@ func rows() -> Array:
 			var here: bool = g != null and is_instance_valid(g) and g.visible
 			var bag: Array = bags.get(id, [])
 			out.append({"n": str(r.get("n", "동료")), "h": str(r.get("h", "glad")), "b": str(r.get("b", "")), "lv": int(g.lv) if here else (int(bag[4]) if bag.size() > 4 else 1), "bag": bag, "c": Color(0.6, 0.85, 1),
-				"st": "다른 곳에 있어요" if not here else ("쓰러짐" if g.dead else "")})
+				"st": "다른 곳에 있습니다" if not here else ("쓰러짐" if g.dead else "")})
 	for m in world.mercs:
 		if not is_instance_valid(m) or m.slot < 0 or m.slot >= Game.mercs.size():
 			continue
@@ -172,7 +172,7 @@ func _draw() -> void:
 	draw_rect(Rect2(0, 0, w, h), Color(0.06, 0.052, 0.05, 0.93))
 	draw_rect(Rect2(0, 0, w, h), Color(0.55, 0.45, 0.3, 0.9), false, 1.5)
 	_t(Vector2(14, 28), "우리 팀 장비", 17, GOLD)
-	_tr(Vector2(w - 14, 27), "아이템을 누르면 설명 · 다른 곳을 누르면 닫혀요" if Game.touch else "Tab을 떼면 닫혀요 · 아이템에 마우스를 올리면 설명", 12, DIM)
+	_tr(Vector2(w - 14, 27), "아이템을 누르면 설명 · 다른 곳을 누르면 닫힙니다" if Game.touch else "Tab을 떼면 닫힙니다 · 아이템에 마우스를 올리면 설명", 12, DIM)
 	var y := 40.0
 	for r in list:
 		_row(r, y, w, rh, cell, gap, tall, o, k)
@@ -188,7 +188,7 @@ func _draw() -> void:
 func _row(r: Dictionary, y: float, w: float, rh: float, cell: float, gap: float, tall: bool, o: Vector2, k: float) -> void:
 	draw_rect(Rect2(6, y + 2, w - 12, rh - 4), Color(1, 0.9, 0.6, 0.07) if r.get("me", false) else Color(1, 1, 1, 0.035))
 	var off: bool = r.st != ""
-	var pt: Texture2D = DB.tex("res://art/portraits/%s.png" % r.h)
+	var pt: Texture2D = load("res://scripts/pick_ui.gd").face(str(r.h), str(r.b))
 	var pr := Rect2(12, y + 8, 46, 46)
 	if pt != null:
 		draw_texture_rect(pt, pr, false, Color(0.5, 0.5, 0.5) if off else Color.WHITE)
@@ -205,7 +205,7 @@ func _row(r: Dictionary, y: float, w: float, rh: float, cell: float, gap: float,
 	var iy := y + (rh - cell) / 2.0 if not tall else y + 64.0
 	var bag: Array = r.bag
 	if bag.is_empty():
-		_t(Vector2(x, iy + cell / 2.0 + 5), "아직 소식을 못 받았어요 (같은 곳에 있으면 보여요)", 12, DIM)
+		_t(Vector2(x, iy + cell / 2.0 + 5), "정보를 받는 중입니다 (같은 곳에 있어야 보입니다)", 12, DIM)
 		return
 	var inv: Array = bag[0]
 	var myths: PackedStringArray = str(bag[2]).split(",", false)

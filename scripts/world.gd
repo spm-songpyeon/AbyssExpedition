@@ -212,7 +212,7 @@ func _ready() -> void:
 				log_msg("방향키 이동 · Z 기본 공격 (멈춰서 가까운 적) · QWER 스킬 · 1·2 물약", Color(0.7, 0.75, 0.85))
 			else:
 				log_msg("클릭 이동·공격 (적을 누르면 그 적) · A+클릭 공격 이동 · Z 기본 공격 · QWER 스킬 · 1·2 물약", Color(0.7, 0.75, 0.85))
-			log_msg("훈련장 짚인형으로 스킬을 시험해 볼 수 있어요.", Color(0.85, 0.78, 0.6))
+			log_msg("훈련장 짚인형으로 스킬을 시험해 볼 수 있습니다.", Color(0.85, 0.78, 0.6))
 	elif Game.tut:
 		tut = preload("res://scripts/tutorial.gd").new()
 		tut.world = self
@@ -230,7 +230,7 @@ func _ready() -> void:
 	Meta.save_run()   # 마을·막에 들어올 때마다 자동 저장 (이어하기)
 	_ready_done = true
 	if Net.online:
-		log_msg("멀티플레이 · %d명 · 포털은 방장이 들어가면 모두 함께 이동해요 · Enter 채팅" % Net.roster.size(), Color(0.6, 0.85, 1))
+		log_msg("멀티플레이 · %d명 · 포털은 방장이 들어가면 모두 함께 이동합니다 · Enter 채팅" % Net.roster.size(), Color(0.6, 0.85, 1))
 		Net._rj_t = 1.0   # 새 장면에 왔으니 곧 적어 둬요 (끊기면 여기로 돌아오게)
 	if field and not Game.tut:   # 이 막을 하는 동안 그다음 막 맵을 조금씩 미리 만들어 둬요
 		Game.preload_act(Game.act + 1)
@@ -860,24 +860,42 @@ func _build_den(wall_layer: Node2D, used: Array[Vector2]) -> void:
 
 
 ## 3·4·5막 소품: 벽 밑 (벽에 기대는 것) + 바닥 (방 가운데는 싸움 자리라 비워요) + 빛
-var _fade_spr: Array = []   # 얼음집·대장간·제단·집: 내 영웅이 뒤로 돌아가면 비쳐 보여요. [그림, 가리는 네모(발밑 기준), 지금 진하기]
-func _fade_add(s: Sprite2D) -> void:
+var _fade_spr: Array = []   # 얼음집·대장간·제단·집: 내 영웅이 뒤로 돌아가면 비쳐 보여요. [그림, 가리는 네모(발밑 기준), 지금 진하기, 옆 여유, 함께 비칠 그림(제단 위 수정)]
+func _fade_add(s: Sprite2D, side := -12.0, top: CanvasItem = null) -> void:
 	var r := s.get_rect()
-	_fade_spr.append([s, Rect2(r.position * s.scale, r.size * s.scale), 1.0])
+	_fade_spr.append([s, Rect2(r.position * s.scale, r.size * s.scale), 1.0, side, top])
+
+
+## d = 발밑에서 본 자리: 발이 그림 뒤에 있고 허리 위까지 그림에 묻히는지
+func _fade_hid(d: Vector2, q: Array) -> bool:
+	var r: Rect2 = q[1]
+	if q[4] != null and d.y < 0.0 and d.y > -205.0 and absf(d.x) < 58.0:   # 제단 위에 뜬 수정에 가릴 때
+		return true
+	return d.y < 0.0 and d.y > r.position.y + 30.0 and d.x > r.position.x - float(q[3]) and d.x < r.end.x + float(q[3])
 
 
 func _fade_tick() -> void:
 	for q in _fade_spr:
-		var s: Sprite2D = q[0]
-		if not is_instance_valid(s):
+		if not is_instance_valid(q[0]):
 			continue
-		var d: Vector2 = player.position - s.position
-		var r: Rect2 = q[1]
-		# 발이 그림 뒤에 있고, 허리 위까지 그림에 묻힐 때만
-		var a := 0.45 if d.y < 0.0 and d.y > r.position.y + 30.0 and d.x > r.position.x + 12.0 and d.x < r.end.x - 12.0 else 1.0
+		var s: Sprite2D = q[0]
+		var at := s.global_position
+		var hid := _fade_hid(player.position - at, q)
+		if not hid and q[4] != null:   # 제단은 싸움터 가운데에 있어서, 뒤에 숨은 몬스터·용병도 보이게 (화면에 있을 때만)
+			if player.position.distance_squared_to(at) < 640000.0:
+				for l in [_enemy_list, mercs]:
+					for e in l:
+						if is_instance_valid(e) and not e.dead and _fade_hid(e.position - at, q):
+							hid = true
+							break
+					if hid:
+						break
+		var a := 0.45 if hid else 1.0
 		if a != q[2]:
 			q[2] = a
 			s.create_tween().tween_property(s, "modulate:a", a, 0.18)
+			if is_instance_valid(q[4]):
+				q[4].create_tween().tween_property(q[4], "modulate:a", 0.4 if hid else 1.0, 0.18)
 
 
 func _build_props_decor(pr: Dictionary) -> void:
@@ -1421,7 +1439,7 @@ func on_enemy_dead(e: Enemy) -> void:
 		act_elites += 1
 		if not e.from_nest:
 			Game.badge += 0.3
-		log_msg("엘리트 %s을(를) 처치하였습니다. +%dG" % [e.display_name, g], Color(1, 0.85, 0.42))
+		log_msg("엘리트 %s을(를) 처치했습니다. +%dG" % [e.display_name, g], Color(1, 0.85, 0.42))
 		FX.ring(fx_layer, e.position, e.radius + 30, Color(0.95, 0.76, 0.31), 0.5)
 		if _elite_stone(e):
 			player.stones += 1
@@ -1470,7 +1488,7 @@ func _mid_down(e: Enemy) -> void:
 		player.pots[k] += 1
 		log_msg("%s을 주웠습니다." % ["체력 물약", "마나 물약"][k], Color(1, 0.6, 0.6))
 	_open_gate()
-	save_cp("중간 보스")
+	save_cp("중간보스")
 
 
 ## 보스방 앞 관문 (field 막에서 중간 보스가 있을 때만). 문 = 보스방 가장자리의 문 방향 260px 폭
@@ -1690,7 +1708,7 @@ func _smith_auto() -> void:
 func _smith_open() -> void:
 	if not in_town:
 		if shop_uses >= SHOP_MAX:
-			log_msg("이 상점은 더 이용할 수 없어요 (%d번 모두 사용)" % SHOP_MAX, Color(0.66, 0.6, 0.53))
+			log_msg("이 상점은 더 이용할 수 없습니다 (%d번 모두 사용)" % SHOP_MAX, Color(0.66, 0.6, 0.53))
 			return
 		shop_uses += 1
 		autosave()
@@ -1703,7 +1721,7 @@ func _smith_open() -> void:
 ## 모닥불 쓰기 (G): 체력·마나 가득 + 스킬 쿨타임 초기화 (용병도 똑같이)
 func _use_camp() -> void:
 	if camp_left() <= 0:
-		log_msg("모닥불이 다 타 버렸어요 (%d번 모두 사용)" % camp_max(), Color(0.66, 0.6, 0.53))
+		log_msg("모닥불이 다 탔습니다 (%d번 모두 사용)" % camp_max(), Color(0.66, 0.6, 0.53))
 		return
 	camp_uses += 1
 	player.hp = player.stats.hp
@@ -1717,7 +1735,7 @@ func _use_camp() -> void:
 	Sfx.play("altar")
 	FX.ring(fx_layer, camp_fire, FIRE_R, Color(1, 0.7, 0.4), 0.6)
 	FX.burst(fx_layer, camp_fire, Color(1, 0.7, 0.4), 24, 200)
-	log_msg("모닥불: 체력·마나가 가득 차고 스킬 쿨타임이 초기화됐어요 (남은 횟수 %d)" % camp_left(), Color(1, 0.75, 0.45))
+	log_msg("모닥불: 체력·마나가 가득 차고 스킬 재사용 대기시간이 초기화됐습니다 (남은 횟수 %d)" % camp_left(), Color(1, 0.75, 0.45))
 	save_cp("모닥불")
 
 
@@ -1747,7 +1765,7 @@ func _dungeon_tick(dt: float) -> void:
 			FX.ring(fx_layer, player.position, 40, Color(0.6, 0.85, 1), 0.3)
 		if _tp_t < 0:
 			_teleport(_tp_to)
-			log_msg("%s(으)로 이동했어요" % _tp_name, Color(0.6, 0.85, 1))
+			log_msg("%s(으)로 이동했습니다" % _tp_name, Color(0.6, 0.85, 1))
 	if not _all_clear and camp_fire != Vector2.INF and time > 3.0:
 		var left := 0
 		for e in _enemy_list:
@@ -1758,7 +1776,7 @@ func _dungeon_tick(dt: float) -> void:
 			found_camp = true
 			if player.position.distance_to(camp_fire) > 450:
 				camp_offer = true
-				hud.banner("모든 적을 물리쳤습니다", "G를 누르면 보스 앞 모닥불로 이동해요")
+				hud.banner("모든 적을 물리쳤습니다", "G를 누르면 보스 앞 모닥불로 이동합니다")
 				log_msg("모든 적을 물리쳤습니다. 보스 앞 모닥불로 이동하시겠습니까? (G)", Color(1, 0.85, 0.45))
 	if camp_offer and camp_fire != Vector2.INF and player.position.distance_to(camp_fire) < 450:
 		camp_offer = false
@@ -1794,9 +1812,9 @@ func _tp_hint() -> void:
 	if not mid_dead:
 		return
 	if found_shop:
-		log_msg("S: 어디서든 상점으로 가는 포탈을 열 수 있어요", Color(0.6, 0.85, 1))
+		log_msg("S: 어디서든 상점으로 가는 포털을 열 수 있습니다", Color(0.6, 0.85, 1))
 	if found_camp:
-		log_msg("B: 어디서든 보스 앞 모닥불로 가는 포탈을 열 수 있어요", Color(0.6, 0.85, 1))
+		log_msg("B: 어디서든 보스 앞 모닥불로 가는 포털을 열 수 있습니다", Color(0.6, 0.85, 1))
 
 
 ## 포탈 열기 (1초 뒤 이동)
@@ -1807,7 +1825,7 @@ func _open_tp(to: Vector2, nm: String) -> void:
 	_tp_to = to
 	_tp_name = nm
 	FX.burst(fx_layer, player.position, Color(0.6, 0.85, 1), 20, 140)
-	log_msg("%s(으)로 가는 포탈을 엽니다…" % _tp_name, Color(0.6, 0.85, 1))
+	log_msg("%s(으)로 가는 포털을 엽니다…" % _tp_name, Color(0.6, 0.85, 1))
 
 
 ## 순간이동 (용병도 함께)
@@ -1900,7 +1918,7 @@ func _camp_tick() -> void:
 				e.calm_t = 2.0
 				e.velocity = Vector2.ZERO
 		if not _at_fire:
-			log_msg("모닥불 곁에서는 무적이고 몬스터가 쫓아오지 않아요. %s 체력·마나가 가득 차고 쿨타임이 초기화돼요 (남은 횟수 %d)" % ["모닥불 쉬기를 누르면" if Game.touch else "G를 누르면", camp_left()], Color(1, 0.75, 0.45))
+			log_msg("모닥불 곁에서는 무적이고 몬스터가 쫓아오지 않습니다. %s 체력·마나가 가득 차고 재사용 대기시간이 초기화됩니다 (남은 횟수 %d)" % ["모닥불 쉬기를 누르면" if Game.touch else "G를 누르면", camp_left()], Color(1, 0.75, 0.45))
 			FX.ring(fx_layer, player.position, 60, Color(1, 0.7, 0.4), 0.5)
 	_at_fire = near
 
@@ -1965,7 +1983,6 @@ func _altar_sprite(p: Vector2, blue: bool) -> void:
 	base.offset = Vector2(0, -81)
 	base.position = p + Vector2(0, 60)
 	ent_layer.add_child(base)
-	_fade_add(base)
 	var cry := Sprite2D.new()
 	cry.texture = DB.tex("res://art/town/altar_cry.png")
 	cry.scale = Vector2(0.85, 0.85)
@@ -1974,6 +1991,7 @@ func _altar_sprite(p: Vector2, blue: bool) -> void:
 	if blue:
 		cry.modulate = Color(0.55, 0.8, 1.3)
 	ent_layer.add_child(cry)
+	_fade_add(base, 20.0, cry)   # 반쯤 걸쳐도 비치게 옆으로 여유를 줘요
 	var tw := cry.create_tween().set_loops()
 	tw.tween_property(cry, "position:y", p.y - 105, 1.3).set_trans(Tween.TRANS_SINE)
 	tw.tween_property(cry, "position:y", p.y - 95, 1.3).set_trans(Tween.TRANS_SINE)
@@ -2009,8 +2027,8 @@ func g_hint() -> String:
 	if a.is_empty():   # G 를 눌렀을 때와 같은 순서 (휴대폰 G 버튼도 이 글이 있을 때만 보여요)
 		if player != null and camp_fire != Vector2.INF and player.position.distance_to(camp_fire) < FIRE_R:
 			if camp_left() <= 0:
-				return "모닥불이 다 타 버렸어요"
-			return "모닥불 쉬기 (체력·마나·쿨타임 회복, %d번 남음)" % camp_left()
+				return "모닥불이 다 탔습니다"
+			return "모닥불 쉬기 (체력·마나·재사용 대기시간 회복, %d번 남음)" % camp_left()
 		if _near_shop() and shop_uses < SHOP_MAX and not hud.shop.visible:
 			return "상점 이용하기 (%d번 남음)" % (SHOP_MAX - shop_uses)
 		if player != null and portal_pos != Vector2.INF and player.position.distance_to(portal_pos) < 160:
@@ -2020,7 +2038,7 @@ func g_hint() -> String:
 		if Game.aug_pick > 0 and not Game.tut and player != null and not player.dead:   # '나중에'로 닫은 증강 창 다시 열기
 			return "스킬 증강 고르기"
 		if _near_shop() and shop_uses >= SHOP_MAX:
-			return "이 상점은 더 이용할 수 없어요"
+			return "이 상점은 더 이용할 수 없습니다"
 		return ""
 	match str(a.kind):
 		"orb": return "축복의 정수 흡수"
@@ -2062,13 +2080,13 @@ func _use_altar(a: Dictionary, remote: bool) -> void:
 	if not remote:
 		Net.wev("alt", [interacts.find(a), str(a.kind)])
 	else:
-		log_msg("동료가 %s을(를) 활성화했어요. 나도 축복을 골라요" % ("축복의 정수" if a.kind == "orb" else "축복의 제단"), Color(1, 0.85, 0.45))
+		log_msg("동료가 %s을(를) 활성화했습니다. 축복을 하나 고르세요" % ("축복의 정수" if a.kind == "orb" else "축복의 제단"), Color(1, 0.85, 0.45))
 	Sfx.play("bless")
 	FX.ring(fx_layer, a.pos, 70, Color(0.8, 0.7, 1), 0.5)
 	if a.has("cry"):
 		(a.cry as Sprite2D).modulate = Color(0.35, 0.35, 0.4)
 	if not player.dead:
-		hud.show_boons("중간 보스의 축복" if a.kind == "orb" else "축복의 제단", Callable())
+		hud.show_boons("중간보스의 축복" if a.kind == "orb" else "축복의 제단", Callable())
 	autosave()
 
 
@@ -2099,7 +2117,7 @@ func _settle(last: bool) -> void:
 		log_msg("막 돌파 보상: 아이템 칸이 1칸 늘었습니다! (%d칸)" % Game.inv_cap(), Color(0.95, 0.76, 0.31))
 		_drop_act_orb()   # 축복 창 대신 축복의 정수: G로 먹으면 축복을 골라요. 모두 고르면 5초 뒤 마을로
 		return
-	hud.show_settle(_act_short() + " 임무 완수!", sub, rows, tot, int(floor(Game.badge * Game.badge_mul())), _after_settle.bind(last), "새로 열렸어요: %s\n(혼자 할 때도 고를 수 있어요)" % DB.episodes[_ep_new].n if _ep_new > 0 else "")
+	hud.show_settle(_act_short() + " 임무 완수!", sub, rows, tot, int(floor(Game.badge * Game.badge_mul())), _after_settle.bind(last), "새로 열렸습니다: %s\n(혼자 할 때도 고를 수 있습니다)" % DB.episodes[_ep_new].n if _ep_new > 0 else "")
 	if not last:
 		log_msg("막 돌파 보상: 아이템 칸이 1칸 늘었습니다! (%d칸)" % Game.inv_cap(), Color(0.95, 0.76, 0.31))
 
@@ -2126,9 +2144,9 @@ func _drop_act_orb() -> void:
 		p = dungeon.near_walkable(p)
 	interacts.append({"pos": p, "kind": "orb", "act": true, "used": false, "t0": time})
 	hud.banner("축복의 정수", "막 보스가 축복의 정수를 떨어뜨렸습니다 (G)")
-	log_msg("막 보스가 축복의 정수를 떨어뜨렸습니다. 다가가서 G를 누르면 축복을 골라요.", Color(0.8, 0.7, 1))
+	log_msg("막 보스가 축복의 정수를 떨어뜨렸습니다. 다가가서 G를 누르면 축복을 고를 수 있습니다.", Color(0.8, 0.7, 1))
 	if Net.online:
-		log_msg("모두 축복을 고르면 5초 뒤 다 함께 마을로 이동해요", Color(0.6, 0.85, 1))
+		log_msg("모두 축복을 고르면 5초 뒤 다 함께 마을로 이동합니다", Color(0.6, 0.85, 1))
 
 
 func _use_act_orb(a: Dictionary) -> void:
@@ -2147,7 +2165,7 @@ func _town_in_5() -> void:
 		return
 	_town_soon = true
 	hud.banner("마을로 이동", "5초 뒤 마을로 이동합니다")
-	log_msg("모두 축복을 골랐어요. 5초 뒤 마을로 이동합니다.", Color(0.6, 0.85, 1))
+	log_msg("모두 축복을 골랐습니다. 5초 뒤 마을로 이동합니다.", Color(0.6, 0.85, 1))
 	if not Net.online or Net.is_host:
 		get_tree().create_timer(5.0, false).timeout.connect(_go_town)
 
@@ -2160,11 +2178,11 @@ func _boons_done() -> void:
 		return
 	_town_ready[Net.me] = true
 	if Net.is_host:
-		log_msg("동료들이 축복을 다 고르면 마을로 이동해요", Color(0.6, 0.85, 1))
+		log_msg("동료들이 축복을 다 고르면 마을로 이동합니다", Color(0.6, 0.85, 1))
 		_town_check()
 	else:
 		Net.wev("tready", [])   # 모두에게: 방장이 바뀌어도 새 방장이 알게
-		log_msg("모두 축복을 고르면 마을로 이동해요", Color(0.6, 0.85, 1))
+		log_msg("모두 축복을 고르면 마을로 이동합니다", Color(0.6, 0.85, 1))
 
 
 func _town_check() -> void:
@@ -2208,7 +2226,7 @@ func on_elite_made() -> void:
 	_seen_elite = true
 	if not Game.get_meta("seen_elite", false):
 		Game.set_meta("seen_elite", true)
-		log_msg.call_deferred("엘리트 몬스터 등장! 접두어마다 특수 능력이 있고, 잡으면 마법의 돌이 잘 나옵니다.", Color(1, 0.85, 0.42))
+		log_msg.call_deferred("엘리트 몬스터 등장! 접두어마다 특수 능력이 있고, 처치하면 마법의 돌이 자주 나옵니다.", Color(1, 0.85, 0.42))
 
 
 ## 폭발하는 엘리트: 1초 경고 뒤 폭발 (플레이어·용병)
@@ -2242,7 +2260,7 @@ func _on_level(lv: int) -> void:
 		if lv == 5 and Meta.up_r("fore5") > 0:   # 휘장 강화 '깨달음'
 			Game.aug_pick += 1
 		aug_later = 0.0
-		log_msg("스킬 증강을 고를 수 있습니다 (주변에 적이 없으면 열려요 · G)", Color(0.55, 0.85, 1))
+		log_msg("스킬 증강을 고를 수 있습니다 (주변에 적이 없으면 열립니다 · G)", Color(0.55, 0.85, 1))
 	Sfx.play("level_up")
 	FX.ring(fx_layer, player.position, 80, Color(0.8, 0.7, 1), 0.6)
 	FX.text_at(fx_layer, player.position + Vector2(0, -70), "레벨 업! Lv %d" % lv, Color(0.8, 0.7, 1), 18)
@@ -2530,7 +2548,7 @@ func net_world() -> Dictionary:
 ## 방장이 알려 준 상황에 내 화면을 맞춰요. fresh = 방금 다시 들어온 사람
 func net_sync(d: Dictionary, fresh: bool) -> void:
 	if fresh:
-		hud.banner("다시 들어왔어요", "하던 원정을 이어서 해요")
+		hud.banner("다시 들어왔습니다", "하던 원정을 이어 갑니다")
 	if in_town:
 		return
 	var en: PackedFloat32Array = d.en
@@ -2666,6 +2684,16 @@ func net_help(kind: String, v: float, peer: int) -> void:
 	elif kind == "mana":   # 성직자 은하의 마력: 파티 전체 마나
 		player.mp = minf(player.stats.mp, player.mp + v)
 		FX.text_at(fx_layer, player.position + Vector2(0, -78), "마나 +%d (%s)" % [maxi(1, roundi(v)), who], Color(0.5, 0.75, 1), 13)
+	elif kind.begins_with("b:"):   # 다른 사람이 나에게 준 버프 "b:이름:세기"
+		var q := kind.split(":")
+		var k := str(q[1])
+		if not k in ["inv", "vigor", "m_p8", "m_p9"]:
+			return
+		if not player.buff.has(k):   # 이어지는 동안은 글씨를 다시 안 띄워요
+			FX.text_at(fx_layer, player.position + Vector2(0, -78), "%s (%s)" % [Buffs.DEF[k][0], who], Color(1, 0.88, 0.5), 13)
+		player.buff[k] = maxf(float(player.buff.get(k, 0.0)), clampf(v, 0.0, 20.0))
+		if k == "vigor":
+			player.vigor_in = clampf(float(q[2]) if q.size() > 2 else 0.0, 0.0, 1.5)
 	else:
 		player.shield += v
 		FX.text_at(fx_layer, player.position + Vector2(0, -62), "보호막 %d (%s)" % [int(v), who], Color(0.7, 0.85, 1), 13)
@@ -2694,7 +2722,7 @@ func _on_player_died() -> void:
 	Sfx.play("player_down")
 	if Net.online:   # 멀티: 저절로 일어나지 않아요. 동료가 부활의 성소를 쓰면 되살아나요 (모두 쓰러지면 끝)
 		_all_dead_t = 0.0
-		log_msg("쓰러졌습니다 — 동료가 부활의 성소에서 되살려 줄 때까지 기다려요", Color(1, 0.5, 0.45))
+		log_msg("쓰러졌습니다 — 동료가 부활의 성소에서 되살려 줄 때까지 기다리세요", Color(1, 0.5, 0.45))
 		return
 	run_end(false)
 
@@ -2862,7 +2890,7 @@ func _den_tick(dt: float) -> void:
 				_den_wake(k)
 			elif not d.said and not shut and not player.dead and player.position.distance_to(d.c) < d.R + 160.0:
 				d.said = true
-				log_msg("방 안으로 들어가면 %s 싸움이 시작돼요. 밖에서는 공격이 통하지 않아요." % ("중간보스와" if k == "mid" else "보스와"), Color(1, 0.8, 0.5))
+				log_msg("방 안으로 들어가면 %s 싸움이 시작됩니다. 밖에서는 공격이 통하지 않습니다." % ("중간보스와" if k == "mid" else "보스와"), Color(1, 0.8, 0.5))
 		elif not e.proxy:
 			d.out = 0.0 if inside else d.out + dt
 			if d.out > 1.5 and e.go_rest(k, d.at):
@@ -2879,7 +2907,7 @@ func _kick_from_boss() -> void:
 	player._dash = {}
 	player.path = PackedVector2Array()
 	player.target = null
-	log_msg("보스방 관문이 아직 닫혀 있어요. 중간보스를 먼저 쓰러뜨려야 해요.", Color(1, 0.6, 0.45))
+	log_msg("보스방 관문이 아직 닫혀 있습니다. 중간보스를 먼저 쓰러뜨려야 합니다.", Color(1, 0.6, 0.45))
 
 
 ## 봉인 닫기. mine = 내가 들어가서 닫힘 (다른 사람에게 알려요). 아니면 다른 사람이 들어가서 나를 데려가요
@@ -2934,9 +2962,9 @@ func _seal_close(kind: String, mine: bool) -> void:
 	seal.fx = fx
 	FX.ring(fx_layer, player.position, 90, Color(1, 0.3, 0.25), 0.6)
 	if kind == "mid":
-		log_msg("중간보스 방이 닫혔어요! 중간보스를 쓰러뜨려야 나갈 수 있어요.", Color(1, 0.55, 0.45))
+		log_msg("중간보스 방이 닫혔습니다! 중간보스를 쓰러뜨려야 나갈 수 있습니다.", Color(1, 0.55, 0.45))
 	else:
-		log_msg("보스방이 닫혔어요! 보스를 쓰러뜨려야 나갈 수 있어요.", Color(1, 0.55, 0.45))
+		log_msg("보스방이 닫혔습니다! 보스를 쓰러뜨려야 나갈 수 있습니다.", Color(1, 0.55, 0.45))
 
 
 ## 방 안쪽 자리 (입구 쪽에서 조금 안으로, 번호마다 옆으로 벌려요)
@@ -3245,7 +3273,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if keys_only():   # 방향키 조작: 마우스 클릭으로는 움직이지 않아요
 			if _keys_msg_t <= 0:
 				_keys_msg_t = 6.0
-				log_msg("방향키 조작 중이라 클릭 이동은 꺼져 있어요 (Esc → 조작에서 마우스로 바꿀 수 있어요)", Color(0.66, 0.6, 0.53))
+				log_msg("방향키 조작 중이라 클릭 이동은 꺼져 있습니다 (Esc → 조작에서 마우스로 바꿀 수 있습니다)", Color(0.66, 0.6, 0.53))
 		else:
 			_hold = 0.2
 			_click(_ptr_world(), true)
@@ -3291,7 +3319,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 		if mid_dead and found_camp:
 			_open_tp(camp_fire + Vector2(0, 70), "보스 앞 모닥불")
 		else:
-			log_msg("보스 앞 모닥불을 아직 못 찾았어요. 한 번 찾으면 B로 바로 갈 수 있어요" if mid_dead else "중간 보스를 잡고 보스 앞 모닥불을 찾으면 B로 이동할 수 있어요", Color(0.66, 0.6, 0.53))
+			log_msg("보스 앞 모닥불을 아직 찾지 못했습니다. 한 번 찾으면 B로 바로 갈 수 있습니다" if mid_dead else "중간보스를 잡고 보스 앞 모닥불을 찾으면 B로 이동할 수 있습니다", Color(0.66, 0.6, 0.53))
 	if ev.is_action_pressed("shop"):
 		if in_town or (town_npc != Vector2.INF and player.position.distance_to(town_npc) < SHOP_R):
 			_smith_open()
@@ -3302,7 +3330,7 @@ func _unhandled_input(ev: InputEvent) -> void:
 			log_msg("보급로: 상인을 불렀습니다 (남은 횟수 %d)" % Game.s_calls, Color(0.8, 0.7, 1))
 			hud.shop.open_shop()
 		else:
-			log_msg("이 막의 상인을 아직 못 찾았어요. 한 번 찾으면 S로 바로 갈 수 있어요" if mid_dead else "상점을 열려면 수상한 상인에게 가까이 가야 해요", Color(0.66, 0.6, 0.53))
+			log_msg("이 막의 상인을 아직 찾지 못했습니다. 한 번 찾으면 S로 바로 갈 수 있습니다" if mid_dead else "상점을 열려면 수상한 상인에게 가까이 가야 합니다", Color(0.66, 0.6, 0.53))
 	if ev.is_action_pressed("char"):
 		hud.info.toggle("char")
 	if ev.is_action_pressed("skills"):
@@ -3412,7 +3440,7 @@ func _use_portal(forced := false) -> void:
 	if Net.online and not Net.is_host and not forced:
 		if _portal_msg_t <= 0:
 			_portal_msg_t = 4.0
-			log_msg("방장이 포털에 들어가면 모두 함께 이동해요", Color(0.6, 0.85, 1))
+			log_msg("방장이 포털에 들어가면 모두 함께 이동합니다", Color(0.6, 0.85, 1))
 		return
 	if Net.online and Net.is_host:
 		Net.portal(self)
@@ -3479,7 +3507,7 @@ func _draw_labels() -> void:
 				_label(e.position + Vector2(0, -62), "DPS %d" % int(e.dps()), Color(1, 0.84, 0.4), 13)
 	if in_town:
 		_label(town_npc + Vector2(-60, -222), "대장간", Color(0.95, 0.76, 0.31))
-		_label(dungeon.town_at("sign"), "훈련장 — 짚인형으로 DPS 측정", Color(0.91, 0.86, 0.75), 13)
+		_label(dungeon.town_at("sign"), "훈련장 — 짚인형으로 초당 피해 측정", Color(0.91, 0.86, 0.75), 13)
 		for e in _enemy_list:
 			if e.dummy and e.dps() > 0:
 				_label(e.position + Vector2(0, -62), "DPS %d" % int(e.dps()), Color(1, 0.84, 0.4), 13)
@@ -3668,8 +3696,8 @@ func _chest_pick_on(what: String) -> void:
 	if not Net.online:
 		return
 	_chest_pick = true
-	hud.banner("%s 획득!" % what, "%s을(를) 고르는 동안 무적이에요" % what)
-	log_msg("보물상자에서 %s이(가) 나왔어요. 고르는 동안 무적이에요." % what, Color(1, 0.85, 0.45))
+	hud.banner("%s 획득!" % what, "%s을(를) 고르는 동안 무적입니다" % what)
+	log_msg("보물상자에서 %s이(가) 나왔습니다. 고르는 동안 무적입니다." % what, Color(1, 0.85, 0.45))
 
 
 func _chest_pick_tick() -> void:
@@ -3702,8 +3730,8 @@ func _chest_resolve(a: Dictionary) -> void:
 		a.st = 2
 		var nm: String = r[2] if k != "gold" else "골드 %dG" % int(a.g)
 		if Net.online:   # 혼자일 때는 열기 연출이 같은 말을 보여 줬어요
-			hud.banner("축하합니다!", "%d%% 확률로 %s에 당첨되셨습니다!" % [r[1], nm])
-		log_msg("축하합니다! %d%% 확률로 %s에 당첨되셨습니다!" % [r[1], nm], Color(1, 0.85, 0.42))
+			hud.banner("축하합니다!", "%d%% 확률로 %s에 당첨됐습니다!" % [r[1], nm])
+		log_msg("축하합니다! %d%% 확률로 %s에 당첨됐습니다!" % [r[1], nm], Color(1, 0.85, 0.42))
 		FX.ring(fx_layer, pos, 90, Color(1, 0.85, 0.42), 0.6)
 		FX.burst(fx_layer, pos + Vector2(0, -20), Color(1, 0.85, 0.42), 30, 260)
 		match k:
@@ -3834,6 +3862,7 @@ func _build_shrine() -> void:
 	cry.position = Vector2(0, -155)
 	cry.modulate = Color(0.7, 1.4, 0.8)
 	_shrine_node.add_child(cry)
+	_fade_add(base, 20.0, cry)
 	var tw := cry.create_tween().set_loops()
 	tw.tween_property(cry, "position:y", -165.0, 1.3).set_trans(Tween.TRANS_SINE)
 	tw.tween_property(cry, "position:y", -155.0, 1.3).set_trans(Tween.TRANS_SINE)
@@ -3937,7 +3966,7 @@ func _use_shrine(remote := false) -> void:
 		player.reset_physics_interpolation()
 		_all_dead_t = 0.0
 		FX.ring(fx_layer, player.position, 70, Color(1, 0.95, 0.6), 0.6)
-		log_msg("동료가 부활의 성소에서 되살려 줬어요!", Color(0.6, 1, 0.7))
+		log_msg("동료가 부활의 성소에서 되살려 주었습니다!", Color(0.6, 1, 0.7))
 
 
 # ------------------------------------------------------------------ 혼자 할 때 막 중간 저장 (이어하기)
@@ -3957,7 +3986,7 @@ var _cp_pos := Vector2.INF   # 살아 있는 보스의 방 밖에 마지막으�
 
 func save_cp(why: String) -> void:
 	if autosave():
-		log_msg("저장했어요 (%s)" % why, Color(0.6, 0.75, 0.6))
+		log_msg("저장했습니다 (%s)" % why, Color(0.6, 0.75, 0.6))
 
 
 ## 조용히 저장 (혼자 할 때만). 저장했으면 true
@@ -4209,10 +4238,10 @@ func salt_txt(r: Dictionary) -> Array:
 			var i := int(r.i)
 			return ["공격 스킬 피해 증가", "%s %s 피해 +%s" % ["QWER"[i], player.skill_def(i).get("n", ""), p2.call(r.v)]]
 		"buff": return ["버프 지속시간 증가", "버프 스킬 지속시간 +%.1f초" % float(r.v)]
-		"heal": return ["힐·실드량 증가", "회복량·보호막 +" + p2.call(r.v)]
-		"mcd": return ["이동기 재사용 대기 감소", "이동 스킬 재사용 대기 -" + p2.call(r.v)]
+		"heal": return ["회복량·보호막 증가", "회복량·보호막 +" + p2.call(r.v)]
+		"mcd": return ["이동기 재사용 대기시간 감소", "이동 스킬 재사용 대기시간 -" + p2.call(r.v)]
 		"pas": return ["패시브 효율 증가", "패시브 효과 +" + p2.call(r.v)]
-	return ["평타 피해 증가", "기본 공격 피해 +" + p2.call(r.v)]
+	return ["기본 공격 피해 증가", "기본 공격 피해 +" + p2.call(r.v)]
 
 
 func _use_salt(a: Dictionary, remote := false) -> void:
@@ -4558,7 +4587,7 @@ func _light_hearth(h: Dictionary) -> void:
 	autosave()
 	FX.burst(fx_layer, h.pos + Vector2(0, -10), Color(1, 0.7, 0.28), 30, 220)
 	FX.ring(fx_layer, h.pos, HEARTH_R, Color(1, 0.81, 0.54), 0.6)
-	log_msg("모닥불을 피웠습니다. %d초 동안 곁에 있으면 추위가 가십니다. (다시 켤 수 없어요)" % int(h.t) if not h.get("ember", false) else "마지막 불씨를 피웠습니다! (%d초)" % int(h.t), Color(1, 0.81, 0.42))
+	log_msg("모닥불을 피웠습니다. %d초 동안 곁에 있으면 추위가 가십니다. (다시 켤 수 없습니다)" % int(h.t) if not h.get("ember", false) else "마지막 불씨를 피웠습니다! (%d초)" % int(h.t), Color(1, 0.81, 0.42))
 
 
 ## 엘퀴네스 체력 50%: 모든 모닥불이 꺼져요 (다시 피울 수 있어요)
@@ -4600,7 +4629,7 @@ func _cold_tick(dt: float) -> void:
 		player.buff["stun"] = maxf(float(player.buff.get("stun", 0.0)), 0.7)
 		player.frz = 0.7
 		player.path = PackedVector2Array()
-		FX.text_at(fx_layer, player.position + Vector2(0, -56), "너무 추워요!", Color(0.75, 0.91, 1), 18)
+		FX.text_at(fx_layer, player.position + Vector2(0, -56), "추위에 얼어붙음!", Color(0.75, 0.91, 1), 18)
 		FX.ring(fx_layer, player.position, 46, Color(0.85, 0.95, 1), 0.5)
 
 
@@ -4660,7 +4689,7 @@ func net_wev(kind: String, a: Array, peer: int) -> void:
 		"salt":   # 동료가 스킬 강화 제단을 씀 → 나도 내 강화를 하나 골라요
 			var i := int(a[0])
 			if i >= 0 and i < interacts.size() and str(interacts[i].kind) == "salt" and not interacts[i].used:
-				log_msg("동료가 스킬 강화 제단을 활성화했어요. 나도 강화를 받아요", Color(0.56, 0.89, 1))
+				log_msg("동료가 스킬 강화 제단을 활성화했습니다. 강화 효과를 하나 받습니다", Color(0.56, 0.89, 1))
 				_use_salt(interacts[i], true)
 		"st":
 			status_on(player, str(a[0]), float(a[1]))

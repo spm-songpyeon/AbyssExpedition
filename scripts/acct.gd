@@ -93,7 +93,7 @@ static func id_err(id: String) -> String:
 		return "아이디는 4~16자로 적어 주세요"
 	for c in id:
 		if not (c in "abcdefghijklmnopqrstuvwxyz0123456789_"):
-			return "아이디는 영어·숫자·밑줄(_)만 쓸 수 있어요"
+			return "아이디는 영어·숫자·밑줄(_)만 쓸 수 있습니다"
 	return ""
 
 
@@ -102,7 +102,7 @@ static func pw_err(pw: String) -> String:
 		return "비밀번호는 %d자 이상으로 적어 주세요" % PW_MIN
 	for c in pw:
 		if c.unicode_at(0) < 33 or c.unicode_at(0) > 126:
-			return "비밀번호는 영어·숫자·기호만 쓸 수 있어요 (한글 자판인지 봐 주세요)"
+			return "비밀번호는 영어·숫자·기호만 쓸 수 있습니다 (한글 자판인지 확인해 주세요)"
 	return ""
 
 
@@ -150,13 +150,13 @@ func enter(op: String, id: String, pw: String, rec := "") -> Dictionary:
 
 func _why(o: Dictionary) -> String:
 	match str(o.get("err", "")):
-		"taken": return "이미 있는 아이디예요. 다른 아이디를 적어 주세요"
-		"wrong": return "아이디나 비밀번호가 맞지 않아요"
-		"rec": return "아이디나 복구 코드가 맞지 않아요"
-		"wait": return "너무 여러 번 했어요. %d분 뒤에 다시 해 주세요" % maxi(1, ceili(int(o.get("s", 60)) / 60.0))
-		"none": return "아이디 서버가 아직 준비 중이에요. 지금은 '아이디 없이 하기'로 해 주세요"
-		"net": return "서버에 연결하지 못했어요. 인터넷을 확인해 주세요"
-	return "서버가 이상한 답을 했어요. 잠시 뒤 다시 해 주세요"
+		"taken": return "이미 있는 아이디입니다. 다른 아이디를 적어 주세요"
+		"wrong": return "아이디나 비밀번호가 맞지 않습니다"
+		"rec": return "아이디나 복구 코드가 맞지 않습니다"
+		"wait": return "시도 횟수를 넘었습니다. %d분 뒤에 다시 해 주세요" % maxi(1, ceili(int(o.get("s", 60)) / 60.0))
+		"none": return "아이디 서버가 아직 준비 중입니다. 지금은 '아이디 없이 하기'로 해 주세요"
+		"net": return "서버에 연결하지 못했습니다. 인터넷을 확인해 주세요"
+	return "서버 응답이 올바르지 않습니다. 잠시 뒤 다시 시도해 주세요"
 
 
 func play_guest() -> void:
@@ -376,7 +376,7 @@ func _reconcile(i: int, sv: Dictionary) -> void:
 	if sv.get("d") != null:
 		o = meta.unpack(str(sv.d))
 		if o.has("err"):   # 못 읽는 저장: 건드리지 않아요
-			push_warning("서버 저장 %d을 읽지 못했어요: %s" % [i + 1, o.err])
+			push_warning("서버 저장 %d을 읽지 못했습니다: %s" % [i + 1, o.err])
 			return
 	var now_s := {"seq": seq, "m": o.m, "rh": _rh(o.r), "vv": o.vv, "pend": []}
 	if not _dirty(l, s) or l.m == null:   # 이 기기에서는 안 바뀌었어요 → 서버 것 그대로
@@ -452,8 +452,8 @@ func quit() -> void:
 func state_text() -> String:
 	match state:
 		"busy": return "서버와 맞추는 중…"
-		"ok": return "서버에 저장됐어요"
-		"net": return "인터넷이 안 돼요. 이 기기에 저장하고 있다가 연결되면 올려요"
-		"none": return "아이디 서버가 아직 준비 중이에요. 이 기기에 저장하고 있어요"
-		"out": return "다른 곳에서 비밀번호를 바꿨거나 오래 안 썼어요. 다시 들어가 주세요"
+		"ok": return "서버에 저장됐습니다"
+		"net": return "인터넷이 안 됩니다. 이 기기에 저장하고 있다가 연결되면 올립니다"
+		"none": return "아이디 서버가 아직 준비 중입니다. 이 기기에 저장하고 있습니다"
+		"out": return "다른 곳에서 비밀번호를 바꿨거나 오랫동안 쓰지 않았습니다. 다시 로그인해 주세요"
 	return ""

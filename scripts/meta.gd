@@ -129,7 +129,7 @@ func _read_meta(i: int) -> Variant:
 		if _good(v):
 			if FileAccess.file_exists(p):
 				_put_text(p + ".broken", FileAccess.get_file_as_string(p))
-			push_warning("슬롯 %d 저장이 깨져서 백업(%s)에서 되살렸어요" % [i + 1, b])
+			push_warning("슬롯 %d 저장이 손상되어 백업(%s)에서 복구했습니다" % [i + 1, b])
 			_write(p, v)
 			return v
 	return null
@@ -849,13 +849,13 @@ func import_code(i: int, t: String) -> String:
 func unpack(t: String) -> Dictionary:
 	var s := t.replace(" ", "").replace("\t", "").replace("\r", "").replace("\n", "")
 	if not s.begins_with("AE1-") or s.length() < 14 or s[12] != "-":
-		return {"err": "저장 코드가 아니에요. AE1- 로 시작하는 코드를 통째로 붙여 넣어 주세요."}
+		return {"err": "저장 코드가 아닙니다. AE1- 로 시작하는 코드를 통째로 붙여 넣어 주세요."}
 	var b := s.substr(13)
 	if (CODE_SALT + b).sha256_text().substr(0, 8) != s.substr(4, 8):
-		return {"err": "코드가 잘렸거나 바뀌었어요. 다시 복사해 주세요."}
+		return {"err": "코드가 잘렸거나 바뀌었습니다. 다시 복사해 주세요."}
 	var z := Marshalls.base64_to_raw(b)
 	var raw := z.decompress_dynamic(4 << 20, FileAccess.COMPRESSION_GZIP) if z.size() > 0 else PackedByteArray()
 	var v = JSON.parse_string(raw.get_string_from_utf8()) if raw.size() > 0 else null
 	if not (v is Dictionary) or not (v.get("m") is Dictionary) or not v.m.has("badges"):
-		return {"err": "코드를 읽지 못했어요. 다시 복사해 주세요."}
+		return {"err": "코드를 읽지 못했습니다. 다시 복사해 주세요."}
 	return {"m": _fix(v.m), "r": _fix(v.r) if v.get("r") is Dictionary else null, "vv": _fix(v.vv) if v.get("vv") is Dictionary else {}}
