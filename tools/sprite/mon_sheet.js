@@ -2,19 +2,19 @@
 //   node tools/sprite/mon_sheet.js [키…]      목록은 아래 LIST. art/enemies/<키>8.png 와 data/enemy_sprites.json 의 "pose" 를 써요
 //   node tools/sprite/mon_sheet.js -m [키…]   재기만 (몸 크기·발 높이 비교)
 // 줄 0 = 서 있기. 자세마다 몸통 크기를 서 있기에 맞추고, 몸통 가운데와 발 높이를 같은 자리에 둬요
-const fs = require('fs'), path = require('path'), P = require('./png.js'), R = path.join(__dirname, '../../'), D = R + 'docs/몬스터_새그림/', G = n => D + '받은그림/Gemini_Generated_Image_' + n + '.png', S = n => D + '시작그림/' + n + '.png';
+const fs = require('fs'), path = require('path'), P = require('./png.js'), R = path.join(__dirname, '../../'), D = R + 'docs/몬스터_새그림/', A = n => R + '받은그림/2. 몬스터/1막 잿빛 거미굴/' + n + '.png', B = n => R + '받은그림/2. 몬스터/2막 몰락한 왕성/' + n + '.png', S = n => D + '시작그림/' + n + '.png';
 // walk: 걷기(뒤집어서 다음 걸음) · walk2: 다음 걸음 그림이 따로 있을 때 · atk: 공격 · 나머지는 보스 자세 이름. h = 서 있는 키(시트 px), fix = 방향이 틀린 칸 {칸: 뒤집어 쓸 칸}
 const LIST = {
-  gwar: { bg: 'c', h: 150, sc: 0.4, q: { leap: 1 }, p: { idle: S('Gemini_Generated_Image_e7533e821d1072ac'), walk: G('3c2f04d44438a8fb'), leap: G('64f0fe75307015af') } },
-  gsham: { bg: 'c', h: 170, sc: 0.42, fix: { 4: 0 }, p: { idle: G('39ec019c1b1ebb36'), walk: G('965e263409a09a5a'), atk: G('6c284b59cd0c5970') } },
-  fangsp: { bg: 'c', h: 176, sc: 0.42, p: { idle: S('큰 독니 거미 서있기'), walk: G('c0923b418c88a90e'), atk: G('0685875aac79cc16') } },
-  cspider: { bg: 'c', h: 146, sc: 0.36, p: { idle: S('동굴거미 서있기'), atk: G('c3b940cab15fb9b6') } },
-  spitter: { bg: 'c', h: 150, sc: 0.42, p: { idle: S('기준_독침거미'), walk: G('42577ae1fcdaac78'), atk: G('891f39124a70c6b9') } },
-  bombsp: { bg: 'c', h: 150, sc: 0.38, p: { idle: S('폭탄거미'), walk: G('c273d9201c87c1eb') } },
-  shellsp: { bg: 'c', h: 150, sc: 0.42, mel: ['', 'leap'], p: { idle: S('갑각거미'), walk: G('ca4e4ca80ed69b56'), leap: G('3c3cf4b57be89340') } },
-  grak: { bg: 'g', h: 290, sc: 0.59, dy: 22, mel: ['crouch', 'dash'], scale: { crouch: 1.614, dash: 1.614, walk: 1.614, raise: 1.614 }, p: { idle: S('Gemini_Generated_Image_1028ace338cfda5e'), walk: G('22197a56cf4a137c'), crouch: G('2759566a6ab8249f'), dash: G('98c3bee374364c42'), raise: G('1901f7b0c724e82b') } },
-  silk: { bg: 'g', h: 330, sc: 0.66, dy: 20, mel: ['stab', 'stab'], p: { idle: S('실케라'), walk: G('49ca97bb659787e6'), stab: G('cb82202fe4670d24'), cast: G('7a883d499840154c'), raise: G('dc02d1f084861c92') } },
-  vold: { bg: 'g', h: 280, sc: 0.72, man: 1, mel: ['raise', 'slam'], scale: { walk: 1.72, walk2: 1.96, raise: 1.97, slam: 1.79 }, p: { idle: S('Gemini_Generated_Image_39cd6fd2d3a75ac9'), walk: G('717dc5a0773e2c3a'), walk2: G('b8a032a896bcd5bf'), raise: G('1b86ae1929cde8dc'), slam: G('3d7c6a521646ade4') } },
+  gwar: { bg: 'c', h: 150, sc: 0.4, q: { leap: 1 }, p: { idle: A('깡충거미 - 서 있기'), walk: A('깡충거미 - 걷기'), leap: A('깡충거미 - 뛰어들기') } },
+  gsham: { bg: 'c', h: 170, sc: 0.42, fix: { 4: 0 }, p: { idle: A('무당거미 - 서 있기'), walk: A('무당거미 - 걷기'), atk: A('무당거미 - 공격') } },
+  fangsp: { bg: 'c', h: 176, sc: 0.42, p: { idle: A('큰 독니 거미 - 서 있기'), walk: A('큰 독니 거미 - 걷기'), atk: A('큰 독니 거미 - 물기') } },
+  cspider: { bg: 'c', h: 146, sc: 0.36, p: { idle: A('동굴 거미 - 서 있기'), atk: A('동굴 거미 - 공격') } },
+  spitter: { bg: 'c', h: 150, sc: 0.42, p: { idle: S('기준_독침거미'), walk: A('독침 거미 - 걷기'), atk: A('독침 거미 - 독침 쏘기') } },
+  bombsp: { bg: 'c', h: 150, sc: 0.38, p: { idle: A('폭탄 거미 - 서 있기'), walk: A('폭탄 거미 - 걷기') } },
+  shellsp: { bg: 'c', h: 150, sc: 0.42, mel: ['', 'leap'], p: { idle: A('갑각 거미 - 서 있기'), walk: A('갑각 거미 - 걷기'), leap: A('갑각 거미 - 뛰어들기') } },
+  grak: { bg: 'g', h: 290, sc: 0.59, dy: 22, mel: ['crouch', 'dash'], scale: { crouch: 1.614, dash: 1.614, walk: 1.614, raise: 1.614 }, p: { idle: A('중간 보스 세리카 - 서 있기'), walk: A('중간 보스 세리카 - 걷기'), crouch: A('중간 보스 세리카 - 웅크리기'), dash: A('중간 보스 세리카 - 돌진'), raise: A('중간 보스 세리카 - 치켜들기') } },
+  silk: { bg: 'g', h: 330, sc: 0.66, dy: 20, mel: ['stab', 'stab'], p: { idle: A('보스 실케라 - 서 있기'), walk: A('보스 실케라 - 걷기'), stab: A('보스 실케라 - 앞발 찌르기'), cast: A('보스 실케라 - 마법 쓰기'), raise: A('보스 실케라 - 치켜들기') } },
+  vold: { bg: 'g', h: 280, sc: 0.72, man: 1, mel: ['raise', 'slam'], scale: { walk: 1.72, walk2: 1.96, raise: 1.97, slam: 1.79 }, p: { idle: B('보스 볼드런 - 서 있기'), walk: B('보스 볼드런 - 걷기'), walk2: B('보스 볼드런 - 걷기 2'), raise: B('보스 볼드런 - 치켜들기'), slam: B('보스 볼드런 - 내리친 순간') } },
 };
 // 같은 체형을 색만 바꿔 쓰는 몬스터. f(빨, 초, 파) → 새 색
 const lum = (r, g, b) => r * .35 + g * .5 + b * .15, mixc = (a, b, t) => a.map((v, i) => v + (b[i] - v) * t), tone = (l, c, k = 1) => c.map(v => l * k * v);
@@ -28,7 +28,7 @@ const VAR = {
   silksp: { from: 'gsham', sc: 0.36, f: (r, g, b) => { const l = lum(r, g, b); return r > g * 1.7 && r > 110 ? [120 + l * .5, 170 + l * .3, 230] : r > b * 1.6 && r > 90 ? tone(l, [1.1, 1.1, 1.2], 1.2) : tone(l, [1.15, 1.15, 1.35], 1.5); } },   // 실뿜이: 흰색
   cocoon: { from: 'gsham', sc: 0.36, f: (r, g, b) => { const l = lum(r, g, b); return r > g * 1.7 && r > 110 ? [245, 150 + l * .2, 205] : r > b * 1.6 && r > 90 ? tone(l, [1.12, .9, 1.45]) : tone(l, [1.1, .9, 1.5], 1.5); } },            // 고치 돌보미: 연보라
 };
-module.exports = { LIST, VAR, G, S };
+module.exports = { LIST, VAR };
 if (require.main !== module) return;
 // ---- 배경 지우고 칸마다 몸 덩어리 찾기
 function load(f, bg) {

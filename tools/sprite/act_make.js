@@ -3,7 +3,7 @@
 // 그다음 godot --headless --path . --import
 // 칸 순서: 윗줄 오른쪽·오른쪽아래·앞·왼쪽아래 / 아랫줄 왼쪽·왼쪽위·뒤·오른쪽위 (게임 방향 번호 0~7 과 같아요)
 const P = require('./png.js'), fs = require('fs'), path = require('path');
-const root = path.join(__dirname, '..', '..'), SRC = path.join(root, 'docs/영웅_모션/확인사진/');
+const root = path.join(__dirname, '..', '..'), SRC = path.join(root, '받은그림/');
 const cfgAll = JSON.parse(fs.readFileSync(path.join(__dirname, 'act_list.json'), 'utf8'));
 const mp = path.join(root, 'data/h2meta.json'), meta = JSON.parse(fs.readFileSync(mp, 'utf8'));
 

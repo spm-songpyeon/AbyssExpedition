@@ -3,35 +3,35 @@
   "ref": "추적자_기준.png",
   "p": {
    "draw": {
-    "f": "Gemini_Generated_Image_0e0737f29071c53d.png"
+    "f": "1. 영웅/10. 추적자/3. 동작 그림/추적자 - 활 당기기.png"
    },
    "loose": {
-    "f": "Gemini_Generated_Image_4428e995ed484aa6.png",
+    "f": "1. 영웅/10. 추적자/3. 동작 그림/추적자 - 활 쏜 순간.png",
     "flip": {
      "3": 1,
      "7": 5
     }
    },
    "sky": {
-    "f": "Gemini_Generated_Image_2cf9ca546f8e48c5.png"
+    "f": "1. 영웅/10. 추적자/3. 동작 그림/추적자 - 하늘로 쏘기 (화살비).png"
    },
    "roll1": {
-    "f": "Gemini_Generated_Image_44a050bce2785a75.png",
+    "f": "1. 영웅/10. 추적자/3. 동작 그림/추적자 - 구르기 1.png",
     "feet": 0
    },
    "roll2": {
-    "f": "Gemini_Generated_Image_e2deb7fb0d873c6d.png",
+    "f": "1. 영웅/10. 추적자/3. 동작 그림/추적자 - 구르기 2.png",
     "feet": 0
    },
    "roll3": {
-    "f": "Gemini_Generated_Image_2a0df8e3b11fa267.png",
+    "f": "1. 영웅/10. 추적자/3. 동작 그림/추적자 - 구르기 3 일어서기.png",
     "flip": {
      "3": 1,
      "7": 5
     }
    },
    "bless": {
-    "f": "Gemini_Generated_Image_a0fe0e7cfbe31873.png"
+    "f": "1. 영웅/10. 추적자/3. 동작 그림/추적자 - 활 치켜들기 (집중 사격).png"
    }
   }
  },
@@ -39,24 +39,24 @@
   "ref": "저격수_기준.png",
   "p": {
    "aim": {
-    "f": "Gemini_Generated_Image_5b5591af9ea54319.png",
+    "f": "1. 영웅/09. 저격수/3. 동작 그림/저격수 - 총 겨누기.png",
     "k": 0.9
    },
    "kick": {
-    "f": "Gemini_Generated_Image_c262d984d5660318.png"
+    "f": "1. 영웅/09. 저격수/3. 동작 그림/저격수 - 쏜 순간 반동.png"
    },
    "cloak": {
-    "f": "Gemini_Generated_Image_6aaf982804012905.png"
+    "f": "1. 영웅/09. 저격수/3. 동작 그림/저격수 - 은폐.png"
    },
    "radio": {
-    "f": "Gemini_Generated_Image_d844914b48547b11.png"
+    "f": "1. 영웅/09. 저격수/3. 동작 그림/저격수 - 무전 (폭격 부르기).png"
    },
    "toss": {
-    "f": "Gemini_Generated_Image_d747b34a922ac789.png",
+    "f": "1. 영웅/09. 저격수/3. 동작 그림/저격수 - 지뢰 놓기.png",
     "feet": 0.3
    },
    "throw": {
-    "f": "Gemini_Generated_Image_f42b901ccec07d3d.png"
+    "f": "1. 영웅/09. 저격수/3. 동작 그림/저격수 - 포탑 던지기.png"
    }
   }
  },
@@ -64,25 +64,25 @@
   "ref": "원소술사_기준.png",
   "p": {
    "hold": {
-    "f": "Gemini_Generated_Image_80ddd131084adb4d.png",
+    "f": "1. 영웅/08. 원소술사/3. 동작 그림/원소술사 - 마력 모으기.png",
     "k": 0.85
    },
    "push": {
-    "f": "Gemini_Generated_Image_31094ce59015ea01.png"
+    "f": "1. 영웅/08. 원소술사/3. 동작 그림/원소술사 - 앞으로 쏘기.png"
    },
    "rise": {
-    "f": "Gemini_Generated_Image_fc5ff8617e7fd7f3.png"
+    "f": "1. 영웅/08. 원소술사/3. 동작 그림/원소술사 - 떠오르기.png"
    },
    "land": {
-    "f": "Gemini_Generated_Image_54d7cb80c83f19fd.png",
+    "f": "1. 영웅/08. 원소술사/3. 동작 그림/원소술사 - 내려앉기.png",
     "k": 0.92,
     "feet": 0.3
    },
    "sword": {
-    "f": "Gemini_Generated_Image_eec504c159451c37.png"
+    "f": "1. 영웅/08. 원소술사/3. 동작 그림/원소술사 - 마법 검 휘두르기.png"
    },
    "calm": {
-    "f": "Gemini_Generated_Image_2bafa35410baf88b.png"
+    "f": "1. 영웅/08. 원소술사/3. 동작 그림/원소술사 - 마력 두르기.png"
    }
   }
  },
@@ -94,13 +94,13 @@
   "ref": "강령술사_기준.png",
   "p": {
    "pull": {
-    "f": "Gemini_Generated_Image_ddc0426e42e6bb95.png"
+    "f": "1. 영웅/01. 강령술사/3. 동작 그림/강령술사 - 마력 끌어모으기.png"
    },
    "push": {
-    "f": "Gemini_Generated_Image_0ad1683be19997c6.png"
+    "f": "1. 영웅/01. 강령술사/3. 동작 그림/강령술사 - 앞으로 쏘기.png"
    },
    "lift": {
-    "f": "Gemini_Generated_Image_9733630e9c037753.png"
+    "f": "1. 영웅/01. 강령술사/3. 동작 그림/강령술사 - 손 들어 올리기 (소환).png"
    }
   }
  },
@@ -108,13 +108,13 @@
   "ref": "성직자_기준.png",
   "p": {
    "lift": {
-    "f": "Gemini_Generated_Image_65bc084e40e4e015.png"
+    "f": "1. 영웅/07. 성직자/3. 동작 그림/성직자 - 지팡이 들기.png"
    },
    "push": {
-    "f": "Gemini_Generated_Image_27fa20e247537cd3.png"
+    "f": "1. 영웅/07. 성직자/3. 동작 그림/성직자 - 빛 쏘기.png"
    },
    "pray": {
-    "f": "Gemini_Generated_Image_afb2a519c6a97c6f.png",
+    "f": "1. 영웅/07. 성직자/3. 동작 그림/성직자 - 기도.png",
     "feet": 0.3
    }
   }
@@ -123,28 +123,28 @@
   "ref": "바바리안_기준.png",
   "p": {
    "up": {
-    "f": "Gemini_Generated_Image_ccb4762c1a938729.png"
+    "f": "1. 영웅/05. 바바리안/3. 동작 그림/바바리안 - 도끼 치켜들기.png"
    },
    "down": {
-    "f": "Gemini_Generated_Image_83a79fb432b153b8.png"
+    "f": "1. 영웅/05. 바바리안/3. 동작 그림/바바리안 - 도끼 내려찍기.png"
    },
    "swing": {
-    "f": "Gemini_Generated_Image_8a84bf29c6de6fab.png"
+    "f": "1. 영웅/05. 바바리안/3. 동작 그림/바바리안 - 도끼 옆으로 휘두르기.png"
    },
    "spin": {
-    "f": "Gemini_Generated_Image_3d040434a862a99a.png"
+    "f": "1. 영웅/05. 바바리안/3. 동작 그림/바바리안 - 회오리.png"
    },
    "roar": {
-    "f": "Gemini_Generated_Image_7de686b37abd113d.png"
+    "f": "1. 영웅/05. 바바리안/3. 동작 그림/바바리안 - 포효.png"
    },
    "wind": {
-    "f": "Gemini_Generated_Image_c6631afed03c27e1.png",
+    "f": "1. 영웅/05. 바바리안/3. 동작 그림/바바리안 - 도끼 던지기 준비.png",
     "flip": {
      "7": 5
     }
    },
    "throw": {
-    "f": "Gemini_Generated_Image_b0909bc79bfad5c4.png"
+    "f": "1. 영웅/05. 바바리안/3. 동작 그림/바바리안 - 도끼 던진 순간.png"
    }
   }
  },
@@ -152,22 +152,22 @@
   "ref": "성기사_기준.png",
   "p": {
    "up": {
-    "f": "Gemini_Generated_Image_8b19d1dfd0acfb64.png"
+    "f": "1. 영웅/02. 성기사/3. 동작 그림/성기사 - 무기 치켜들기.png"
    },
    "down": {
-    "f": "Gemini_Generated_Image_80a44398e09c9c1f.png"
+    "f": "1. 영웅/02. 성기사/3. 동작 그림/성기사 - 무기 내려치기.png"
    },
    "palm": {
-    "f": "Gemini_Generated_Image_58d93cc99de084e0.png"
+    "f": "1. 영웅/02. 성기사/3. 동작 그림/성기사 - 망치 던지기 (손 뻗기).png"
    },
    "charge": {
-    "f": "Gemini_Generated_Image_6333906197ce6964.png"
+    "f": "1. 영웅/02. 성기사/3. 동작 그림/성기사 - 방패 돌진.png"
    },
    "shout": {
-    "f": "Gemini_Generated_Image_0bd158de064da064.png"
+    "f": "1. 영웅/02. 성기사/3. 동작 그림/성기사 - 도발의 함성.png"
    },
    "plant": {
-    "f": "Gemini_Generated_Image_af014af5ab8b9295.png",
+    "f": "1. 영웅/02. 성기사/3. 동작 그림/성기사 - 심판 (땅에 꽂기).png",
     "feet": 0.3
    }
   }
@@ -181,19 +181,19 @@
   "ref": "바드_기준.png",
   "p": {
    "p1": {
-    "f": "Gemini_Generated_Image_345203be0295af72.png",
+    "f": "1. 영웅/04. 바드/3. 동작 그림/바드 - 연주 1.png",
     "flip": {
      "7": 5
     }
    },
    "p2": {
-    "f": "Gemini_Generated_Image_6e06ae045c65313a.png",
+    "f": "1. 영웅/04. 바드/3. 동작 그림/바드 - 연주 2.png",
     "flip": {
      "7": 5
     }
    },
    "fly": {
-    "f": "Gemini_Generated_Image_9b80f7ac5326fa85.png",
+    "f": "1. 영웅/04. 바드/3. 동작 그림/바드 - 날아오르기 (대합창).png",
     "flip": {
      "7": 5
     }
@@ -204,30 +204,30 @@
   "ref": "건슬링거_쌍권총_기준.png",
   "p": {
    "aim": {
-    "f": "Gemini_Generated_Image_1fa529f1a32fbfb5.png",
+    "f": "1. 영웅/03. 건슬링거/3. 동작 그림/건슬링거 쌍권총 - 겨누기.png",
     "k": 0.86
    },
    "kick": {
-    "f": "Gemini_Generated_Image_868f0ca6f91f9c89.png"
+    "f": "1. 영웅/03. 건슬링거/3. 동작 그림/건슬링거 쌍권총 - 쏜 순간 반동.png"
    },
    "roll1": {
-    "f": "Gemini_Generated_Image_c63d3d94b986a9b9.png",
+    "f": "1. 영웅/03. 건슬링거/3. 동작 그림/건슬링거 쌍권총 - 구르기 1.png",
     "feet": 0
    },
    "roll2": {
-    "f": "Gemini_Generated_Image_fbd778d35a96eec0.png",
+    "f": "1. 영웅/03. 건슬링거/3. 동작 그림/건슬링거 쌍권총 - 구르기 2.png",
     "feet": 0
    },
    "roll3": {
-    "f": "Gemini_Generated_Image_861a70732caf4e99.png",
+    "f": "1. 영웅/03. 건슬링거/3. 동작 그림/건슬링거 쌍권총 - 구르기 3 일어서기.png",
     "k": 0.75,
     "feet": 0.3
    },
    "wide": {
-    "f": "Gemini_Generated_Image_6b7354cafa20fa1d.png"
+    "f": "1. 영웅/03. 건슬링거/3. 동작 그림/건슬링거 쌍권총 - 양팔 벌려 쏘기 (탄막).png"
    },
    "flash": {
-    "f": "Gemini_Generated_Image_adf32318e7afeef2.png"
+    "f": "1. 영웅/03. 건슬링거/3. 동작 그림/건슬링거 쌍권총 - 섬광탄 던지기.png"
    }
   }
  },
@@ -235,10 +235,10 @@
   "ref": "건슬링거_핸드캐논_기준.png",
   "p": {
    "aim": {
-    "f": "Gemini_Generated_Image_ff431f018eeaecc4.png"
+    "f": "1. 영웅/03. 건슬링거/3. 동작 그림/건슬링거 핸드캐논 - 겨누기.png"
    },
    "kick": {
-    "f": "Gemini_Generated_Image_93658a5618c75b87.png"
+    "f": "1. 영웅/03. 건슬링거/3. 동작 그림/건슬링거 핸드캐논 - 쏜 순간 반동.png"
    }
   }
  },
@@ -247,7 +247,7 @@
   "keep": 1,
   "p": {
    "a0": {
-    "f": "Gemini_Generated_Image_f22bbdc7ba618f94.png"
+    "f": "1. 영웅/06. 검투사/3. 동작 그림/검투사 쌍검 - E 칼춤 두 칼 찌르기.png"
    }
   }
  }

@@ -2,18 +2,18 @@
 // 쓰는 법: node tools/sprite/fx_make.js [이름…]   그다음 --import → node tools/sprite/fx_import.js → --import
 // gain 클수록 단단하게(물건), 작을수록 비치게(빛) · mid 1이면 칸마다 가운데로 · th 배경으로 볼 문턱 · cuts 칸 경계를 손으로 · fade 위쪽을 흐리는 비율 · order 칸 순서
 const P = require('./png.js'), fs = require('fs'), path = require('path');
-const root = path.join(__dirname, '..', '..'), SRC = path.join(root, 'docs/영웅_모션/확인사진/');
+const root = path.join(__dirname, '..', '..'), SRC = path.join(root, '받은그림/');
 const L = {
-  sni_turret: { f: '60891ecc4e644eb5', gain: 6, th: .24, mid: 1, h: 200 },
-  sni_charge: { f: 'ab335944a6285522', gain: 1.9, mid: 1, h: 190 },
-  trk_bless: { f: 'a63d7c0378173752', gain: 1.7, mid: 1, h: 380, fade: .3 },
-  trk_bind: { f: '96dd907cd2a56291', gain: 6, th: .26, mid: 1, h: 200 },
-  bard_wings: { f: '7c2e8a556cc56abc', gain: 1.9, mid: 1, h: 190, order: [1, 1, 2, 3, 4, 5, 6, 7] },
-  ele_sword: { f: '4b4b4395e2a0862f', gain: 2.4, th: .15, h: 280, cuts: { 4: 1366 } },
+  sni_turret: { f: '1. 영웅/09. 저격수/4. 이펙트/저격수 E 포탑 (세워진 모습).png', gain: 6, th: .24, mid: 1, h: 200 },
+  sni_charge: { f: '1. 영웅/09. 저격수/4. 이펙트/저격수 Q 기 모으기.png', gain: 1.9, mid: 1, h: 190 },
+  trk_bless: { f: '1. 영웅/10. 추적자/4. 이펙트/추적자 R 집중 사격 시전 빛.png', gain: 1.7, mid: 1, h: 380, fade: .3 },
+  trk_bind: { f: '1. 영웅/10. 추적자/4. 이펙트/추적자 E 올가미에 묶임.png', gain: 6, th: .26, mid: 1, h: 200 },
+  bard_wings: { f: '1. 영웅/04. 바드/4. 이펙트/바드 조화 R 대합창 날개.png', gain: 1.9, mid: 1, h: 190, order: [1, 1, 2, 3, 4, 5, 6, 7] },
+  ele_sword: { f: '1. 영웅/08. 원소술사/4. 이펙트/원소술사 비전 E 매직 크러시 검.png', gain: 2.4, th: .15, h: 280, cuts: { 4: 1366 } },
 };
 const names = process.argv.slice(2).length ? process.argv.slice(2) : Object.keys(L);
 for (const nm of names) {
-  const c = L[nm], file = fs.readdirSync(SRC).find(f => f.includes(c.f) && !f.includes('(1)')), im = P.read(SRC + file), { w, h, px } = im;
+  const c = L[nm], file = c.f, im = P.read(SRC + file), { w, h, px } = im;
   // 배경색: 가로 64 · 세로 64 칸마다 가장자리 띠(위 1/8)로 재면 얼룩까지 따라가지 못해서, 위아래 빈 띠의 세로줄 평균을 써요
   const bg = new Float32Array(w * 3), T = Math.round(h * .12), cnt = new Float32Array(w);
   for (let x = 0; x < w; x++) for (let y = 0; y < T; y++) for (const Y of [y, h - 1 - y]) { if (x > w * .9 && Y > h * .85) continue; const q = (Y * w + x) * 4; for (let k = 0; k < 3; k++) bg[x * 3 + k] += px[q + k]; cnt[x]++; }
