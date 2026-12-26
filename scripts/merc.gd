@@ -609,7 +609,7 @@ func _try(i: int, k: Dictionary, ai: Dictionary, e: Node2D, mul := 1.0) -> bool:
 				return false
 			_holy_heal(lo, (30.0 + float(stats.ap) * 0.8) * float(stats.hm))
 			for a in allies(9999):   # 파티 전체 마나 (플레이어 성직자와 같은 값)
-				var mv: float = float(stats.mp) * Skills.PRI_MP + float(stats.ap) * Skills.PRI_MP_AP
+				var mv: float = float(stats.mp) * Skills.PRI_MP
 				if a is Player:
 					a.skills.mana_ally(a, mv)
 				else:

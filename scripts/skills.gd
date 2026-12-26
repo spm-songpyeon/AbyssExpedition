@@ -6,9 +6,8 @@ const Height = preload("res://scripts/height.gd")   # class_name 을 쓰면 PC�
 ## 숫자(재사용·마나·피해 공식)는 data/builds.json, 움직임은 여기. 스킬은 id 로 찾아요.
 ## 설계: docs/build-design.md
 
-## 성직자 은하의 마력: 파티 전체 마나 회복 = 성직자 최대 마나 × PRI_MP + 주문력 × PRI_MP_AP (사용자 지정: 0.2% → 2%, 2026-12-25)
+## 성직자 은하의 마력: 파티 전체 마나 회복 = 성직자 최대 마나 × PRI_MP (사용자 지정 2026-12-26: 주문력 20%는 뺌)
 const PRI_MP := 0.02
-const PRI_MP_AP := 0.2
 ## 강령술사 소환수 체력 = 강령술사 최대 체력 × 이 값 (밴시는 무적)
 const SKEL_HP := 0.35          # 해골 궁수 체력 = 30 + 강령술사 최대 체력 × 0.35
 const SKEL_HP0 := 30.0
@@ -524,8 +523,9 @@ func on_basic_hit(e: Enemy, d: float, a: float) -> void:
 	# 성직자
 	if A("ph_atk") > 0 and randf() < V("ph_atk") / 100.0:
 		heal(p.stats.hp * 0.03)
-	if A("ph_amana") > 0:
-		p.mp = minf(p.stats.mp, p.mp + V("ph_amana"))
+	if A("ph_amana") > 0:   # 성스러운 기도: 나·용병·다른 플레이어 모두 (거리 상관없이)
+		for al in allies(99999):
+			mana_ally(al, V("ph_amana"))
 	if A("pj_atk") > 0 and randf() < V("pj_atk") / 100.0:
 		FX.beam(w.fx_layer, c, Color(1, 0.95, 0.6), 14)
 		for x in _in(c, 50):
@@ -876,7 +876,7 @@ func cast(i: int, aim: Vector2) -> void:
 				SheetFX.attach(lo, "pri_heal", 120.0, 0.8, Vector2(0, -30), 0.85)
 			else:
 				FX.ring(w.fx_layer, lo.position, 40, Color(1, 0.95, 0.6), 0.5)
-			var mv: float = (p.stats.mp * PRI_MP + _ap() * PRI_MP_AP) * (1.0 + (V("ph_qmp") / 100.0 if A("ph_qmp") > 0 else 0.0))
+			var mv: float = p.stats.mp * PRI_MP * (1.0 + (V("ph_qmp") / 100.0 if A("ph_qmp") > 0 else 0.0))
 			for al in allies(99999):   # 파티 전체 (거리 상관없이)
 				mana_ally(al, mv)
 		"pri_shield":
