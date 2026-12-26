@@ -311,7 +311,7 @@ func _fill_rdetail() -> void:
 		cb.disabled = cs < Meta.CSHARD_COST
 		_detail.add_child(cb)
 		if cs < Meta.CSHARD_COST:
-			_detail.add_child(_wrap("핵심 룬 파편이 %d개 더 필요합니다. 파편은 에피소드 2를 완수하면 얻습니다. 에피소드 3부터는 파편 대신 핵심 룬이 확률로 나옵니다." % (Meta.CSHARD_COST - cs), 13, DIM))
+			_detail.add_child(_wrap("핵심 룬 파편이 %d개 더 필요합니다. 파편은 에피소드 2부터 완수할 때마다 얻습니다. 에피소드 3부터는 핵심 룬이 바로 나오기도 합니다." % (Meta.CSHARD_COST - cs), 13, DIM))
 	else:
 		var sh := int(Meta.data.get("shards", 0))
 		var b := _btn("파편 %d개로 얻기" % Meta.SHARD_COST, _buy_shard.bind(sel), Vector2(340, 52))

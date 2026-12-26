@@ -18,6 +18,12 @@ var on_go: Callable
 var ep := 0
 var diff := 1
 var act := 0
+var hold := -1               # 새로 열린 에피소드: 봉인이 깨지는 장면을 볼 때까지 잠긴 모습으로 둬요
+var crew := false            # 멀티: 왼쪽 아래(세로 화면은 위쪽)를 동료·채팅 칸으로 비워 둬요
+var crew_r := Rect2()        # 비워 둔 자리 (room_pick.gd 가 써요)
+var mine := true             # 내가 고르는 사람인지 (멀티 참가자는 방장이 고르는 것을 보기만)
+var open_top := -1           # 멀티: 모두가 연 가장 높은 에피소드 (-1 = 혼자, 내가 연 것만 봐요)
+var wait_t := ""             # 멀티: 아직 출발할 수 없는 이유 (출발 단추에 적어요)
 var _in := false             # 지금 이 화면이 떠 있는지
 var _board: Control
 var _posts: Array = []
@@ -76,6 +82,34 @@ func _ready() -> void:
 	add_child(_note)
 	_go = UI.big("원정 출발", font, go)
 	add_child(_go)
+
+
+## 고를 수 있는 에피소드인지 (멀티는 모두가 연 곳까지)
+func opened(e: int) -> bool:
+	return e != hold and (e <= open_top if open_top >= 0 else Meta.ep_open(e))
+
+
+## 봉인이 깨진 뒤: 새 에피소드 전단과 수배지가 환해지며 다시 붙어요
+func unseal() -> void:
+	var e := hold
+	hold = -1
+	if e < 0 or not visible:
+		return
+	_fill()
+	lay()
+	UI.slap(_posts[e], 0.05, TURN[e], 1.6, "hit_wood")
+	if e == ep:
+		UI.slap(_big, 0.0, 0.0, 1.12)
+
+
+## 멀티: 방장이 고른 것을 따라 보여 줘요
+func follow(e: int, d: int) -> void:
+	if e != ep:
+		_to(e)
+	if d != diff:
+		diff = d
+		UI.slap(_seals[d], 0.0, 0.0, 1.45, "hit_wood")
+		_fill()
 
 
 func _paper() -> NinePatchRect:
@@ -213,8 +247,11 @@ func move(d: int) -> void:
 
 ## 잠긴 에피소드도 눌러 볼 수는 있어요 (보스는 검은 그림자, 출발은 막힘)
 func pick(e: int) -> void:
-	if e == ep:
-		return
+	if e != ep and mine:
+		_to(e)
+
+
+func _to(e: int) -> void:
 	ep = e
 	act = ep_acts(e) - 1
 	Sfx.play("ui_click")
@@ -224,6 +261,8 @@ func pick(e: int) -> void:
 
 
 func pick_diff(d: int) -> void:
+	if not mine:
+		return
 	if d != diff:
 		diff = d
 		UI.slap(_seals[d], 0.0, 0.0, 1.45, "hit_wood")
@@ -242,15 +281,15 @@ func pick_act(a: int) -> void:
 
 
 func go() -> void:
-	if Meta.ep_open(ep):
+	if mine and wait_t == "" and opened(ep):
 		on_go.call()
 
 
 func _fill() -> void:
-	var opn := Meta.ep_open(ep)
+	var opn := opened(ep)
 	var clr := int(Meta.data.get("epClr", {}).get(str(ep), 0))
 	for i in _posts.size():
-		_posts[i].look(i == ep)
+		_posts[i].look(i == ep, opened(i), crew and not Fit.tall)
 	_t2.text = "%s · %s" % [DB.episodes[ep].n, DB.episodes[ep].d]
 	var ad: Dictionary = DB.acts[act]
 	_map.texture = _map_tex()
@@ -276,13 +315,19 @@ func _fill() -> void:
 		_rw.add_child(_chip(r))
 	var last := ep + 1 >= DB.episodes.size()
 	_note.text = ""
-	if ep == 0 and clr == 0 and Meta.data.get("epClr", {}).is_empty() and diff > 0:
+	if not mine:
+		_note.text = "에피소드와 난이도는 방장이 고릅니다"
+	elif open_top >= 0 and not opn and hold != ep:
+		_note.text = "모두가 연 에피소드만 고를 수 있습니다"
+	elif ep == 0 and clr == 0 and Meta.data.get("epClr", {}).is_empty() and diff > 0:
 		_note.text = "처음이라면 쉬움을 추천합니다"
 	elif opn and not last and not Meta.ep_open(ep + 1):
 		_note.text = "어려움을 완수하면 %s이 열립니다" % DB.episodes[ep + 1].n if ep + 2 in [1, 3] else "어려움을 완수하면 %s가 열립니다" % DB.episodes[ep + 1].n
-	_go.disabled = not opn
-	_go.text = "원정 출발" if opn else "%s 어려움을 완수하면 열립니다" % DB.episodes[maxi(ep - 1, 0)].n
-	_go.add_theme_font_size_override("font_size", UI.fs(22) if opn else 16)
+	_go.disabled = not opn or not mine or wait_t != ""
+	_go.text = "원정 출발" if opn else ("봉인이 깨지고 있습니다" if hold == ep else "%s 어려움을 완수하면 열립니다" % DB.episodes[maxi(ep - 1, 0)].n)
+	if open_top >= 0 and hold != ep:
+		_go.text = wait_t if wait_t != "" else ("방장이 고르는 중" if not mine else ("원정 출발" if opn else "아직 못 연 동료가 있습니다"))
+	_go.add_theme_font_size_override("font_size", UI.fs(22) if not _go.disabled else 16)
 	if on_pick.is_valid():
 		on_pick.call(ep, diff)
 
@@ -375,10 +420,12 @@ func lay() -> void:
 	_board.queue_redraw()
 	if Fit.tall:   # 세로: 전단 한 줄 → 큰 수배지 → 도장·현상금 → 출발
 		var pw := (w - 48 - 32) / 5.0
+		var t0 := top + (72.0 if crew else 0.0)   # 멀티: 전단 위에 동료 칸 한 줄
+		crew_r = Rect2(24, top, w - 48, 62)
 		for i in _posts.size():
-			UI.put(_posts[i], Rect2(24 + i * (pw + 8), top + 4, pw, 172))
+			UI.put(_posts[i], Rect2(24 + i * (pw + 8), t0 + 4, pw, 172))
 		var y := h - 318
-		UI.put(_big, Rect2(24, top + 192, w - 48, y - 14 - (top + 192)))
+		UI.put(_big, Rect2(24, t0 + 192, w - 48, y - 14 - (t0 + 192)))
 		for i in 3:
 			UI.put(_seals[i], Rect2(20 + i * 112, y, 104, 152))
 		UI.put(_rw_t, Rect2(372, y - 4, w - 396, 26))
@@ -386,6 +433,7 @@ func lay() -> void:
 		UI.put(_note, Rect2(24, y + 158, 336, 44))
 		UI.put(_go, Rect2(300, h - 88, w - 324, 68))
 		UI.put(_who, Rect2(24, h - 80, 260, 52))
+		_who.visible = not crew   # 이 자리에 채팅 단추
 	else:
 		var y0 := top + 8
 		var ph := minf(204.0, (h - y0 - 22 - 24) / 3.0)
@@ -393,6 +441,14 @@ func lay() -> void:
 		for i in _posts.size():
 			UI.put(_posts[i], Rect2(28 + (i % 2) * (pw + 16), y0 + (i / 2) * (ph + 12), pw, ph))
 		var bx := 28 + pw * 2 + 16 + 30
+		if crew:   # 멀티: 전단을 작게 세 장 + 두 장으로 붙이고, 그 아래에 동료와 채팅
+			var lw := 342.0
+			pw = (lw - 24) / 3.0
+			ph = 150.0
+			for i in _posts.size():
+				UI.put(_posts[i], Rect2(28 + (i % 3) * (pw + 12), y0 + (i / 3) * (ph + 12), pw, ph))
+			crew_r = Rect2(28, y0 + ph * 2 + 26, lw, h - 18 - (y0 + ph * 2 + 26))
+			bx = 28 + lw + 26
 		var rw := 298.0
 		var rx := w - 24 - rw
 		UI.put(_big, Rect2(bx, y0 - 4, rx - 26 - bx, h - 18 - (y0 - 4)))
@@ -480,6 +536,8 @@ class Poster extends Button:   # 에피소드 전단
 	var _n: Label
 	var _s: Label
 	var _sel := false
+	var _op := false
+	var _slim := false   # 멀티의 작은 전단 (가로 화면)
 
 	func setup(i: int, f: Font) -> void:
 		e = i
@@ -510,24 +568,26 @@ class Poster extends Button:   # 에피소드 전단
 		_bg.size = size
 		_pin.size = Vector2(20, 22)
 		_pin.position = Vector2(size.x / 2.0 - 10, 6)
+		var s := _slim
 		_n.size = Vector2(size.x, 22)
-		_n.position = Vector2(0, 28)
+		_n.position = Vector2(0, 23 if s else 28)
 		_s.size = Vector2(size.x, 20)
-		_s.position = Vector2(0, size.y - 34)
-		_pic.position = Vector2(16, 52)
-		_pic.size = Vector2(size.x - 32, size.y - 52 - 38)
+		_s.position = Vector2(0, size.y - (28 if s else 34))
+		_pic.position = Vector2(12, 44) if s else Vector2(16, 52)
+		_pic.size = Vector2(size.x - 24, size.y - 44 - 30) if s else Vector2(size.x - 32, size.y - 52 - 38)
 
-	func look(on: bool) -> void:
+	func look(on: bool, op: bool, slim: bool) -> void:
 		_sel = on
-		var op := Meta.ep_open(e)
+		_op = op
+		_slim = slim
 		var c := int(Meta.data.get("epClr", {}).get(str(e), 0))
 		_pic.self_modulate = Color.WHITE if op else Color(0, 0, 0)
-		_s.text = "아직 잠겨 있습니다" if not op else ("%s까지 완수" % DB.diff[c - 1].n if c > 0 else "%d막" % int(DB.episodes[e].acts))
+		_s.text = ("잠김" if _slim else "아직 잠겨 있습니다") if not op else ("%s까지 완수" % DB.diff[c - 1].n if c > 0 else "%d막" % int(DB.episodes[e].acts))
 		z_index = 1 if on else 0
 		_tone()
 
 	func _tone() -> void:
-		var v := 1.0 if _sel else (0.92 if is_hovered() else (0.74 if Meta.ep_open(e) else 0.52))
+		var v := 1.0 if _sel else (0.92 if is_hovered() else (0.74 if _op else 0.52))
 		_bg.self_modulate = Color(v, v, v)
 		queue_redraw()
 

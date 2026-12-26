@@ -27,6 +27,7 @@ var _spell_btn: Button
 var _win: Control            # 열려 있는 창 (룬 · 휘장 · 스펠)
 var _busy := 0.0             # 화면이 바뀌는 동안은 눌러도 넘어가지 않게 (연달아 눌러 바로 출발하는 일 막기)
 var _gone := false
+var _fx: CanvasLayer         # 새 에피소드가 열리는 장면
 
 
 func _ready() -> void:
@@ -51,6 +52,7 @@ func _ready() -> void:
 	_s2.on_go = _start
 	_s2.visible = false
 	add_child(_s2)
+	_setup()
 	_make_bar()
 	resized.connect(_lay)
 	Fit.on(self, func(_t: bool): _lay.call_deferred())
@@ -64,6 +66,11 @@ func _ready() -> void:
 		open_upg()
 
 
+## 멀티(room_pick.gd)가 동료 칸을 끼워 넣는 자리
+func _setup() -> void:
+	pass
+
+
 ## 마지막에 한 영웅·빌드와, 지금 열린 가장 높은 에피소드를 미리 골라 둬요
 func _remember() -> void:
 	var l := str(Meta.data.get("last", "")).split("/")
@@ -73,6 +80,8 @@ func _remember() -> void:
 	for i in DB.episodes.size():
 		if Meta.ep_open(i):
 			_ep = i
+	if Meta.data.get("epClr", {}).is_empty():   # 아직 한 번도 못 깬 사람: 쉬움을 미리 골라 둬요 (보통·어려움은 직접 고르면 돼요)
+		_diff = 0
 
 
 func _make_bar() -> void:
@@ -175,10 +184,26 @@ func go_step(i: int) -> void:
 	_refresh()
 	if i == 1:
 		_s1.leave()
+		var e := int(Meta.data.get("epNew", 0))   # 지난 원정에서 새로 연 에피소드: 전단이 잠긴 채로 있다가 봉인이 깨져요 (한 번만)
+		_s2.hold = e if e > 0 and e < DB.episodes.size() and Meta.ep_open(e) else -1
+		if _s2.hold > 0:
+			_ep = e
+			get_tree().create_timer(1.15).timeout.connect(_new_ep)
 		_s2.open(_hero, _build, _ep, _diff)
 	else:
 		_s2.leave()
 		_s1.enter(0.16)
+
+
+## 게시판이 자리를 잡으면: 봉인이 깨지고 새 에피소드가 드러나요 → 끝나면 전단이 환해지며 다시 붙어요
+func _new_ep() -> void:
+	if _step != 1 or _gone or _s2.hold < 0 or is_instance_valid(_fx):
+		return
+	Meta.data["epNew"] = 0
+	Meta.save()
+	_fx = load("res://scripts/cheer.gd").new()
+	add_child(_fx)
+	_fx.episode(_s2.hold, _s2.unseal)
 
 
 func _go_back() -> void:
@@ -201,7 +226,7 @@ func _process(dt: float) -> void:
 
 ## 키보드: 방향키 = 고르기, Enter = 다음·출발, Esc = 뒤로
 func _unhandled_key_input(ev: InputEvent) -> void:
-	if not ev.is_pressed() or _gone or is_instance_valid(_win):
+	if not ev.is_pressed() or _gone or is_instance_valid(_win) or is_instance_valid(_fx):
 		return
 	var s: Control = _s1 if _step == 0 else _s2
 	var d := 0

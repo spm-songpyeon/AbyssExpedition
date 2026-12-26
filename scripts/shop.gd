@@ -175,6 +175,8 @@ func open_shop() -> void:
 	_sell_pending = ""
 	_armed = ""
 	visible = true
+	if world.merc_tip():   # 처음 하는 사람: 용병 탭부터 보여 줘요
+		tab = "merc"
 	Net.pause(get_tree(), true)   # 솔플: 상점을 쓰는 동안 게임이 멈춰요 (멀티는 안 멈추고, 상점 쓰는 사람만 무적)
 	refresh()
 
@@ -220,6 +222,10 @@ func refresh() -> void:
 		b.add_theme_font_override("font", font)
 		b.add_theme_font_size_override("font_size", 18 if Game.touch else 16)
 		b.custom_minimum_size = Vector2(Game.th(0, 76), Game.th(0))
+		if t[0] == "merc" and world.merc_tip():   # 아직 용병이 없는 처음 하는 사람: 눈에 띄게
+			b.text = "  용병 !  "
+			b.add_theme_color_override("font_color", Color(1, 0.62, 0.3))
+			b.add_theme_color_override("font_pressed_color", Color(1, 0.62, 0.3))
 		b.pressed.connect(func(): tab = t[0]; _armed = ""; _info.text = ""; refresh())
 		_tabs.add_child(b)
 	var help := _lbl("   " + str(TAB_HELP.get(tab, "")), 13, Color(0.78, 0.74, 0.66), font_r)
@@ -731,6 +737,7 @@ func _try_buy(id: String) -> void:
 			world.mercs[i].calc()
 		world.log_msg("용병 %s: %s 구매!" % [DB.heroes[Game.mercs[i].h].name, DB.items[id].n], Color(0.56, 0.89, 1))
 		refresh()
+		_cheer(id, DB.heroes[Game.mercs[i].h].name)
 		return
 	var why: String = Game.can_buy(id, p.gold, p.stones)
 	if why != "":
@@ -743,6 +750,18 @@ func _try_buy(id: String) -> void:
 	p.calc()
 	world.log_msg("%s 구매!" % DB.items[id].n, GOLD)
 	refresh()
+	_cheer(id)
+
+
+## 신화 아이템을 사면 축하 장면 (scripts/cheer.gd). 멀티면 동료에게도 알려 줘요
+func _cheer(id: String, merc := "") -> void:
+	if int(DB.items[id].t) != 4:
+		return
+	var fx: CanvasLayer = load("res://scripts/cheer.gd").new()
+	world.add_child(fx)
+	fx.myth(id, merc)
+	if merc == "":
+		Net.wev("myth", [id])
 
 
 ## 유틸 · 스킬 · 용병 칸. PC: 마우스를 올리면 설명, 누르면 바로 사요.
@@ -980,7 +999,7 @@ func _merc_tab(p: Player) -> void:
 		r1.add_child(b)
 	_body.add_child(r1)
 	var can: bool = (world.in_town or Game.tut or Practice.on()) and n < Game.MERC_MAX and p.gold >= Game.MERC_COST
-	_body.add_child(_lbl("고용하기  %dG  (%dG를 들고 옵니다 · 공격·주문력·방어 탭에서 용병 아이템 구매)%s" % [Game.MERC_COST, Game.MERC_GOLD0, "" if world.in_town else ("   (튜토리얼에서만 필드 고용 가능)" if Game.tut else "   (마을에서만 고용할 수 있습니다)")], 15, GOLD, font))
+	_body.add_child(_lbl("고용하기  %dG  (%dG를 들고 옵니다 · 아이템 탭에서 용병 것도 살 수 있습니다)%s" % [Game.MERC_COST, Game.MERC_GOLD0, "" if world.in_town else ("   (튜토리얼에서만 필드 고용 가능)" if Game.tut else "   (마을에서만 고용할 수 있습니다)")], 15, GOLD, font))
 	var g := GridContainer.new()
 	Fit.cols(g, 4, 2)
 	g.add_theme_constant_override("h_separation", 6)

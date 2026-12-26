@@ -68,6 +68,7 @@ func show_screen(n: String) -> void:
 		_idw.open()
 	if n != "room":
 		_lobby_shown = false
+		_pick_close()
 	Web.lobby_watch(n == "multi" and Net.by_code())
 	if n == "multi":
 		_nick_l.text = "%s(으)로 참가합니다" % Meta.team_name()
@@ -115,6 +116,8 @@ var _acct_m: Button
 
 
 func _unhandled_input(ev: InputEvent) -> void:
+	if _pickw != null:   # 고르기 화면에서는 Esc 로 방을 나가지 않아요
+		return
 	if ev is InputEventKey and ev.pressed and ev.keycode == KEY_ESCAPE:
 		if _room.visible:
 			Net.leave()
@@ -140,7 +143,6 @@ var _back_b: Button   # 멀티 화면 맨 위 "하던 원정에 다시 들어가
 
 
 # ------------------------------------------------------------------ 멀티: 방 만들기 / 참가
-const HEROES := ["glad", "pal", "barb", "trk", "sni", "gun", "ele", "nec", "pri", "bard"]
 var _nick_l: Label
 var _ip: LineEdit
 var _port: LineEdit
@@ -148,8 +150,7 @@ var _chat_lines: Array = []
 var _chat_box: VBoxContainer = null      # 대기실 채팅 줄 (스크롤 안)
 var _chat_sc: ScrollContainer = null
 var _my_h := "glad"
-var _my_b := ""
-var _my_ready := false
+var _my_b := ""   # 이 방에서 고른 빌드 (비었으면 아직 안 골랐어요)
 
 
 ## 다시 들어갈 수 있는 멀티 원정: "방 ABCD · 성직자 3막" (없으면 빈 글)
@@ -310,8 +311,6 @@ func _on_lobby(list: Array) -> void:
 	for r in list:
 		var h := HBoxContainer.new()
 		h.add_theme_constant_override("separation", 8)
-		var ep := clampi(int(r.get("ep", 0)), 0, DB.episodes.size() - 1)
-		var df := clampi(int(r.get("diff", 0)), 0, DB.diff.size() - 1)
 		var locked := bool(r.get("pw", false))
 		var rn := str(r.get("rn", "")).strip_edges()
 		if rn == "":
@@ -325,7 +324,7 @@ func _on_lobby(list: Array) -> void:
 		var t := _label(rn, 15, Color.WHITE, false)
 		t.clip_text = true
 		col.add_child(t)
-		var sub := _label("%s · 방장 %s · %d/%d명 · %s %s" % [str(r.get("code", "")), str(r.get("n", "")).left(16), int(r.get("c", 1)), Net.MAXP, str(DB.episodes[ep].n), str(DB.diff[df].n)], 12, DIM, false, font_r)
+		var sub := _label("%s · 방장 %s · %d/%d명" % [str(r.get("code", "")), str(r.get("n", "")).left(16), int(r.get("c", 1)), Net.MAXP], 12, DIM, false, font_r)
 		sub.clip_text = true
 		col.add_child(sub)
 		h.add_child(col)
@@ -405,6 +404,9 @@ func _on_chat(t: String) -> void:
 	_chat_lines.append(t)
 	if _chat_lines.size() > 60:
 		_chat_lines.pop_front()
+	if _pickw != null:
+		_pickw.chat(t)
+		return
 	# 채팅만 한 줄 붙여요 (대기실 전체를 다시 그리면 쓰던 메시지가 지워져요)
 	if _room.visible and is_instance_valid(_chat_box):
 		_chat_box.add_child(_chat_label(t))
@@ -468,7 +470,6 @@ func _on_host() -> void:
 	if err != "":
 		_status.text = err
 		return
-	_my_ready = false
 	Net.set_pick(_my_h, _my_b, false)
 	_chat_lines = [("— 방을 만들었습니다. 친구에게 방 코드 %s 를 알려 주세요 (열린 방 목록에도 보입니다)" % Net.room_code) if Net.by_code() else ("— 방을 만들었습니다. 친구에게 IP %s 를 알려 주세요" % _local_ip())]
 	show_screen("room")
@@ -489,10 +490,10 @@ func _on_roster() -> void:
 	if not _room.visible:
 		_status.text = ""
 		show_screen("room")
-		if not Net.is_host:   # 들어오자마자 내 영웅을 알려요
-			_my_ready = false
+		if not Net.is_host:   # 들어오자마자 내 슬롯·룬을 알려요 (영웅은 출발할 때 골라요)
 			Net.set_pick(_my_h, _my_b, false)
-	_refresh_room()
+	if not _pick_sync():
+		_refresh_room()
 
 
 # ------------------------------------------------------------------ 대기실
@@ -515,7 +516,7 @@ func _refresh_room() -> void:
 	var body: VBoxContainer = panel.get_meta("body")
 	var row := Fit.flip(16)
 	body.add_child(row)
-	# 왼쪽: 원정대 4칸
+	# 왼쪽: 원정대 4칸 (영웅은 원정 출발을 누른 다음 모두 함께 골라요 → room_pick.gd)
 	var left := VBoxContainer.new()
 	left.add_theme_constant_override("separation", 8)
 	row.add_child(left)
@@ -523,69 +524,35 @@ func _refresh_room() -> void:
 	var ids: Array = Net.roster.keys()
 	ids.sort()
 	for id in ids:
-		var r: Dictionary = Net.roster[id]
-		var st := "방장" if id == Net.host_id else ("준비 완료" if r.r else "고르는 중")
-		left.add_child(_player_slot([str(r.n) + ("  (나)" if id == Net.me else ""), str(r.h), _build_name(str(r.h), str(r.b)), st, id == Net.host_id or r.r, _meta_line(r), str(r.b)]))
+		left.add_child(_player_slot(Net.roster[id], id == Net.me, id == Net.host_id))
 	for k in Net.MAXP - ids.size():
-		left.add_child(_player_slot(["", "", "", "", false]))
-	# 오른쪽: 원정 설정, 내 영웅, 채팅
+		left.add_child(_player_slot({}, false, false))
+	# 오른쪽: 출발하면 하는 일, 내 준비(룬·휘장), 채팅
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 8)
 	row.add_child(right)
-	right.add_child(_label("원정 설정" + ("" if Net.is_host else " (방장이 정합니다)"), 18, GOLD, false))
-	var o: Dictionary = Net.opts
-	if Net.is_host:
-		var eps := _option(DB.episodes.map(func(e): return str(e.n)), int(o.ep), func(i): Net.set_opts(i, int(Net.opts.diff)))
-		var top := Net.open_ep()
-		for i in DB.episodes.size():   # 모두 기준: 누군가 아직 못 연 에피소드는 잠가요
-			if i > top:
-				eps.set_item_text(i, "(잠김) " + str(DB.episodes[i].n))
-				eps.set_item_disabled(i, true)
-		right.add_child(_row2("에피소드", eps))
-		var dfs := _option(DB.diff.map(func(e): return str(e.n)), int(o.diff), func(i): Net.set_opts(int(Net.opts.ep), i))
-		right.add_child(_row2("난이도", dfs))
-	else:
-		right.add_child(_kv("에피소드", str(DB.episodes[int(o.ep)].n)))
-		right.add_child(_kv("난이도", str(DB.diff[int(o.diff)].n)))
-	right.add_child(_label("에피소드는 방에 있는 모두가 연 곳까지만 고를 수 있습니다", 13, DIM, false, font_r))
-	right.add_child(_label("내 영웅 (멀티에서는 용병을 쓸 수 없습니다)", 18, GOLD, false))
-	var hs := _option(HEROES.map(func(h): return str(DB.heroes[h].name)), HEROES.find(_my_h), func(i):
-		_my_h = HEROES[i]
-		_my_b = ""
-		_my_ready = false
-		Net.set_pick(_my_h, _my_b, false))
-	right.add_child(_row2("영웅", hs))
-	var bl: Array = DB.builds.get(_my_h, [])
-	if _my_b == "" and bl.size() > 0:
-		_my_b = str(bl[0].id)
-	var bi := 0
-	for i in bl.size():
-		if str(bl[i].id) == _my_b:
-			bi = i
-	var bs := _option(bl.map(func(b): return str(b.n)), bi, func(i):
-		_my_b = str(bl[i].id)
-		Net.set_pick(_my_h, _my_b, _my_ready))
-	right.add_child(_row2("빌드", bs))
+	right.add_child(_label("원정 출발을 누르면", 18, GOLD, false))
+	for t in ["1. 모두 함께 영웅과 빌드를 고릅니다", "2. 방장이 에피소드와 난이도를 고릅니다"]:
+		right.add_child(_label(t, 15, Color(0.9, 0.87, 0.8), false, font_r))
+	right.add_child(_label("에피소드는 모두가 연 곳까지 고를 수 있습니다 (지금은 %s까지)\n멀티에서는 용병을 쓸 수 없습니다" % str(DB.episodes[Net.open_ep()].n), 13, DIM, false, font_r))
 	# 저장 슬롯: 이 슬롯의 휘장 강화·룬이 내 영웅에 붙고, 원정 보상도 여기에 들어가요
-	var locked := _my_ready and not Net.is_host   # 준비 완료면 바꿀 수 없어요
-	right.add_child(_row2("원정대", _label("%s · 슬롯 %d · 휘장 %d" % [Meta.team_name(), Meta.slot + 1, Meta.badges()], 15, Color.WHITE, false)))
+	right.add_child(_label("내 준비", 18, GOLD, false))
+	right.add_child(_label("%s · 슬롯 %d · 휘장 %d" % [Meta.team_name(), Meta.slot + 1, Meta.badges()], 15, Color.WHITE, false))
 	var mb := HBoxContainer.new()
 	mb.add_theme_constant_override("separation", 8)
 	for it in ([["룬", "rune"], ["스펠", "spell"], ["휘장 강화", "upg"]] if Player.SPELLS_ON else [["룬", "rune"], ["휘장 강화", "upg"]]):
 		var kind: String = it[1]
 		var b := _small_btn(str(it[0]), func(): _open_meta_win(kind))
-		b.disabled = locked or Meta.slot < 0
+		b.disabled = Meta.slot < 0
 		mb.add_child(b)
-	if locked:
-		mb.add_child(_label("준비 취소 후 바꿀 수 있습니다", 13, DIM, false, font_r))
-	right.add_child(_row2("", mb))
+	right.add_child(mb)
 	var chat := _card(400, 150)
 	right.add_child(chat)
 	var cv: VBoxContainer = chat.get_meta("v")
 	cv.add_child(_label("채팅", 15, DIM, false))
 	# 정해진 높이 안에서 스크롤 (말이 많아져도 아래 버튼이 밀려나지 않게)
 	_chat_sc = ScrollContainer.new()
-	_chat_sc.custom_minimum_size = Vector2(376, 64 if Game.touch else 96)   # 휴대폰: 고르는 칸이 커진 만큼 줄여요
+	_chat_sc.custom_minimum_size = Vector2(376, 120 if Game.touch else 150)
 	_chat_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	cv.add_child(_chat_sc)
 	var vb := _chat_sc.get_v_scroll_bar()
@@ -627,15 +594,44 @@ func _refresh_room() -> void:
 		Net.leave()
 		show_screen("multi")))
 	if Net.is_host:
-		var go := _small_btn("원정 출발" + ("" if Net.all_ready() else " (모두 준비되면)"), func():
-			if Net.all_ready():
-				Net.host_start())
-		go.disabled = not Net.all_ready()
-		btns.add_child(go)
+		btns.add_child(_small_btn("원정 출발", func(): Net.set_phase(1)))
 	else:
-		btns.add_child(_small_btn("준비 취소" if _my_ready else "준비 완료", func():
-			_my_ready = not _my_ready
-			Net.set_pick(_my_h, _my_b, _my_ready)))
+		var old: bool = not Net.opts.has("ph")   # 방장이 이 화면이 생기기 전 판이면 출발할 수 없어요
+		btns.add_child(_label("방장의 게임이 예전 판입니다. 방장이 게임을 껐다 켜면 업데이트됩니다" if old else "방장이 원정 출발을 누르면 시작합니다", 15, Color(1, 0.7, 0.45) if old else DIM, false, font_r))
+
+
+## 출발 준비 (Net.opts.ph 1~3): 모두에게 고르기 화면을 띄우고, 방장이 되돌리면 치워요
+var _pickw: Control = null
+func _pick_sync() -> bool:
+	if not (Net.online and not Net.running and int(Net.opts.get("ph", 0)) > 0):
+		_pick_close()
+		return false
+	if _pickw == null:
+		for c in _room.get_children():   # 뒤의 대기실은 비워 둬요 (돌아오면 다시 그려요)
+			c.queue_free()
+		_scene.visible = false
+		_pickw = load("res://scripts/room_pick.gd").new()
+		_pickw.menu = self
+		_pickw.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		add_child(_pickw)
+		_lobby_msg = _pickw.crew.msg   # 웹판 브라우저 글칸은 이제 이 자리에
+	else:
+		_pickw.sync()
+	return true
+
+
+func _pick_close() -> void:
+	if _pickw != null:
+		_pickw.queue_free()
+		_pickw = null
+		_scene.visible = true
+
+
+## 웹판: 고르기 화면에서 Enter 를 누르면 브라우저 글칸으로
+func web_chat_focus() -> void:
+	if is_instance_valid(_lobby_msg) and _lobby_msg.is_visible_in_tree():
+		Web.text_open("lobby", _lobby_msg.get_global_rect(), get_viewport_rect().size, "메시지 입력 (Enter)", true)
+		_web_lobby = true
 
 
 var _lobby_msg: LineEdit = null
@@ -660,9 +656,9 @@ func _process(_dt: float) -> void:
 		elif _web_on.get(id, false):
 			Web.text_close(id)
 			_web_on[id] = false
-	var want: bool = _room.visible and is_instance_valid(_lobby_msg) and _lobby_msg.is_visible_in_tree() and not (is_instance_valid(_meta_w) and _meta_w.is_visible_in_tree())
+	var want: bool = _room.visible and is_instance_valid(_lobby_msg) and _lobby_msg.is_visible_in_tree() and not (is_instance_valid(_meta_w) and _meta_w.is_visible_in_tree()) and not (_pickw != null and _pickw.covered())
 	if want:
-		Web.text_open("lobby", _lobby_msg.get_global_rect(), get_viewport_rect().size, "메시지 입력 (Enter)", not _web_lobby and not Game.touch)
+		Web.text_open("lobby", _lobby_msg.get_global_rect(), get_viewport_rect().size, "메시지 입력 (Enter)", not _web_lobby and not Game.touch and _pickw == null)
 		_web_lobby = true
 	elif _web_lobby:
 		Web.text_close("lobby")
@@ -731,7 +727,7 @@ func _open_meta_win(kind: String) -> void:
 		"spell": w = SpellWin.new(font, font_r)
 		_: w = UpgWin.new(font, font_r)
 	w.on_close = func():
-		Net.set_pick(_my_h, _my_b, _my_ready)
+		Net.set_pick(_my_h, _my_b, false)
 		_refresh_room()
 	add_child(w)
 	_meta_w = w
@@ -747,52 +743,21 @@ func _meta_line(r: Dictionary) -> String:
 	return "슬롯 %d · 핵심 룬 %s" % [s + 1, kn if kn != "" else "없음"]
 
 
-func _build_name(h: String, b: String) -> String:
-	for x in DB.builds.get(h, []):
-		if str(x.id) == b:
-			return str(x.n)
-	var bl: Array = DB.builds.get(h, [])
-	return str(bl[0].n) if bl.size() > 0 else "-"
-
-
-func _option(items: Array, sel: int, cb: Callable) -> OptionButton:
-	var ob := OptionButton.new()
-	for it in items:
-		ob.add_item(str(it))
-	ob.select(clampi(sel, 0, items.size() - 1))
-	ob.custom_minimum_size = Vector2(220, Game.th(34, 42))
-	if Game.touch:   # 펼친 목록도 손가락으로 누르기 좋게
-		ob.get_popup().add_theme_constant_override("v_separation", 22)
-	ob.add_theme_font_override("font", font_r)
-	ob.add_theme_font_size_override("font_size", 15)
-	ob.focus_mode = Control.FOCUS_NONE
-	ob.item_selected.connect(cb)
-	return ob
-
-
-func _row2(k: String, c: Control) -> HBoxContainer:
-	var h := HBoxContainer.new()
-	h.add_theme_constant_override("separation", 10)
-	var a := _label(k, 15, DIM, false, font_r)
-	a.custom_minimum_size = Vector2(80, 0)
-	h.add_child(a)
-	h.add_child(c)
-	return h
-
-
-func _player_slot(pl: Array) -> Control:
+## 대기실의 원정대 한 칸: 핵심 룬 그림 · 이름 · 슬롯 (빈 자리는 r = {})
+func _player_slot(r: Dictionary, me: bool, boss: bool) -> Control:
 	var c := _card(500, 74)
 	var v: VBoxContainer = c.get_meta("v")
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 12)
 	v.add_child(h)
-	if str(pl[0]) == "":
+	if r.is_empty():
 		h.add_child(_label("빈 자리 — 방 코드를 알려 주면 들어옵니다" if Net.by_code() else "빈 자리 — IP를 알려 주면 들어옵니다", 15, Color(0.55, 0.52, 0.48), false, font_r))
 		return c
+	var ic := "res://art/runes/%s.png" % str(r.get("k", ""))
 	var tr := TextureRect.new()
 	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	tr.texture = load("res://scripts/pick_ui.gd").face(str(pl[1]), str(pl[6]) if pl.size() > 6 else "")
-	tr.custom_minimum_size = Vector2(52, 52)
+	tr.texture = DB.tex(ic if str(r.get("k", "")) != "" and ResourceLoader.exists(ic) else "res://art/icons/glyph/badge.png")
+	tr.custom_minimum_size = Vector2(46, 46)
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	h.add_child(tr)
@@ -800,11 +765,10 @@ func _player_slot(pl: Array) -> Control:
 	nv.add_theme_constant_override("separation", 0)
 	nv.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(nv)
-	nv.add_child(_label(str(pl[0]), 17, Color.WHITE, false))
-	nv.add_child(_label("%s · %s" % [DB.heroes[pl[1]].name, pl[2]], 13, DIM, false, font_r))
-	if pl.size() > 5 and str(pl[5]) != "":
-		nv.add_child(_label(str(pl[5]), 12, Color(0.75, 0.7, 0.95), false, font_r))
-	h.add_child(_label(str(pl[3]), 15, Color(0.5, 0.95, 0.6) if pl[4] else Color(0.95, 0.8, 0.45), false))
+	nv.add_child(_label(str(r.n) + ("  (나)" if me else ""), 17, Color.WHITE, false))
+	nv.add_child(_label(_meta_line(r), 13, Color(0.75, 0.7, 0.95), false, font_r))
+	if boss:
+		h.add_child(_label("방장", 15, GOLD, false))
 	return c
 
 

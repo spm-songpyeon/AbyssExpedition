@@ -96,6 +96,8 @@ static func big(s: String, f: Font, cb: Callable, next := false) -> Button:
 	b.text = s
 	if next:
 		b.draw.connect(func():
+			if b.has_meta("plain"):   # 확정 취소처럼 넘어가는 단추가 아닐 때
+				return
 			var c := Vector2(b.size.x - 28.0, b.size.y / 2.0)
 			b.draw_polyline(PackedVector2Array([c + Vector2(-5, -9), c + Vector2(4, 0), c + Vector2(-5, 9)]), Color(0.16, 0.08, 0.02), 3.5, true))
 	b.focus_mode = Control.FOCUS_NONE

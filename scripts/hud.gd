@@ -500,6 +500,11 @@ func _on_draw() -> void:
 		var bs := 46
 		if Fit.tall:   # 좁은 화면: 넘치지 않게
 			bs = mini(46, int(46.0 * (s.x - 40.0) / maxf(1.0, font.get_string_size(_banner[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 46).x)))
+		var by := s.y * 0.36 - bs - 6.0   # 밝은 바닥에서도 읽히게 뒤에 어두운 띠 (양쪽 끝은 옅게)
+		var bh := bs + (56.0 if str(_banner[1]) != "" else 24.0)
+		var bw := minf(s.x * 0.46, 480.0)
+		for sd: float in [-1.0, 1.0]:
+			canvas.draw_polygon(PackedVector2Array([Vector2(s.x / 2, by), Vector2(s.x / 2 + sd * bw, by), Vector2(s.x / 2 + sd * bw, by + bh), Vector2(s.x / 2, by + bh)]), PackedColorArray([Color(0, 0, 0, 0.55 * a), Color(0, 0, 0, 0), Color(0, 0, 0, 0), Color(0, 0, 0, 0.55 * a)]))
 		_txt_c(Vector2(s.x / 2, s.y * 0.36), _banner[0], bs, Color(GOLD, a))
 		_txt_c(Vector2(s.x / 2, s.y * 0.36 + 34), _banner[1], 16, Color(0.9, 0.85, 0.75, a), font_r)
 	_txt_flush()
@@ -1420,7 +1425,7 @@ func _settle_row(a: String, b: String, c: Color, big := false) -> void:
 	_settle_box.add_child(h)
 
 
-func show_settle(title: String, sub: String, rows: Array, tot: int, badges: int, cb: Callable, more := "") -> void:
+func show_settle(title: String, sub: String, rows: Array, tot: int, badges: int, cb: Callable) -> void:
 	for ch in _settle_box.get_children():
 		ch.queue_free()
 	var t := Label.new()
@@ -1446,15 +1451,6 @@ func show_settle(title: String, sub: String, rows: Array, tot: int, badges: int,
 	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bl.add_theme_color_override("font_color", Color(0.75, 0.7, 0.6))
 	_settle_box.add_child(bl)
-	if more != "":   # 새 에피소드가 열렸어요
-		var ml := Label.new()
-		ml.text = more
-		ml.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		ml.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-		ml.add_theme_font_override("font", font)
-		ml.add_theme_font_size_override("font_size", 17)
-		ml.add_theme_color_override("font_color", Color(0.62, 0.9, 0.55))
-		_settle_box.add_child(ml)
 	var b := _btn("계속", settle_continue)
 	b.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	_settle_box.add_child(b)

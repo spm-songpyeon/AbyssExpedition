@@ -1455,7 +1455,6 @@ func on_enemy_dead(e: Enemy) -> void:
 
 
 # ------------------------------------------------------------------ 막 완수 (웹판 actClear)
-var _ep_new := -1   # 이번에 새로 열린 에피소드 (정산 창에 알려 줘요)
 func _act_clear() -> void:
 	if cleared:
 		return
@@ -1465,9 +1464,17 @@ func _act_clear() -> void:
 	Game.act += 1
 	Game.badge += 10
 	if last and (Net.online or not player.dead):
-		_ep_new = Meta.mark_clear()
-	hud.banner(_act_short() + " 돌파!", "")
-	get_tree().create_timer(1.6).timeout.connect(_settle.bind(last))
+		Meta.mark_clear()
+	# 축하 장면 (scripts/cheer.gd): 이름을 읽을 때까지 기다렸다가 정산. 그동안은 남은 몬스터에게 맞지 않아요
+	player.buff["inv"] = maxf(float(player.buff.get("inv", 0.0)), 3.4)
+	var bk := str(act_def.get("boss", ""))
+	var bn: String = boss_ref.display_name if is_instance_valid(boss_ref) else str(act_def.n)
+	var fx: CanvasLayer = load("res://scripts/cheer.gd").new()
+	add_child(fx)
+	boss_fell = maxf(boss_fell, 3.4)   # 그동안 증강 창이 겹쳐 열리지 않게
+	hud._banner[2] = 0.0   # 떠 있던 알림과 겹치지 않게
+	fx.boss(self, bn, "토벌 완료 · " + ("%s 완수!" % DB.episodes[Game.ep].n if last else _act_short() + " 돌파!"), _aorb_pos, Color(str(DB.evo[bk].c)) if DB.evo.has(bk) else Color(1, 0.8, 0.36))
+	get_tree().create_timer(2.9).timeout.connect(_settle.bind(last))
 
 
 # ------------------------------------------------------------------ 축복의 정수 · 축복의 제단 · 보스방 관문
@@ -2117,7 +2124,7 @@ func _settle(last: bool) -> void:
 		log_msg("막 돌파 보상: 아이템 칸이 1칸 늘었습니다! (%d칸)" % Game.inv_cap(), Color(0.95, 0.76, 0.31))
 		_drop_act_orb()   # 축복 창 대신 축복의 정수: G로 먹으면 축복을 골라요. 모두 고르면 5초 뒤 마을로
 		return
-	hud.show_settle(_act_short() + " 임무 완수!", sub, rows, tot, int(floor(Game.badge * Game.badge_mul())), _after_settle.bind(last), "새로 열렸습니다: %s\n(혼자 할 때도 고를 수 있습니다)" % DB.episodes[_ep_new].n if _ep_new > 0 else "")
+	hud.show_settle(_act_short() + " 임무 완수!", sub, rows, tot, int(floor(Game.badge * Game.badge_mul())), _after_settle.bind(last))   # 새 에피소드가 열린 것은 다음 원정의 에피소드 고르기에서 보여 줘요 (title.gd _new_ep)
 	if not last:
 		log_msg("막 돌파 보상: 아이템 칸이 1칸 늘었습니다! (%d칸)" % Game.inv_cap(), Color(0.95, 0.76, 0.31))
 
@@ -3308,7 +3315,11 @@ func _unhandled_input(ev: InputEvent) -> void:
 			player.path = PackedVector2Array()
 			_smith_open()
 		elif portal_pos != Vector2.INF and player.position.distance_to(portal_pos) < 160:
-			_use_portal()
+			if merc_tip() and not _merc_said:   # 처음 하는 사람이 혼자 떠나려 하면 한 번만 알려 줘요
+				_merc_said = true
+				hud.banner("용병 없이 떠납니까?", "대장간에서 %dG에 고용할 수 있습니다 · %s 한 번 더 누르면 혼자 떠납니다" % [Game.MERC_COST, "단추를" if Game.touch else "G를"])
+			else:
+				_use_portal()
 		elif camp_offer:
 			_open_tp(camp_fire + Vector2(0, 70), "보스 앞 모닥불")
 		elif Game.aug_pick > 0:
@@ -3483,15 +3494,16 @@ func _draw_bubbles() -> void:
 		if b[1] <= 0 or not is_instance_valid(n):
 			_bubbles.erase(n)
 			continue
-		var sz := 14
-		var w := _font.get_string_size(b[0], HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x + 20
-		var p: Vector2 = (n as Node2D).position + Vector2(0, -132)
-		var a := clampf(b[1] / 0.4, 0, 1)
-		var r := Rect2(p.x - w / 2, p.y - 26, w, 28)
-		_labels.draw_rect(r, Color(0.98, 0.96, 0.9, 0.93 * a))
-		_labels.draw_rect(r, Color(0.2, 0.17, 0.12, a), false, 1.5)
-		_labels.draw_colored_polygon(PackedVector2Array([Vector2(p.x - 7, p.y + 2), Vector2(p.x + 7, p.y + 2), Vector2(p.x, p.y + 10)]), Color(0.98, 0.96, 0.9, 0.93 * a))
-		_labels.draw_string(_font, Vector2(r.position.x + 10, p.y - 7), b[0], HORIZONTAL_ALIGNMENT_LEFT, -1, sz, Color(0.12, 0.1, 0.08, a))
+		_bubble((n as Node2D).position + Vector2(0, -132), b[0], clampf(b[1] / 0.4, 0, 1))
+
+
+func _bubble(p: Vector2, s: String, a: float, sz := 14) -> void:
+	var w := _font.get_string_size(s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz).x + 20
+	var r := Rect2(p.x - w / 2, p.y - 26, w, 28)
+	_labels.draw_rect(r, Color(0.98, 0.96, 0.9, 0.93 * a))
+	_labels.draw_rect(r, Color(0.2, 0.17, 0.12, a), false, 1.5)
+	_labels.draw_colored_polygon(PackedVector2Array([Vector2(p.x - 7, p.y + 2), Vector2(p.x + 7, p.y + 2), Vector2(p.x, p.y + 10)]), Color(0.98, 0.96, 0.9, 0.93 * a))
+	_labels.draw_string(_font, Vector2(r.position.x + 10, p.y - 7), s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, Color(0.12, 0.1, 0.08, a))
 
 
 func _draw_labels() -> void:
@@ -3506,7 +3518,10 @@ func _draw_labels() -> void:
 			if e.dummy and e.dps() > 0:
 				_label(e.position + Vector2(0, -62), "DPS %d" % int(e.dps()), Color(1, 0.84, 0.4), 13)
 	if in_town:
-		_label(town_npc + Vector2(-60, -222), "대장간", Color(0.95, 0.76, 0.31))
+		if merc_tip():
+			_bubble(town_npc + Vector2(-60, -236), "혼자 가면 위험하네. 용병을 데려가게! (%dG)" % Game.MERC_COST, 1.0, 15)
+		else:
+			_label(town_npc + Vector2(-60, -222), "대장간", Color(0.95, 0.76, 0.31))
 		_label(dungeon.town_at("sign"), "훈련장 — 짚인형으로 초당 피해 측정", Color(0.91, 0.86, 0.75), 13)
 		for e in _enemy_list:
 			if e.dummy and e.dps() > 0:
@@ -3538,6 +3553,13 @@ func _label(p: Vector2, s: String, c: Color, sz: int = 15) -> void:
 
 
 # ------------------------------------------------------------------ 용병
+## 처음 하는 사람에게 용병을 알려 줄 때인지: 마을에 혼자 있고, 용병이 없고, 살 돈이 있고, 아직 한 번도 완수하지 못했을 때
+var _merc_said := false
+func merc_tip() -> bool:
+	return in_town and not Net.online and not Game.tut and Game.mercs.is_empty() and int(Meta.data.get("wins", 0)) == 0 \
+		and player != null and player.gold >= Game.MERC_COST
+
+
 ## 장면에 들어올 때: Game.mercs 대로 용병을 세워요. 쓰러진 용병은 체력 50%로 (마을에서는 가득) 되살아나요.
 func spawn_mercs() -> void:
 	for m in mercs:
@@ -4697,6 +4719,15 @@ func net_wev(kind: String, a: Array, peer: int) -> void:
 			hud.party.got(peer, a)
 		"bagq":  # 동료가 팀 창을 보고 있어요 → 내 가방을 알려 줘요
 			hud.party.send.call_deferred(peer)
+		"myth":   # 동료가 신화 아이템을 완성함 → 모두에게 자랑
+			if DB.items.has(str(a[0])):
+				var who := str(Net.roster.get(peer, {}).get("n", "동료"))
+				var fx: CanvasLayer = load("res://scripts/cheer.gd").new()
+				add_child(fx)
+				fx.news(str(a[0]), who)
+				log_msg("%s님이 신화 아이템 %s을(를) 완성했습니다!" % [who, DB.items[str(a[0])].n], Color(1, 0.55, 0.25))
+				if others.has(peer) and is_instance_valid(others[peer]):
+					FX.burst(fx_layer, others[peer].position, Color(1, 0.55, 0.25), 30, 260)
 		"tready":   # 동료가 막 돌파 축복을 다 고름 (방장이 받아요)
 			_town_ready[peer] = true
 			_town_check()

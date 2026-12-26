@@ -556,7 +556,9 @@ const BARB_CAP := [0.7, 0.75, 0.8, 0.85, 0.9]   # 피의 광란: 레벨별 체�
 const BARB_LOW := [0.5, 0.55, 0.6, 0.65, 0.7]   # 피의 광란: 레벨별 발동 체력 (이하)
 const SHARD_COST := 100                      # 파편으로 미보유 일반 룬 얻기
 ## 핵심 룬 파편 (에피소드 2부터, 사용자 규칙): [에피소드][난이도] = [확률, 개수]. 쉬움은 확률, 보통·어려움은 확정
-const CSHARD := [[[0, 0], [0, 0], [0, 0]], [[0.5, 3], [1.0, 5], [1.0, 8]]]
+## 에피소드 3~5 는 핵심 룬이 확률로 나오는데, 운이 나빠도 조금씩 모이게 파편도 줘요 (2026-12-26 사용자 지시)
+const CSHARD := [[[0, 0], [0, 0], [0, 0]], [[0.5, 3], [1.0, 5], [1.0, 8]],
+	[[0.5, 3], [1.0, 5], [1.0, 8]], [[0.5, 4], [1.0, 6], [1.0, 9]], [[0.5, 5], [1.0, 7], [1.0, 10]]]
 const CSHARD_COST := 130                     # 핵심 룬 파편으로 미보유 핵심 룬 얻기
 var last_cshards := 0                        # 방금 보상에서 받은 핵심 룬 파편 (보상 창 표시용)
 
@@ -642,8 +644,11 @@ func mark_clear() -> int:
 	var had := ep_open(e + 1)
 	clr[str(e)] = d + 1
 	data.epClr = clr
+	var got := e + 1 if e + 1 < DB.episodes.size() and not had and ep_open(e + 1) else -1
+	if got > 0:
+		data["epNew"] = got   # 다음에 에피소드 고르기에 들어가면 봉인이 깨지는 장면을 보여 줘요 (title.gd _new_ep)
 	save()
-	return e + 1 if e + 1 < DB.episodes.size() and not had and ep_open(e + 1) else -1
+	return got
 
 
 ## 원정 성공 룬 보상 (웹판 offerRunes, 무작위) → [{id, core, from, lv, sh}]

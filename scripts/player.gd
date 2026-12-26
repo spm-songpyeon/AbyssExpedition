@@ -192,23 +192,23 @@ func calc() -> void:
 	var hpp := 0.0   # 최대 체력 % (축복·패시브·휘장 강화 모두 더해요)
 	for b in Game.boons:
 		match b:
-			"atk": adp += 0.03
-			"ap": app += 0.04
-			"as": asb += 0.15
-			"cs": s.cs += 0.12
-			"cr": s.cr += 0.04
-			"hp": hpp += 0.18
-			"ar": s.ar += 20.0
+			"atk": adp += 0.06
+			"ap": app += 0.07
+			"as": asb += 0.09
+			"cs": s.cs += 0.09
+			"cr": s.cr += 0.05
+			"hp": hpp += 0.11
+			"ar": s.ar += 11.0
 			"ls": s.ls += 0.02
-			"ha": s.ha += 0.12
-			"ms": s.ms += 0.12
+			"ha": s.ha += 0.07
+			"ms": s.ms += 0.09
 			"ms2":
 				s.ms += 0.08
 				s.bd += 0.04
 			"gm": s.gm += 0.3
 			"kh": s.khB += 1.0
 			"km": s.km += 1.0
-			"bd": s.bd += 0.05
+			"bd": s.bd += 0.08
 			"mana": s.mr += 1.2   # 샘솟는 마나: 마나 재생 +1.2 (예전: 재생 2배 + 최대 마나 20%)
 			"petd": s.pet += 0.2
 	# 스킬 증강 (능력치 쪽) — 모두 더해요

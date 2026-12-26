@@ -28,7 +28,7 @@ var _dmg_buf: Dictionary = {}       # 참가자: 몬스터에게 준 피해를 0
 var _dmg_t := 0.0
 var my_name := "원정대장"
 var roster: Dictionary = {}          # 피어 id → {n 이름, h 영웅, b 빌드, r 준비}
-var opts := {"ep": 0, "diff": 0}
+var opts := {"ep": 0, "diff": 0, "ph": 0}   # ph 출발 준비 단계: 0 대기실 · 1 영웅 고르기 · 2 에피소드 고르기(방장) · 3 출발
 var mute := 0                        # 받은 메시지를 처리하는 중이면 다시 보내지 않아요
 var _send_t := 0.0
 var _snap_t := 0.0
@@ -206,6 +206,7 @@ func host(nm: String) -> String:
 	me = 1
 	my_name = nm
 	opts["rn"] = room_name
+	opts["ph"] = 0
 	roster = {1: {"n": nm, "h": "glad", "b": "", "r": false, "e": my_ep()}}
 	roster_changed.emit()
 	return ""
@@ -240,6 +241,7 @@ func _host_room(nm: String) -> String:
 	my_name = nm
 	uid = _new_uid()
 	opts["rn"] = room_name
+	opts["ph"] = 0
 	roster = {1: {"n": nm, "h": "glad", "b": "", "r": false, "e": my_ep(), "u": uid}}
 	_lobby_open = true
 	_lobby_push()
@@ -456,7 +458,7 @@ func _hello(nm: String, e: int, pw: String, u: String) -> void:
 	if room_pw != "" and pw != room_pw:
 		_kick.rpc_id(id, "비밀번호가 틀렸습니다.")
 		return
-	if _started():
+	if _started() or int(opts.get("ph", 0)) >= 3:
 		_kick.rpc_id(id, "이미 원정이 시작된 방입니다.")
 		return
 	if roster.size() >= MAXP:
@@ -550,13 +552,45 @@ func _fit_ep() -> void:
 	var m := open_ep()
 	if int(opts.get("ep", 0)) > m:
 		opts["ep"] = m
-		_chat_all("— 아직 열지 않은 사람이 있어서 %s로 바꿨습니다" % DB.episodes[m].n)
+		if int(opts.get("ph", 0)) == 2:
+			_chat_all("— 아직 열지 않은 사람이 있어서 %s로 바꿨습니다" % DB.episodes[m].n)
 
 
 func set_opts(ep: int, diff: int) -> void:
 	if is_host:
-		opts = {"ep": mini(ep, open_ep()), "diff": diff, "rn": room_name}
+		opts["ep"] = mini(ep, open_ep())
+		opts["diff"] = diff
 		_push_roster()
+
+
+## 방장: 출발 준비 단계 바꾸기. 영웅 고르기를 새로 시작하면 모두의 확정을 풀어요
+func set_phase(p: int) -> void:
+	if not is_host:
+		return
+	opts["ph"] = p
+	if p <= 1:
+		for id in roster:
+			roster[id].r = false
+	_push_roster()
+
+
+## 방장까지 모두 영웅을 확정했는지
+func all_picked() -> bool:
+	for id in roster:
+		if not roster[id].r:
+			return false
+	return roster.size() >= 1
+
+
+## 방장: 자리를 비운 사람을 기다리지 않고, 지금 고르고 있던 영웅으로 확정해요
+func force_picks() -> void:
+	if not is_host:
+		return
+	for id in roster:
+		if not roster[id].r:
+			roster[id].r = true
+			_chat_all("— %s님은 고르던 영웅으로 확정했습니다" % str(roster[id].n))
+	_push_roster()
 
 
 func all_ready() -> bool:
@@ -610,6 +644,7 @@ func _start(seed_v: int, o: Dictionary) -> void:
 func _begin(seed_v: int, o: Dictionary) -> void:
 	load_grace()
 	running = true
+	opts["ph"] = 0
 	gone = {}
 	Game.set_meta("net_dead", false)
 	Game.set_meta("net_clr", [false, false, 0])

@@ -20,6 +20,10 @@ var font: Font
 var top := 62.0              # 위쪽 줄 높이 (title.gd 가 정해요)
 var on_pick: Callable        # (영웅, 빌드) 가 바뀔 때
 var on_next: Callable        # 다음 화면으로
+var side := 0.0              # 멀티: 왼쪽에 동료·채팅 칸이 차지하는 폭 (가로 화면)
+var head := 0.0              # 멀티: 위쪽에 동료 칸이 차지하는 높이 (세로 화면)
+var lock := false            # 멀티: 확정했으면 취소할 때까지 바꿀 수 없어요 (구경은 돼요)
+var chat_r := Rect2()        # 멀티, 세로 화면: 채팅 단추 자리
 var fight := false           # 전투 장면을 보는 중
 var _slot := 1               # 0 = 패시브, 1~4 = Q W E R
 var _on := false             # 이 화면이 앞에 나와 있는지
@@ -228,6 +232,20 @@ func leave() -> void:
 			visible = false)
 
 
+## 멀티: 큰 단추의 글. plain = 넘어가는 단추가 아니라 취소 (화살표를 빼고 어둡게)
+func next_text(s: String, plain: bool) -> void:
+	if _next.text == s:
+		return
+	_next.text = s
+	_next.add_theme_font_size_override("font_size", UI.fs(22 if s.length() < 11 else 17))
+	_next.self_modulate = Color(0.7, 0.68, 0.66) if plain else Color.WHITE
+	if plain:
+		_next.set_meta("plain", true)
+	else:
+		_next.remove_meta("plain")
+	_next.queue_redraw()
+
+
 ## 방향키: 좌우 = 옆 영웅, 위아래 = 다른 줄 (dy = 한 줄은 다섯 칸)
 func move(d: int, dy := 0) -> void:
 	pick(ORDER[posmod(ORDER.find(hero) + d + dy * 5, ORDER.size())])
@@ -259,6 +277,8 @@ func back() -> bool:
 
 
 func pick(h: String) -> void:
+	if lock and h != hero:
+		return
 	if h == hero:
 		if fight:
 			_set_fight(false)
@@ -324,6 +344,8 @@ func _fill_build(fresh := false) -> void:
 
 func _pick_build(id: String) -> void:
 	var same := id == build
+	if lock and not same:
+		return
 	build = id
 	Sfx.play("ui_click")
 	_slot = 1
@@ -465,6 +487,7 @@ func _lay_wide() -> void:
 	var iw := pw - pad * 2
 	var x0 := lw + pad
 	UI.put(_stage, Rect2(0, 0, lw, h))
+	_stage.off = side * 0.42
 	_stage.lay()
 	UI.put(_low, Rect2(0, h * 0.54, lw, h * 0.46))
 	UI.put(_high, Rect2(0, 0, lw, top + 30))
@@ -507,9 +530,9 @@ func _lay_wide() -> void:
 	var ch := 54.0
 	var th := 74.0 if not Game.touch else 88.0
 	var room_h := h - top - (bb + 24) - ch - th - 20
-	var vw := minf(lw - 48, room_h * 16.0 / 9.0)
+	var vw := minf(lw - 48 - maxf(0.0, side - 8.0), room_h * 16.0 / 9.0)
 	var vh := vw * 9.0 / 16.0
-	UI.put(_bt_box, Rect2((lw - vw) / 2.0, top + (room_h - vh) / 2.0, vw, vh))
+	UI.put(_bt_box, Rect2((lw - vw) / 2.0 if side <= 0.0 else side + 16.0 + (lw - 40.0 - side - vw) / 2.0, top + (room_h - vh) / 2.0, vw, vh))
 	var cy := top + room_h + 8
 	var cw := (lw - 48 - 4 * 7.0) / 5.0
 	for i in 5:
@@ -558,10 +581,12 @@ func _lay_tall() -> void:
 	UI.put(_names, Rect2(28, ah - 14 - _names.size.y, _names.size.x, _names.size.y))
 	_view.size = _view.get_combined_minimum_size()
 	UI.put(_view, Rect2(w - 24 - _view.size.x, ah - 14 - _view.size.y, _view.size.x, _view.size.y))
+	chat_r = Rect2(w - 24 - _view.size.x - 138, ah - 14 - _view.size.y, 128, _view.size.y)
 	# 전투 장면
-	var vh := minf(ah - top - 66, iw * 9.0 / 16.0)
+	var t0 := top + head
+	var vh := minf(ah - t0 - 66, iw * 9.0 / 16.0)
 	var vw := minf(iw, vh * 1.9)
-	UI.put(_bt_box, Rect2((w - vw) / 2.0, top + (ah - top - 66 - vh) / 2.0, vw, vh))
+	UI.put(_bt_box, Rect2((w - vw) / 2.0, t0 + (ah - t0 - 66 - vh) / 2.0, vw, vh))
 	var cw := (iw - 4 * 6.0) / 5.0
 	for i in 5:
 		UI.put(_chips[i], Rect2(x0 + i * (cw + 6), my, cw, 84))
@@ -596,6 +621,7 @@ vec2 g0=w0+w1;vec2 g1=w2+w3;vec2 h0=(p-0.5+w1/g0)/ts;vec2 h1=(p+1.5+w3/g1)/ts;
 vec4 c=(texture(TEXTURE,h0)*g0.x+texture(TEXTURE,vec2(h1.x,h0.y))*g1.x)*g0.y+(texture(TEXTURE,vec2(h0.x,h1.y))*g0.x+texture(TEXTURE,h1)*g1.x)*g1.y;
 float n=fract(sin(dot(FRAGCOORD.xy,vec2(12.9898,78.233)))*43758.5453)-0.5;COLOR=vec4(c.rgb+n/200.0,1.0)*mc;}"
 	var hero := ""
+	var off := 0.0           # 멀티: 왼쪽 동료 칸만큼 그림을 오른쪽으로
 	var near := true          # 얼굴을 보는지 (전신 보기 단추)
 	var dim := false:         # 전투 장면을 볼 때는 뒤에서 어둡게
 		set(v):
@@ -713,7 +739,7 @@ float n=fract(sin(dot(FRAGCOORD.xy,vec2(12.9898,78.233)))*43758.5453)-0.5;COLOR=
 		var k1 := maxf(s.y * 2.64 / a.y, s.x * 1.5 / a.y)
 		var p1: Vector2 = Vector2(s.x * 0.493, s.y * 0.47) - UI.FACE[_id] * u * k1
 		_art.size = a * lerpf(k0, k1, _zoom)
-		_art.position = p0.lerp(p1, _zoom) + sway
+		_art.position = p0.lerp(p1, _zoom) + sway + Vector2(off, 0)
 
 	func _draw_dust() -> void:
 		var q: Array = DUST[hero]
