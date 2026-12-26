@@ -1770,6 +1770,9 @@ func _dungeon_tick(dt: float) -> void:
 	if not found_camp and camp_fire != Vector2.INF and (player.position.distance_to(camp_fire) < 450 or _on_map(camp_fire)):
 		found_camp = true
 		_tp_hint()
+	if _tp_t >= 0 and boss_shut():   # 포털을 열어 두고 보스방에 들어감 → 취소
+		_tp_t = -1.0
+		log_msg("보스와 싸움이 시작되어 포털이 닫혔습니다", Color(1, 0.6, 0.45))
 	if _tp_t >= 0:
 		_tp_t -= dt
 		if int(_tp_t * 10) % 3 == 0:
@@ -1808,7 +1811,7 @@ func room_of(pos: Vector2) -> int:
 
 ## 지금 쓸 수 있는 포탈 키 안내 (화면 왼쪽 위 목표 밑에 계속 보여요)
 func tp_keys() -> String:
-	if in_town or cleared or not mid_dead:
+	if in_town or cleared or not mid_dead or boss_shut():
 		return ""
 	var out: Array = []
 	if found_shop and town_npc != Vector2.INF:
@@ -1828,9 +1831,26 @@ func _tp_hint() -> void:
 		log_msg("B: 어디서든 보스 앞 모닥불로 가는 포털을 열 수 있습니다", Color(0.6, 0.85, 1))
 
 
+## 보스·중간보스와 싸우는 중이라 방을 나갈 수 없는지: 방이 닫혔거나, 깨어난 보스의 방 안에 서 있을 때
+## (멀티에서 쓰러졌다 일어나면 문이 다시 닫히기 전까지 방 가장자리에 서 있을 수 있어요)
+func boss_shut() -> bool:
+	if not seal.is_empty():
+		return true
+	for k in _den:
+		var d: Dictionary = _den[k]
+		if is_instance_valid(d.e) and not d.e.dead and d.e.rest == "":
+			var v: Vector2 = player.position - d.c
+			if (maxf(absf(v.x), absf(v.y)) if d.sq else v.length()) <= d.R:
+				return true
+	return false
+
+
 ## 포탈 열기 (1초 뒤 이동)
 func _open_tp(to: Vector2, nm: String) -> void:
 	if _tp_t >= 0:
+		return
+	if boss_shut():
+		log_msg("보스와 싸우는 동안에는 포털을 열 수 없습니다", Color(1, 0.6, 0.45))
 		return
 	_tp_t = 1.0
 	_tp_to = to
@@ -4479,10 +4499,8 @@ func _haz_tick(dt: float) -> void:
 				player.path = PackedVector2Array()
 				if not player.buff.has("inv"):
 					var v: float = float(player.stats.hp) * 0.4
-					player.hp -= v
+					player.lose_hp(v)
 					FX.text_at(fx_layer, player.position + Vector2(0, -30), str(int(round(v))), Color(1, 0.54, 0.48), 14)
-					if player.hp <= 0:
-						player.take_hit(0.1, true, null)
 				FX.text_at(fx_layer, player.position + Vector2(0, -52), "창살 함정!", Color(1, 0.82, 0.48), 15)
 				shake(4.0)
 			continue
@@ -4503,10 +4521,8 @@ func _haz_tick(dt: float) -> void:
 					if o == player:
 						if not player.buff.has("inv"):
 							var v: float = float(player.stats.hp) * pc
-							player.hp -= v
+							player.lose_hp(v)
 							FX.text_at(fx_layer, player.position + Vector2(0, -30), str(int(round(v))), Color(1, 0.48, 0.23) if h.k == "lava" else Color(0.88, 0.82, 0.63), 12)
-							if player.hp <= 0:
-								player.take_hit(0.1, true, null)
 					else:
 						o.take_hit(float(o.stats.hp) * pc, true, null)
 				o.set_meta("hzT", hz)

@@ -1225,7 +1225,7 @@ func _elite_guard(raw: float, src: Node) -> float:
 			_thorn_cd = 0.15
 			if src is Player:
 				if not src.buff.has("inv"):
-					src.hp -= _thorn
+					src.lose_hp(_thorn)
 					FX.text_at(world.fx_layer, src.position + Vector2(0, -50), ("%.1f" % _thorn) if _thorn < 10 else str(int(_thorn)), Color(0.7, 0.85, 0.45), 13)
 			elif src.has_method("take_hit") and not (src is Enemy):
 				src.take_hit(_thorn, true, self)

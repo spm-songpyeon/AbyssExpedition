@@ -501,6 +501,10 @@ func _physics_process(dt: float) -> void:
 		if air != null:
 			air = air.tick(self, dt)
 		return
+	if hp <= 0.0:   # 안전장치: 어떤 까닭으로든 체력이 바닥났으면 음수로 살아 있지 않게
+		lose_hp(0.0)
+		if dead:
+			return
 	Game.shield_tick(self, dt)
 	if mf:
 		mf.tick(dt)
@@ -520,10 +524,10 @@ func _physics_process(dt: float) -> void:
 		if _pois_a >= 0.5:
 			_pois_a = 0.0
 			if not buff.has("inv"):
-				hp -= pois_d
+				lose_hp(pois_d)
 				FX.text_at(world.fx_layer, position + Vector2(0, -30), ("%.1f" % pois_d) if pois_d < 10 else str(int(pois_d)), Color(0.61, 0.88, 0.36), 12)
-				if hp <= 0:
-					take_hit(0.1, true, null)
+				if dead:
+					return
 	for i in 2:
 		pot_cd[i] = maxf(0.0, pot_cd[i] - dt)
 	_vamp_cd = maxf(0.0, _vamp_cd - dt)
@@ -1354,9 +1358,31 @@ func take_hit(raw: float, magic: bool, src: Node) -> void:
 		_hurt_fx()
 	Sfx.play("player_hurt", position)
 	FX.text_at(world.fx_layer, position + Vector2(0, -50), ("%.1f" % d) if d < 10 else str(int(d)), Color(1, 0.42, 0.36), 15)
-	if hp <= 0 and Game.tut:   # 튜토리얼: 쓰러지지 않아요
+	if hp <= 0:
+		_fall()
+
+
+## 방어력·보호막을 무시하고 체력만 깎는 피해 (가시 돋친 적·독·용암·창살). hp 를 바깥에서 직접 빼지 말고 이걸 써요:
+## 직접 빼면 0 밑으로 내려가도 쓰러지지 않고 음수로 살아 있었어요
+func lose_hp(v: float) -> void:
+	if dead or Practice.god:
+		return
+	hp -= v
+	if hp <= 0:
+		if mf:   # 신화: 쓰러질 피해 버티기
+			mf.on_hurt(v)
+		if hp <= 0:
+			_fall()
+
+
+## 체력이 0 이하: 불사의 각인이 있으면 버티고, 아니면 쓰러져요
+func _fall() -> void:
+	if dead:
+		return
+	if Game.tut:   # 튜토리얼: 쓰러지지 않아요
 		hp = 1.0
-	if hp <= 0 and Meta.up_r("undying") > 0 and not Game.undy:   # 휘장 강화 '불사의 각인': 원정당 1번
+		return
+	if Meta.up_r("undying") > 0 and not Game.undy:   # 휘장 강화 '불사의 각인': 원정당 1번
 		Game.undy = true
 		hp = maxf(1.0, stats.hp * 0.3)
 		buff["inv"] = 2.0
@@ -1364,13 +1390,12 @@ func take_hit(raw: float, magic: bool, src: Node) -> void:
 		FX.burst(world.fx_layer, position, Color(1, 0.85, 0.42), 40, 260)
 		world.log_msg("불사의 각인: 쓰러지기 직전에 되살아났습니다", Color(1, 0.85, 0.42))
 		return
-	if hp <= 0:
-		hp = 0
-		dead = true
-		_cw = {}
-		_cq = []
-		sprite.modulate = Color(0.5, 0.5, 0.5, 0.7)
-		died.emit()
+	hp = 0
+	dead = true
+	_cw = {}
+	_cq = []
+	sprite.modulate = Color(0.5, 0.5, 0.5, 0.7)
+	died.emit()
 
 
 ## 맞을 때 화면 가장자리 붉은 번쩍임 (가운데는 투명)
