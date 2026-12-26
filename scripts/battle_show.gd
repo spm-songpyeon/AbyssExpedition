@@ -275,7 +275,7 @@ class Stage extends Node2D:
 			player.cast(i, mid())
 			_cast0 = _t
 			_cast1 = _plan[_n][0] if _n < _plan.size() else _len
-			own.cast.emit(i)
+			own.cast.emit(own.slot if own.slot >= 0 else i)   # 한 스킬만 볼 때는 앞에 깔아 두는 스킬이 나가도 설명은 그대로
 		elif _tick % 18 == 0 and (player.target == null or not is_instance_valid(player.target) or player.target.dead):
 			var l := near()
 			if not l.is_empty():

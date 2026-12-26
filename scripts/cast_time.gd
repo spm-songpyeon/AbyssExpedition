@@ -43,7 +43,7 @@ static func base(id: String) -> float:
 static func speed(p: Node) -> float:
 	if is_ap(p.hero, p.nbr):
 		return 1.0 + minf(CS_MAX, float(p.stats.get("cs", 0.0)) + (0.2 if p.buff.has("vigor") else 0.0))
-	var r: float = 1.0 / p._attack_interval() / float(p.def["as"])
+	var r: float = 1.0 / p._attack_interval() / float(p.def["as"]) * float(p.stats.get("as0", p.stats["as"])) / float(p.stats["as"])   # 레벨로 오른 공격 속도는 빼고
 	if p.pas == "cannon":   # 핸드 캐논은 빌드 자체가 느려서, 그 느린 만큼은 빼고 늘어난 것만 봐요
 		r += 0.45
 	return maxf(1.0, r)
@@ -73,5 +73,5 @@ static func merc_time(m: Node, id: String) -> float:
 	if is_ap(m.h, str(m.bdef().get("id", ""))):
 		s = 1.0 + minf(CS_MAX, float(m.stats.get("cs", 0.0)) + (0.2 if m.buff.has("haste") else 0.0))
 	else:
-		s = maxf(1.0, float(m.stats["as"]) * (1.6 if m.buff.has("haste") else 1.0) / float(DB.heroes[m.h]["as"]))
+		s = maxf(1.0, float(m.stats.get("as0", m.stats["as"])) * (1.6 if m.buff.has("haste") else 1.0) / float(DB.heroes[m.h]["as"]))
 	return base(id) / s

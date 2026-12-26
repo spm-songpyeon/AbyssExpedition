@@ -383,7 +383,8 @@ func _spawn_player() -> void:
 
 ## 보스전 화면: 막 보스와 싸우는 동안 카메라가 조금 멀어지고 보스 쪽으로 살짝 움직여요 (큰 보스의 머리가 화면 밖으로 잘리지 않게).
 ## 휴대폰은 평소에 당겨져 있어서(small_k) 더 많이 멀어져요. 싸움이 끝나면 천천히 돌아와요
-var _bz := 1.0   # 보스전 배율 (1 = 평소)
+var _bz := 1.0   # 보스전 · 높은 곳 배율 (1 = 평소)
+var up_n := 0.0  # 내가 서 있는 높이 (층, 천천히 따라가요)
 func _cam_zoom() -> void:
 	cam.zoom = Vector2.ONE * 1.15 * small_k() * _bz
 
@@ -398,6 +399,9 @@ func _physics_process(dt: float) -> void:
 		z = 0.87 - 0.24 * (small_k() - 1.0)
 		var mid: Vector2 = b.position - Vector2(0, b.sprite.top() * b.sprite.scale.y * 0.5)
 		to = ((mid - player.position) * 0.35).limit_length(110.0)
+	if not in_town:   # 높은 곳에 올라서면 화면이 조금 멀어지고 (한 층에 4.5%), 안개도 그만큼 물러나요 (fog.gd)
+		up_n = lerpf(up_n, clampf(Height.tall(dungeon, player.position) / 48.0, 0.0, 3.0), 1.0 - exp(-dt * 4.0))
+		z *= 1.0 - up_n * 0.045
 	var k := 1.0 - exp(-dt * 3.0)
 	if cam.position != to:
 		cam.position = to if cam.position.distance_to(to) < 0.05 else cam.position.lerp(to, k)
@@ -458,13 +462,13 @@ const FIELD_SKIN := {
 	# 3·4·5막은 땅 세 가지(0 · 1 · 2)를 섞어요 (shaders/field3.gdshader). 배열 셋 = 땅마다 값
 	"hell": {   # 3막 불꽃 첨탑: 용암 바다 위에 뜬 흑요석 섬 + 무너진 용의 신전
 		"rim0": [160, 122, 100], "rim1": [150, 128, 150], "rim2": [150, 128, 150], "jit": [0.18, 0.55, 0.55], "dirt_at": [0.68, 0.74, 2.0],
-		"grid": 32.0, "slab": 0, "amp": 1.5, "amp2": 1.0, "last": 1, "over_k": 0.75, "lava": 1.0, "sea": 1.0},
+		"grid": 32.0, "slab": 0, "amp": 1.5, "amp2": 1.0, "last": 1, "over_k": 0.75, "lava": 1.0, "sea": 1.0, "lv_k": 0.2, "low": 0.86},
 	"desert": {   # 4막 황혼 사구: 길게 휘는 모래 능선 + 층진 붉은 협곡 + 갈라진 마른 땅
 		"rim0": [185, 131, 97], "rim1": [185, 131, 97], "rim2": [189, 138, 107], "jit": [1.0, 0.9, 0.9], "dirt_at": [2.0, 0.64, 0.66],
-		"amp": 1.7, "amp2": 0.5, "over_k": 0.5, "cap": 6.0, "cap_c": [175, 125, 94], "drift": 1.0},
+		"amp": 1.7, "amp2": 0.5, "over_k": 0.5, "cap": 6.0, "cap_c": [175, 125, 94], "drift": 1.0, "lv_k": 0.13, "low": 0.88},
 	"ice": {   # 5막 얼어붙은 미궁: 얼어붙은 호수 + 얼음 덮인 돌 미궁 + 빙하 협곡 (크레바스)
 		"rim0": [140, 162, 196], "rim1": [146, 170, 206], "rim2": [142, 168, 202], "jit": [0.8, 0.15, 0.6], "dirt_at": [0.58, 0.68, 0.62],
-		"grid": 32.0, "slab": 1, "amp": 1.6, "amp2": 0.9, "cap": 10.0, "cap_c": [134, 158, 200], "drift": 1.0, "hole": 1.0},
+		"grid": 32.0, "slab": 1, "amp": 1.6, "amp2": 0.9, "cap": 10.0, "cap_c": [134, 158, 200], "drift": 1.0, "hole": 1.0, "lv_k": 0.1, "low": 0.8},
 }
 ## 방 분위기 (field.rooms[].theme) → 땅 종류 값 (0~2). 딱 떨어지지 않게 해서 방 안에도 다른 땅이 조금씩 섞여요. 마지막은 통로
 const FIELD_MIX := {"hell": [0.2, 0.84, 0.84, 0.55], "desert": [0.12, 1.0, 1.84, 0.62], "ice": [0.14, 1.0, 1.86, 0.98]}

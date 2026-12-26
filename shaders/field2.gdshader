@@ -52,6 +52,10 @@ float sh(vec2 p) { return stk(soft, 0.0, 2.0, (p - origin) / soft_px) * 510.0; }
 ivec3 lt(vec2 p) { return ivec3(texture(lvl, (p - origin) / px).rgb * 255.0 + 0.5); }
 int lk(vec2 p) { return lt(p).r & 7; }
 bool up(int k) { return k == 1 || k == 4; }
+// 그늘: 까맣게가 아니라 조금 푸르게 가라앉혀요
+vec3 dusk(vec3 c, float s) { return c * (1.0 - s * vec3(1.0, 1.0, 0.86)); }
+// 계단 밝기: 한 층 안에서 아래 칸은 어둡고 위 칸은 밝게
+float rise(ivec3 lc) { return 0.72 + fract(float(lc.g) * 2.0 / 48.0 + 0.001) * 0.46 + min(float(lc.r >> 3), 5.0) * 0.1; }
 
 vec3 ground(vec2 p, float near) {   // near = 벽에 가까운 정도 (흙이 모여요)
 	vec2 d = p / 2.0;
@@ -113,10 +117,10 @@ void fragment() {
 					float steep = clamp((sh(p + vec2(0.0, -10.0)) - sh(p + vec2(0.0, 10.0))) / 9.0, 0.0, 1.0);
 					li *= 1.0 + (0.16 - fr * 0.3) * steep;
 					if (brk > 0.3) {   // 층진 바위 턱: 아래로 꺾이는 줄은 어둡게, 바로 위는 빛
-						if (floor((hn + h1) / 26.0) < a0) li *= 0.5;
-						else if (floor((hn + h2) / 26.0) < a0) li *= 1.32;
+						if (floor((hn + h1) / 26.0) < a0) li *= 0.4;
+						else if (floor((hn + h2) / 26.0) < a0) li *= 1.6;
 					}
-					c *= 1.0 + min(hh, 170.0) / 170.0 * 0.26;
+					c *= 1.0 + min(hh, 170.0) / 170.0 * 0.95;      // 높이 올라갈수록 밝게
 				}
 				c *= li;
 			}
@@ -131,19 +135,19 @@ void fragment() {
 			c *= 1.0 - 0.46 * smoothstep(0.06, 0.55, e.a);            // 벽 가까운 구석
 			if (e.r < 0.6) c *= 0.7;                                   // 벽이 바닥에 닿는 선
 			if (up(k)) {   // 언덕 위: 높을수록 밝게 + 닳은 가장자리
-				c *= 1.05 + min(float(lc.r >> 3), 5.0) * 0.07;
+				c *= 1.04 + min(float(lc.r >> 3), 5.0) * 0.13;
 				if (lk(w + vec2(0.0, 4.0)) == 2) c = rim / 255.0 * (1.02 + nz.g * 0.2);
 				else if (lk(w + vec2(0.0, 7.0)) == 2) c *= 0.66;
 				else if (!up(lk(w + vec2(-3.0, 0.0))) || !up(lk(w + vec2(3.0, 0.0))) || !up(lk(w + vec2(0.0, -3.0)))) c *= 0.4;
 				else if (!up(lk(w + vec2(-7.0, 0.0))) || !up(lk(w + vec2(0.0, -7.0)))) c = mix(c, rim / 255.0, 0.62);
 				else if (!up(lk(w + vec2(7.0, 0.0)))) c = mix(c, rim / 255.0, 0.3);
-				if (k == 1) c *= 1.0 - float(lc.b) / 255.0;            // 더 높은 덩어리의 그늘
-			} else if (has_lvl > 0.5) c *= 1.0 - stk(aux, 1.0, 3.0, (p - origin) / px);
+				if (k == 1) c = dusk(c, float(lc.b) / 255.0);          // 더 높은 덩어리의 그늘
+			} else if (has_lvl > 0.5) c = dusk(c, stk(aux, 1.0, 3.0, (p - origin + (nw.gb - 0.5) * 7.0) / px));
 		} else if (k == 2) {
 			// -------------------------------------------- 언덕 앞 절벽
 			float u = float(lc.b) * 8.0 + mod(w.y - origin.y, 8.0);
 			c = t_face(vec2(d.x + 131.0, d.y)).rgb;
-			c *= mix(1.12, 0.62, clamp(u / 150.0, 0.0, 1.0));
+			c *= mix(1.2, 0.48, clamp(u / 112.0, 0.0, 1.0));           // 위는 빛, 아래로 갈수록 그늘
 			if (u < 7.0) c = max(c, vec3(0.2)) * 1.35;
 			else if (u < 11.0) c *= 0.6;
 			int kb = lk(w + vec2(0.0, 7.0));
@@ -158,11 +162,10 @@ void fragment() {
 			float py = p.y - origin.y + (texture(t_noise, vec2(d.x * 1.1, d.y * 0.5) / 256.0).g - 0.5) * 9.0;   // 사람이 깎은 계단이 아니라 층진 바위처럼
 			float st = floor(py / 16.0);
 			float s = mod(py, 16.0);
-			float z = min(float(lc.g) * 2.0, 240.0) / 240.0;
-			c = t_floor(vec2(d.x + st * 61.0, d.y)).rgb * (1.02 + z * 0.3) * (0.94 + fh(st, 9.0) * 0.12);
-			if (s >= 12.0) c *= 0.44;                                  // 앞면
-			else if (s >= 9.0) c = max(c * 1.3, rim / 255.0 * 0.7);    // 앞턱에 닿는 빛
-			else if (s < 3.0) c *= 0.74;                               // 윗칸 그늘
+			c = t_floor(vec2(d.x + st * 61.0, d.y)).rgb * rise(lc) * (0.94 + fh(st, 9.0) * 0.12);
+			if (s >= 11.0) c *= 0.36;                                  // 앞면
+			else if (s >= 8.0) c = max(c * 1.35, rim / 255.0 * 0.86 * rise(lc));    // 앞턱에 닿는 빛
+			else if (s < 3.0) c *= 0.7;                               // 윗칸 그늘
 			if (lk(p + vec2(-7.0, 0.0)) != 3) c *= 0.7;                // 옆 돌 그늘
 		} else {
 			// -------------------------------------------- 계단 옆 돌

@@ -109,7 +109,8 @@ func calc() -> void:
 		"ad": (float(H.ad) + float(H.adL) * L) * float(b.get("ad", 1.0)),
 		"ap": (float(H.ap) + float(H.apL) * L) * float(b.get("ap", 1.0)),
 		"ar": (float(H.ar) + float(H.get("arL", 0)) * L) * float(b.get("ar", 1.0)),
-		"as": float(H["as"]) * (1.0 + float(b.get("as", 0.0))),
+		"as": float(H["as"]) * (1.0 + float(b.get("as", 0.0)) + Player.as_growth(h, str(b.get("id", ""))) * L),
+		"as0": float(H["as"]) * (1.0 + float(b.get("as", 0.0))),   # 레벨로 오른 만큼을 뺀 값 (시전시간)
 		"cr": (0.1 if h in ["trk", "sni"] else 0.0) + float(b.get("cr", 0.0)),
 		"cdm": float(b.get("cdm", 0.0)),
 		"rg": 0.15 + L * 0.035,
@@ -129,6 +130,7 @@ func calc() -> void:
 			for k in st:
 				if k == "as":
 					s["as"] = float(s["as"]) + float(H["as"]) * float(st[k])
+					s["as0"] = float(s["as0"]) + float(H["as"]) * float(st[k])
 				elif s.has(k):
 					s[k] = float(s[k]) + float(st[k])
 	s.hp = round(s.hp)
@@ -390,7 +392,7 @@ func _go(to: Vector2, spd: float) -> void:
 	for o in world.mercs:
 		if o != self and not o.dead and o.position.distance_to(position) < 26:
 			dir += (position - o.position).normalized() * 0.5
-	velocity = dir.normalized() * spd
+	velocity = dir.normalized() * spd * Height.pace(world.dungeon, position, dir)
 	move_and_slide()
 	face = velocity.angle()
 	sprite.face = face
@@ -409,6 +411,13 @@ func _go(to: Vector2, spd: float) -> void:
 ## 스킬 치명타는 비전 마법만 (플레이어와 같아요)
 func _sk_crit() -> bool:
 	return str(bdef().get("id", "")) == "arcane"
+
+
+## 스킬 한 대. 비전 마법은 스킬 치명타 확률이 기본 공격보다 5% 높아요
+func _sk_hit(e: Node2D, d: float, magic: bool) -> float:
+	if _sk_crit() and randf() < 0.05 and is_instance_valid(e) and not e.dead:
+		return e.take_hit(d * (1.5 + float(stats.get("cdm", 0.0))), magic, self, false, true)
+	return _hit(e, d, magic, _sk_crit())
 
 
 func _hit(e: Node2D, d: float, magic: bool, crit_ok: bool) -> float:
@@ -433,10 +442,10 @@ func _lifesteal(d: float) -> void:
 func _basic(e: Node2D) -> void:
 	sprite.play_attack(0.3)
 	Sfx.play(Sfx.basic(h, str(bdef().get("id", ""))), position, Sfx.MATE)
-	var magic := h in ["pri", "nec", "bard", "ele"]
-	var d: float = (float(stats.ap) * 0.9 + 1.0) if magic else float(stats.ad)
+	var mage := h in Player.AP_BASIC   # 주문력 영웅: 공격력 + 주문력 30% (물리 피해, 플레이어와 같아요)
+	var d: float = float(stats.ad) + (float(stats.ap) * Player.AP_BASIC_K if mage else 0.0)
 	if melee():
-		_lifesteal(_hit(e, d, magic, true))
+		_lifesteal(_hit(e, d, false, true))
 		FX.slash(world.fx_layer, e.position, face, 50, Color(1, 0.95, 0.85))
 		return
 	var pr := Projectile.new()
@@ -444,13 +453,13 @@ func _basic(e: Node2D) -> void:
 	pr.position = position
 	pr.vel = (e.position - position).normalized() * 700
 	pr.dmg = d
-	pr.magic = magic
+	pr.magic = false
 	pr.spr = "arrow" if h in ["trk"] else ("bullet" if h in ["gun", "sni"] else "")
-	pr.col = Color(0.75, 0.6, 1) if magic else Color(1, 0.85, 0.5)
+	pr.col = Color(0.75, 0.6, 1) if mage else Color(1, 0.85, 0.5)
 	pr.max_dist = rng() + 80
 	pr.home = e
 	pr.hit_fn = func(x):
-		var got: float = x.take_hit(d, magic, self, true)
+		var got: float = x.take_hit(d, false, self, true)
 		if is_instance_valid(self):
 			_lifesteal(got)
 		return got
@@ -521,6 +530,8 @@ func _use_skills(e: Node2D, p: Player) -> void:
 			continue
 		if _try(i, k, ai, e):
 			mp -= _cost(i)
+			if i != 0 and _sk_crit() and is_instance_valid(e) and not e.dead:   # 매직 미사일 패시브 (플레이어와 같아요)
+				_try(0, list[0], _mai(0), e, 1.0 if buff.has("haste") else 0.6)
 			_cd[i] = float(k.get("cd", 8)) * float(cdm.get(str(i), 1.0))
 			if h == "glad":
 				sprite.play_attack(0.3)
@@ -540,9 +551,9 @@ func _fx_hit(x: Node2D, ai: Dictionary) -> void:
 
 
 ## 쓸 상황이면 쓰고 true
-func _try(i: int, k: Dictionary, ai: Dictionary, e: Node2D) -> bool:
+func _try(i: int, k: Dictionary, ai: Dictionary, e: Node2D, mul := 1.0) -> bool:
 	var kind := str(ai.k)
-	var d := _sk_dmg(i)
+	var d := _sk_dmg(i) * mul
 	var v := float(ai.get("v", 0))
 	var magic := str(k.get("st", "ad")) == "ap" or int(k.get("magic", 0)) == 1
 	var aoe_k := float(stats.aoe)
@@ -554,7 +565,7 @@ func _try(i: int, k: Dictionary, ai: Dictionary, e: Node2D) -> bool:
 				return false
 			for x in world.enemies():
 				if not x.dead and x.position.distance_to(position) < r + x.radius and Height.area_hits(world.dungeon, position, x.position):
-					_hit(x, d, magic, _sk_crit())
+					_sk_hit(x, d, magic)
 					_fx_hit(x, ai)
 			FX.ring(world.fx_layer, position, r, col, 0.4)
 			_after_hl(ai)
@@ -566,7 +577,7 @@ func _try(i: int, k: Dictionary, ai: Dictionary, e: Node2D) -> bool:
 			FX.beam(world.fx_layer, c, col, 18)
 			for x in world.enemies():
 				if not x.dead and x.position.distance_to(c) < r + x.radius and Height.area_hits(world.dungeon, c, x.position):
-					_hit(x, d, magic, _sk_crit())
+					_sk_hit(x, d, magic)
 					_fx_hit(x, ai)
 			FX.ring(world.fx_layer, c, r, col, 0.4)
 		"shot", "fan":
@@ -590,7 +601,7 @@ func _try(i: int, k: Dictionary, ai: Dictionary, e: Node2D) -> bool:
 					pr.home = e
 				pr.hit_fn = func(x):
 					_fx_hit(x, ai)
-					return x.take_hit(d, magic, self, _sk_crit() if is_instance_valid(self) else false)
+					return _sk_hit(x, d, magic) if is_instance_valid(self) else x.take_hit(d, magic, null, false)
 				world.proj_layer.add_child(pr)
 		"heal":   # 은하의 마력: 체력 30 + 주문력 80%
 			var lo := _lowest(0.75)

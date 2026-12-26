@@ -23,7 +23,14 @@ var drop := 0.0            # 뛰어내리는 동안: 아래 바닥까지 남은 
 var lift := 0.0:           # 땅에서 떠 있는 높이 (scripts/height.gd). 그림자는 땅에 남아요
 	set(v):
 		lift = v
-		position.y = -v
+		position.y = -v - bob
+var bob := 0.0:            # 계단·비탈을 오르내릴 때 들썩이는 높이 (height.gd tread)
+	set(v):
+		bob = v
+		position.y = -lift - v
+var bob_up := false
+var _foot := 0             # 몇 번째 걸음 (발소리)
+var _walks := true         # 방금 걷는 그림을 그렸는지 (공격·스킬 자세면 false)
 var nbr := ""             # 빌드 (일부 스킬 그림이 빌드에 따라 달라요)
 
 var _t := 0.0
@@ -114,6 +121,7 @@ func setup(h: String, b := "") -> void:
 	_meta = DB.h2meta.get(h, {})
 	_tex = DB.tex("res://art/heroes/%s.png" % h) if _meta.has("a") else null   # 예전 그림 (새 SD 그림만 있는 영웅은 없어요)
 	var key: String = (V2_BUILD.get(h, {}) as Dictionary).get(b, h)
+	_fc = float(FOOT.get(key, 0))
 	_v2 = (DB.h2meta.get(key, {}) as Dictionary).get("v2", _meta.get("v2", {}))
 	_v2_tex = DB.tex("res://art/heroes/%s.png" % _v2.tex) if not _v2.is_empty() else null
 	var ac: Dictionary = _v2.get("act", {})
@@ -191,7 +199,25 @@ func _process(dt: float) -> void:
 		_stop -= dt
 	else:
 		_t += dt
+	_footstep()
 	queue_redraw()
+
+
+## 발이 땅에 닿는 그림(영웅마다 다름)이 나올 때 발소리. 걷기 그림은 8장에 두 걸음, 1초에 10장
+const FOOT := {"pal": 2, "glad": 3, "gladg": 2, "barb": 1, "gun": 2, "gunh": 1, "sni": 0, "trk": 3, "nec": 0, "pri": 0, "ele": 1, "bard": 1}   # 그림 이름 → 발이 가장 벌어진 장면 (과 그 네 장 뒤)
+var _fc := 0.0
+func _footstep() -> void:
+	var n := floori(((_t + 0.03) * 10.0 - _fc) / 4.0)   # 0.03 = 소리가 가장 커지기까지
+	if n == _foot:
+		return
+	_foot = n
+	var o := get_parent()
+	if not moving or not _walks or lift + _hop > 2.0 or Sfx.quiet < 0.0 or o == null or o.get("air") != null or not is_visible_in_tree():
+		return
+	var w = o.get("world")
+	if w == null or not is_instance_valid(w) or w.get("dungeon") == null or w.dungeon.field == null and not Game.in_town:
+		return
+	Sfx.step("town" if Game.in_town else str(w.dungeon.field.decor), hero, o.global_position, w.get("player") == o)
 
 
 func _dir8(f: float) -> int:
@@ -224,12 +250,13 @@ func _draw() -> void:
 
 func _draw_main() -> void:
 	var ps: Dictionary = _pose() if not _act.is_empty() else {}
+	_walks = ps.is_empty()
 	_hop = float(ps.get("hop", 0.0)) * scale_k
 	var fly := _leap_off()
 	shift = Vector2(0, -_hop) + fly
 	# 그림자
 	var v2p := pop and _v2_tex != null
-	draw_set_transform(Vector2(fly.x, 14 + lift + drop + fly.y), 0, Vector2(1, 0.36) * (1.0 - minf(0.4, (lift + _hop) / 200.0)))
+	draw_set_transform(Vector2(fly.x, 14 + lift + bob + drop + fly.y), 0, Vector2(1, 0.36) * (1.0 - minf(0.4, (lift + _hop) / 200.0)))
 	draw_circle(Vector2.ZERO, 22.0 if v2p else 20.0, Color(0, 0, 0, POP_SHADOW if v2p else 0.42))
 	draw_set_transform(Vector2.ZERO)
 	if _v2_tex:
@@ -467,7 +494,14 @@ func _air_pose(kind: int, k: float, d: int) -> Dictionary:
 ## 지금 화면에 보이는 자리 (움직임은 물리 프레임 사이를 부드럽게 이어 그려서, 그 중간 자리)
 var _pa := Vector2.ZERO
 var _pb := Vector2.ZERO
+static var _hgt = null      # scripts/height.gd (서로 부르는 사이라 처음 쓸 때 불러요)
 func _physics_process(_dt: float) -> void:
+	var o := get_parent()
+	var w = o.get("world") if o != null else null
+	if w != null and is_instance_valid(w) and w.get("dungeon") != null:   # 계단·비탈에서 들썩이기
+		if _hgt == null:
+			_hgt = load("res://scripts/height.gd")
+		_hgt.tread(self, o, w.dungeon)
 	_pa = _pb
 	_pb = global_position
 

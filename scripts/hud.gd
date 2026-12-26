@@ -318,7 +318,12 @@ var _rd := 0.0
 static var WEB := OS.has_feature("web") or OS.has_feature("mobile")   # 휴대폰 앱도 웹판처럼 가볍게
 
 
+var cdfx := preload("res://scripts/cd_fx.gd").new()   # 재사용 대기시간 효과 (휴대폰 단추도 같이 써요)
+
+
 func _process(dt: float) -> void:
+	if world and world.player:
+		cdfx.tick(world.player, dt)
 	_ft.append(dt)
 	if _ft.size() > 120:
 		_ft.pop_front()
@@ -961,7 +966,10 @@ func _bottom_bar(p: Player) -> void:
 				extra = "이동"
 			if locked:
 				extra = "Lv%d" % int(DB.unl[i])
-			elif p.mp < float(k.get("mp", 0)) and not (i == 0 and p.skills and p.skills.thrust_re > 0.0):   # 한 번 더 찌르기는 마나 없이
+			elif i == 0 and cdfx.re_t > 0.0:   # 한 번 더 찌르기는 마나 없이
+				extra = "무료"
+				nm = "한 번 더"
+			elif p.mp < float(k.get("mp", 0)):
 				canvas.draw_rect(cr, Color(0.1, 0.2, 0.6, 0.35))
 		elif i < 6:
 			nm = p.SPELLS[i - 4].n
@@ -979,15 +987,24 @@ func _bottom_bar(p: Player) -> void:
 		else:
 			var col := Color(0.85, 0.7, 0.45) if i < 4 else (Color(0.5, 0.9, 0.6) if i < 6 else Color(0.9, 0.5, 0.5))
 			canvas.draw_rect(Rect2(cr.position + Vector2(4, 4), Vector2(48, 36)), Color(col, 0.22 if not locked else 0.06))
-		var dk := 0.45 if cdv > cdmax * 0.28 else 1.0   # 재사용 대기 그늘에 덮인 글씨
+		if i < 4:
+			cdfx.draw_shade(canvas, cr, i, cdv)
+		elif cdv > 0.0:
+			cdfx._pie(canvas, cr, 1.0 - minf(1.0, cdv / cdmax), 1.0, Color(0, 0, 0, 0.66))
+		var dk := 0.45 if cdv > cdmax * 0.12 else 1.0   # 재사용 대기 그늘에 덮인 글씨
 		_txt(cr.position + Vector2(6, 18), keys[i], 14, (Color.WHITE if not locked else Color(0.5, 0.5, 0.5)).darkened(1.0 - dk))
 		if extra != "":
 			_txt(cr.position + Vector2(52 - font.get_string_size(extra, HORIZONTAL_ALIGNMENT_LEFT, -1, 12).x, 18), extra, 12, GOLD.darkened(1.0 - dk))
-		_txt_c(cr.position + Vector2(28, 61), _short(nm), 10, Color(0.85, 0.82, 0.75) if not locked else Color(0.45, 0.45, 0.45), font_r)
+		_txt_c(cr.position + Vector2(28, 61), _short(nm), 10, GOLD if nm == "한 번 더" else (Color(0.85, 0.82, 0.75) if not locked else Color(0.45, 0.45, 0.45)), font_r)
 		if cdv > 0:
-			canvas.draw_rect(Rect2(cr.position, Vector2(cr.size.x, cr.size.y * cdv / cdmax)), Color(0, 0, 0, 0.6))
-			_txt_c(cr.get_center() + Vector2(0, 2), str(int(ceil(cdv))), 16, Color.WHITE)
+			var hot: bool = i < 4 and cdfx.cut_t[i] > 0.0   # 방금 줄어든 숫자는 금빛으로 커졌다 돌아와요
+			_txt_c(cr.get_center() + Vector2(0, 2), str(int(ceil(cdv))), 19 if hot else 16, cdfx.GOLD if hot else Color.WHITE)
 		canvas.draw_rect(cr, EDGE if not locked else Color(0.3, 0.3, 0.3), false, 1)
+		if i < 4:
+			cdfx.draw_over(canvas, cr, i)
+			if cdfx.txt_t[i] > 0.0:
+				var up: float = 1.0 - cdfx.txt_t[i] / cdfx.TXT_T
+				_txt_c(cr.position + Vector2(28, -6.0 - 16.0 * sqrt(up)), cdfx.cut_text(i), 14, Color(cdfx.GOLD, minf(1.0, 3.0 * (1.0 - up))))
 	_inv_slots()
 
 

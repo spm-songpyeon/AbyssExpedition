@@ -50,6 +50,8 @@ var _tgt_t := 0.0
 var nid := -1                  # 멀티: 몬스터 번호 (모든 컴퓨터에서 같아요)
 var proxy := false             # 멀티: 방장이 아닌 컴퓨터의 그림자 몬스터 (방장이 보내 주는 대로 움직여요)
 var _net_to := Vector2.ZERO
+var _pace := 1.0              # 계단·비탈에서 걸음 빠르기 (height.gd)
+var _pace_t := 0.0
 var _nl: NetLerp = null        # 멀티 참가자: 받은 자리를 보낸 시각과 함께 (고르게 이어 그리기)
 var _prev: Dictionary = {}     # 그림자: 지난번 상태 값 (새로 걸린 상태만 방장에게 보내요)
 const NET_ST := ["stun", "slow", "slow2", "vuln_t", "mvuln_t", "marked", "ar_down_t"]
@@ -596,7 +598,11 @@ func _physics_process(dt: float) -> void:
 		s = 0.0
 	elif Height.step(self, world.dungeon, dir, goal, key in CLIMB):
 		return
-	velocity = dir * s
+	_pace_t -= dt
+	if _pace_t <= 0.0:   # 계단·비탈에서는 몬스터도 걸음이 달라져요
+		_pace_t = 0.1
+		_pace = Height.pace(world.dungeon, position, dir)
+	velocity = dir * s * _pace
 	move_and_slide()
 	sprite.moving = true
 

@@ -1271,7 +1271,9 @@ func _build6() -> void:
 	if decor == "ice" and not tut:
 		await load("res://scripts/hills.gd").new(self).igloos()
 	if not soft and not ters.is_empty():
-		await load("res://scripts/hills.gd").new(self).trim()
+		var H = load("res://scripts/hills.gd").new(self)
+		await H.trim()
+		await H.cast()
 	_pk = 2
 
 
@@ -1658,7 +1660,8 @@ func _carve_mass(top: Dictionary, extra: Dictionary, st: Array, b: Dictionary, h
 		body[c] = Height.K_TOP
 	# 몸통 = 위 + 옆·뒤 가장자리 두 칸 (바닥 쪽만. 벽은 그대로 둬요)
 	for c: Vector2i in body.keys():
-		if body.has(c + Vector2i(1, 0)) and body.has(c + Vector2i(-1, 0)) and body.has(c + Vector2i(0, -1)):
+		# 옆 칸이 방금 놓은 가장자리 돌이면 아직 끝이 아니에요 (안 가리면 뒤쪽 돌이 한 칸 걸러 빠져 점선처럼 보여요)
+		if body.get(c + Vector2i(1, 0), 0) == Height.K_TOP and body.get(c + Vector2i(-1, 0), 0) == Height.K_TOP and body.get(c + Vector2i(0, -1), 0) == Height.K_TOP:
 			continue
 		for o in [Vector2i(-1, 0), Vector2i(-2, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(0, -1), Vector2i(0, -2), Vector2i(-1, -1), Vector2i(1, -1)]:
 			var q: Vector2i = c + o

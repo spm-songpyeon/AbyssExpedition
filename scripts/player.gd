@@ -56,6 +56,7 @@ var vigor_in := 0.0                # 다른 사람이 준 활력의 선율 공�
 var mf = null                      # 신화 아이템 고유 효과 (scripts/myth.gd)
 var crit_n := 0                    # 잔상 회피: 확정 치명타 남은 평타 수
 var gale_n := 0                    # 칼바람 쌓인 수
+var gale_c := 0                    # 아직 안 쓴 칼바람: 기본 공격이 맞을 때마다 하나씩 써서 섬광 찌르기 대기 -0.5초
 var charge_n := 0                  # 과충전: 스킬 쓴 수
 var faith := 0                     # 신앙 스택
 var res_n := 0                     # 공명 스택
@@ -148,6 +149,14 @@ func setup(w: Node, h: String) -> void:
 	mp = stats.mp
 
 
+## 레벨이 1 오를 때마다 늘어나는 공격 속도 (기본값에 대한 비율). 빌드에 따로 적혀 있으면 그 값 (핸드 캐논)
+static func as_growth(h: String, build: String) -> float:
+	for b in DB.builds.get(h, []):
+		if str(b.id) == build and b.has("asL"):
+			return float(b.asL)
+	return float(DB.heroes[h].get("asL", 0.0))
+
+
 func calc() -> void:
 	var L := lv - 1
 	var s := {
@@ -219,7 +228,6 @@ func calc() -> void:
 		asb -= 0.2
 		adp += 0.3
 	asb += Game.av("tr_as") / 100.0 + Game.av("gt_as") / 100.0
-	s.cr += Game.av("ea_crit") / 100.0
 	s.rng += Game.av("sn_rng")
 	if Game.al("nm_lore") > 0 and pas == "lore":
 		app += (Game.av("nm_lore") - 20.0) / 100.0
@@ -293,12 +301,20 @@ func calc() -> void:
 		mf.stat_post(s, {"hp": float(def.hp) + float(def.hpL) * L, "mp": base_mp, "ad": float(def.ad) + float(def.adL) * L,
 			"ap": float(def.ap) + float(def.apL) * L, "ar": float(def.ar) + float(def.arL) * L})
 	s.cs = minf(0.6, s.cs)
-	# 묵직한 한방 (속사 궁수): 추가 공격 속도의 80%를 치명타 피해로, 공격 속도는 초당 1.5회까지
-	if Game.al("tr_heavy") > 0 and asb > 0:
-		s.cdm += minf(3.5, asb * 0.8)
-	s["as"] = s["as"] * (1.0 + asb)
+	# 레벨로 오르는 공격 속도: 다른 보너스와 더해요. as0 = 레벨로 오른 만큼을 뺀 값 (시전시간은 이걸로 짧아져요)
+	var asx := asb + as_growth(hero, str(bdef.get("id", ""))) * L
+	var asx0 := asb
+	# 묵직한 한방 (속사 궁수): 추가 공격 속도(레벨 성장 포함)의 80%가 치명타 피해로 바뀌고 나머지만 공격 속도로 남아요
 	if Game.al("tr_heavy") > 0:
+		var turned := clampf(asx * 0.8, 0.0, 3.5)
+		s.cdm += turned
+		asx -= turned
+		asx0 -= clampf(asx0 * 0.8, 0.0, 3.5)
+	s["as0"] = s["as"] * (1.0 + asx0)
+	s["as"] = s["as"] * (1.0 + asx)
+	if Game.al("tr_heavy") > 0:   # 초당 1.5회까지
 		s["as"] = minf(1.5, s["as"])
+		s["as0"] = minf(1.5, s["as0"])
 	s.spd = s.spd * (1.0 + s.ms)
 	s.ad = round(s.ad * 10.0) / 10.0
 	s.ap = round(s.ap * 10.0) / 10.0
@@ -527,7 +543,9 @@ func _physics_process(dt: float) -> void:
 			if b == "vigor":
 				vigor_in = 0.0
 			match b:
-				"gale": gale_n = 0
+				"gale":
+					gale_n = 0
+					gale_c = 0
 				"res": res_n = 0
 				"crit_next": crit_n = 0
 	# 떨어진 도끼 줍기 (투척 도끼)
@@ -604,7 +622,7 @@ func _physics_process(dt: float) -> void:
 		path = PackedVector2Array()
 		target = null
 		amove = false
-		velocity = kv * move_spd()
+		velocity = kv * move_spd() * Height.pace(world.dungeon, position, kv)
 		face = kv.angle()
 		move_a = kv.angle()
 		moving = true
@@ -704,7 +722,7 @@ func _follow_path() -> bool:
 		velocity = Vector2.ZERO
 		return false
 	var dir := (path[0] - position).normalized()
-	velocity = dir * move_spd()
+	velocity = dir * move_spd() * Height.pace(world.dungeon, position, dir)
 	face = dir.angle()
 	return true
 
@@ -784,6 +802,15 @@ func basic_bonus() -> float:
 		b += Game.av("tr_rp", 2) / 100.0
 	return b
 
+
+const AP_BASIC := ["pri", "nec", "bard", "ele"]   # 기본 공격에 주문력도 조금 실리는 영웅
+const AP_BASIC_K := 0.3
+
+## 기본 공격이 어떤 피해인지 한 줄 (스킬 창 K)
+func basic_text() -> String:
+	if pas == "weight":
+		return "공격력 100% + 주문력 60%의 마법 피해"
+	return "공격력 100%" + (" + 주문력 %d%%" % int(AP_BASIC_K * 100.0) if hero in AP_BASIC else "") + "의 물리 피해"
 
 ## 평타 소리 (audio/ 아래 파일 이름) — 영웅·빌드별
 func basic_sfx() -> String:
@@ -865,7 +892,7 @@ func _land_attack() -> void:
 			else:
 				FX.ring(world.fx_layer, c, 80, Color(1, 0.95, 0.6), 0.35)
 	else:
-		var magic := float(stats.ap) > float(stats.ad) and hero in ["nec", "ele", "pri", "bard"]
+		var magic := false   # 기본 공격은 모두 물리 피해예요 (마법 망치 성기사만 패시브로 마법 피해)
 		var spr: String = {"trk": "arrow", "sni": "bullet", "ele": "eorb", "nec": "spore", "gun": "bullet", "barb": "axe"}.get(hero, "")
 		if hero == "barb" and SheetFX.has("barb_axe_proj"):   # 투척 도끼: 도는 손도끼 그림
 			spr = "barb_axe"
@@ -873,8 +900,8 @@ func _land_attack() -> void:
 			spr = "bard_note"
 		if hero in ["trk", "sni", "pri"] and SheetFX.has(hero + "_basic_proj"):   # 그림 이펙트가 있으면 그걸로
 			spr = hero + "_basic"
-		if magic:
-			dmg = float(stats.ap) * 0.6 + dmg
+		if hero in AP_BASIC:   # 주문력 영웅: 공격력 + 주문력 30%
+			dmg += float(stats.ap) * AP_BASIC_K
 		dmg *= range_mul(atk_to)
 		var shots := 1
 		var extra_k := 0.6

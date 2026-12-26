@@ -94,6 +94,88 @@ static func sees(dg, a: Vector2, b: Vector2, melee: bool) -> bool:
 	return dg.line_clear(a, b) if melee else sight(dg, a, b)
 
 
+# ------------------------------------------------------------------ 오르내리는 느낌 (계단 · 비탈). 영웅 · 용병 · 소환수 · 몬스터가 모두 같아요
+const UP := 0.72        # 계단을 오를 때 걸음 빠르기 (한 층이 0.4초뿐이라 이만큼은 늦춰야 느껴져요)
+const DOWN := 0.86      # 계단을 내려갈 때
+const CLIMB := 0.82     # 비탈을 오를 때 (계단보다 길어서 조금만)
+const RUN := 1.1        # 비탈을 달려 내려갈 때
+const STEP_H := 4.5     # 계단에서 몸이 들썩이는 높이 (px)
+const STEP_L := 32.0    # 계단 몇 px 마다 한 번 (디딤판 두 칸)
+const DUST := {"cave": Color(0.55, 0.52, 0.48), "castle": Color(0.6, 0.6, 0.64), "hell": Color(0.52, 0.44, 0.46), "desert": Color(0.86, 0.64, 0.44), "ice": Color(0.9, 0.95, 1.0)}
+
+
+## 부드러운 언덕(1막 바위 언덕 · 4막 모래 능선)의 높이 px. 그림과 걸음에만 써요 (막히는 규칙은 평지)
+static func swell(dg, p: Vector2) -> float:
+	if not dg is Dungeon or dg.field == null or dg.field.hs.is_empty():
+		return 0.0
+	var f: Field = dg.field
+	var w: int = f.cw / 2
+	var x := p.x / 16.0 - 0.5
+	var y := p.y / 16.0 - 0.5
+	var i := floori(x)
+	var j := floori(y)
+	if i < 0 or j < 0 or i >= w - 1 or j >= f.ch / 2 - 1:
+		return 0.0
+	var k := j * w + i
+	return lerpf(lerpf(f.hs[k], f.hs[k + 1], x - i), lerpf(f.hs[k + w], f.hs[k + w + 1], x - i), y - j) * Field.HU
+
+
+## 서 있는 자리의 높이 px (계단 언덕 · 부드러운 언덕 모두)
+static func tall(dg, p: Vector2) -> float:
+	return maxf(ground(dg, p), swell(dg, p))
+
+
+static func stair(dg, p: Vector2) -> bool:
+	return dg is Dungeon and dg.stair_at(p)
+
+
+## dir 쪽으로 걸을 때 빠르기 (1 = 평지)
+static func pace(dg, p: Vector2, dir: Vector2) -> float:
+	if dir == Vector2.ZERO or not dg is Dungeon:
+		return 1.0
+	var d := dir.normalized()
+	if dg.stair_at(p):   # 계단은 모두 남쪽을 봐요: 위로 가면 오르는 것
+		return lerpf(DOWN, UP, clampf(0.5 - d.y * 0.5, 0.0, 1.0))
+	if dg.field == null or dg.field.hs.is_empty():
+		return 1.0
+	var g := (swell(dg, p + d * 20.0) - swell(dg, p - d * 20.0)) / 40.0
+	return clampf(1.0 - g * 0.36, CLIMB, RUN) if absf(g) > 0.06 else 1.0
+
+
+## 걸음마다 몸이 뜨는 높이 px (서 있는 자리로만 정해서, 멀티에서도 모두 같게 보여요)
+static func step_bob(dg, p: Vector2) -> float:
+	if not dg is Dungeon:
+		return 0.0
+	if dg.stair_at(p):
+		return absf(sin(PI * p.y / STEP_L)) * STEP_H
+	var h := swell(dg, p)
+	if h < 4.0:
+		return 0.0
+	var g := Vector2(swell(dg, p + Vector2(12, 0)) - swell(dg, p - Vector2(12, 0)), swell(dg, p + Vector2(0, 12)) - swell(dg, p - Vector2(0, 12))).length() / 24.0
+	return absf(sin(PI * h / 16.0)) * minf(3.0, g * 4.0)
+
+
+## 영웅 그림이 매 걸음 불러요: 계단·비탈에서 몸이 들썩이고, 디딜 때 발밑에 먼지가 조금 나요
+static func tread(s: Node2D, n: Node2D, dg) -> void:
+	var b := 0.0
+	if s.moving and n.get("air") == null:
+		b = step_bob(dg, n.position)
+	if s.bob == b:
+		return
+	var up: bool = b > s.bob
+	if up and not s.bob_up and n.is_visible_in_tree():   # 막 디딘 순간
+		var f := FX.new()
+		f.kind = FX.Kind.BURST
+		f.position = n.position + Vector2(0, 15)
+		f.col = DUST.get(dg.field.decor if dg is Dungeon and dg.field != null else "", Color(0.68, 0.62, 0.5)) * Color(1, 1, 1, 0.8)
+		f.life = 0.38
+		for i in 3:
+			f.parts.append([Vector2(randf_range(-7, 7), 0), Vector2(randf_range(-46, 46), randf_range(-26, 4))])
+		FXBatch.on(n.world.fx_layer, 0).add(f)
+	s.bob_up = up
+	s.bob = move_toward(s.bob, b, 1.6)
+
+
 # ------------------------------------------------------------------ 움직임
 ## 걷기 전에 불러요. 가려는 쪽이 턱이면 뛰어내리고(true), 거미(climb)는 절벽을 기어올라요
 ## goal: 지금 향하는 자리. 같은 단 위에서 움직이는 거면 뛰지 않아요 (INF = 방향키처럼 자리가 없음)

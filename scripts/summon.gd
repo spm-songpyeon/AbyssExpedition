@@ -228,7 +228,7 @@ func _go(goal: Vector2, dt: float) -> void:
 		_path = PackedVector2Array()
 	if Height.step(self, world.dungeon, dir, nx):
 		return
-	var stp := dir * speed * dt
+	var stp := dir * speed * dt * Height.pace(world.dungeon, position, dir)
 	if world.dungeon.walkable(position + stp):
 		position += stp
 	elif world.dungeon.walkable(position + Vector2(stp.x, 0)):
@@ -540,6 +540,8 @@ func _draw_h2(a: float) -> bool:
 	var K: float = float(_meta.s) * float(_meta.get("m", {}).get(nm, 1.0))
 	var fl := (fr.size() > 6 and int(fr[6]) == 1) != flip
 	var oy := body * 0.7 - bob
+	if _mv and not fly and air == null and world != null:   # 계단·비탈에서 들썩여요
+		oy -= Height.step_bob(world.dungeon, position)
 	draw_set_transform(Vector2(0, oy), 0, Vector2(-1.0 if fl else 1.0, sy if sy != 0.0 else 1.0))
 	var src := Rect2(fr[0], fr[1], fr[2], fr[3])
 	var dst := Rect2(-float(fr[4]) * K, -float(fr[5]) * K, float(fr[2]) * K, float(fr[3]) * K)

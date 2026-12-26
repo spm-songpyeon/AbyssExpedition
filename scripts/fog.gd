@@ -60,7 +60,8 @@ func _tick(dt: float) -> void:
 		_p0 = w.player.position
 		_p1 = _p0
 	var me := _p0.lerp(_p1, Engine.get_physics_interpolation_fraction())
-	eyes.append(Vector4(me.x, me.y, NEAR, FAR))
+	var hi := 1.0 + float(w.up_n) * 0.07     # 높은 곳에서는 더 멀리 보여요
+	eyes.append(Vector4(me.x, me.y, NEAR * hi, FAR * hi))
 	for g in w.others.values():
 		if is_instance_valid(g) and g.visible and eyes.size() < 6:
 			eyes.append(Vector4(g.position.x, g.position.y, NEAR, FAR))

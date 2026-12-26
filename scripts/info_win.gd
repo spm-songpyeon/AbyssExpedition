@@ -8,6 +8,10 @@ var world: Node
 var font: Font
 var mode := ""
 var _box: VBoxContainer
+var _pc: PanelContainer
+var _sk_sc: ScrollContainer   # 스킬 창 왼쪽 목록 (길면 위아래로 밀어 봐요)
+var _sk_left: VBoxContainer
+var _sk_row: BoxContainer
 var _pv: SkillPreview
 var _pv_txt: RichTextLabel
 
@@ -47,6 +51,8 @@ func setup(w: Node, f: Font) -> void:
 	_box.add_theme_constant_override("separation", 8)
 	Fit.msize(_box, Vector2(860, 0), Vector2(570, 0))
 	pc.add_child(_box)
+	_pc = pc
+	_box.minimum_size_changed.connect(_fit_skill, CONNECT_DEFERRED)
 	Fit.win(cc, pc)
 
 
@@ -269,7 +275,16 @@ func _fill_skill(p: Player) -> void:
 	var left := VBoxContainer.new()
 	left.add_theme_constant_override("separation", 6)
 	left.custom_minimum_size = Vector2(430, 0)
-	row.add_child(left)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_sk_sc = ScrollContainer.new()
+	_sk_sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_sk_sc.scroll_deadzone = 10
+	_sk_sc.custom_minimum_size = Vector2(446, 240)
+	_sk_sc.add_child(left)
+	row.add_child(_sk_sc)
+	_sk_left = left
+	_sk_row = row
+	left.minimum_size_changed.connect(_fit_skill, CONNECT_DEFERRED)
 	for i in 4:
 		var k := p.skill_def(i)
 		var h := HBoxContainer.new()
@@ -289,6 +304,7 @@ func _fill_skill(p: Player) -> void:
 		pb.pressed.connect(_preview.bind(i))
 		h.add_child(pb)
 		left.add_child(h)
+	left.add_child(_rt("[b]기본 공격[/b]  " + p.basic_text(), 13))
 	var other := _aug_lines("atk") + _aug_lines("pas")
 	if other != "" or Game.aug_pick > 0:
 		left.add_child(_rt("[b]기본 공격·패시브 증강[/b]" + (other if other != "" else "
@@ -302,7 +318,21 @@ func _fill_skill(p: Player) -> void:
 	_pv_txt = _rt("", 13)
 	_pv_txt.custom_minimum_size = Vector2(400, 0)
 	side.add_child(_pv_txt)
+	for c in left.find_children("*", "RichTextLabel", true, false):   # 글 위에서 손가락으로 밀어도 움직이게
+		c.mouse_filter = Control.MOUSE_FILTER_PASS
 	_preview(0)
+	_fit_skill.call_deferred()
+
+
+## 스킬 목록 높이: 글이 다 들어가면 딱 맞게, 증강이 많아 화면을 넘으면 화면에 맞추고 밀어 보게 해요
+func _fit_skill() -> void:
+	if mode != "skill" or not is_instance_valid(_sk_sc) or _sk_sc.is_queued_for_deletion():
+		return
+	var rest: float = _pc.get_combined_minimum_size().y - (_sk_sc.custom_minimum_size.y if _sk_row.vertical else _sk_row.get_combined_minimum_size().y)
+	var k := clampf(size.x * 0.97 / maxf(_pc.size.x, 100.0), 1.0, 1.7) if Game.touch and size.y > size.x else 1.0   # 세로 휴대폰은 창을 키워서 보여 줘요
+	var want: float = minf(_sk_left.get_combined_minimum_size().y, maxf(200.0, size.y * 0.97 / k - rest))
+	if absf(want - _sk_sc.custom_minimum_size.y) > 0.5:
+		_sk_sc.custom_minimum_size.y = want
 
 
 ## 스킬 한 칸 설명 (K 창과 아래 스킬 칸 마우스 설명이 같이 써요)

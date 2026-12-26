@@ -133,6 +133,16 @@ func kind_at(p: Vector2) -> int:
 	return field.hk[k] if k >= 0 else 0
 
 
+## 계단 위인지 (마을 계단은 data/town_map.json 의 st = [왼쪽 칸, 윗 칸, 폭])
+func stair_at(p: Vector2) -> bool:
+	if field != null:
+		return kind_at(p) == Height.K_STAIR and not field.soft
+	for s in town.get("st", []):
+		if p.x >= float(s[0]) * TILE and p.x < float(s[0] + s[2]) * TILE and p.y >= float(s[1]) * TILE - 8.0 and p.y < float(s[1]) * TILE + 120.0:
+			return true
+	return false
+
+
 ## 땅 높이 px
 func ground(p: Vector2) -> float:
 	if field == null or field.hz.is_empty():

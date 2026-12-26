@@ -537,6 +537,65 @@ func trim() -> void:
 				f.a[(j0 + k / W) * cw + i0 + k % W] = 0
 
 
+# ------------------------------------------------------------------ 언덕이 땅에 드리우는 그림자
+## 빛은 왼쪽 위에서 비쳐요. 화면이 아니라 실제 땅 자리(높이만큼 아래)에서 재서, 높은 언덕일수록 오른쪽 아래로 길게 떨어져요
+## 그림만 바뀌어요 (hb = 그늘 진하기). 맵을 만들 때 한 번만 재 두니까 게임 중에는 무겁지 않아요
+const FALL := 5.4            # 옆으로 한 칸(8px) 갈 때마다 낮아지는 빛의 높이 (px). 작을수록 그림자가 길어요
+func cast() -> void:
+	var cw := f.cw
+	var ca := f.a
+	var hk := f.hk
+	var hz := f.hz
+	for t in f.ters:
+		if int(t.base) != 0:
+			continue
+		await f._rest()
+		var zm := 1
+		for u in f.ters:
+			if u.hill == t.hill:
+				zm = maxi(zm, int(u.z))
+		var i0 := maxi(2, int(t.i0) * T - 6)
+		var j0 := maxi(2, int(t.j0) * T - 4)
+		var W := mini(cw - 2, (int(t.i0) + int(t.w)) * T + 28) - i0
+		var H := mini(f.ch - 2, (int(t.j0) + int(t.h) + int(t.z)) * T + 28) - j0
+		var F := H + zm * 6 + 1
+		var top_h := PackedFloat32Array()     # 땅 자리마다 솟은 높이
+		top_h.resize(W * F)
+		for y in H:
+			var k := (j0 + y) * cw + i0
+			for x in W:
+				var kd := hk[k]
+				if kd == Height.K_TOP or kd == Height.K_RIM or kd == Height.K_STAIR:
+					var v := hz[k] * Field.HU
+					var q := (y + int(v / Field.FC)) * W + x
+					if v > top_h[q]:
+						top_h[q] = v
+				k += 1
+		await f._rest()
+		var fall := FALL * maxf(1.0, zm / 3.0)
+		var lit := PackedFloat32Array()       # 이 자리로 내려오는 그늘의 높이
+		lit.resize(W * F)
+		for y in range(1, F):
+			var k := y * W
+			for x in range(1, W):
+				var q := k + x
+				var p := q - 1 - W       # 빛은 옆으로 두 칸에 아래로 한 칸: 왼쪽 칸과 왼쪽 위 칸을 반씩 (테두리에 톱니가 안 생기게)
+				lit[q] = maxf(0.0, (maxf(top_h[p], lit[p]) + maxf(top_h[q - 1], lit[q - 1])) * 0.5 - fall)
+		for y in H:
+			var k := (j0 + y) * cw + i0
+			for x in W:
+				var kd := hk[k]
+				if ca[k] == 1 and (kd == Height.K_NONE or kd == Height.K_TOP):
+					var v := hz[k] * Field.HU
+					var d := lit[(y + int(v / Field.FC)) * W + x] - v
+					if d > 0.0:
+						f.hb[k] = maxi(f.hb[k], int(255.0 * SHADE * minf(1.0, d / 14.0)))
+				k += 1
+
+
+const SHADE := 0.5           # 그림자 진하기
+
+
 # ------------------------------------------------------------------ 5막 얼음집
 ## 둥근 얼음 단 위와 방 안 눈밭에 얼음집을 세워요. 둘레로 걸어 다닐 자리(단 위 48px, 눈밭 88px)가 남는 곳만
 func igloos() -> void:
@@ -641,14 +700,14 @@ func _light(b: Rect2i) -> void:
 			# 드리운 그림자: 빛 쪽으로 거슬러 올라가며 더 높은 데가 있는지
 			var sh := 0.0
 			var q := k
-			for i in range(1, 8):
+			for i in range(1, 13):
 				q -= (w + 1) if i % 2 == 0 else (w if i % 4 == 1 else 1)
 				if q < 0:
 					break
-				var dz := z[q] - v - i * 9.0
+				var dz := z[q] - v - i * 6.5
 				if dz > sh:
 					sh = dz
-			L *= 1.0 - (minf(0.2, sh / 150.0) if sand else minf(0.42, sh / 46.0))
+			L *= 1.0 - (minf(0.3, sh / 70.0) if sand else minf(0.5, sh / 40.0))
 			f.hl[k] = clampi(int(L * 128.0), 20, 255)
 
 

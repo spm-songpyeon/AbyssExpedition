@@ -304,11 +304,11 @@ void fragment() {
 					c = fl1 * (1.0 + fh(floor(q.x) + 3.0, floor(q.y) + 9.0) * 0.3);
 					if (m.x < 2.6 || m.y < 2.6) c = fh(floor(q.x), floor(q.y)) < 0.1 ? vec3(255.0, 106.0, 30.0) * 0.7 : fl0 * 0.6;
 				}
-				c *= 1.06 + min(fl, 5.0) * (ice > 0.5 ? 0.03 : 0.085);   // 5막 눈은 원래 밝아서 조금만
+				c *= 1.06 + min(fl, 5.0) * (ice > 0.5 ? 0.03 : 0.12);   // 5막 눈은 원래 밝아서 조금만
 				if (lkp(vec2(x, y + 6.0)) == 2) c = mix(c, rim, 0.62);
 				else if (lkp(vec2(x, y + 12.0)) == 2) c = mix(c, rim, 0.25);
 				else if (lkp(vec2(x, y - 6.0)) == 4) c *= 0.8;
-				c *= 1.0 - stk(aux, 1.0, 3.0, (fp + 1.0 - origin) / map_px);              // 더 높은 덩어리의 그늘
+				c *= 1.0 - stk(aux, 1.0, 3.0, (fp + 1.0 - origin) / map_px) * vec3(1.0, 1.0, 0.86);   // 더 높은 덩어리의 그늘
 			} else if (k == 4) {   // 옆·뒤 가장자리 돌
 				vec3 cb = stone(x, y, 11.0);
 				c = mix(rim, face0, 0.35) * (0.82 + cb.y * 0.4) * (0.94 + min(fl, 5.0) * 0.05);
@@ -321,7 +321,7 @@ void fragment() {
 				float f = clamp(u / 52.0, 0.0, 1.0);
 				float deep = clamp((u - 40.0) / 160.0, 0.0, 1.0);
 				vec3 cb = stone(x, y, 14.0);
-				c = mix(face0 * 1.05, face1, 0.12 + f * 0.45 + deep * 0.4) * (0.72 + cb.y * 0.5 - cb.z * 0.2);
+				c = mix(face0 * 1.05, face1, 0.12 + f * 0.45 + deep * 0.4) * (0.72 + cb.y * 0.5 - cb.z * 0.2) * mix(1.14, 0.62, clamp(u / 112.0, 0.0, 1.0));
 				if (cb.x < 2.2) c *= ice > 0.5 ? 0.78 : (sand > 0.5 ? 0.72 : 0.42);
 				if (obs > 0.5) {   // 3막: 왼쪽 면은 빛, 오른쪽 면은 그늘. 밑동 틈으로 용암 빛
 					float sd = float(lt(ivec2(g.x - 1, g.y)).b) - float(lt(ivec2(g.x + 1, g.y)).b);
@@ -337,13 +337,13 @@ void fragment() {
 				if (obs > 0.5 ? lkp(vec2(x, y - 5.0)) != 2 : u <= 5.0) c = rim * 1.15;
 				else if (obs > 0.5 ? lkp(vec2(x, y - 9.0)) != 2 : (u <= 9.0 && ice < 0.5)) c *= 0.62;
 				else if (mod(u, 48.0) < 3.0) c = mix(c, rim, 0.3);   // 층마다 옅은 띠 (몇 층인지 세어져요)
-				if (lk(g.x, g.y + 1) != 2) c *= 0.66;
+				if (lk(g.x, g.y + 1) != 2) c *= 0.6; else if (lk(g.x, g.y + 2) != 2) c *= 0.8;
 			} else if (k == 3) {   // 계단: 12px 마다 한 칸 (밝은 디딤판 + 어두운 앞면)
 				float s = mod(y - origin.y, 12.0);
 				float st = floor((y - origin.y) / 12.0);
 				float z = float(lc.g) * 2.0;
-				c = mix(rim, face0, 0.45) * (0.76 + min(z, 240.0) / 240.0 * 0.42) * (0.92 + fh(floor(x / 18.0) + st * 3.0, st) * 0.18);
-				if (s >= 8.0) c *= 0.42;
+				c = mix(rim, face0, 0.45) * (0.62 + fract(z / 48.0 + 0.001) * 0.42 + min(fl, 5.0) * 0.1) * (0.92 + fh(floor(x / 18.0) + st * 3.0, st) * 0.18);
+				if (s >= 8.0) c *= 0.36;
 				else if (s < 2.0) c *= 1.22;
 				else if (mod(x + fh(st, 5.0) * 40.0, 26.0) < 2.0) c *= 0.7;
 				if (nz > 0.95) c *= 0.8;
@@ -354,7 +354,7 @@ void fragment() {
 			} else if (k == 5) {   // 계단 옆 돌
 				c = mix(rim, face0, 0.2) * (0.9 + nz * 0.15);
 				if (mod(y, 12.0) < 2.0) c *= 0.6;
-			} else c *= 1.0 - stk(aux, 1.0, 3.0, (fp + 1.0 - origin) / map_px);   // 아래 바닥 그늘 (field.gd _shade)
+			} else c *= 1.0 - stk(aux, 1.0, 3.0, (fp + 1.0 - origin) / map_px) * vec3(1.0, 1.0, 0.86);   // 아래 바닥 그늘 (field.gd _shade · hills.gd cast)
 		}
 	} else if (isH && ice > 0.5) {
 		float u = 99.0;     // 위쪽 바닥까지 거리 → 떨어지는 면

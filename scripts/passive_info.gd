@@ -32,6 +32,8 @@ static func state(p: Player) -> Dictionary:
 			o.left = float(p.buff.get("gale", 0.0)) / 3.0 if o.n > 0 else -1.0
 			o.s = "공격 속도 +%d%%" % (20 + 10 * o.n)
 			o.now = "공격 속도 +20%%, 공격력 -10%% (항상) · 돌진 %d/%d중첩 → 공격 속도 +%d%% 더" % [o.n, o.max, 10 * o.n]
+			if p.gale_c > 0:
+				o.now += " · 다음 기본 공격 %d번이 섬광 찌르기 대기시간 -0.5초" % p.gale_c
 			if Game.al("du_swift") > 0:
 				o.now += " · 쌓인 동안 이동 속도 +%d%%" % int(Game.av("du_swift"))
 		"mark":
@@ -146,10 +148,10 @@ static func state(p: Player) -> Dictionary:
 			o.s = "번개 +%d%%" % (tune + 15) if o.hot else ("직전 %s" % EL.get(sk._el, "") if o.on else "원소 대기")
 			o.now = "화염 → 서리까지 이었습니다: 다음에 번개를 쓰면 피해 +%d%%!" % (tune + 15) if o.hot else (("직전 원소 %s → 다른 원소를 쓰면 피해 +%d%%" % [EL.get(sk._el, ""), tune]) if o.on else "아직 쓴 원소가 없습니다. 스킬을 쓰면 시작됩니다") + " (화염 → 서리 → 번개로 이으면 번개 +%d%%)" % (tune + 15)
 		"resonate":
-			var cr := int(round(minf(1.0, float(st.cr)) * 100))
+			var cr := int(round(sk.crit_rate() * 100))
 			o.on = cr > 0
 			o.s = "치명 %d%%" % cr
-			o.now = "스킬이 %d%% 확률로 치명타 (피해 %d%%) · 치명타마다 마나 %d 회복" % [cr, int(round((1.5 + float(st.cdm)) * 100)), int(Game.av("ea_mana")) if Game.al("ea_mana") > 0 else 3]
+			o.now = "스킬이 %d%% 확률로 치명타 (피해 %d%%) · 치명타마다 마나 %d 회복" % [cr, int(round((1.5 + float(st.cdm)) * 100)), int(sk.crit_mana())]
 	if Game.sv("pas") > 0.0 and p.pas in ["blood", "range", "rapid"]:
 		o.now += " · 강화 제단 효과 +%d%% 포함" % int(round(Game.sv("pas") * 100))
 	return o

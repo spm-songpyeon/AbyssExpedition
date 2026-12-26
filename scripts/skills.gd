@@ -35,6 +35,7 @@ var shadow_pets: Array = []     # 해골 궁수 (최대 소환 수까지, 넘으
 var shadow_bans: Array = []     # 밴시 (그림자가 다시 부르면 바뀌어요)
 var shadow_hell: Summon = null  # 지옥불 정령
 var _scream := 10.0
+const GALE_CUT := 0.5           # 쌍검: 칼바람 하나 · 궁극기 한 번이 줄이는 대기시간 (초)
 var thrust_re := 0.0            # 섬광 찌르기 한 번 더 쓸 수 있는 남은 시간
 var axe_boom_out := false
 var _faith_ms := 0
@@ -225,17 +226,27 @@ func can_crit() -> bool:
 	return p.pas == "resonate"
 
 
+## 비전 마법의 스킬 치명타 확률: 기본 공격 치명타 확률 + 패시브 5% + 증강 '날카로운 마력' (스킬에만)
+func crit_rate() -> float:
+	return minf(1.0, float(p.stats.cr) + 0.05 + V("ea_crit") / 100.0)
+
+
+## 스킬이 치명타로 맞을 때마다 차는 마나 (증강 '마력 순환')
+func crit_mana() -> float:
+	return V("ea_mana") if A("ea_mana") > 0 else 10.0
+
+
 ## 스킬 피해 한 번. 치명타는 '마력 공명'(비전 마법) 패시브일 때만.
 func hit(e: Enemy, d: float, magic: bool, crit_ok := false, crit_d := -1.0) -> float:
 	if e == null or e.dead:
 		return 0.0
 	d *= _mul * (1.0 + float(p.stats.get("skd", 0.0)))   # 룬 비전 공명: 스킬 피해
 	var crit := false
-	if crit_ok and can_crit() and randf() < float(p.stats.cr):
+	if crit_ok and can_crit() and randf() < crit_rate():
 		crit = true
 		d = (crit_d * _mul) if crit_d > 0 else d * (1.5 + float(p.stats.cdm))
 		if p.pas == "resonate":
-			p.mp = minf(p.stats.mp, p.mp + (V("ea_mana") if A("ea_mana") > 0 else 3.0))
+			p.mp = minf(p.stats.mp, p.mp + crit_mana())
 	if p.mf:   # 신화: 학살 스택 · (비전 마법) 요정왕 확정 치명타
 		var sm: Array = p.mf.skill_mod(d, crit)
 		d = sm[0]
@@ -488,6 +499,9 @@ func on_basic_hit(e: Enemy, d: float, a: float) -> void:
 				FX.slash(w.fx_layer, e.position + Vector2(0, -14), a + 1.2, 24, Color(0.9, 0.95, 1)))
 	if A("du_bleed") > 0 and not e.dead:
 		e.bleed(_ad() * V("du_bleed") / 100.0, 3.0)
+	if p.gale_c > 0 and p.buff.has("gale") and p.cd[0] > 0.0 and thrust_re <= 0.0:   # 칼바람 하나를 써서 섬광 찌르기를 앞당겨요 (이미 쓸 수 있으면 아껴 둬요)
+		p.gale_c -= 1
+		p.cd[0] = maxf(0.0, p.cd[0] - GALE_CUT)
 	# 성기사
 	if A("pl_ah") > 0 and randf() < 0.3:
 		var lo := lowest_ally(false)
@@ -652,6 +666,7 @@ func cast(i: int, aim: Vector2) -> void:
 				if thrust_n < max_re and p._dash_hits > 0:
 					p.cd[0] = 0.0
 					thrust_re = 3.0
+					_recast_mark()
 					say("한 번 더!", Color(1, 0.9, 0.5))})
 			SheetFX.run(w.fx_layer, "dual_thrust", p.position + Vector2(0, -30), dir.angle(), 250.0, 1300.0, 70.0, p)
 			SheetFX.dual(w.fx_layer, [1, 3, 2][clampi(p.sprite._nq, 0, 2)], p.position + dir.normalized() * 60.0 + Vector2(0, -24), a, 1.15)   # 1 교차 · 2 양쪽으로 풀기 · 3 사선 (자세와 같게)
@@ -669,6 +684,8 @@ func cast(i: int, aim: Vector2) -> void:
 		"dual_storm":
 			var sh := int(k.get("hits", 8)) + (3 if A("du_rlong") > 0 else 0) - (3 if A("du_rshort") > 0 else 0)
 			p.buff["inv"] = 2.6 * sh / 8.0
+			for c in [0, 2]:   # 궁극기를 쓰면 섬광 찌르기와 칼춤이 조금 앞당겨져요
+				p.cd[c] = maxf(0.0, p.cd[c] - GALE_CUT)
 			SheetFX.area(w.fx_layer, "dual_storm_burst", p.position, 300.0, 0.5, true, 0.85)
 			_dance(sh, 2.5 / 8.0, 300, d, 70.0)
 		# ------------------------------------------------ 추적자
@@ -1603,6 +1620,17 @@ func cd_frozen(i: int) -> bool:
 	return str(p.skill_def(i).get("id", "")) == "nec_hell" and hell != null and is_instance_valid(hell)
 
 
+## 한 번 더 찌를 수 있는 동안 발밑에 뜨는 표시 (내 화면에만)
+var _re_mark: Node2D = null
+func _recast_mark() -> void:
+	if _re_mark == null or not is_instance_valid(_re_mark) or _re_mark.is_queued_for_deletion():
+		_re_mark = preload("res://scripts/recast_mark.gd").new()
+		_re_mark.p = p
+		p.add_child(_re_mark)
+		p.move_child(_re_mark, 0)
+	_re_mark.again()
+
+
 ## 살아 있는 지옥불 정령에게 R: 소환 대신 그 곳으로 강제 이동 (마나·재사용 없음). 그림자 세계수 정령도 함께 움직여요
 func redirect(i: int, aim: Vector2) -> bool:
 	if not cd_frozen(i):
@@ -1617,8 +1645,13 @@ func _after_cast(k: Dictionary, faith_boom: bool) -> void:
 	match p.pas:
 		"gale":
 			if k.has("dash"):
-				p.gale_n = mini(int(V("du_gale")) if A("du_gale") > 0 else 3, p.gale_n + 1)
+				var cap := int(V("du_gale")) if A("du_gale") > 0 else 3
+				p.gale_n = mini(cap, p.gale_n + 1)
+				p.gale_c = mini(cap, p.gale_c + 1)
 				p.buff["gale"] = 3.0
+		"resonate":
+			if str(k.get("id", "")) != "arc_missile":
+				_echo_missile()
 		"overcharge":
 			p.charge_n += 1
 			if p.charge_n >= charge_need():
@@ -1987,6 +2020,22 @@ func _shoot_from(at: Vector2, a: float, d: float, magic: bool, dist: float) -> P
 	pr.hit_fn = func(e): return _late_hit(e, d, magic)
 	w.proj_layer.add_child(pr)
 	return pr
+
+
+## 매직 미사일 패시브: 다른 스킬을 쓸 때마다 미사일이 저절로 한 발 나가요 (피해 60%, 오버플로우 중에는 100%)
+func _echo_missile() -> void:
+	if not p.skill_unlocked(0):
+		return
+	var r := 1.0 if p.buff.has("overflow") else 0.6
+	var aim := _cur_aim
+	var keep: String = w.dmg_tag
+	w.dmg_tag = "Q"   # 피해 집계는 매직 미사일로
+	later(0.1, func():
+		var k: Dictionary = p.skill_def(0)
+		var cb := float(k.cb) * 2.0 + float(k.csc) * (_ap() + _ad())
+		_missile(aim, p.skill_dmg(0) * r, cb * r, false)
+		Sfx.play("magic_bolt", p.position, -7.0))
+	w.dmg_tag = keep
 
 
 ## 매직 미사일: 가까운 적을 쫓아가는 미사일. 치명타면 치명타 공식으로.

@@ -68,6 +68,11 @@ const HIT_ONE := {"dummy": "wood", "nest": "shell", "segg": "shell", "fcrys": "i
 ## 골렘은 몸이 무엇이냐에 따라 무너지는 소리가 달라요: mon_golem_<불·모래·얼음>_death
 const GOLEM := {"golem": "fire", "lavabst": "fire", "dunecol": "sand", "sgolem": "sand", "fgiant": "ice", "glacbrk": "ice", "icewall": "ice"}
 ## 아직 파일이 없는 소리의 대역: [있는 소리, 높낮이, 크기 dB]. 진짜 파일을 넣으면 저절로 그 파일이 나요
+## 발소리: 바닥(막)마다 다른 소리 step_<바닥>_1~5 에, 영웅 묶음이 높낮이·크기·갑옷 소리를 얹어요. 듣고 고른 크기 그대로 틀어요 (파일을 다시 고르게 맞추지 않음)
+const STEP_DB := -4.0        # 고른 크기 "보통" (작게 -9 · 크게 0)
+const STEP_KIND := {"pal": 0, "glad": 0, "barb": 0, "gun": 1, "sni": 1, "trk": 1, "nec": 2, "pri": 2, "ele": 2, "bard": 2}
+const STEP_HOW := [[0.86, 1.5, -20.0], [1.0, 0.0, 0.0], [1.14, -3.0, 0.0]]   # 묵직한 갑옷 · 장화 · 가벼운 옷: [높낮이, 크기 dB, 갑옷 소리 dB (0 = 없음)]
+
 const FALL := {
 	"dash": ["swing_light", 0.8, -2.0], "whirl": ["swing_light", 1.1, -1.0], "roll": ["swing_light", 1.25, -7.0], "throw": ["swing_heavy", 1.2, -2.0],
 	"leap_land": ["blunt_smash", 0.8, 0.0], "arrow_rain": ["bow_shot", 0.9, -1.0], "snare": ["bow_shot", 1.3, -4.0],
@@ -88,6 +93,7 @@ var _files := {}             # 이름 → [경로...]
 var _info := {}              # 경로 → {s: 스트림, st: 시작, en: 끝, db: 크기}
 var _voices: Array = []      # [{p: 플레이어, key, end, base}]
 var _last := {}              # 이름 → 마지막으로 튼 시각
+var _foot := {}              # 바닥 → 방금 튼 발소리 번호 (같은 소리가 잇달아 안 나게)
 var _now := 0.0
 
 
@@ -96,6 +102,13 @@ static func play(key: String, pos = null, vol_db := 0.0) -> void:
 	var me := _inst()
 	if me:
 		me._play(key, pos, vol_db)
+
+
+## 발소리 한 걸음. mine = 내 영웅 (동료·용병은 작게, 한꺼번에 둘까지)
+static func step(ground: String, hero: String, pos: Vector2, mine: bool) -> void:
+	var me := _inst()
+	if me:
+		me._step(ground, hero, pos, mine)
 
 
 ## 스킬 소리. wait < 0 이면 표(SKILL_WAIT)대로 기다렸다가 나요
@@ -245,7 +258,7 @@ func _measure(path: String) -> Dictionary:
 		return _info[path]
 	var s: AudioStream = load(path)
 	var inf := {"s": s, "st": 0.0, "en": s.get_length() if s else 0.0, "db": 0.0}
-	if s:
+	if s and not "/step_" in path:   # 발소리는 이미 크기를 맞춰 둔 파일이에요
 		var pb := s.instantiate_playback()
 		if pb and pb.has_method("mix_audio"):
 			pb.start(0.0)
@@ -318,6 +331,47 @@ func _play(key: String, pos, vol_db: float) -> void:
 	v.key = key
 	v.end = _now + (float(inf.en) - float(inf.st)) / p.pitch_scale
 	_last[fam] = _now
+
+
+func _step(ground: String, hero: String, pos: Vector2, mine: bool) -> void:
+	var arr: Array = _files.get("step_" + ground, [])
+	var key := "step_me" if mine else "step_mate"
+	if arr.is_empty() or _now - float(_last.get(key, -9.0)) < (0.12 if mine else 0.07):
+		return
+	var db := STEP_DB
+	if not mine:
+		var ear = _listener()
+		var d: float = pos.distance_to(ear) if ear != null else 0.0
+		if d > FAR or _voices.filter(func(v): return v.key == key and v.p.playing).size() >= 2:
+			return
+		db += MATE - 12.0 * clampf((d - NEAR) / (FAR - NEAR), 0.0, 1.0)
+	var how: Array = STEP_HOW[int(STEP_KIND.get(hero, 1))]
+	var i := randi() % arr.size()
+	if i == int(_foot.get(ground, -1)):
+		i = (i + 1 + randi() % maxi(1, arr.size() - 1)) % arr.size()
+	_foot[ground] = i
+	_last[key] = _now
+	_foot_voice(key, arr[i], float(how[0]) * randf_range(0.96, 1.04), db + float(how[1]) - randf() * 1.5)
+	var arm: Array = _files.get("step_armor", [])
+	if float(how[2]) != 0.0 and not arm.is_empty():
+		_foot_voice(key + "_armor", arm[randi() % arm.size()], randf_range(0.95, 1.05), db + float(how[2]))
+
+
+func _foot_voice(key: String, path: String, tone: float, db: float) -> void:
+	var v := _free_voice()
+	if v.p.playing:   # 자리가 다 찼으면 발소리는 양보해요
+		return
+	var inf := _measure(path)
+	if inf.s == null:
+		return
+	v.p.stream = inf.s
+	v.p.bus = Music.BUS_SFX
+	v.p.pitch_scale = tone
+	v.base = db
+	v.p.volume_db = db
+	v.p.play()
+	v.key = key
+	v.end = _now + float(inf.en) / tone
 
 
 func _free_voice() -> Dictionary:

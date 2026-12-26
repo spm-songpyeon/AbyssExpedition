@@ -1,5 +1,6 @@
 class_name EnemySprite
 extends Node2D
+static var _hgt = null      # scripts/height.gd (서로 부르는 사이라 처음 쓸 때 불러요)
 ## 8방향 몬스터 시트 (art/enemies/*8.png: 가로로 8칸, 0 = 오른쪽부터 시계 방향)
 ## 자세가 있는 몬스터는 세로로 여러 줄이에요: 줄 0 = 서 있기, enemy_sprites.json 의 pose = {자세 이름: 줄}, rows = [시작 y, 높이, 발 아래로 내려간 만큼]
 ##   walk·walk2 걷기 · atk 평타 (준비부터) · leap 평타 (덮칠 때만) · mel = [준비 자세, 때리는 자세] · 나머지는 보스 기술 자세 (pose() 로 불러요)
@@ -286,6 +287,12 @@ func _move_body(dt: float) -> void:
 		sy -= 0.07 * hk
 		if not fixed:
 			rot += _hs * lerpf(0.2, 0.05, heavy) * hk
+	if moving and not fixed:   # 계단·비탈을 오르내릴 때 들썩여요
+		var ew = get_parent().get("world")
+		if ew != null and get_parent().get("air") == null:
+			if _hgt == null:
+				_hgt = load("res://scripts/height.gd")
+			o.y -= float(_hgt.step_bob(ew.dungeon, get_parent().position))
 	_body.transform = Transform2D(rot, Vector2(sx, sy), 0.0, Vector2(o.x, feet + o.y))
 
 

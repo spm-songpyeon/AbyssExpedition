@@ -320,7 +320,7 @@ func _draw() -> void:
 				var cdv: float = p.cd[slot]
 				var mx := 1.0
 				if slot < 4:
-					mx = float(p.skill_def(slot).get("cd", 1))
+					mx = hud.cdfx.full[slot]
 					if not p.skill_unlocked(slot):
 						draw_circle(c, r, Color(0, 0, 0, 0.6))
 						_txt(c + Vector2(0, 5), "Lv%d" % int(DB.unl[slot]), 13, Color(0.8, 0.75, 0.7))
@@ -328,7 +328,7 @@ func _draw() -> void:
 				else:
 					mx = float(p.SPELLS[slot - 4].cd)
 				if cdv > 0.05 and ready_:
-					var fr := clampf(cdv / maxf(0.1, mx), 0, 1)
+					var fr: float = hud.cdfx.frac(slot, cdv) if slot < 4 else clampf(cdv / maxf(0.1, mx), 0, 1)
 					draw_circle(c, r, Color(0, 0, 0, 0.45))
 					draw_arc(c, r - 3, -PI / 2, -PI / 2 + TAU * fr, 32, Color(0.95, 0.8, 0.4, 0.9), 4.0, true)
 					_txt(c + Vector2(0, 6), str(ceili(cdv)), 18, Color.WHITE)
@@ -343,6 +343,14 @@ func _draw() -> void:
 		else:
 			_txt(c + Vector2(0, (9 if r > 50 else 6) if r > 30 else 5), str(BTN[k][3]), (26 if r > 50 else 20) if r > 30 else 12, Color(1, 0.92, 0.75))
 		draw_arc(c, r, 0, TAU, 40, Color(0.95, 0.76, 0.31, 0.95 if lit else (0.75 if ready_ else 0.35)), 2.5, true)
+		if slot >= 0 and slot < 4:   # 줄어듦 · 초기화 · 한 번 더
+			var fx = hud.cdfx
+			fx.draw_round(self, c, r, slot)
+			if slot == 0 and fx.re_t > 0.0:
+				_txt(c + Vector2(0, r + 24), "한 번 더 · 무료", 13, fx.GOLD)
+			if fx.txt_t[slot] > 0.0:
+				var up: float = 1.0 - fx.txt_t[slot] / fx.TXT_T
+				_txt(c + Vector2(0, -r - 10.0 - 16.0 * sqrt(up)), fx.cut_text(slot), 16, Color(fx.GOLD, minf(1.0, 3.0 * (1.0 - up))))
 	# 포탈 버튼 설명
 	for k in ["tps", "tpb"]:
 		if lay.has(k):
