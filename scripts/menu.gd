@@ -30,6 +30,7 @@ func _ready() -> void:
 		tu.finished.connect(func(): get_tree().change_scene_to_file.call_deferred("res://scenes/title.tscn"), CONNECT_ONE_SHOT)
 		add_child(tu)
 		return
+	Meta.abyss_off()   # 어비스 원정에서 돌아왔으면 원래 슬롯으로
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	Web.text_ev.connect(_on_web_text)
 	tree_exiting.connect(func(): Web.text_close(""))   # 브라우저 글칸 모두 닫기
@@ -516,9 +517,9 @@ func _refresh_room() -> void:
 	var body: VBoxContainer = panel.get_meta("body")
 	var row := Fit.flip(16)
 	body.add_child(row)
-	# 왼쪽: 원정대 4칸 (영웅은 원정 출발을 누른 다음 모두 함께 골라요 → room_pick.gd)
+	# 왼쪽: 원정대 칸 (영웅은 원정 출발을 누른 다음 모두 함께 골라요 → room_pick.gd)
 	var left := VBoxContainer.new()
-	left.add_theme_constant_override("separation", 8)
+	left.add_theme_constant_override("separation", 6)
 	row.add_child(left)
 	left.add_child(_label("원정대 (%d/%d)" % [Net.roster.size(), Net.MAXP], 18, GOLD, false))
 	var ids: Array = Net.roster.keys()
@@ -745,7 +746,7 @@ func _meta_line(r: Dictionary) -> String:
 
 ## 대기실의 원정대 한 칸: 핵심 룬 그림 · 이름 · 슬롯 (빈 자리는 r = {})
 func _player_slot(r: Dictionary, me: bool, boss: bool) -> Control:
-	var c := _card(500, 74)
+	var c := _card(500, 60)
 	var v: VBoxContainer = c.get_meta("v")
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 12)
@@ -757,7 +758,7 @@ func _player_slot(r: Dictionary, me: bool, boss: bool) -> Control:
 	var tr := TextureRect.new()
 	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	tr.texture = DB.tex(ic if str(r.get("k", "")) != "" and ResourceLoader.exists(ic) else "res://art/icons/glyph/badge.png")
-	tr.custom_minimum_size = Vector2(46, 46)
+	tr.custom_minimum_size = Vector2(38, 38)
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	h.add_child(tr)

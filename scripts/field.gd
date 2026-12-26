@@ -54,6 +54,7 @@ var _sd := 0
 
 var _rs := 0                 # seeded() 상태
 var camp_smithy := true      # 상점(수상한 상인)이 있는지
+var fate := false            # 운명의 제단 방 하나 (tut 도 함께 켜서 언덕·구멍 없이 매끈하게)
 var tut := false             # 튜토리얼: 방 5개를 한 줄로 (시작 → 몹·제단 → 몹·상점 → 모닥불 → 보스)
 
 
@@ -272,6 +273,10 @@ func _gen_rooms(ai: int, act: Dictionary, diff: int, ep: int) -> void:
 	S = A1_S if ai == 0 else 1.0
 	OCS = 1500.0 * S
 	OHF = OCS / 2.0
+	if fate:   # 방 하나: 가운데 제단, 왼쪽에 상인 (world._build_camp_smithy 의 shop_at)
+		rooms = [_mk(Vector2i(0, 0), 760, 640, {"safe": true, "shop": true, "shop_at": Vector2(-370, -30)})]
+		edges = []
+		return
 	if tut:
 		_tut_rooms(act)
 		return

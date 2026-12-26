@@ -39,6 +39,7 @@ var hit_fx := ""           # 맞을 때 터지는 그림 (art/fx/<이름>.png) �
 var hit_fx_r := 40.0
 var pat := false           # 5막 추위: 보스 패턴·엘리트 난사 탄이면 true
 var ghost := false         # 벽을 뚫고 날아가요 (밴시)
+var quiet := false         # 멀티: 남에게 따로 알리지 않아요 (내 소환수: 소식에 묶어서 가요)
 var tag := ""              # 피해 집계 꼬리표 (만들 때의 world.dmg_tag: Q·W·E·R, 비면 기본 공격)
 
 var _dist := 0.0
@@ -58,7 +59,7 @@ func _ready() -> void:
 		z0 = Height.ground(world.dungeon, position)
 	if tag == "" and world:
 		tag = world.dmg_tag
-	if not visual and Net.send_ok():
+	if not visual and not quiet and Net.send_ok():
 		Net.proj(self)
 	if spr != "":
 		_fx = DB.tex("res://art/heroes/fx.png")
@@ -82,7 +83,11 @@ func _physics_process(dt: float) -> void:
 	position += step
 	_dist += step.length()
 	if visual:
-		if _dist > max_dist or not Height.shot_ok(world.dungeon, position, z0):
+		if _dist > max_dist or (not ghost and not Height.shot_ok(world.dungeon, position, z0)):
+			if hit_fx != "" and _dist > max_dist:   # 다른 사람 소환수가 쏜 것: 맞은 자리의 그림은 여기서 (따로 받지 않아요)
+				Net.mute += 1
+				SheetFX.area(world.fx_layer, hit_fx, position + Vector2(0, -24), hit_fx_r, 0.4, false, 0.9, 0)
+				Net.mute -= 1
 			queue_free()
 			return
 		# 방장 몬스터가 쏜 탄: 내 화면에서 내 캐릭터에 닿으면 맞아요
@@ -130,7 +135,9 @@ func _physics_process(dt: float) -> void:
 				if on_hit.is_valid():
 					on_hit.call(e)
 				if hit_fx != "":
+					Net.hush = quiet
 					SheetFX.area(world.fx_layer, hit_fx, e.position + Vector2(0, -24), hit_fx_r, 0.4, false, 0.9, 0)
+					Net.hush = false
 				if pierce <= 0:
 					queue_free()
 					return

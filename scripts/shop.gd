@@ -42,6 +42,7 @@ var _info: RichTextLabel
 var _inv_row: Container
 var _sell_pending := ""
 var _stat_lbl: RichTextLabel   # 아래 능력치 줄 (나 또는 고른 용병)
+var _sc: ScrollContainer
 var _from_inv := false          # 아이템 바에서 고른 아이템이면 오른쪽에 판매 버튼
 const NO_G := "골드가 부족합니다"
 const STONE_ICON := "stone"   # 마법의 돌 그림 (없으면 글자만)
@@ -110,6 +111,7 @@ func setup(w: Node, f: Font, fr: Font) -> void:
 	_body.add_theme_constant_override("separation", 8)
 	_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	sc.add_child(_body)
+	_sc = sc
 	# 설명 칸
 	_info = RichTextLabel.new()
 	_info.bbcode_enabled = true
@@ -193,6 +195,64 @@ func _unhandled_key_input(ev: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 
 
+## 어비스 원정의 수상한 상인: 아이템을 팔지 않고 업그레이드만 해 줘요 (scripts/up_win.gd). 마을 대장간은 그대로
+func up_only() -> bool:
+	return Game.mode == "abyss" and not Game.in_town
+
+
+## 어비스 원정의 마을 대장간: 아이템은 팔지 않아요 (아이템은 시체에서 줍고 상인이 올려 줘요). 내 아이템 팔기 · 물약 · 스킬 · 용병은 그대로
+func no_buy() -> bool:
+	return Game.mode == "abyss" and Game.in_town
+
+
+## 팔기 탭: 아래 칸에서 고른 아이템의 설명과 판매 단추 (용병 것이면 내 가방으로 돌려받기도)
+func _sell_tab() -> void:
+	_who_row()
+	var list: Array = Game.inv if who < 0 else Game.mercs[who].get("inv", [])
+	if sel == "" or not sel in list:
+		sel = ""
+		_from_inv = false
+	if sel == "":
+		_body.add_child(_lbl("아래에서 팔 아이템을 누르세요." if not list.is_empty() else "가진 아이템이 없습니다.", 16, Color(0.88, 0.85, 0.78), font_r))
+		_body.add_child(_lbl("대장간에서는 아이템을 팔지 않습니다. 던전에서 탐험가의 시체를 뒤져 찾고, 수상한 상인에게 업그레이드를 맡기세요.", 14, Color(0.66, 0.62, 0.55), font_r))
+		return
+	_body.add_child(_detail(0, 0))
+
+
+## 용병 mi 의 아이템을 내 가방으로
+func _take_back(id: String) -> void:
+	var why := Game.can_take(id)
+	if why != "":
+		world.log_msg(why, Color(1, 0.5, 0.45))
+		return
+	var mi := who
+	Game.as_merc(mi, func():
+		Game.inv.erase(id)
+		Game.rewear())
+	if mi < world.mercs.size():
+		world.mercs[mi].calc()
+	Game.take(id)
+	world.player.calc()
+	Sfx.play("ui_click")
+	world.log_msg("용병 %s에게서 %s을(를) 돌려받았습니다." % [DB.heroes[Game.mercs[mi].h].name, DB.items[id].n], GOLD)
+	refresh()
+
+
+## 업그레이드했을 때 올려놓는 칸에서 번쩍
+func flash_up() -> void:
+	var t := ColorRect.new()
+	t.color = Color(1, 0.9, 0.6, 0.85)
+	t.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	t.size = Vector2(92, 92)
+	add_child(t)
+	t.global_position = _sc.global_position + Vector2(6, 28 + (_body.get_child(0).size.y + 8 if _body.get_child_count() > 1 else 0.0) - _sc.scroll_vertical)
+	t.pivot_offset = t.size / 2.0
+	var tw := create_tween().set_pause_mode(Tween.TWEEN_PAUSE_PROCESS).set_parallel()
+	tw.tween_property(t, "scale", Vector2(1.7, 1.7), 0.35).set_ease(Tween.EASE_OUT)
+	tw.tween_property(t, "modulate:a", 0.0, 0.35)
+	tw.chain().tween_callback(t.queue_free)
+
+
 # ------------------------------------------------------------------ 그리기
 ## 상점이 열린 동안 돈·마법의 돌·물약이 바뀌면 (멀티에서 몹을 잡거나, 테스트 서버 버튼) 화면을 다시 그려요
 var _seen: Array = []
@@ -214,7 +274,27 @@ func refresh() -> void:
 		_money.text = "%s 용병 %d G  ·  나 %d G    " % [DB.heroes[Game.mercs[who].h].name, _mgold(who), p.gold]
 	for c in _tabs.get_children():
 		c.queue_free()
-	for t in TABS:
+	for q in [_tabs, _info, _inv_row]:
+		q.visible = not up_only()
+	if up_only():
+		for c in _body.get_children():
+			_body.remove_child(c)
+			c.queue_free()
+		_sc.custom_minimum_size.y = 470 if not Fit.tall else 860
+		_who_row()
+		var uw = preload("res://scripts/up_win.gd").new()
+		uw.setup(self)
+		_body.add_child(uw)
+		_stat_line(p)
+		return
+	var tabs: Array = TABS
+	if no_buy():
+		tabs = [["sell", "팔기"]] + TABS.filter(func(q): return not str(q[0]).begins_with("t"))
+		if tab.begins_with("t"):
+			tab = "sell"
+	elif tab == "sell":
+		tab = "t1"
+	for t in tabs:
 		var b := Button.new()
 		b.text = "  %s  " % t[1]
 		b.toggle_mode = true
@@ -234,6 +314,7 @@ func refresh() -> void:
 	for c in _body.get_children():
 		c.queue_free()
 	match tab:
+		"sell": _sell_tab()
 		"util": _util_tab(p)
 		"skill": _skill_tab(p)
 		"merc": _merc_tab(p)
@@ -269,7 +350,7 @@ func _who_row() -> void:
 		who = -1
 		return
 	var row := Fit.row(6)
-	row.add_child(_lbl("구매할 대상  ", 15, GOLD, font))
+	row.add_child(_lbl("업그레이드할 대상  " if up_only() else ("누구 아이템  " if no_buy() else "구매할 대상  "), 15, GOLD, font))
 	for i in range(-1, Game.mercs.size()):
 		var b := Button.new()
 		b.toggle_mode = true
@@ -284,8 +365,8 @@ func _who_row() -> void:
 			_sell_pending = ""
 			refresh())
 		row.add_child(b)
-	if who >= 0:
-		row.add_child(_lbl("  용병은 자기 골드로 구매하며 마법의 돌이 필요 없습니다", 13, Color(0.56, 0.89, 1), font_r))
+	if who >= 0 and not no_buy():
+		row.add_child(_lbl("  용병은 자기 골드로 %s 마법의 돌이 필요 없습니다" % ("올리며" if up_only() else "구매하며"), 13, Color(0.56, 0.89, 1), font_r))
 	_body.add_child(row)
 
 
@@ -416,7 +497,7 @@ func _detail(gold: int, stones: int) -> Control:
 	sb.set_corner_radius_all(4)
 	sb.set_content_margin_all(10)
 	pc.add_theme_stylebox_override("panel", sb)
-	pc.custom_minimum_size = Vector2(390, 360)
+	pc.custom_minimum_size = Vector2(390, 360 if not no_buy() else 210)
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 6)
 	pc.add_child(v)
@@ -455,12 +536,12 @@ func _detail(gold: int, stones: int) -> Control:
 	# 조합식: 기준 아이템(tree_id)의 조합도. 그 안의 재료를 골랐으면 조합도는 그대로, 고른 칸만 밝게
 	if tree_id == "" or not DB.items.has(tree_id) or not _in_tree(tree_id, sel):
 		tree_id = sel
-	if not Game.recipe(tree_id).is_empty():
+	if not Game.recipe(tree_id).is_empty() and not no_buy():
 		var cc := CenterContainer.new()
 		cc.add_child(_tree(tree_id))
 		v.add_child(cc)
 	var r: Dictionary = Game.recipe(sel)
-	if not r.is_empty():
+	if not r.is_empty() and not no_buy():
 		var cost := "조합비 %dG" % Game.price(sel)
 		if Game.STONE_COST[t] > 0 and who < 0:
 			cost += " · 마법의 돌 %d" % Game.STONE_COST[t]
@@ -474,7 +555,11 @@ func _detail(gold: int, stones: int) -> Control:
 	for k in DB.items:
 		if Game.recipe(k).has(sel):
 			ups.append(k)
-	if not ups.is_empty():
+	if not ups.is_empty() and no_buy():
+		var ul := _lbl("업그레이드하면: " + " · ".join(ups.map(func(q): return str(DB.items[q].n))), 14, Color(0.62, 0.8, 0.95), font_r)
+		ul.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		v.add_child(ul)
+	elif not ups.is_empty():
 		v.add_child(_lbl("이걸로 만들 수 있는 아이템", 14, Color(0.8, 0.74, 0.62), font))
 		var uf := HFlowContainer.new()
 		uf.add_theme_constant_override("h_separation", 4)
@@ -499,7 +584,18 @@ func _detail(gold: int, stones: int) -> Control:
 	buy.add_theme_font_size_override("font_size", 16)
 	var id := sel
 	buy.pressed.connect(func(): _try_buy(id))
-	v.add_child(buy)
+	if no_buy():
+		buy.free()
+		if who >= 0:
+			var back := Button.new()
+			back.text = "내 가방으로 돌려받기"
+			back.custom_minimum_size = Vector2(0, maxf(38, Game.th(38)))
+			back.add_theme_font_override("font", font)
+			back.add_theme_font_size_override("font_size", 15)
+			back.pressed.connect(func(): _take_back(id))
+			v.add_child(back)
+	else:
+		v.add_child(buy)
 	var inv: Array = Game.inv if who < 0 else Game.mercs[who].get("inv", [])
 	if _from_inv and inv.has(id):   # 아이템 바에서 고른 아이템: 판매 (두 번 눌러 확인)
 		var sell := Button.new()
@@ -722,35 +818,37 @@ func _item_info(id: String, bp: Dictionary, why: String) -> String:
 	return s
 
 
-func _try_buy(id: String) -> void:
+## say = 구매 대신 적을 글 (업그레이드). 샀으면 true
+func _try_buy(id: String, say := "") -> bool:
 	var p: Player = world.player
 	if who >= 0:   # 용병 아이템: 용병 골드로, 마법의 돌 없이
 		var i := who
 		var why2: String = Game.as_merc(i, func(): return Game.can_buy(id, _mgold(i), 99999))
 		if why2 != "":
 			world.log_msg(why2, Color(1, 0.5, 0.45))
-			return
+			return false
 		var c2: Array = Game.as_merc(i, func(): return Game.buy(id))
 		Sfx.play("buy")
 		Game.mercs[i].gold = float(Game.mercs[i].get("gold", 0.0)) - int(c2[0])
 		if i < world.mercs.size():
 			world.mercs[i].calc()
-		world.log_msg("용병 %s: %s 구매!" % [DB.heroes[Game.mercs[i].h].name, DB.items[id].n], Color(0.56, 0.89, 1))
+		world.log_msg("용병 %s: %s" % [DB.heroes[Game.mercs[i].h].name, say if say != "" else "%s 구매!" % DB.items[id].n], Color(0.56, 0.89, 1))
 		refresh()
 		_cheer(id, DB.heroes[Game.mercs[i].h].name)
-		return
+		return true
 	var why: String = Game.can_buy(id, p.gold, p.stones)
 	if why != "":
 		world.log_msg(why, Color(1, 0.5, 0.45))
-		return
+		return false
 	var cost: Array = Game.buy(id)
 	Sfx.play("buy")
 	p.gold -= int(cost[0])
 	p.stones -= int(cost[1])
 	p.calc()
-	world.log_msg("%s 구매!" % DB.items[id].n, GOLD)
+	world.log_msg(say if say != "" else "%s 구매!" % DB.items[id].n, GOLD)
 	refresh()
 	_cheer(id)
+	return true
 
 
 ## 신화 아이템을 사면 축하 장면 (scripts/cheer.gd). 멀티면 동료에게도 알려 줘요
@@ -921,10 +1019,18 @@ func _inv(p: Player) -> void:
 		c.queue_free()
 	var mi := who
 	var inv: Array = Game.inv if mi < 0 else Game.mercs[mi].get("inv", [])
-	_inv_row.add_child(_lbl(("내 아이템 %d/%d" if mi < 0 else "용병 아이템 %d/%d") % [inv.size(), Game.inv_cap()], 14, GOLD if mi < 0 else Color(0.56, 0.89, 1), font))
-	for k in Game.inv_cap():
+	_inv_row.add_child(_lbl(("내 아이템 %d/%d" if mi < 0 else "용병 아이템 %d/%d") % [inv.size(), Game.inv_cap(mi >= 0)], 14, GOLD if mi < 0 else Color(0.56, 0.89, 1), font))
+	var cap := Game.inv_cap(mi >= 0)
+	var ab := Game.mode == "abyss" and mi < 0   # 어비스 원정: 앞 6칸은 장착, 나머지는 가방
+	_inv_row.add_theme_constant_override("separation", 3 if ab else 6)
+	var cs := (58 if not ab else (43 if cap <= 20 else 1000 / cap - 4))
+	for k in maxi(cap, inv.size()) if ab else cap:
+		if ab and k == Game.EQ_MAX:
+			_inv_row.add_child(_lbl(" 가방", 13, Color(0.76, 0.72, 0.64), font))
 		var b := Button.new()
-		b.custom_minimum_size = Vector2(58, 58)
+		b.custom_minimum_size = Vector2(cs, cs)
+		if ab and k < Game.EQ_MAX:
+			_edge(b, Color(0.62, 0.5, 0.28))
 		b.focus_mode = Control.FOCUS_NONE
 		if k < inv.size():
 			var id: String = inv[k]
@@ -940,7 +1046,9 @@ func _inv(p: Player) -> void:
 ## 아이템 바에서 고르기 (롤처럼): 그 아이템 등급 탭으로 가서 오른쪽에 조합식(하위)과 이걸로 만드는 아이템(상위)을 보여 줘요
 func _pick_inv(id: String) -> void:
 	var t := int(DB.items[id].t)
-	if t >= 1 and t <= 3:
+	if no_buy():
+		tab = "sell"
+	elif t >= 1 and t <= 3:
 		tab = "t%d" % t
 	elif not tab.begins_with("t"):
 		tab = "t1"

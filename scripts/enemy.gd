@@ -756,6 +756,9 @@ func _target(dt: float) -> Node2D:
 	var pl: Node2D = world.player
 	if taunt_t > 0 and is_instance_valid(taunt_src) and not taunt_src.dead:
 		return taunt_src
+	if _tgt_t - dt > 0 and is_instance_valid(_tgt) and not _tgt.dead:   # 고른 지 얼마 안 됐으면 목록을 모으지 않아요
+		_tgt_t -= dt
+		return _tgt
 	var ms: Array = []
 	var mm = world.get("mercs")
 	if mm != null:

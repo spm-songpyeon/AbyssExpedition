@@ -100,7 +100,7 @@ func _side(out: Dictionary, s: Vector2) -> void:
 		out.shop = Vector2(s.x - 34, 338)
 	out.map = Vector2(s.x - 34, 392)
 	if Net.online:
-		out.chat = Vector2(40, 300) if not Fit.tall else Vector2(s.x - 34, 446)
+		out.chat = Vector2(40, maxf(300.0, 90.0 + hud._frames_h + 30.0)) if not Fit.tall else Vector2(s.x - 34, 446)
 
 
 ## 방금 눌려서 반짝이는 버튼인가

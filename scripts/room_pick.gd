@@ -16,6 +16,7 @@ var _send := 0.0
 var _all_t := 0.0
 var _late := 0.0
 var _out := -1.0
+var _many := false           # 다섯 명부터: 세로 화면은 동료 칸을 두 줄로
 
 
 func _setup() -> void:
@@ -78,6 +79,8 @@ func sync() -> void:
 
 
 func _look() -> void:
+	if _many != (Net.roster.size() > 4):
+		_lay()
 	_s1.lock = _ok
 	var left := 0
 	for id in Net.roster:
@@ -185,14 +188,17 @@ func _lay() -> void:
 	if _right == null or crew == null:
 		return
 	var top := 112.0 if Fit.tall else 62.0
+	_many = Net.roster.size() > 4
+	var ex := 62.0 if Fit.tall and _many else 0.0   # 둘째 줄
 	_s1.side = 0.0 if Fit.tall else 256.0
-	_s1.head = 70.0 if Fit.tall else 0.0
+	_s1.head = 70.0 + ex if Fit.tall else 0.0
+	_s2.crew_ex = ex
 	super()
 	_team.visible = false
 	crew.size = size
 	if Fit.tall:
 		var b: Rect2 = _s1.chat_r if _step == 0 else Rect2(24, size.y - 82, 260, 56)
-		crew.lay(Rect2(24, top + 2, size.x - 48, 60), 4, b, Rect2(24, top + 70, size.x - 48, 420))
+		crew.lay(Rect2(24, top + 2, size.x - 48, 60 + ex), 3 if _many else 4, b, Rect2(24, top + 70 + ex, size.x - 48, 420 - ex))
 	elif _step == 0:
 		crew.lay(Rect2(24, top + 10, 232, 488 - top - 10), 1, Rect2(), Rect2(272, top + 8, 520, 330))
 	else:

@@ -6,6 +6,7 @@ extends Node
 const Acct = preload("res://scripts/acct.gd")
 
 const SLOTS := 3
+const ABYSS := 9               # 어비스 원정(새 모드) 저장 칸: 서버 저장·슬롯 고르기와 따로예요 (abyss_mode.gd)
 const LAST := "user://settings.cfg"
 
 var who := ""                  # 들어와 있는 아이디 ("" = 아이디 없이, 이 기기에만 저장)
@@ -50,10 +51,14 @@ func _ready() -> void:
 
 
 func _path(i: int) -> String:
+	if i == ABYSS:
+		return prefix + _who_px() + "abyss_meta.json"
 	return prefix + _who_px() + "slot%d_meta.json" % i
 
 
 func _rpath(i: int) -> String:
+	if i == ABYSS:
+		return prefix + _who_px() + "abyss_run.json"
 	return prefix + _who_px() + "slot%d_run.json" % i
 
 
@@ -66,6 +71,8 @@ func _last_key() -> String:
 
 
 func _mkey(i: int) -> String:
+	if i == ABYSS:
+		return "-%s-abyss" % who
 	return "-%s-%d" % [who, i] if who != "" else str(i)
 
 
@@ -204,7 +211,7 @@ func _put(i: int, m: Dictionary, r: Variant) -> void:
 	else:
 		_rm(_rpath(i))
 	_mir_set(i, _rev(m), m, r)
-	if acct != null:
+	if acct != null and i != ABYSS:
 		acct.touch()
 
 
@@ -306,12 +313,48 @@ func use_slot(i: int) -> void:
 		d = null
 	if d == null:
 		save()
-	if prefix != "user://" or OS.has_environment("AE_TEST"):   # 시험 도구: 진짜 설정(최근 슬롯)은 건드리지 않아요
+	if i == ABYSS or prefix != "user://" or OS.has_environment("AE_TEST"):   # 시험 도구: 진짜 설정(최근 슬롯)은 건드리지 않아요
 		return
 	var cf := ConfigFile.new()
 	cf.load(LAST)
 	cf.set_value("meta", _last_key(), i)
 	cf.save(LAST)
+
+
+var _home := -1   # 어비스 원정에 들어가기 전에 쓰던 슬롯
+## 어비스 원정 저장으로 바꿔요. 지금 모드에서 모은 룬과 연 에피소드는 읽기만 해서 가져와요 (휘장 강화는 가져오지 않아요)
+func abyss_on() -> void:
+	if slot == ABYSS:
+		return
+	_home = slot
+	var st := data.duplicate(true)
+	use_slot(ABYSS)
+	data.name = str(st.get("name", data.get("name", "")))
+	for k in ["runes", "epClr"]:
+		data[k] = _merge_max(st.get(k, {}), data.get(k, {}))
+	data.slots = maxi(int(st.get("slots", 0)), int(data.get("slots", 0)))
+	data.up = {}   # 휘장 강화는 가방 칸만 가져와요
+	if int(st.get("up", {}).get("bag", 0)) > 0:
+		data.up = {"bag": int(st.up.bag)}
+	for k in ["req", "core"]:
+		if data.get(k) in [null, "", []]:
+			data[k] = _copy(st.get(k, data.get(k)))
+	save()
+
+
+## 원래 쓰던 슬롯으로 돌아가요 (메인 화면에 들어올 때)
+func abyss_off() -> void:
+	if slot != ABYSS:
+		return
+	if _home >= 0:
+		use_slot(_home)
+	else:
+		use_who(who)
+
+
+## 하던 어비스 원정만 들여다봐요 (슬롯을 바꾸지 않아요)
+func abyss_peek() -> Variant:
+	return _load(ABYSS).r
 
 
 ## 원정대 이름 (원정대장 이름): 슬롯마다 따로. 멀티에서도 이 이름으로 보여요
@@ -517,6 +560,13 @@ func badges() -> int:
 	return int(data.get("badges", 0))
 
 
+## 지금 보여 줄 휘장 강화 (어비스 원정 것은 그 모드에 들어갈 수 있는 사람에게만)
+func upgs() -> Array:
+	if preload("res://scripts/abyss_mode.gd").can():
+		return DB.upg
+	return DB.upg.filter(func(u): return not u.get("ab", false))
+
+
 func upg_def(id: String) -> Dictionary:
 	for u in DB.upg:
 		if u.id == id:
@@ -717,7 +767,7 @@ func reward_hint(e: int, d: int) -> String:
 
 # ------------------------------------------------------------------ 진행 중 원정 저장 / 이어하기
 const RUN_KEYS := ["hero", "build", "diff", "ep", "act", "run_seed", "in_town", "badge", "carry", "inv", "boots",
-	"sup", "sk_up", "myth", "mercs", "augs", "aug_pick", "boons", "rerolls", "free_rr", "undy", "kills", "run_time", "s_calls", "salt", "stone_buys", "cp"]
+	"sup", "sk_up", "myth", "mercs", "augs", "aug_pick", "boons", "rerolls", "free_rr", "undy", "kills", "run_time", "s_calls", "salt", "stone_buys", "cp", "mode", "fate", "weapon"]
 
 
 ## 마을·막에 들어갈 때마다 불러요 (멀티에서는 저장 안 함)
@@ -753,6 +803,9 @@ func resume() -> void:
 
 
 func apply_run(r: Dictionary) -> void:
+	Game.mode = ""   # 새 모드가 생기기 전의 저장에는 이 값들이 없어요
+	Game.fate = false
+	Game.weapon = ""
 	for k in RUN_KEYS:
 		if r.has(k):
 			Game.set(k, _copy(r[k]))
@@ -773,6 +826,7 @@ func _refund_old_items() -> void:
 		Game.carry["gold"] = int(Game.carry.get("gold", 0)) + g
 	if Game.myth != "":   # 없어진 신화는 빼요 (여러 개면 쉼표로)
 		Game.myth = ",".join(Array(Game.myths()).filter(func(x): return DB.items.has(x)))
+	Game.rewear()
 	for d in Game.mercs:
 		var mg := 0
 		var mi: Array = d.get("inv", [])

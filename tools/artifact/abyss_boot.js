@@ -122,7 +122,7 @@ window.abyssNet = (function () {
 	})();
 
 	// ------------------------------------------------------------ 연결 (presence 로 주고받기)
-	const LIMIT = 3900, CHUNK = 2600;
+	const LIMIT = 3900, CHUNK = 2600, HARD = 7600;   // HARD: 위치 소식이 커도 꼭 가야 하는 것 하나는 늘 실어요
 	let R = null, myId = 0, myName = '', joined = '';
 	let seq = 0, outbox = [], unrel = [], uc = 0, flushT = 0;
 	// 상태(채널 1 이상: 내 위치·몬스터 위치)는 채널마다 가장 새 것 하나만, 묶음에 가장 먼저 실어요 (효과 그림에 밀려 빠지지 않게)
@@ -291,7 +291,7 @@ window.abyssNet = (function () {
 		const r = [];
 		const now = Date.now();
 		if (outbox.length && (sent < outbox[0][0] - 1 || (sent >= outbox[0][0] && now - progAt > RTO))) { if (sent >= outbox[0][0]) M.rew++; sent = outbox[0][0] - 1; progAt = now; }   // 되감기: 안 받은 것부터 다시
-		for (const e of outbox) { if (e[0] <= sent) continue; const l = e[2].length + 32; if (used + l > LIMIT) break; r.push(e); used += l; }
+		for (const e of outbox) { if (e[0] <= sent) continue; const l = e[2].length + 32; if (used + l > LIMIT && (used + l > HARD || r.length)) break; r.push(e); used += l; }
 		if (r.length) sent = r[r.length - 1][0];
 		if (outbox.length && outbox[outbox.length - 1][0] > sent) dirty = true;   // 더 보낼 게 남았어요
 		else if (outbox.length) dirty = true;   // 답이 올 때까지 같은 끝을 계속 알려요 (되감기 판단용)

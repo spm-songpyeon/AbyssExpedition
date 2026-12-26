@@ -8,6 +8,7 @@ const TXT := Color(0.88, 0.85, 0.79)
 const DIM := Color(0.68, 0.64, 0.58)
 const BLUE := Color(0.55, 0.85, 1)
 const PatchWin = preload("res://scripts/patch_win.gd")
+const Abyss = preload("res://scripts/abyss_mode.gd")
 const LOGO := "shader_type canvas_item; uniform float h = 100.0; varying float vy; void vertex(){ vy = VERTEX.y; } void fragment(){ float k = clamp((vy / h - 0.22) / 0.64, 0.0, 1.0); COLOR.rgb = mix(vec3(1.0, 0.93, 0.68), mix(vec3(0.95, 0.66, 0.24), vec3(0.72, 0.26, 0.1), smoothstep(0.5, 1.0, k)), smoothstep(0.1, 0.6, k)); }"
 
 var menu: Control
@@ -22,6 +23,7 @@ var _ver: Label
 var _cont: Button
 var _new: Button
 var _co: Button
+var _ab: Button             # 어비스 원정 (관리자만 보여요)
 var _name: Label
 var _info: Label
 var _ask: Control
@@ -71,6 +73,7 @@ func _ready() -> void:
 	_cont = _row("이어하기", _go_on)
 	_new = _row("새 원정", _go_new)
 	_co = _row("함께하기", func(): menu.show_screen("multi"))
+	_ab = _row("어비스 원정", _go_abyss)
 	_low = HFlowContainer.new()
 	add_child(_low)
 	var l := [["우편함", func(): MailWin.open(menu)], ["패치노트", func(): PatchWin.open(menu)], ["설정", func(): SoundWin.open(menu)]]
@@ -232,12 +235,16 @@ func _lay() -> void:
 		_set_row(_new, h2, 30 if tch else 26, "", DIM, false)
 	else:
 		_set_row(_new, h1, 38 if tch else 34, "영웅을 골라 혼자 떠나기", Color(0.95, 0.8, 0.55), true)
-	_set_row(_co, h2, 30 if tch else 26, "하던 방에 다시 참가 가능 · " + bk if bk != "" else "최대 4명", BLUE if bk != "" else DIM, false)
+	_set_row(_co, h2, 30 if tch else 26, "하던 방에 다시 참가 가능 · " + bk if bk != "" else "최대 %d명" % Net.MAXP, BLUE if bk != "" else DIM, false)
+	_ab.visible = Abyss.can() and Meta.slot >= 0
+	if _ab.visible:
+		var ar = Abyss.saved_run()
+		_set_row(_ab, h2, 30 if tch else 26, "하던 원정 있음" if ar is Dictionary else "관리자 전용 · 시험 중", Color(0.62, 0.8, 1), false)
 	_rows.add_theme_constant_override("separation", 4 if tch else 2)
 	_rows.size = Vector2(size.x - x * 2 if tall else 470.0, 0)
 	_low.size = Vector2(_rows.size.x, 0)
 	_low.add_theme_constant_override("h_separation", 44 if tch else 28)
-	var rh := (h1 + h2 * (2 if has else 1)) + 8
+	var rh := (h1 + h2 * ((2 if has else 1) + (1 if _ab.visible else 0))) + 8
 	if tall:   # 세로: 로고는 위, 메뉴는 아래
 		_logo.scale = Vector2.ONE * 1.1
 		_logo.position = Vector2(x + 14, 60)
@@ -278,8 +285,32 @@ func _go_new() -> void:
 	_open_ask()
 
 
+## 어비스 원정: 하던 원정이 있으면 이어할지 물어봐요
+func _go_abyss() -> void:
+	var r = Abyss.saved_run()
+	if not r is Dictionary:
+		get_tree().change_scene_to_file("res://scenes/abyss.tscn")
+		return
+	_ask_win([["하던 어비스 원정이 있습니다", 24, GOLD, font], [Abyss.run_text(r), 17, TXT, font], ["새로 떠나면 이 원정은 사라집니다.", 16, DIM, font_r]],
+		["새로 떠나기", func(): get_tree().change_scene_to_file("res://scenes/abyss.tscn")],
+		["이어하기", func():
+			Meta.abyss_on()
+			Meta.resume()
+			get_tree().change_scene_to_file("res://scenes/world.tscn")], 0)
+
+
 ## 진행 중인 원정이 있는데 새로 떠나려 할 때: 먼저 물어봐요
 func _open_ask() -> void:
+	_ask_win([["진행 중인 원정이 있습니다", 24, GOLD, font], [_run_text(), 17, TXT, font], ["새로 떠나면 이 원정은 여기서 끝나고, 모은 휘장은 정산하여 지급합니다.", 16, DIM, font_r]],
+		["그대로 두기", _close_ask],
+		["끝내고 새로 떠나기", func():
+			Meta.resume()
+			Meta.settle(false)
+			get_tree().change_scene_to_file("res://scenes/title.tscn")], 1)
+
+
+## 물어보는 창: 글 줄들 + 단추 둘 [글자, 할 일]. red = 붉은 글씨로 할 단추 번호
+func _ask_win(lines: Array, b1: Array, b2: Array, red: int) -> void:
 	_close_ask()
 	_ask = ColorRect.new()
 	_ask.color = Color(0, 0, 0, 0.66)
@@ -300,7 +331,7 @@ func _open_ask() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	p.add_child(v)
-	for l in [["진행 중인 원정이 있습니다", 24, GOLD, font], [_run_text(), 17, TXT, font], ["새로 떠나면 이 원정은 여기서 끝나고, 모은 휘장은 정산하여 지급합니다.", 16, DIM, font_r]]:
+	for l in lines:
 		var lb := _lab(l[0], l[1], l[2], l[3])
 		lb.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		lb.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -310,12 +341,9 @@ func _open_ask() -> void:
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
 	row.add_theme_constant_override("separation", 12)
 	v.add_child(row)
-	var no: Button = menu._small_btn("그대로 두기", _close_ask)
-	var yes: Button = menu._small_btn("끝내고 새로 떠나기", func():
-		Meta.resume()
-		Meta.settle(false)
-		get_tree().change_scene_to_file("res://scenes/title.tscn"))
-	yes.add_theme_color_override("font_color", Color(1, 0.6, 0.5))
+	var no: Button = menu._small_btn(b1[0], b1[1])
+	var yes: Button = menu._small_btn(b2[0], b2[1])
+	[no, yes][red].add_theme_color_override("font_color", Color(1, 0.6, 0.5))
 	for b in [no, yes]:
 		b.custom_minimum_size = Vector2(200, 60 if Game.touch else 46)
 		row.add_child(b)

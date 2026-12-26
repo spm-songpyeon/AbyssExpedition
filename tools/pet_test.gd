@@ -59,7 +59,7 @@ func _process(dt: float) -> bool:
 			var sks := _pets("skel")
 			var hl := _pets("hell")
 			var bs := _pets("banshee")
-			_ok(sks.size() == 2 and hl.size() == 1 and bs.size() == 1, "소환: 해골 %d · 지옥불 %d · 밴시 %d" % [sks.size(), hl.size(), bs.size()])
+			_ok(sks.size() == 2 and hl.size() == 1 and bs.size() == p.skills.pet_cap(), "소환: 해골 %d · 지옥불 %d · 밴시 %d" % [sks.size(), hl.size(), bs.size()])
 			_ok(not sks[0].inv and sks[0].mhp == round(30 + hpm * 0.35), "해골 궁수 체력 %d (30 + 강령술사 %d × 35%%)" % [sks[0].mhp, hpm])
 			_ok(not hl[0].inv and hl[0].mhp == round(100 + hpm * 0.6), "지옥불 정령 체력 %d (100 + × 60%%)" % hl[0].mhp)
 			_ok(bs[0].inv and bs[0].take_hit(50.0, false, null) == 0.0, "밴시는 무적")
@@ -76,7 +76,7 @@ func _process(dt: float) -> bool:
 			sks[0].hp = sks[0].mhp
 			hl[0].hp = hl[0].mhp
 			var im: Image = root.get_viewport().get_texture().get_image()
-			im.get_region(Rect2i(im.get_width() / 2 - 300, im.get_height() / 2 - 190, 600, 340)).save_png("res://tools/_shots/pet_look.png")
+			if im != null: im.get_region(Rect2i(im.get_width() / 2 - 300, im.get_height() / 2 - 190, 600, 340)).save_png("res://tools/_shots/pet_look.png")
 			# 레벨이 오르면 따라감
 			p.lv += 9
 			p.calc()
@@ -101,7 +101,8 @@ func _process(dt: float) -> bool:
 			if t < 0.6: pass
 			if not has_meta("shot"):
 				set_meta("shot", true)
-				root.get_viewport().get_texture().get_image().save_png("res://tools/_shots/pet_hit.png")
+				var im: Image = root.get_viewport().get_texture().get_image()
+				if im != null: im.save_png("res://tools/_shots/pet_hit.png")
 			if t < 6.0: return false
 			var hurt := []
 			for k in ["skel", "hell"]:

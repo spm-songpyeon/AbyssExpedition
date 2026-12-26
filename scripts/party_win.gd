@@ -114,6 +114,7 @@ func _sync() -> void:
 		var here: bool = is_instance_valid(world.others[id]) and world.others[id].visible
 		if here and not _met.has(id):
 			send(id)
+			world.loot_sync(id)
 	_met = {}
 	for id in world.others:
 		_met[id] = true
@@ -163,7 +164,8 @@ func _draw() -> void:
 	var cell := 40.0 if not tall else 52.0
 	var gap := 4.0
 	var rh := 62.0 if not tall else 128.0
-	var w := 236.0 + (SLOTS + 1) * (cell + gap) + 12.0 + 84.0 if not tall else 24.0 + (SLOTS + 1) * (cell + gap)
+	var ab := Game.mode == "abyss"   # 어비스 원정: 장착한 6칸만 보여 주고 가방은 개수만
+	var w := 236.0 + ((Game.EQ_MAX if ab else SLOTS) + 1) * (cell + gap) + 12.0 + (176.0 if ab else 84.0) if not tall else 24.0 + (SLOTS + 1) * (cell + gap)
 	var h := 44.0 + list.size() * rh + 8.0
 	# 휴대폰은 화면이 작아서 크게. 아래 스킬 막대와 위 보스 체력바는 가리지 않게
 	var k := clampf(minf(size.x * 0.94 / w, (size.y - 210.0) / h), 0.6, 1.6 if Game.touch else 1.0)
@@ -209,10 +211,16 @@ func _row(r: Dictionary, y: float, w: float, rh: float, cell: float, gap: float,
 		return
 	var inv: Array = bag[0]
 	var myths: PackedStringArray = str(bag[2]).split(",", false)
-	for i in SLOTS + 1:
-		var bx := x + i * (cell + gap) + (8.0 if i == SLOTS else 0.0)
+	var ab := Game.mode == "abyss"
+	var sl := Game.EQ_MAX if ab else SLOTS
+	if ab:
+		var bt := "가방 %d/%d" % [maxi(0, inv.size() - sl), maxi(0, int(bag[5]) - sl)]
+		if int(bag[5]) > sl:
+			_t(Vector2(x + (sl + 1) * (cell + gap) + 18.0, iy + cell / 2.0 + 5), bt, 13, Color(0.76, 0.72, 0.64))
+	for i in sl + 1:
+		var bx := x + i * (cell + gap) + (8.0 if i == sl else 0.0)
 		var c := Rect2(bx, iy, cell, cell)
-		var boots := i == SLOTS
+		var boots := i == sl
 		if not boots and i >= int(bag[5]) and i >= inv.size():   # 아직 안 열린 칸
 			draw_rect(c, Color(0, 0, 0, 0.22))
 			draw_line(c.position + Vector2(cell * 0.36, cell * 0.5), c.position + Vector2(cell * 0.64, cell * 0.5), Color(1, 1, 1, 0.12), 2)

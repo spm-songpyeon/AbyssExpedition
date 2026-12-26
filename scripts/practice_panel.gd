@@ -232,7 +232,7 @@ func _build() -> void:
 
 	_head("휘장 강화")
 	var un := []
-	for u in DB.upg:
+	for u in Meta.upgs():
 		un.append("%s — %s" % [u.n, u.d])
 	_upg = _option(un)
 	_box.add_child(_upg)
@@ -741,7 +741,7 @@ func _rune_clear() -> void:
 
 
 func _upg_show() -> void:
-	var u: Dictionary = DB.upg[_upg.selected]
+	var u: Dictionary = Meta.upgs()[_upg.selected]
 	var lv := Meta.up_r(str(u.id))
 	_upg_desc.text = "[b]%s[/b]  ·  %d / %d 단계\n%s (단계마다)" % [u.n, lv, u.c.size(), u.d]
 	if str(u.id) in UPG_START:
@@ -749,7 +749,7 @@ func _upg_show() -> void:
 
 
 func _upg_step(n: int) -> void:
-	var u: Dictionary = DB.upg[_upg.selected]
+	var u: Dictionary = Meta.upgs()[_upg.selected]
 	var up: Dictionary = Meta.data.get("up", {})
 	var lv := clampi(Meta.up_r(str(u.id)) + n, 0, u.c.size())
 	if lv > 0:
@@ -765,7 +765,7 @@ func _upg_step(n: int) -> void:
 func _upg_all(full: bool) -> void:
 	var up := {}
 	if full:
-		for u in DB.upg:
+		for u in Meta.upgs():
 			up[u.id] = u.c.size()
 	Meta.data["up"] = up
 	_p().calc()
@@ -787,7 +787,7 @@ func _meta_list_show() -> void:
 		lines.append("[b]%s Lv %d[/b] — %s" % [Meta.rune_def(str(id)).n, Meta.rune_lv(str(id)), Meta.rune_txt(str(id), Meta.rune_lv(str(id)))])
 	_rune_have.text = "\n".join(lines) if lines.size() > 0 else "(없음)"
 	lines = []
-	for u in DB.upg:
+	for u in Meta.upgs():
 		var lv := Meta.up_r(str(u.id))
 		if lv > 0:
 			lines.append("[b]%s %d/%d[/b] — %s" % [u.n, lv, u.c.size(), u.d])

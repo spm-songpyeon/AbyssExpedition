@@ -24,7 +24,7 @@ const VAL := {
 	"haste": [2, "재사용 대기시간 감소 +%d%%"], "haste2": [2, "재사용 대기시간 감소 +%d%%"], "fate": [1, "증강 무료 다시 뽑기 %d번"],
 	"gold": [60, "시작 골드 +%d"], "gold2": [60, "시작 골드 +%d"], "ms": [2, "이동 속도 +%d%%"], "ms2": [2, "이동 속도 +%d%%"],
 	"vault": [1, "시작 마법의 돌 +%d"], "pot": [1, "시작 체력 물약 +%d"], "reroll": [1, "막마다 축복 새로고침 %d번"], "camp": [1, "모닥불 쉬기 +%d번"],
-	"merchant": [5, "대장간 가격 -%d%%"],
+	"merchant": [5, "대장간 가격 -%d%%"], "bag": [2, "어비스 원정 가방 +%d칸"],
 }
 
 var font: Font
@@ -210,13 +210,13 @@ func refresh() -> void:
 	for c in CATS:
 		var n := 0
 		var m := 0
-		for u in DB.upg:
+		for u in Meta.upgs():
 			if u.cat == c[0]:
 				n += int(up.get(u.id, 0))
 				m += u.c.size()
 		var b := _btn("%s  %d/%d" % [c[1], n, m], func():
 			tab = c[0]
-			for u in DB.upg:
+			for u in Meta.upgs():
 				if u.cat == tab:
 					sel = u.id
 					break
@@ -229,7 +229,7 @@ func refresh() -> void:
 		_tabs.add_child(b)
 	for c in _grid.get_children():
 		c.queue_free()
-	for u in DB.upg:
+	for u in Meta.upgs():
 		if u.cat == tab:
 			_grid.add_child(_card(u, int(up.get(u.id, 0))))
 	_fill_detail()

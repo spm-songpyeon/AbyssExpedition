@@ -58,12 +58,17 @@ func _ready() -> void:
 	Fit.on(self, func(_t: bool): _lay.call_deferred())
 	_refresh()
 	_lay()
-	_busy = 0.45
-	_s1.enter()
+	_first()
 	UI.slide(_bar, Vector2(0, -40), 0.05)
 	if Meta.open_upg:
 		Meta.open_upg = false
 		open_upg()
+
+
+## 첫 화면: 영웅 고르기부터 (abyss_pick.gd 는 에피소드 고르기부터)
+func _first() -> void:
+	_busy = 0.45
+	_s1.enter()
 
 
 ## 멀티(room_pick.gd)가 동료 칸을 끼워 넣는 자리
@@ -286,5 +291,9 @@ func _start() -> void:
 	t.tween_interval(0.42)
 	t.tween_property(f, "color:a", 1.0, 0.3)
 	t.tween_callback(func():
-		Game.new_run(_hero, _diff, _ep, _build)
+		_depart()
 		get_tree().change_scene_to_file("res://scenes/world.tscn"))
+
+
+func _depart() -> void:
+	Game.new_run(_hero, _diff, _ep, _build)

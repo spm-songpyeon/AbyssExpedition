@@ -29,7 +29,9 @@ var haste_t := 0.0             # 공격 속도 +30% 남은 시간 (증강: 피�
 var pierce := 0                # 투사체 관통 (증강: 해골 마법사)
 var puppet := false            # 멀티: 다른 사람 소환수 그림자 (움직임은 Ghost 가 넣어 줘요)
 var net_peer := 0              # 그림자의 주인 (피해를 보낼 사람)
-var net_sid := 0               # 주인 컴퓨터의 진짜 소환수 번호
+var net_sid := 0               # 주인 컴퓨터의 진짜 소환수 번호 (그림자)
+var no := 0                    # 내 소환수 번호 1~65535 (멀티: 남이 이 번호로 알려 줘요)
+static var _no := 0
 var _to := Vector2.ZERO
 var hp := 1.0
 var mhp := 1.0
@@ -70,6 +72,23 @@ var _flash := 0.0
 
 
 var _tk := ""
+var _tgt: Node2D = null        # 지금 노리는 적. 고르는 건 0.2초마다 (매 프레임 모든 적의 시야를 재면 소환수가 많을 때 크게 느려져요)
+var _tgt_t := 0.0
+var _had := false
+var _tick := 0
+
+
+func _init() -> void:
+	_no = _no % 65535 + 1
+	no = _no
+	_tick = _no % 3
+
+
+## 다시 그리기: 자리는 노드가 옮겨 주므로 그림은 초당 20번이면 충분해요 (소환수마다 엇갈리게). 던져서 펴지는 포탑만 매 프레임
+func _redraw() -> void:
+	_tick += 1
+	if _tick % 3 == 0 or kind == "turret" or _t < 0.1:
+		queue_redraw()
 
 
 ## 종류에 맞는 그림 불러오기 (멀티 그림자는 종류가 나중에 정해져서 그릴 때마다 확인)
@@ -101,7 +120,7 @@ func _physics_process(dt: float) -> void:
 	if puppet:
 		_hurt = maxf(0.0, _hurt - dt)
 		position = position.lerp(_to, minf(1.0, dt * 14.0))
-		queue_redraw()
+		_redraw()
 		return
 	_flash = maxf(0.0, _flash - dt)
 	_hurt = maxf(0.0, _hurt - dt)
@@ -141,7 +160,7 @@ func _physics_process(dt: float) -> void:
 	if not still and _lp != Vector2.INF and p.position.distance_to(_lp) > 160:
 		_follow_jump(p)
 	_lp = p.position
-	var tgt := _pick_target()
+	var tgt := _target(dt)
 	if free_ai:
 		_free_move(dt, tgt, p)
 	elif orbit > 0:   # 밴시: 벽을 뚫고 주인 둘레를 돌아요 (벽 검사 없이 바로 옮겨요)
@@ -168,7 +187,7 @@ func _physics_process(dt: float) -> void:
 				if not e.dead and e.position.distance_to(position) < aura_r + e.radius and Height.area_hits(world.dungeon, position, e.position):
 					e.take_hit(aura_fn.call(), true, _src(), false, false, aura_fixed)
 			world.dmg_tag = ""
-	queue_redraw()
+	_redraw()
 
 
 func _src() -> Node:
@@ -260,11 +279,25 @@ func _sees(e: Node2D) -> bool:
 	return position.distance_to(e.position) < 40 or Height.sight(world.dungeon, position, e.position)
 
 
-func _pick_target() -> Node2D:
+## 노리는 적: 0.2초마다 새로 골라요 (소환수마다 엇갈리게). 그 적이 죽거나 멀어지면 바로 다시 골라요
+func _target(dt: float) -> Node2D:
 	# 지휘 증강: 플레이어가 평타로 친 적을 먼저
 	var sk = world.player.get("skills") if world.player else null
 	if sk and world.player.buff.has("cmd") and sk.cmd_target and is_instance_valid(sk.cmd_target) and not sk.cmd_target.dead and sk.cmd_target.position.distance_to(position) < rng + 260 and _sees(sk.cmd_target):
 		return sk.cmd_target
+	_tgt_t -= dt
+	if _had and (not is_instance_valid(_tgt) or _tgt.dead or _tgt.untargetable() or _tgt.position.distance_to(position) > (600.0 if free_ai else rng + 260)):
+		_had = false
+		_tgt = null
+		_tgt_t = 0.0
+	if _tgt_t <= 0.0:
+		_tgt_t = 0.2 + 0.01 * (no % 5)
+		_tgt = _pick_target()
+		_had = _tgt != null
+	return _tgt
+
+
+func _pick_target() -> Node2D:
 	var best: Node2D = null
 	var bd := 1e9
 	for e in world.enemies():
@@ -350,22 +383,12 @@ func _attack(e: Node2D) -> void:
 	pr.world = world
 	pr.position = position
 	pr.vel = (e.position - position).normalized() * 600
+	if lead == null or lead == world.player:   # 멀티: 한 발마다 따로 알리지 않고 내 소식에 함께 실어요 (Net.pshot)
+		pr.quiet = true
+		Net.pshot(no, face, minf(rng + 80.0, 1020.0) if pierce > 0 else position.distance_to(e.position), SPRS.find(spr))
 	pr.dmg = dmg_fn.call()
 	pr.magic = magic
-	pr.spr = spr
-	pr.col = col
-	if spr == "nec_arrow":   # 해골 궁수 화살: 맞으면 뼛조각이 튀어요
-		pr.hit_fx = "nec_arrow_hit"
-		pr.hit_fx_r = 34.0
-	elif spr == "nec_fire":   # 지옥불 정령: 보라·초록 불꽃이 터져요
-		pr.hit_fx = "nec_fire_hit"
-		pr.hit_fx_r = 38.0
-		pr.scale_k = 0.42   # 작은 해골 불덩이
-	elif kind == "banshee" and SheetFX.has("nec_banshee_hit"):   # 밴시: 유령이 퍼져요
-		pr.hit_fx = "nec_banshee_hit"
-		pr.hit_fx_r = 36.0
-	if kind == "banshee":   # 밴시 공격은 벽을 뚫고 날아가요
-		pr.ghost = true
+	_shot_look(pr)
 	pr.crit_ok = false
 	var sv := _src()
 	var dm: float = pr.dmg
@@ -381,6 +404,78 @@ func _attack(e: Node2D) -> void:
 	if on_shot.is_valid():
 		pr.on_hit = on_shot
 	pr.tag = "pet"
+	world.proj_layer.add_child(pr)
+
+
+## 투사체 모양 (진짜와 멀티 그림자가 같이 써요)
+func _shot_look(pr: Projectile) -> void:
+	pr.spr = spr
+	pr.col = col
+	if spr == "nec_arrow":   # 해골 궁수 화살: 맞으면 뼛조각이 튀어요
+		pr.hit_fx = "nec_arrow_hit"
+		pr.hit_fx_r = 34.0
+	elif spr == "nec_fire":   # 지옥불 정령: 보라·초록 불꽃이 터져요
+		pr.hit_fx = "nec_fire_hit"
+		pr.hit_fx_r = 38.0
+		pr.scale_k = 0.42   # 작은 해골 불덩이
+	elif kind == "banshee" and SheetFX.has("nec_banshee_hit"):   # 밴시: 유령이 퍼져요
+		pr.hit_fx = "nec_banshee_hit"
+		pr.hit_fx_r = 36.0
+	if kind == "banshee":   # 밴시 공격은 벽을 뚫고 날아가요
+		pr.ghost = true
+
+
+# ------------------------------------------------------------------ 멀티: 작게 묶어 보내기
+## 한 마리에 16바이트 (전에는 96바이트라, 소환수가 많으면 피해·스킬 소식이 나갈 자리가 없었어요)
+const KINDS := ["skel", "banshee", "hell", "turret"]
+const SPRS := ["", "nec_arrow", "arrow", "nec_fire", "fireball", "bullet"]   # 투사체 그림 (여기 없으면 원)
+const ROW := 16
+
+
+static func pack(list: Array) -> PackedByteArray:
+	var b := PackedByteArray()
+	b.resize(list.size() * ROW)
+	var o := 0
+	for s in list:
+		var k := minf(1.0, 60000.0 / maxf(1.0, s.mhp))
+		b.encode_u8(o, maxi(0, KINDS.find(s.kind)))
+		b.encode_s16(o + 1, clampi(roundi(s.position.x), -32768, 32767))
+		b.encode_s16(o + 3, clampi(roundi(s.position.y), -32768, 32767))
+		b.encode_u8(o + 5, clampi(int(s.col.r * 255.0), 0, 255))
+		b.encode_u8(o + 6, clampi(int(s.col.g * 255.0), 0, 255))
+		b.encode_u8(o + 7, clampi(int(s.col.b * 255.0), 0, 255))
+		b.encode_u16(o + 8, clampi(roundi(s.aura_r), 0, 65535))
+		b.encode_u16(o + 10, s.no)
+		b.encode_u16(o + 12, 65535 if s.inv else clampi(ceili(s.hp * k), 0, 60000))   # 65535 = 무적
+		b.encode_u16(o + 14, clampi(roundi(s.mhp * k), 1, 60000))
+		o += ROW
+	return b
+
+
+## → [[종류, x, y, 색, 오라, 번호, 체력(무적이면 -1), 최대 체력]...]
+static func unpack(b: PackedByteArray) -> Array:
+	var out: Array = []
+	for i in b.size() / ROW:
+		var o := i * ROW
+		var h := b.decode_u16(o + 12)
+		out.append([KINDS[mini(b.decode_u8(o), KINDS.size() - 1)], float(b.decode_s16(o + 1)), float(b.decode_s16(o + 3)), Color8(b.decode_u8(o + 5), b.decode_u8(o + 6), b.decode_u8(o + 7)),
+			float(b.decode_u16(o + 8)), b.decode_u16(o + 10), -1.0 if h == 65535 else float(h), float(b.decode_u16(o + 14))])
+	return out
+
+
+## 그림자가 쏘는 그림: 주인이 알려 준 방향·거리로 (맞히지 않아요. 피해는 주인이 따로 보내요)
+func puppet_shot(a: float, dist: float, si: int) -> void:
+	_fT = _t
+	_flash = 0.15
+	face = a
+	spr = SPRS[si] if si >= 0 and si < SPRS.size() else ""
+	var pr := Projectile.new()
+	pr.world = world
+	pr.visual = true
+	pr.position = position
+	pr.vel = Vector2.from_angle(a) * 600
+	_shot_look(pr)
+	pr.max_dist = maxf(20.0, dist)
 	world.proj_layer.add_child(pr)
 
 

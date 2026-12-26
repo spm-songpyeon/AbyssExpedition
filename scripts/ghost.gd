@@ -69,7 +69,7 @@ func apply(d: Array) -> void:
 	modulate.a = 0.45 if cloak else (0.5 if dead else 1.0)
 	ice.set_t(float(d[11]) if d.size() > 11 else 0.0)
 	buffs = Buffs.unpack(d[12]) if d.size() > 12 and d[12] is Array else []
-	var pets: Array = d[10] if d.size() > 10 else []
+	var pets: Array = Summon.unpack(d[10]) if d.size() > 10 and d[10] is PackedByteArray else []
 	while _pets.size() < pets.size():
 		var s := Summon.new()
 		s.world = world
@@ -86,8 +86,8 @@ func apply(d: Array) -> void:
 		s.col = q[3]
 		s.aura_r = q[4]
 		s.net_peer = peer
+		s.net_sid = int(q[5])
 		if q.size() > 7 and float(q[6]) >= 0.0:   # 체력 있는 소환수: 몬스터가 노리고 맞아요 (방장 컴퓨터만)
-			s.net_sid = int(q[5])
 			s.inv = false
 			s.hp = float(q[6])
 			s.mhp = maxf(1.0, float(q[7]))
@@ -99,7 +99,26 @@ func apply(d: Array) -> void:
 				s.remove_from_group("pets")
 		if s.position == Vector2.ZERO:
 			s.position = s._to
+	if d.size() > 18 and d[18] is PackedByteArray:
+		_shots(d[18])
 	queue_redraw()
+
+
+## 소환수들이 쏜 것: [맨 뒤 번호, (소환수 번호, 방향, 거리, 그림)...]. 두 번씩 오니까 이미 본 번호는 걸러요
+var _shot_n := -1
+func _shots(b: PackedByteArray) -> void:
+	if b.size() < 7:
+		return
+	var last := b.decode_u16(0)
+	var n := (b.size() - 2) / 5
+	var fresh := n if _shot_n < 0 else mini(n, (last - _shot_n) & 0xFFFF)
+	_shot_n = last
+	for i in range(n - fresh, n):
+		var o := 2 + i * 5
+		for s in _pets:
+			if s.net_sid == b.decode_u16(o):
+				s.puppet_shot(b.decode_u8(o + 2) / 256.0 * TAU, b.decode_u8(o + 3) * 4.0, b.decode_u8(o + 4))
+				break
 
 
 ## 동료의 평타·스킬 소리 (내 것보다 작게)

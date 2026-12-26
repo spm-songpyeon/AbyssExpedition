@@ -14,6 +14,7 @@ extends Node
 const DEFAULT_URL := "https://abyss-relay.abyss-game.workers.dev"
 const LIMIT := 3900
 const CHUNK := 2600
+const HARD := 7600       # 서버가 받는 한도(8000) 안. 위치 소식이 커도 꼭 가야 하는 것 하나는 늘 실어요 (전에는 자리가 없으면 계속 밀렸어요)
 const STALL := 30000     # 이만큼(ms) 답이 없는 사람은 기다리지 않아요
 const RTO := 900         # 답이 이만큼 안 늘면 안 받은 데부터 다시 보내요
 const FLUSH_MS := 50
@@ -21,7 +22,7 @@ const FLUSH_MS := 50
 ## 남들도 그 사람을 KEEP 동안 기다려 줘요 (그 사이 못 받은 것은 보낼 함에 남아 있어서 이어서 받아요)
 const KEEP := 25000
 const RETRY := 1500
-const PROTO := "n3"      # 멀티 약속이 바뀌면 올려요: 약속이 다른 판끼리는 같은 방에 안 모여요 (섞이면 서로 말을 못 알아들어요)
+const PROTO := "n4"      # 멀티 약속이 바뀌면 올려요: 약속이 다른 판끼리는 같은 방에 안 모여요 (섞이면 서로 말을 못 알아들어요)
 
 var url := DEFAULT_URL   # 환경 변수 AE_RELAY 로 바꿀 수 있어요 (시험용)
 var ns := ""             # 방 묶음 (Net.ns(): 버전 · 테스트서버). 묶음이 다르면 같은 방 코드라도 서로 안 만나요
@@ -374,7 +375,7 @@ func _flush() -> void:
 		if e[0] <= _sent:
 			continue
 		var l: int = str(e[2]).length() + 32
-		if used + l > LIMIT:
+		if used + l > LIMIT and (used + l > HARD or not r.is_empty()):
 			break
 		r.append(e)
 		used += l

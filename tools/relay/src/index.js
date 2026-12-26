@@ -21,7 +21,7 @@ import { DurableObject } from "cloudflare:workers";
 import { idRoute, Account } from "./account.js";
 export { Account };
 
-const MAX_PEERS = 6;        // 게임은 4명까지. 다시 들어오는 중인 빈 자리까지 조금 여유
+const MAX_PEERS = 8;        // 게임은 6명까지. 다시 들어오는 중인 빈 자리까지 조금 여유
 const MAX_MSG = 8000;       // 한 번에 받는 상태 크기 한도 (게임은 4KB 안으로 보내요)
 const RATE = 60;            // 1초에 이보다 많이 보내면 끊어요 (게임은 1초에 20번까지)
 const LOBBY_TTL = 40000;    // 40초 넘게 소식이 없는 방은 목록에서 빼요
@@ -56,7 +56,7 @@ export default {
 			return env.LOBBY.get(env.LOBBY.idFromName("main-auto:" + nsOf(url)), WHERE).fetch(req);
 		const id = await idRoute(req, env, url);
 		if (id) return id;
-		if (url.pathname === "/") return new Response("abyss relay ok (auto, ns, id)", { headers: CORS });
+		if (url.pathname === "/") return new Response("abyss relay ok (auto, ns, id, 6p)", { headers: CORS });
 		return new Response("not found", { status: 404, headers: CORS });
 	},
 	// 하루 한 번 (wrangler.toml 의 crons): 바뀐 저장을 비공개 GitHub 저장소에 백업

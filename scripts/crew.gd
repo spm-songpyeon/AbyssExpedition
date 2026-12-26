@@ -145,22 +145,26 @@ func _place() -> void:
 	if _r.size.x < 10.0:
 		return
 	var y := _r.position.y
-	_head.visible = _cols < 4 and _head.text != ""
+	_head.visible = _cols < 3 and _head.text != ""
 	if _head.visible:
 		_head.position = Vector2(_r.position.x + 2, y)
 		_head.size = Vector2(_r.size.x, 20)
 		y += 24.0
 	var w := (_r.size.x - 8.0 * (_cols - 1)) / _cols
 	var h := 56.0 if Game.touch else 50.0
+	var g := 6.0
+	if _cols < 3 and _cards[4].visible:   # 다섯 명부터는 칸을 낮게 (아래 채팅 자리를 남겨요)
+		h = 46.0 if Game.touch else 42.0
+		g = 4.0
 	var n := 0
 	for c in _cards:
 		if c.visible:
-			c.position = Vector2(_r.position.x + (n % _cols) * (w + 8.0), y + (n / _cols) * (h + 6.0))
+			c.position = Vector2(_r.position.x + (n % _cols) * (w + 8.0), y + (n / _cols) * (h + g))
 			c.size = Vector2(w, h)
 			n += 1
-	y += ceili(n / float(_cols)) * (h + 6.0)
+	y += ceili(n / float(_cols)) * (h + g)
 	if _force.visible:
-		if _cols == 4:   # 세로 화면: 채팅 단추 위
+		if _cols > 2:   # 세로 화면: 채팅 단추 위
 			_force.position = _btn_r.position - Vector2(0, 54)
 			_force.size = Vector2(_btn_r.size.x, 46)
 		else:
@@ -168,9 +172,9 @@ func _place() -> void:
 			_force.size = Vector2(_r.size.x, _force.custom_minimum_size.y)
 			y += _force.size.y + 6.0
 	if Game.touch:
-		_btn.position = _btn_r.position if _cols == 4 else Vector2(_r.position.x, y)
-		_btn.size = _btn_r.size if _cols == 4 else Vector2(_r.size.x, 46)
-		if _cols == 4:   # 단추 위 한 줄 (단추가 오른쪽에 있으면 오른쪽 끝에 맞춰요)
+		_btn.position = _btn_r.position if _cols > 2 else Vector2(_r.position.x, y)
+		_btn.size = _btn_r.size if _cols > 2 else Vector2(_r.size.x, 46)
+		if _cols > 2:   # 단추 위 한 줄 (단추가 오른쪽에 있으면 오른쪽 끝에 맞춰요)
 			var rt := _btn.position.x > _r.get_center().x
 			_last.size = Vector2(_r.size.x * 0.62, 20)
 			_last.position = Vector2(_r.end.x - _last.size.x if rt else _r.position.x + 4.0, _btn.position.y - (78.0 if _force.visible else 24.0))

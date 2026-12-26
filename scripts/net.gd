@@ -1,5 +1,5 @@
 extends Node
-## 멀티플레이 (최대 4명) — 오토로드 Net
+## 멀티플레이 (최대 6명) — 오토로드 Net
 ## - PC판: 방 코드로 Cloudflare 중계 서버에 모여요 (RoomPeer + RelayNet) · "IP로 직접 연결"을 고르면 ENet
 ## - 웹판(아티팩트): 방 코드로 Claude room 에 모여요 (RoomPeer). 방 목록은 db 에 적어요 (Web 오토로드).
 ##   아래 @rpc 코드는 두 방식 모두 똑같이 써요.
@@ -17,7 +17,7 @@ signal chat_msg(text: String)
 signal net_error(text: String)
 
 const PORT := 24680
-const MAXP := 4
+const MAXP := 6      # 중계 서버(tools/relay/src/index.js MAX_PEERS)는 이보다 둘 많게 (다시 들어오는 중인 자리)
 
 var online := false
 var is_host := false
@@ -29,6 +29,9 @@ var _dmg_t := 0.0
 var my_name := "원정대장"
 var roster: Dictionary = {}          # 피어 id → {n 이름, h 영웅, b 빌드, r 준비}
 var opts := {"ep": 0, "diff": 0, "ph": 0}   # ph 출발 준비 단계: 0 대기실 · 1 영웅 고르기 · 2 에피소드 고르기(방장) · 3 출발
+var hush := false                    # 내 화면에만 그리는 중 (남에게 보내지 않아요). mute 와 달리 '다른 사람 효과'로 치지 않아요
+var _ps: Array = []                  # 내 소환수가 쏜 것 [번호, 방향, 거리, 그림, 몇 번 보냈나]. 놓칠 때를 위해 두 번씩 실어요
+var _ps_n := 0                       # 지금까지 쏜 수 (받는 쪽이 이미 본 것을 거르게)
 var mute := 0                        # 받은 메시지를 처리하는 중이면 다시 보내지 않아요
 var _send_t := 0.0
 var _snap_t := 0.0
@@ -674,7 +677,39 @@ func world() -> Node:
 
 
 func send_ok() -> bool:
-	return online and mute == 0
+	return online and mute == 0 and not hush
+
+
+## 내 소환수가 쏨: 다음 내 소식에 함께 실어요 (한 발 5바이트. 전에는 쏠 때와 맞을 때 약 200바이트씩 따로 보냈어요)
+func pshot(no: int, a: float, dist: float, si: int) -> void:
+	if not send_ok():
+		return
+	_ps_n = (_ps_n + 1) & 0xFFFF
+	_ps.append([no, a, dist, maxi(0, si), 0])
+	if _ps.size() > 40:
+		_ps.pop_front()
+
+
+func _ps_pack() -> PackedByteArray:
+	var b := PackedByteArray()
+	if _ps.is_empty():
+		return b
+	b.resize(2 + _ps.size() * 5)
+	b.encode_u16(0, _ps_n)   # 맨 뒤 것의 번호
+	var o := 2
+	for q in _ps:
+		b.encode_u16(o, q[0])
+		b.encode_u8(o + 2, int(fposmod(q[1], TAU) / TAU * 256.0) & 255)
+		b.encode_u8(o + 3, clampi(roundi(q[2] / 4.0), 0, 255))
+		b.encode_u8(o + 4, q[3])
+		o += 5
+	return b
+
+
+func _ps_sent() -> void:
+	for q in _ps:
+		q[4] += 1
+	_ps = _ps.filter(func(q): return q[4] < 2)
 
 
 ## 장면 열쇠: 같은 장면(같은 마을·같은 막)끼리만 메시지를 적용해요
@@ -715,10 +750,12 @@ func _physics_process(dt: float) -> void:
 		_send_t = gap
 		var st: Array = w.net_my_state()
 		var sig := _sig(st) if gap >= GAP_IDLE else ""
-		if gap < GAP_IDLE or sig != _last_sig or _hb_t <= 0.0:   # 가만히: 바뀐 게 있거나(상점에서 산 아이템 등) 1초 지났을 때만
+		st.append(_ps_pack())
+		if gap < GAP_IDLE or sig != _last_sig or _hb_t <= 0.0 or not _ps.is_empty():   # 가만히: 바뀐 게 있거나(상점에서 산 아이템 등) 1초 지났을 때만
 			_last_sig = sig
 			_hb_t = 1.0
 			_pstate.rpc(scene_key(w), st)
+			_ps_sent()
 	if is_host and not w.in_town:
 		var sg := GAP_FIGHT if _fight_t > 0.0 else GAP_IDLE   # 몬스터: 싸움이 없으면 천천히
 		_snap_t = minf(_snap_t - dt, sg)
@@ -729,13 +766,10 @@ func _physics_process(dt: float) -> void:
 
 ## 내 상태에서 보낸 시각을 빼고 반올림한 글 (바뀌었는지 비교용)
 func _sig(st: Array) -> String:
-	var pets: Array = []
-	for q in st[10]:
-		pets.append([q[0], roundi(q[1]), roundi(q[2]), roundi(q[6])])
 	var bf: Array = []   # 버프는 종류만 (남은 시간은 계속 줄어서 빼요)
 	for q in st[12]:
 		bf.append([q[0], q[2]])
-	return var_to_str([roundi(st[0]), roundi(st[1]), snappedf(st[2], 0.1), st[3], roundi(st[4]), st[5], st[6], st[7], st[8], roundi(st[9]), pets, st[11] > 0.0, bf, roundi(st[14]), st[15]])
+	return var_to_str([roundi(st[0]), roundi(st[1]), snappedf(st[2], 0.1), st[3], roundi(st[4]), st[5], st[6], st[7], st[8], roundi(st[9]), st[10], st[11] > 0.0, bf, roundi(st[14]), st[15]])
 
 
 ## 지금 보낼 간격: 싸우는 중(내가 치거나 스킬을 썼거나, 어그로 끈 몬스터가 가까이·방장은 어디든) · 움직이는 중 · 가만히

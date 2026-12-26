@@ -20,6 +20,7 @@ var diff := 1
 var act := 0
 var hold := -1               # 새로 열린 에피소드: 봉인이 깨지는 장면을 볼 때까지 잠긴 모습으로 둬요
 var crew := false            # 멀티: 왼쪽 아래(세로 화면은 위쪽)를 동료·채팅 칸으로 비워 둬요
+var crew_ex := 0.0           # 세로 화면에서 동료 칸이 두 줄일 때 더 비우는 높이
 var crew_r := Rect2()        # 비워 둔 자리 (room_pick.gd 가 써요)
 var mine := true             # 내가 고르는 사람인지 (멀티 참가자는 방장이 고르는 것을 보기만)
 var open_top := -1           # 멀티: 모두가 연 가장 높은 에피소드 (-1 = 혼자, 내가 연 것만 봐요)
@@ -40,6 +41,7 @@ var _mid: TextureRect
 var _name: Label
 var _acts: Array = []
 var _who: Control
+var fate := false            # 어비스 원정: 영웅 대신 "무기는 운명의 제단에서" (abyss_pick.gd)
 var _seals: Array = []
 var _rw_t: Label
 var _rw: HFlowContainer
@@ -202,7 +204,8 @@ func _rewards() -> Array:
 	if ep < Meta.CSHARD.size() and float(Meta.CSHARD[ep][diff][1]) > 0:
 		var cs: Array = Meta.CSHARD[ep][diff]
 		o.append(["res://art/runes/c_harvest.png", "+%d" % int(cs[1]), "핵심 파편" if float(cs[0]) >= 1.0 else "파편 %d%%" % int(float(cs[0]) * 100)])
-	o.append(["res://art/icons/glyph/badge.png", "×%s" % String.num(Game.DMUL[diff] * (1.0 + 0.2 * ep), 2), "휘장"])
+	if not fate:   # 어비스 원정은 휘장을 쓰지 않아요
+		o.append(["res://art/icons/glyph/badge.png", "×%s" % String.num(Game.DMUL[diff] * (1.0 + 0.2 * ep), 2), "휘장"])
 	return o
 
 
@@ -216,6 +219,30 @@ func open(hero: String, build: String, e: int, d: int) -> void:
 	act = ep_acts(e) - 1
 	for c in _who.get_children():
 		c.queue_free()
+	if fate:
+		_who_fate()
+	else:
+		_who_hero(hero, build)
+	_fill()
+	lay()
+	_enter()
+
+
+func _who_fate() -> void:
+	var cry := UI.pic(DB.tex("res://art/town/altar_cry.png"))
+	cry.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	cry.modulate = Color(0.55, 0.8, 1.3)
+	cry.size = Vector2(52, 52)
+	_who.add_child(cry)
+	var a := UI.lab("무기는 운명의 제단에서", UI.fs(16), UI.TXT, font, 5)
+	a.position = Vector2(62, 4)
+	_who.add_child(a)
+	var b := UI.lab("1막 앞에서 넷 중 하나를 고릅니다", UI.fs(13), UI.DIM, font, 5)
+	b.position = Vector2(62, 27)
+	_who.add_child(b)
+
+
+func _who_hero(hero: String, build: String) -> void:
 	var hd: Dictionary = DB.heroes[hero]
 	var ring := Panel.new()
 	ring.add_theme_stylebox_override("panel", UI.box(Color(UI.TINT[hero]), UI.GOLD, 2, 4))
@@ -236,9 +263,6 @@ func open(hero: String, build: String, e: int, d: int) -> void:
 	var b2 := UI.lab(bn, UI.fs(13), UI.DIM, font, 5)
 	b2.position = Vector2(62, 27)
 	_who.add_child(b2)
-	_fill()
-	lay()
-	_enter()
 
 
 func move(d: int) -> void:
@@ -420,8 +444,8 @@ func lay() -> void:
 	_board.queue_redraw()
 	if Fit.tall:   # 세로: 전단 한 줄 → 큰 수배지 → 도장·현상금 → 출발
 		var pw := (w - 48 - 32) / 5.0
-		var t0 := top + (72.0 if crew else 0.0)   # 멀티: 전단 위에 동료 칸 한 줄
-		crew_r = Rect2(24, top, w - 48, 62)
+		var t0 := top + (72.0 + crew_ex if crew else 0.0)   # 멀티: 전단 위에 동료 칸 한 줄
+		crew_r = Rect2(24, top, w - 48, 62 + crew_ex)
 		for i in _posts.size():
 			UI.put(_posts[i], Rect2(24 + i * (pw + 8), t0 + 4, pw, 172))
 		var y := h - 318

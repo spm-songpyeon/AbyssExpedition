@@ -24,6 +24,7 @@ var evs := []                            # 연결 소식 (Net 이 가져가요):
 var wait := JOIN_WAIT                    # 방장을 기다리는 시간 (다시 들어갈 때는 더 길게)
 var _hosts := {}                         # 번호 → 방장이라고 알렸는지
 var reopen := false                      # 다시 들어가기: 방장이 아무도 없으면 내가 방장이 돼요
+var _pend: Array = []                    # 묶는 중인 소식 [내용, 꼭 가야 하는지, 채널, 받을 사람들]
 var _in_at := 0                          # 방(중계 서버)에 들어간 시각
 
 
@@ -88,6 +89,7 @@ func _seek() -> void:
 
 
 func _poll() -> void:
+	_out()
 	if _status == MultiplayerPeer.CONNECTION_CONNECTING:
 		if (Time.get_ticks_msec() - _t0) / 1000.0 > wait:
 			_close()
@@ -130,8 +132,29 @@ func _get_packet_mode() -> MultiplayerPeer.TransferMode:
 func _put_packet_script(p_buffer: PackedByteArray) -> Error:
 	if _status != MultiplayerPeer.CONNECTION_CONNECTED:
 		return ERR_UNCONFIGURED
-	Web.send(_target, _mode == MultiplayerPeer.TRANSFER_MODE_RELIABLE, p_buffer, _chan)
+	# 엔진은 모두에게 보내는 것도 한 사람씩 똑같은 내용을 잇달아 넘겨줘요. 그대로 실으면 사람 수만큼 부풀어서
+	# (6명이면 5배) 자리가 모자라 소식이 몇 초씩 밀려요 → 모두에게 가는 똑같은 것은 '모두(0)'로 한 번만 보내요
+	var rel := _mode == MultiplayerPeer.TRANSFER_MODE_RELIABLE
+	if _pend.is_empty() or _pend[1] != rel or _pend[2] != _chan or _pend[3].has(_target) or _pend[0] != p_buffer:
+		_out()
+		_pend = [p_buffer, rel, _chan, {}]
+	_pend[3][_target] = true
+	if _pend[3].size() >= _peers.size():
+		_out()
 	return OK
+
+
+## 묶던 소식을 내보내요: 방의 모두가 받을 것이면 한 번, 아니면 받을 사람마다
+func _out() -> void:
+	if _pend.is_empty():
+		return
+	var q := _pend
+	_pend = []
+	if q[3].size() > 1 and q[3].size() == _peers.size() and _peers.keys().all(func(id): return q[3].has(id)):
+		Web.send(0, q[1], q[0], q[2])
+	else:
+		for id in q[3]:
+			Web.send(id, q[1], q[0], q[2])
 
 
 func _get_max_packet_size() -> int:
@@ -189,6 +212,7 @@ func _disconnect_peer(p_peer: int, _p_force: bool) -> void:
 
 
 func _close() -> void:
+	_out()
 	_status = MultiplayerPeer.CONNECTION_DISCONNECTED
 	_in.clear()
 	_peers.clear()

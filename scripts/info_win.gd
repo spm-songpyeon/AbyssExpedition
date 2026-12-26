@@ -135,16 +135,7 @@ func _fill() -> void:
 		_fill_skill(p)
 
 
-## 가방 (I): 가진 아이템 · 장화 · 증강 · 축복을 한눈에
-func _fill_bag(p: Player) -> void:
-	var sc := ScrollContainer.new()
-	Fit.msize(sc, Vector2(0, 520), Vector2(0, 860))
-	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	_box.add_child(sc)
-	var v := VBoxContainer.new()
-	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	v.add_theme_constant_override("separation", 8)
-	sc.add_child(v)
+func _bag_items(v: VBoxContainer) -> void:
 	var shop = world.hud.shop
 	# 아이템
 	v.add_child(_rt("[b][color=#f2c14e]아이템[/color][/b]  [color=#9c958a]%d / %d칸[/color]" % [Game.inv.size(), Game.inv_cap()], 16))
@@ -177,7 +168,27 @@ func _fill_bag(p: Player) -> void:
 		for bt in DB.boots:
 			if str(bt.id) == Game.boots:
 				v.add_child(_rt("[color=#9c958a]장화[/color]  [b]%s[/b]  [color=#cfc6b4]%s[/color]" % [bt.n, bt.d], 13))
-	v.add_child(HSeparator.new())
+
+
+## 가방 (I): 가진 아이템 · 장화 · 증강 · 축복을 한눈에
+func _fill_bag(p: Player) -> void:
+	var sc := ScrollContainer.new()
+	Fit.msize(sc, Vector2(0, 520), Vector2(0, 860))
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_box.add_child(sc)
+	var v := VBoxContainer.new()
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 8)
+	sc.add_child(v)
+	if Game.mode == "abyss":
+		var bw = preload("res://scripts/bag_win.gd").new()
+		bw.setup(world, font)
+		_box.add_child(bw)
+		_box.move_child(bw, sc.get_index())
+		Fit.msize(sc, Vector2(0, 230), Vector2(0, 330))
+	else:
+		_bag_items(v)
+		v.add_child(HSeparator.new())
 	# 증강
 	v.add_child(_rt("[b][color=#8cd9ff]증강[/color][/b]  [color=#9c958a]%d개[/color]" % Game.augs.size(), 16))
 	var al := ""

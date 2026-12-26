@@ -8,6 +8,9 @@ var ep := 0
 var act := 0             # 다음에 들어갈 막 (막 보스를 잡으면 바로 +1, 웹판 actClear와 같음)
 var run_seed := 0
 var in_town := true      # 지금 장면이 마을인지 (원정은 마을에서 시작)
+var mode := ""           # "" = 지금 모드, "abyss" = 어비스 원정 (scripts/abyss_mode.gd)
+var fate := false        # 어비스 원정: 지금 장면이 운명의 제단 방인지 (scripts/fate_room.gd)
+var weapon := ""         # 어비스 원정: 제단에서 고른 무기 (아직 안 골랐으면 "")
 var badge := 0.0         # 이번 원정에서 쌓인 휘장 점수 (정산은 나중 단계에서)
 
 # 장면을 옮길 때 이어지는 플레이어 상태
@@ -169,6 +172,9 @@ func start_tutorial(next: String) -> void:
 
 func new_run(h: String, d: int, e: int, b: String = "") -> void:
 	tut = false
+	mode = ""
+	fate = false
+	weapon = ""
 	hero = h
 	var bl: Array = DB.builds.get(h, [])
 	build = b if bl.any(func(x): return x.id == b) else (str(bl[0].id) if bl.size() > 0 else "")
@@ -336,8 +342,66 @@ func loading_done() -> void:
 
 
 ## 아이템 칸 수: 6칸 + 돌파한 막마다 1칸, 최대 10칸
-func inv_cap() -> int:
+## 어비스 원정: 모두 20칸 (+ 휘장 강화 '탐험가의 배낭'). 앞의 6칸만 장착 칸이라 효과를 받고, 나머지는 가방이에요 (용병은 장착 6칸뿐)
+const EQ_MAX := 6
+const BAG_ALL := 20
+var _for_merc := false      # as_merc 안에서 부르는 중인지
+func inv_cap(merc := false) -> int:
+	if mode == "abyss":
+		return EQ_MAX if merc or _for_merc else BAG_ALL + 2 * Meta.up_r("bag")
 	return mini(10, 6 + act)
+
+
+## 효과를 받는 아이템
+func worn() -> Array:
+	return inv.slice(0, EQ_MAX) if mode == "abyss" else inv
+
+
+## 어비스 원정: 아이템이 바뀔 때마다 신화 효과 목록도 장착한 것만으로 다시 적어요
+func rewear() -> void:
+	if mode != "abyss":
+		return
+	var ms := PackedStringArray()
+	for id in worn():
+		if int(DB.items[id].t) == 4 and not id in ms:
+			ms.append(id)
+	myth = ",".join(ms)
+
+
+## 아이템을 넣을 수 있으면 "", 아니면 안 되는 이유
+func can_take(id: String) -> String:
+	if int(DB.items[id].t) == 4 and id in inv:
+		return "이미 가진 신화 아이템입니다"
+	return "아이템 칸이 가득 찼습니다" if inv.size() >= inv_cap() else ""
+
+
+## 줍기: 장착 칸이 비어 있으면 바로 장착돼요 (앞에서부터 채워지니까)
+func take(id: String) -> void:
+	inv.append(id)
+	rewear()
+
+
+## 두 칸 바꾸기. b 가 빈 칸이면 맨 뒤로 보내요
+func inv_swap(a: int, b: int) -> void:
+	if a < 0 or a >= inv.size() or a == b:
+		return
+	if b < inv.size():
+		var x = inv[a]
+		inv[a] = inv[b]
+		inv[b] = x
+	else:
+		var x = inv[a]
+		inv.remove_at(a)
+		inv.append(x)
+	rewear()
+
+
+## 추천 장착: 등급이 높은 것부터, 같은 등급이면 내 무기에 맞는 것부터
+func best_wear() -> void:
+	var main := "ap" if CastT.is_ap(hero, build) else "atk"
+	var sc := func(id): return int(DB.items[id].t) * 1000000 + (500000 if str(DB.items[id].cat) == main else (250000 if str(DB.items[id].cat) == "def" else 0)) + full_cost(id)
+	inv.sort_custom(func(x, y): return sc.call(x) > sc.call(y))
+	rewear()
 
 
 # ------------------------------------------------------------------ 대장간 규칙 (웹판 buy / sell / lineOf)
@@ -416,7 +480,9 @@ func as_merc(i: int, f: Callable) -> Variant:
 	var sm := myth
 	inv = d.get("inv", [])
 	myth = str(d.get("myth", ""))
+	_for_merc = true
 	var r = f.call()
+	_for_merc = false
 	d.inv = inv
 	d.myth = myth
 	inv = si
@@ -439,7 +505,7 @@ func can_buy(id: String, gold: int, stones: int) -> String:
 	var bp := buy_plan(id)
 	if (bp.left as Array).size() + 1 > inv_cap():
 		return "아이템 칸이 가득 찼습니다"
-	if t == 4 and has_myth(id):   # 신화는 여러 개 살 수 있어요 (같은 것은 효과가 겹치지 않아서 1개만)
+	if t == 4 and (has_myth(id) or (mode == "abyss" and id in inv)):   # 신화는 여러 개 살 수 있어요 (같은 것은 효과가 겹치지 않아서 1개만)
 		return "이미 가진 신화 아이템입니다"
 	if gold < int(bp.gold):
 		return "골드가 부족합니다"
@@ -451,13 +517,27 @@ func can_buy(id: String, gold: int, stones: int) -> String:
 ## 사기: 가진 재료는 칸에서 빠지고 새 아이템이 들어가요. [골드, 돌] 사용량을 돌려줘요.
 func buy(id: String) -> Array:
 	var bp := buy_plan(id)
+	var at := 999
+	for u in bp.used:   # 어비스 원정: 재료가 있던 칸에 새 아이템이 들어가요 (장착한 재료로 만들면 그대로 장착)
+		at = mini(at, inv.find(u))
 	inv.clear()
 	inv.append_array(bp.left)
-	inv.append(id)
+	if mode == "abyss" and at < inv.size():
+		inv.insert(at, id)
+	else:
+		inv.append(id)
 	if int(DB.items[id].t) == 4 and not has_myth(id):
 		var ms := myths()
 		ms.append(id)
 		myth = ",".join(ms)
+	if mode == "abyss" and inv.rfind(id) >= EQ_MAX:   # 가방에 들어갔는데 장착한 것보다 등급이 높으면 가장 낮은 것과 바꿔 장착
+		var lo := 0
+		for k in EQ_MAX:
+			if [int(DB.items[inv[k]].t), full_cost(inv[k])] < [int(DB.items[inv[lo]].t), full_cost(inv[lo])]:
+				lo = k
+		if int(DB.items[inv[lo]].t) < int(DB.items[id].t):
+			inv_swap(inv.rfind(id), lo)
+	rewear()
 	return [int(bp.gold), int(bp.stones)]
 
 
@@ -468,11 +548,15 @@ func sell_value(id: String) -> int:
 
 func sell(id: String) -> int:
 	var v := sell_value(id)
-	inv.erase(id)
+	if mode == "abyss" and id in inv:   # 같은 것이 여러 개면 가방에 있는 것부터
+		inv.remove_at(inv.rfind(id))
+	else:
+		inv.erase(id)
 	if has_myth(id) and not id in inv:   # 같은 것이 칸에 더 없으면 신화 목록에서 빼요
 		var ms := myths()
 		ms.remove_at(ms.find(id))
 		myth = ",".join(ms)
+	rewear()
 	return v
 
 

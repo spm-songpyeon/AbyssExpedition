@@ -222,6 +222,10 @@ func _input(ev: InputEvent) -> void:
 			map_open = false
 			world._no_hold = true   # 지도를 닫으려고 누른 것이라 그 자리로 걸어가지 않아요 (손을 뗄 때까지)
 			get_viewport().set_input_as_handled()
+		elif free_screen() and not chat_open() and _bag_rect().has_area() and (_bag_rect().has_point(ev.position) or range(_eq_n() + 1).any(func(k): return _inv_rect(k).has_point(ev.position))):   # 어비스 원정: 가방 창
+			info.toggle("bag")
+			world._no_hold = true
+			get_viewport().set_input_as_handled()
 		elif Game.touch and free_screen() and not chat_open() and _frames_rect().has_point(ev.position):   # 휴대폰: 파티 칸 누르기 = 우리 팀 장비
 			party.open(true)
 			get_viewport().set_input_as_handled()
@@ -270,6 +274,8 @@ func _big_map() -> void:
 		if kind == "chest" and not it.used:
 			canvas.draw_rect(Rect2(q - Vector2(5, 4), Vector2(10, 8)), Color(0.95, 0.75, 0.3))
 			canvas.draw_rect(Rect2(q - Vector2(5, 4), Vector2(10, 8)), Color(0.3, 0.2, 0.1), false, 1.5)
+		elif kind == "corpse" and not it.used:
+			_grave(q, 1.8)
 		elif kind == "shrine" and not it.get("lock", true):   # 부활의 성소: 초록 마름모
 			canvas.draw_colored_polygon(PackedVector2Array([q + Vector2(0, -8), q + Vector2(7, 0), q + Vector2(0, 8), q + Vector2(-7, 0)]), Color(0.45, 1, 0.6))
 		elif kind == "zip":   # 짚라인: 출발 점 → 도착 화살표
@@ -309,9 +315,9 @@ func _big_map() -> void:
 	_txt_c(Vector2(area.get_center().x, area.position.y + 26), "지도 · " + str(world.act_def.n), 18, GOLD)
 	if Fit.tall:   # 좁은 화면: 두 줄로
 		for i in 2:
-			_txt_c(Vector2(area.get_center().x, area.end.y - 30 + i * 20), ["노랑 나 · 파랑 동료 · 금색 마름모 축복 제단", "하늘 마름모 스킬 강화 제단 · 네모 보물상자 · 주황 모닥불"][i], 12, Color(0.75, 0.7, 0.62), font_r)
+			_txt_c(Vector2(area.get_center().x, area.end.y - 30 + i * 20), ["노랑 나 · 파랑 동료 · 금색 마름모 축복 제단", "하늘 마름모 스킬 강화 제단 · 네모 보물상자 · 주황 모닥불" + (" · 비석 시체" if Game.mode == "abyss" else "")][i], 12, Color(0.75, 0.7, 0.62), font_r)
 	else:
-		_txt_c(Vector2(area.get_center().x, area.end.y - 10), "노랑 나 · 파랑 동료 · 금색 마름모 축복 제단 · 하늘 마름모 스킬 강화 제단 · 네모 보물상자 · 주황 모닥불     (M·누르기: 닫기)", 12, Color(0.75, 0.7, 0.62), font_r)
+		_txt_c(Vector2(area.get_center().x, area.end.y - 10), "노랑 나 · 파랑 동료 · 금색 마름모 축복 제단 · 하늘 마름모 스킬 강화 제단 · 네모 보물상자 · %s주황 모닥불     (M·누르기: 닫기)" % ("비석 시체 · " if Game.mode == "abyss" else ""), 12, Color(0.75, 0.7, 0.62), font_r)
 
 
 var _rd := 0.0
@@ -446,7 +452,9 @@ func _on_draw() -> void:
 	_txt(Vector2(26, 56), str(world.act_def.n), 19, GOLD)
 	var hint := "깊은 곳의 보스를 찾으세요"
 	if world.in_town:
-		hint = "북문 포털로 " + str(DB.acts[Game.act].n).split(" · ")[0]
+		hint = "북문 포털로 " + str(world.next_name()).split(" · ")[0]
+	elif world.fate != null:
+		hint = world.fate.hint()
 	elif world.cleared:
 		hint = "포털을 타고 마을로" if world.portal_pos != Vector2.INF else "임무 완수!"
 	_txt(Vector2(26, 74), hint, 12, Color(0.7, 0.68, 0.62), font_r)
@@ -678,13 +686,15 @@ func _minimap() -> void:
 				_zip_mark(_mm(z.pos), _mm(z.to), 1.2)
 	# 제단·보물상자 (본 곳만, 아직 안 쓴 것만): 축복 = 금색 마름모 · 스킬 강화 = 파란 마름모 · 상자 = 노란 네모
 	for it in world.interacts:
-		if it.used or it.get("lock", false) or not str(it.kind) in ["altar", "salt", "chest", "shrine"] or not seen_at.call(it.pos):
+		if it.used or it.get("lock", false) or not str(it.kind) in ["altar", "salt", "chest", "shrine", "corpse"] or not seen_at.call(it.pos):
 			continue
 		var q2: Vector2 = _mm(it.pos)
 		if not _mm_ok(q2):
 			continue
 		if str(it.kind) == "chest":
 			canvas.draw_rect(Rect2(q2 - Vector2(2.5, 2), Vector2(5, 4)), Color(0.95, 0.75, 0.3))
+		elif str(it.kind) == "corpse":
+			_grave(q2, 1.0)
 		else:
 			var cc := Color(1, 0.85, 0.4) if str(it.kind) == "altar" else (Color(0.45, 1, 0.6) if str(it.kind) == "shrine" else Color(0.5, 0.85, 1))
 			canvas.draw_colored_polygon(PackedVector2Array([q2 + Vector2(0, -3.5), q2 + Vector2(3, 0), q2 + Vector2(0, 3.5), q2 + Vector2(-3, 0)]), cc)
@@ -774,7 +784,8 @@ func _merc_frames() -> void:
 	if ms.is_empty() and gs.is_empty():
 		return
 	var y := _frames_y()
-	_frames_h = 10.0 + gs.size() * 44 + ms.size() * 44
+	var gh := 44 if gs.size() < 4 else 36   # 동료가 넷부터는 줄을 좁게 (아래 피해 집계 자리를 남겨요)
+	_frames_h = 10.0 + gs.size() * gh + ms.size() * 44
 	_panel(Rect2(14, y, 240, _frames_h))
 	if Game.touch:   # 휴대폰: 파티 칸을 누르면 우리 팀 장비 창 (PC 는 Tab)
 		var tb := Rect2(254, y, 22, minf(_frames_h, 54.0))
@@ -804,7 +815,7 @@ func _merc_frames() -> void:
 			_hp_label(r, g.hp, g.shield, mx)
 			_bar(mr, g.mp / maxf(1.0, g.mmp), Color(0.27, 0.5, 0.95), "")
 			_txt_c(Vector2(mr.get_center().x, mr.end.y - 0.5), "%d / %d" % [int(g.mp), int(g.mmp)], 9, Color(0.9, 0.95, 1), font_r)
-		y += 44
+		y += gh
 	for m in ms:
 		var top := y + 8
 		_txt(Vector2(24, top + 12), str(DB.heroes[m.h].name), 13, Color(0.56, 0.89, 1) if not m.dead else Color(0.55, 0.5, 0.5))
@@ -1010,14 +1021,27 @@ func _bottom_bar(p: Player) -> void:
 
 ## 장비 칸 (웹판 하단 #inv): 스킬 칸 오른쪽, 2줄 × 6칸. 아이템 칸 수만큼 + 마지막은 장화
 const INV_COLS := 6
+var inv_new := [-1, 0]       # 방금 주운 아이템 칸과 그때 시각: 잠깐 금빛으로 반짝여요
 func _inv_rect(k: int) -> Rect2:
 	var r := _bar_rect()
 	var x0 := r.position.x + 92 + 206 + (1 if Fit.tall else (9 if Player.SPELLS_ON else 7)) * 62 + 4
 	return Rect2(x0 + (k % INV_COLS) * 33, r.position.y + 12 + (k / INV_COLS) * 33, 30, 30)
 
 
+## 어비스 원정: 윗줄은 장착 6칸, 아랫줄은 장화와 가방 단추 (누르면 가방 창)
+func _eq_n() -> int:
+	return Game.EQ_MAX if Game.mode == "abyss" else Game.inv_cap()
+
+
+func _bag_rect() -> Rect2:
+	if Game.mode != "abyss":
+		return Rect2()
+	var a := _inv_rect(INV_COLS + 1)
+	return Rect2(a.position, Vector2(_inv_rect(INV_COLS * 2 - 1).end.x - a.position.x, 30))
+
+
 func _inv_slots() -> void:
-	var cap := Game.inv_cap()
+	var cap := _eq_n()
 	for k in cap + 1:
 		var cr := _inv_rect(k)
 		canvas.draw_rect(cr, Color(0.13, 0.11, 0.1))
@@ -1034,6 +1058,31 @@ func _inv_slots() -> void:
 		elif k == cap:
 			_txt_c(cr.get_center() + Vector2(0, 5), "장화", 9, Color(0.45, 0.42, 0.38), font_r)
 		canvas.draw_rect(cr, GOLD if gold else (Color(0.42, 0.36, 0.3) if k == cap else EDGE), false, 1)
+		if k == int(inv_new[0]) and k < Game.inv.size():
+			var el := (Time.get_ticks_msec() - int(inv_new[1])) / 3000.0
+			if el < 1.0:
+				canvas.draw_rect(cr.grow(2), Color(1, 0.88, 0.45, (1.0 - el) * (0.6 + 0.4 * sin(el * 28.0))), false, 2.5)
+	var bg := _bag_rect()
+	if bg.has_area():
+		var hot := bg.has_point(canvas.get_local_mouse_position()) and not Game.touch
+		var nb := maxi(0, Game.inv.size() - cap)
+		var mb := Game.inv_cap() - cap
+		var el2 := (Time.get_ticks_msec() - int(inv_new[1])) / 3000.0 if int(inv_new[0]) >= cap else 1.0
+		canvas.draw_rect(bg, Color(0.24, 0.19, 0.14) if hot else Color(0.16, 0.13, 0.11))
+		_txt_c(bg.get_center() + Vector2(0, 5), "가방 %d/%d%s" % [nb, mb, "" if Game.touch else "  (I)"], 13, Color(1, 0.6, 0.5) if nb >= mb else Color(0.9, 0.85, 0.75), font_r)
+		canvas.draw_rect(bg, GOLD if hot else EDGE, false, 1)
+		if el2 < 1.0:
+			canvas.draw_rect(bg.grow(2), Color(1, 0.88, 0.45, (1.0 - el2) * (0.6 + 0.4 * sin(el2 * 28.0))), false, 2.5)
+
+
+## 지도의 시체 표시: 작은 비석
+func _grave(q: Vector2, k: float) -> void:
+	var b := PackedVector2Array([Vector2(-2.6, 3), Vector2(-2.6, -1.2), Vector2(-1.4, -3.2), Vector2(1.4, -3.2), Vector2(2.6, -1.2), Vector2(2.6, 3)])
+	for i in b.size():
+		b[i] = q + b[i] * k
+	canvas.draw_colored_polygon(b, Color(0.8, 0.78, 0.86))
+	b.append(b[0])
+	canvas.draw_polyline(b, Color(0.12, 0.1, 0.14), 1.0)
 
 
 ## 아래 스킬 칸 자리 (Q W E R D F 1 2)
@@ -1152,8 +1201,8 @@ func _tip_tick() -> void:
 				break
 		if _pas_rect().has_point(m) and p.skills != null and p.bdef.has("pas"):
 			hit = PAS_I
-		for k in Game.inv_cap() + 1:
-			if _inv_rect(k).has_point(m) and (k < Game.inv.size() or (k == Game.inv_cap() and Game.boots != "")):
+		for k in _eq_n() + 1:
+			if _inv_rect(k).has_point(m) and ((k < _eq_n() and k < Game.inv.size()) or (k == _eq_n() and Game.boots != "")):
 				hit = 100 + k
 				break
 	if p != null and free_screen() and hit < 0:
@@ -1193,7 +1242,7 @@ func _tip_text(p: Player, i: int) -> String:
 [color=#cfc6b4]%s[/color]" % [("#ffa64a" if str(e[0]) == "myth" else "#8fe39a") if d[2] else "#ff7a6e", d[0], extra, d[1]]
 	if i >= 100:   # 장비 칸
 		var k := i - 100
-		if k == Game.inv_cap():
+		if k == _eq_n():
 			for bt in DB.boots:
 				if str(bt.id) == Game.boots:
 					return "[b]%s[/b]  [color=#9c958a]장화[/color]\n[color=#cfc6b4]%s[/color]" % [bt.n, bt.d]
@@ -1365,6 +1414,10 @@ func _build_end() -> void:
 	v.add_child(row)
 	_end_upg = _btn("휘장 강화하러 가기", func():
 		get_tree().paused = false
+		if Game.mode == "abyss":   # 어비스 원정: 같은 에피소드·난이도로 마을에서 다시 시작해요
+			preload("res://scripts/abyss_mode.gd").start(Game.ep, Game.diff)
+			get_tree().change_scene_to_file("res://scenes/world.tscn")
+			return
 		Meta.open_upg = true
 		get_tree().change_scene_to_file("res://scenes/title.tscn"))
 	row.add_child(_end_upg)
@@ -1400,6 +1453,10 @@ func show_result(win: bool, sub: String, got: int, total: int) -> void:
 	var where := "" if Meta.slot >= 0 else "  (저장 슬롯 없음)"
 	_end_badge.text = "[center]원정 휘장 [b][color=#ffd36a]+%d[/color][/b]   (보유 %d)%s[/center]" % [got, total, where]
 	_end_upg.visible = Meta.slot >= 0 and not Net.online
+	if Game.mode == "abyss":
+		_end_badge.text = ""
+		_end_upg.text = "마을로 돌아가기"
+		_end_upg.visible = true
 	_end.visible = true
 	_pause.visible = false
 	Net.pause(get_tree(), true)
@@ -1465,6 +1522,7 @@ func show_settle(title: String, sub: String, rows: Array, tot: int, badges: int,
 	_settle_row("합계", "+%dG" % tot, GOLD, true)
 	var bl := Label.new()
 	bl.text = "원정 휘장 %d개 확보 중" % badges
+	bl.visible = Game.mode == ""
 	bl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	bl.add_theme_color_override("font_color", Color(0.75, 0.7, 0.6))
 	_settle_box.add_child(bl)

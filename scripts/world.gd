@@ -105,6 +105,7 @@ var _ready_done := false
 var _portal_msg_t := 0.0
 var _revive_t := 0.0
 var tut: Node = null           # 튜토리얼 안내 (scripts/tutorial.gd)
+var fate: Node = null          # 어비스 원정: 운명의 제단 방 (scripts/fate_room.gd)
 
 
 ## 캐릭터·몬스터 테두리 색: 막 바닥과 반대되는 옅은 색 [r, g, b, 진하기]
@@ -126,7 +127,7 @@ func _ready() -> void:
 	_no_hold = Game.touch and Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)   # 휴대폰: 앞 맵에서부터 대고 있던 손가락으로 엉뚱한 곳에 걸어가지 않게
 	in_town = Game.in_town
 	act_i = Game.act
-	var oc: Array = OUTLINE.get("town" if Game.in_town else str(DB.acts[Game.act].get("decor", "cave")), OUTLINE.cave)
+	var oc: Array = OUTLINE.get("town" if Game.in_town else ("castle" if Game.fate else str(DB.acts[Game.act].get("decor", "cave"))), OUTLINE.cave)
 	HeroSprite.outline = Color(oc[0], oc[1], oc[2], oc[3])
 	dungeon = Dungeon.new()
 	if in_town:
@@ -136,7 +137,15 @@ func _ready() -> void:
 	else:
 		act_def = DB.acts[Game.act]
 		var seed_v: int = Game.run_seed + Game.act * 7919
-		if Game.tut:
+		if Game.fate:   # 운명의 제단: 왕성 바닥을 쓰는 방 하나
+			act_def = DB.acts[1].duplicate()
+			act_def.n = "운명의 제단"
+			field = Field.new()
+			field.tut = true
+			field.fate = true
+			field.generate(1, act_def, 0, 0, 12345)
+			dungeon.make_field(field, 12345)
+		elif Game.tut:
 			field = Field.new()
 			field.tut = true
 			field.generate(0, act_def, 0, 0, 12345)
@@ -168,6 +177,9 @@ func _ready() -> void:
 	spawn_mercs()
 	if in_town:
 		_build_town()
+	elif Game.fate:
+		_build_field_decor()
+		_build_camp_smithy()
 	elif field:
 		_populate_field()
 		_build_field_decor()
@@ -179,6 +191,8 @@ func _ready() -> void:
 			_tut_chest()
 		else:
 			_build_chests()
+			if Game.mode == "abyss":
+				preload("res://scripts/corpse.gd").build(self)   # 어비스 원정: 탐험가의 시체
 			_build_haz()
 			_build_gate()
 			_build_dens()
@@ -195,7 +209,7 @@ func _ready() -> void:
 	else:
 		_populate()
 	_build_light()
-	if not in_town and not Game.tut and field != null:   # 시야 안개
+	if not in_town and not Game.tut and not Game.fate and field != null:   # 시야 안개
 		fog = preload("res://scripts/fog.gd").new()
 		add_child(fog)
 		fog.setup(self)
@@ -203,8 +217,11 @@ func _ready() -> void:
 	hud.world = self
 	add_child(hud)
 	if in_town:
-		hud.banner(str(act_def.n), "다음 목적지: %s" % DB.acts[Game.act].n)
-		log_msg("북문 포털로 %s에 들어가세요." % DB.acts[Game.act].n, Color(1, 0.84, 0.63))
+		hud.banner(str(act_def.n), "다음 목적지: %s" % next_name())
+		if to_fate():
+			log_msg("북문 포털로 들어가면 운명의 제단에서 무기를 고릅니다.", Color(1, 0.84, 0.63))
+		else:
+			log_msg("북문 포털로 %s에 들어가세요." % DB.acts[Game.act].n, Color(1, 0.84, 0.63))
 		if Game.act == 0:
 			if Game.touch:
 				log_msg("조이스틱 이동 · 공격 버튼: 멈춰서 가까운 적 공격 · QWER 스킬 · 1·2 물약", Color(0.7, 0.75, 0.85))
@@ -213,6 +230,15 @@ func _ready() -> void:
 			else:
 				log_msg("클릭 이동·공격 (적을 누르면 그 적) · A+클릭 공격 이동 · Z 기본 공격 · QWER 스킬 · 1·2 물약", Color(0.7, 0.75, 0.85))
 			log_msg("훈련장 짚인형으로 스킬을 시험해 볼 수 있습니다.", Color(0.85, 0.78, 0.6))
+	elif Game.fate:
+		fate = preload("res://scripts/fate_room.gd").new()
+		fate.world = self
+		add_child(fate)
+		if Game.weapon == "":
+			hud.banner("운명의 제단", "무기 하나를 골라 1막으로 떠나세요")
+			log_msg("무기에 다가가면 스킬을 볼 수 있습니다. 한 번 고른 무기는 이번 원정이 끝날 때까지 바꿀 수 없습니다.", Color(1, 0.84, 0.63))
+		else:
+			log_msg("북쪽 포털로 %s에 들어가세요." % DB.acts[Game.act].n, Color(1, 0.84, 0.63))
 	elif Game.tut:
 		tut = preload("res://scripts/tutorial.gd").new()
 		tut.world = self
@@ -223,7 +249,7 @@ func _ready() -> void:
 		log_msg("깊은 곳의 보스를 찾아 쓰러뜨리세요.", Color(1, 0.84, 0.63))
 	if not in_town:
 		Game.rerolls = Meta.up_r("reroll")   # 휘장 강화 '운명 바꾸기': 막마다 축복 새로고침 1번
-	if not in_town and field != null and not Game.cp.is_empty():
+	if not in_town and not Game.fate and field != null and not Game.cp.is_empty():
 		_cp_restore()   # 막 중간 저장이 있으면 그 자리부터
 	elif Game.cp.size() > 0:
 		Game.cp = {}
@@ -233,8 +259,17 @@ func _ready() -> void:
 		log_msg("멀티플레이 · %d명 · 포털은 방장이 들어가면 모두 함께 이동합니다 · Enter 채팅" % Net.roster.size(), Color(0.6, 0.85, 1))
 		Net._rj_t = 1.0   # 새 장면에 왔으니 곧 적어 둬요 (끊기면 여기로 돌아오게)
 	if field and not Game.tut:   # 이 막을 하는 동안 그다음 막 맵을 조금씩 미리 만들어 둬요
-		Game.preload_act(Game.act + 1)
+		Game.preload_act(Game.act if Game.fate else Game.act + 1)
 	Game.loading_done()
+
+
+## 어비스 원정: 아직 무기가 없으면 북문 포털은 운명의 제단으로 가요
+func to_fate() -> bool:
+	return in_town and Game.mode == "abyss" and Game.weapon == ""
+
+
+func next_name() -> String:
+	return "운명의 제단" if to_fate() else str(DB.acts[Game.act].n)
 
 
 var terrain: Node2D = null   # 짚라인·벽 거미 (scripts/terrain.gd). 높은 단이 있는 막만
@@ -399,6 +434,9 @@ func _physics_process(dt: float) -> void:
 		z = 0.87 - 0.24 * (small_k() - 1.0)
 		var mid: Vector2 = b.position - Vector2(0, b.sprite.top() * b.sprite.scale.y * 0.5)
 		to = ((mid - player.position) * 0.35).limit_length(110.0)
+	if fate != null:   # 운명의 제단: 제단과 무기 넷이 한 화면에 들어오게
+		z = fate.VIEW.x
+		to = Vector2(0, fate.VIEW.y)
 	if not in_town:   # 높은 곳에 올라서면 화면이 조금 멀어지고 (한 층에 4.5%), 안개도 그만큼 물러나요 (fog.gd)
 		up_n = lerpf(up_n, clampf(Height.tall(dungeon, player.position) / 48.0, 0.0, 3.0), 1.0 - exp(-dt * 4.0))
 		z *= 1.0 - up_n * 0.045
@@ -1650,7 +1688,7 @@ func _build_camp_smithy() -> void:
 	for rm in field.rooms:
 		if not rm.get("shop", false):
 			continue
-		var c := dungeon.fpos(Vector2(rm.cx, rm.cy))
+		var c := dungeon.fpos(Vector2(rm.cx, rm.cy) + rm.get("shop_at", Vector2.ZERO))
 		for q in [["merchant_cart", c + Field.CART_AT, Vector2(-92, -192), 1, Vector2(66, 20)], ["merchant", c + Field.MERCHANT_AT, Vector2(-50, -103), 9, Vector2(30, 9)]]:
 			var sh := Node2D.new()   # 발밑 그림자
 			sh.position = q[1]
@@ -2044,6 +2082,11 @@ func near_interact() -> Dictionary:
 		if d < bd:
 			bd = d
 			best = a
+	for a in loots:   # 바닥에 놓인 아이템 (어비스 원정)
+		var d: float = player.position.distance_to(a.pos)
+		if d < bd:
+			bd = d
+			best = a
 	return best
 
 
@@ -2061,7 +2104,7 @@ func g_hint() -> String:
 				return "모닥불이 다 탔습니다"
 			return "모닥불 쉬기 (체력·마나·재사용 대기시간 회복, %d번 남음)" % camp_left()
 		if _near_shop() and shop_uses < SHOP_MAX and not hud.shop.visible:
-			return "상점 이용하기 (%d번 남음)" % (SHOP_MAX - shop_uses)
+			return ("상점 이용하기 (%d번 남음)" if Game.mode == "" else "아이템 업그레이드 (%d번 남음)") % (SHOP_MAX - shop_uses)
 		if player != null and portal_pos != Vector2.INF and player.position.distance_to(portal_pos) < 160:
 			return "포털로 들어가기"
 		if camp_offer and _tp_t < 0:
@@ -2074,16 +2117,21 @@ func g_hint() -> String:
 	match str(a.kind):
 		"orb": return "축복의 정수 흡수"
 		"chest": return "보물상자 열기"
+		"corpse", "loot": return a.node.hint()
 		"salt": return "스킬 강화 제단 활성화"
 		"hearth": return "모닥불 피우기"
 		"shrine": return "부활의 성소 (쓰러진 동료 되살리기)"
 		"zip": return "짚라인 타기"
+		"fate": return "한 번 더 눌러 확정" if fate != null and fate.arm else "이 무기를 든다"
 	return "축복의 제단 활성화"
 
 
 func _use_interact(a: Dictionary) -> void:
 	if a.kind == "chest":
 		_open_chest(a)
+		return
+	if a.kind == "corpse" or a.kind == "loot":
+		a.node.use()
 		return
 	if a.kind == "salt":
 		_use_salt(a)
@@ -2096,6 +2144,10 @@ func _use_interact(a: Dictionary) -> void:
 		return
 	if a.kind == "zip":
 		terrain.ride(a)
+		return
+	if a.kind == "fate":
+		if fate != null:
+			fate.take(int(a.i))
 		return
 	if a.kind == "orb" and a.get("act", false):   # 막 돌파 정수: 나만 (다른 사람에게 안 퍼져요)
 		_use_act_orb(a)
@@ -2145,11 +2197,12 @@ func _settle(last: bool) -> void:
 	var sub: String = parts[1] if parts.size() > 1 else ""
 	if not last:   # 마지막 막이 아니면: 정산 창 없이 바로 축복 → 다 고르면 마을로 (포털도 열어 둬요)
 		log_msg("%s 임무 완수! 보상 %dG · 마법의 돌 +1" % [_act_short(), tot], Color(1, 0.89, 0.64))
-		log_msg("막 돌파 보상: 아이템 칸이 1칸 늘었습니다! (%d칸)" % Game.inv_cap(), Color(0.95, 0.76, 0.31))
+		if Game.mode == "":
+			log_msg("막 돌파 보상: 아이템 칸이 1칸 늘었습니다! (%d칸)" % Game.inv_cap(), Color(0.95, 0.76, 0.31))
 		_drop_act_orb()   # 축복 창 대신 축복의 정수: G로 먹으면 축복을 골라요. 모두 고르면 5초 뒤 마을로
 		return
 	hud.show_settle(_act_short() + " 임무 완수!", sub, rows, tot, int(floor(Game.badge * Game.badge_mul())), _after_settle.bind(last))   # 새 에피소드가 열린 것은 다음 원정의 에피소드 고르기에서 보여 줘요 (title.gd _new_ep)
-	if not last:
+	if not last and Game.mode == "":
 		log_msg("막 돌파 보상: 아이템 칸이 1칸 늘었습니다! (%d칸)" % Game.inv_cap(), Color(0.95, 0.76, 0.31))
 
 
@@ -2331,10 +2384,9 @@ func net_my_state() -> Array:
 	var pets: Array = []
 	for n in ent_layer.get_children():
 		if n is Summon and not n.puppet and not n.dead and (n.lead == null or n.lead == player) and not n.is_queued_for_deletion():
-			# 뒤의 셋: 번호(맞으면 이 번호로 돌려받아요), 체력(무적이면 -1), 최대 체력
-			pets.append([n.kind, n.position.x, n.position.y, n.col, n.aura_r, n.get_instance_id(), -1.0 if n.inv else n.hp, n.mhp])
+			pets.append(n)
 	var p := player
-	return [p.position.x, p.position.y, p.face, p.velocity.length() > 5, p.hp, float(p.stats.hp), p.dead, p.buff.has("cloak"), p.lv, p.shield, pets, p.frz, Buffs.pack(p.buff_list()), Net.now_s(), p.mp, float(p.stats.mp), p.sprite.lift, p.air != null and p.air.zip and p.air.t >= 0.0]
+	return [p.position.x, p.position.y, p.face, p.velocity.length() > 5, p.hp, float(p.stats.hp), p.dead, p.buff.has("cloak"), p.lv, p.shield, Summon.pack(pets), p.frz, Buffs.pack(p.buff_list()), Net.now_s(), p.mp, float(p.stats.mp), p.sprite.lift, p.air != null and p.air.zip and p.air.t >= 0.0]
 
 
 func net_pstate(peer: int, d: Array) -> void:
@@ -2700,9 +2752,10 @@ func net_hurt(raw: float, magic: bool, src_nid: int) -> void:
 ## 방장 컴퓨터의 몬스터가 내 소환수 그림자를 때렸어요 → 진짜 소환수가 맞아요. list: [[번호, 마법, 몬스터 번호, 피해]...]
 func net_pet_hurt(list: Array) -> void:
 	for h in list:
-		var s = instance_from_id(int(h[0]))
-		if s is Summon and is_instance_valid(s) and not s.puppet and not s.dead and s.get_parent() == ent_layer:
-			s.take_hit(float(h[3]), bool(h[1]), eid.get(int(h[2])))
+		for s in ent_layer.get_children():
+			if s is Summon and s.no == int(h[0]) and not s.puppet and not s.dead:
+				s.take_hit(float(h[3]), bool(h[1]), eid.get(int(h[2])))
+				break
 
 
 func net_help(kind: String, v: float, peer: int) -> void:
@@ -2779,7 +2832,7 @@ func run_end(win: bool, gave_up := false) -> void:
 	var r := Meta.settle(win)
 	if Net.online:
 		Net.rj_clear()   # 원정이 끝났으니 다시 들어갈 곳이 없어요
-	var hn: String = DB.heroes[Game.hero].name
+	var hn: String = DB.heroes[Game.hero].name if Game.mode == "" else Meta.team_name()
 	var sub := ""
 	if win:
 		sub = "%s의 원정대가 %s의 모든 막을 돌파했습니다." % [hn, DB.episodes[Game.ep].n]
@@ -3213,6 +3266,8 @@ func _mm_line(x: int, y: int) -> void:
 
 
 func _portal_color() -> Color:
+	if to_fate():
+		return Color(0.55, 0.8, 1.0)
 	if portal_to == "act":
 		return Color.html(str(DB.acts[Game.act].get("portal", "#ff9a4a")))
 	if portal_to == "town":
@@ -3487,9 +3542,14 @@ func _use_portal(forced := false) -> void:
 	save_mercs()
 	Game.carry = {"lv": player.lv, "xp": player.xp, "gold": player.gold, "pots": player.pots, "stones": player.stones}
 	Game.cp = {}   # 다음 맵으로: 막 중간 저장은 지워요
+	var altar := to_fate()
+	Game.fate = altar
 	Game.in_town = portal_to == "town"
 	var tr := get_tree()
-	if Game.in_town:
+	if altar:
+		Game.show_loading("운명의 제단으로 가는 중", -1)
+		tr.process_frame.connect(func(): tr.reload_current_scene(), CONNECT_ONE_SHOT)
+	elif Game.in_town:
 		Game.show_loading("마을로 돌아가는 중", -1)
 		tr.process_frame.connect(func(): tr.reload_current_scene(), CONNECT_ONE_SHOT)
 	else:   # 막으로: 맵이 덜 됐으면 로딩 화면에서 마저 만들고 들어가요
@@ -3552,7 +3612,7 @@ func _draw_labels() -> void:
 				_label(e.position + Vector2(0, -62), "DPS %d" % int(e.dps()), Color(1, 0.84, 0.4), 13)
 	for a in interacts:
 		if a.has("label") and not a.used:
-			_label(a.pos + Vector2(0, -54 if a.kind == "chest" else (-108 if a.kind == "zip" else -32)), a.label, Color(0.98, 0.94, 0.85), 14)
+			_label(a.pos + Vector2(0, -54 if a.kind == "chest" else (-108 if a.kind == "zip" else (-78 if a.kind == "corpse" else -32))), a.label, Color(0.98, 0.94, 0.85), 14)
 	if terrain:   # 짚라인 곁에 가면 도착 자리도 알려 줘요
 		for q in terrain.labels():
 			_label(q, "여기로 도착 ▼", Color(1, 0.84, 0.35), 15)
@@ -3564,7 +3624,7 @@ func _draw_labels() -> void:
 	if portal_pos != Vector2.INF:
 		var t := "마을로"
 		if portal_to == "act":
-			t = "북문 → " + str(DB.acts[Game.act].n)
+			t = ("북문 → " if in_town else "") + next_name()
 		if not Game.touch and player != null and player.position.distance_to(portal_pos) < 160:   # 저절로 들어가지 않아요. G 를 눌러야 해요
 			t += "  (G)"
 		_label(portal_pos + Vector2(0, -124), t, _portal_color().lightened(0.3))
@@ -4048,7 +4108,7 @@ func autosave() -> bool:
 func snapshot() -> bool:
 	if Net.online or Game.tut or not _ready_done or _leaving or cleared or player == null or player.dead:
 		return false
-	if in_town:
+	if in_town or Game.fate:
 		_carry_now()
 		Game.cp = {}
 	else:
@@ -4122,7 +4182,7 @@ func make_cp() -> Dictionary:
 	return {"act": Game.act, "x": at.x, "y": at.y, "boon": pend, "sr": srolls, "el": act_elites, "n_b": _n_built, "pk": pk,
 		"hp": player.hp / float(player.stats.hp), "mp": player.mp / float(player.stats.mp),
 		"lv": player.lv, "xp": player.xp, "gold": player.gold, "pots": player.pots.duplicate(), "stones": player.stones,
-		"dead": dead_i, "n_en": _n_en, "used": used, "orbs": orbs,
+		"dead": dead_i, "n_en": _n_en, "used": used, "orbs": orbs, "loot": loots.map(func(q): return [q.node.id, q.pos.x, q.pos.y, q.lid]),
 		"mid": mid_dead, "fc": found_camp, "fs": found_shop, "cu": camp_uses, "su": shop_uses, "clr": _all_clear,
 		"seen": [dungeon.w, seen.size(), Marshalls.raw_to_base64(seen.compress(FileAccess.COMPRESSION_DEFLATE))]}
 
@@ -4168,6 +4228,9 @@ func _cp_restore() -> void:
 		_mark_used(interacts[ii])
 	for o in c.get("orbs", []):
 		interacts.append({"pos": Vector2(float(o[0]), float(o[1])), "kind": "orb", "used": false, "t0": time})
+	for q in c.get("loot", []):
+		if DB.items.has(str(q[0])):
+			loot_put(str(q[0]), Vector2(float(q[1]), float(q[2])), Vector2(float(q[1]), float(q[2])), str(q[3]))
 	mid_dead = bool(c.get("mid", false))
 	found_camp = bool(c.get("fc", false))
 	found_shop = bool(c.get("fs", false))
@@ -4221,6 +4284,8 @@ func _mark_used(a: Dictionary) -> void:
 			a.used = true
 			a.st = 2
 			(a.node as Node2D).queue_redraw()
+		"corpse":
+			a.node.empty()
 		"hearth":
 			a.spent = true
 		"shrine":   # 부활의 성소는 몇 번이든 쓸 수 있어요
@@ -4705,6 +4770,115 @@ func _draw_hearths() -> void:
 	c.draw_set_transform(Vector2.ZERO)
 
 
+# ------------------------------------------------------------------ 바닥 아이템 (어비스 원정, scripts/loot.gd)
+## interacts 와 따로 둬요: 멀티에서 interacts 는 번호로 서로 맞춰서, 사람마다 다른 때 끼어들면 안 돼요
+var loots: Array = []
+var _loot_done := {}         # 이미 누가 가져간 이름표 (늦게 온 소식이 다시 만들지 않게)
+
+
+func loot_put(id: String, at: Vector2, from: Vector2, lid: String) -> void:
+	if _loot_done.has(lid) or loots.any(func(q): return str(q.lid) == lid):
+		return
+	loots.append(preload("res://scripts/loot.gd").make(self, id, at, from, lid))
+
+
+## 놓을 자리: p 둘레에서 벽이 없고 다른 아이템과 겹치지 않는 곳
+func loot_spot(p: Vector2) -> Vector2:
+	for r in [0.0, 66.0, 96.0, 128.0]:
+		for k in (1 if r == 0.0 else 8):
+			var q: Vector2 = p + Vector2.from_angle(k * TAU / 8.0 + 0.6) * r * Vector2(1, 0.8)
+			if _open_spot(q, 16) and not loots.any(func(z): return absf(z.pos.x - q.x) < 88.0 and absf(z.pos.y - q.y) < 44.0):
+				return q
+	return dungeon.settle(p, 14.0)
+
+
+## 가방에서 버리기. 못 버리면 false
+func loot_drop(k: int) -> bool:
+	if Game.mode != "abyss" or k < 0 or k >= Game.inv.size() or player.dead or Game.fate:
+		return false
+	if in_town and not Net.online:
+		log_msg("마을 바닥에는 놓지 않습니다. 대장간에서 팔 수 있습니다.", Color(1, 0.7, 0.54))
+		return false
+	var id := str(Game.inv[k])
+	Game.inv.remove_at(k)
+	Game.rewear()
+	player.calc()
+	var at := loot_spot(player.position + Vector2.from_angle(player.move_a) * 72.0)
+	var lid := "%d_%d" % [Net.me, Time.get_ticks_usec()]
+	loot_put(id, at, player.position + Vector2(0, -20), lid)
+	Net.wev("lput", [id, at, player.position + Vector2(0, -20), lid, true])
+	Sfx.play("ui_click")
+	log_msg("%s을(를) 내려놓았습니다. 이 막을 떠나면 사라집니다." % DB.items[id].n, Color(0.85, 0.8, 0.7))
+	autosave()
+	return true
+
+
+## 누가 주웠는지 정하는 컴퓨터: 방장. 방장이 다른 곳에 있으면 여기 있는 사람 중 번호가 가장 작은 사람
+func loot_judge() -> int:
+	if Net.is_host or not Net.online:
+		return Net.me
+	var m := Net.me
+	for id in others:
+		if is_instance_valid(others[id]) and others[id].visible:
+			if int(id) == Net.host_id:
+				return Net.host_id
+			m = mini(m, int(id))
+	return m
+
+
+func loot_grant(lid: String, peer: int, id: String) -> void:
+	if _loot_done.has(lid):   # 이미 다른 사람이 가져감
+		Net.wev("lgot", [lid, 0, id], peer)
+		return
+	for q in loots:
+		if str(q.lid) == lid:
+			id = str(q.node.id)
+	Net.wev("lgot", [lid, peer, id])
+	loot_end(lid, peer, id)
+
+
+func loot_end(lid: String, peer: int, id: String) -> void:
+	_loot_done[lid] = true
+	for q in loots.duplicate():
+		if str(q.lid) == lid:
+			loots.erase(q)
+			q.used = true
+			(q.node as Node).queue_free()
+			FX.burst(fx_layer, q.pos + Vector2(0, -16), preload("res://scripts/loot.gd").GLOW[int(DB.items[id].t)], 8, 110)
+	if peer == Net.me:
+		if Game.can_take(id) == "":
+			loot_take(id)
+		else:   # 그새 칸이 찼으면 다시 내려놓아요
+			var at := loot_spot(player.position + Vector2(0, 40))
+			var l2 := "%d_%d" % [Net.me, Time.get_ticks_usec()]
+			loot_put(id, at, player.position, l2)
+			Net.wev("lput", [id, at, player.position, l2, false])
+	elif peer != 0:
+		log_msg("%s님이 %s을(를) 주웠습니다." % [str(Net.roster.get(peer, {}).get("n", "동료")), DB.items[id].n], Color(0.6, 0.85, 1))
+
+
+## 내 가방에 넣기: 소리·칸 반짝임·카드
+func loot_take(id: String) -> void:
+	Game.take(id)
+	player.calc()
+	Sfx.play("buy")
+	var on: bool = Game.inv.size() <= Game.EQ_MAX
+	hud.inv_new = [Game.inv.size() - 1, Time.get_ticks_msec()]
+	var k = preload("res://scripts/loot.gd").Card.new()
+	k.id = id
+	k.shop = hud.shop
+	k.note = "장착했습니다" if on else "가방에 넣었습니다" + ("" if Game.touch else "  (가방 I)")
+	add_child(k)
+	autosave()
+
+
+## 나중에 들어온 동료에게 바닥 아이템을 알려 줘요
+func loot_sync(peer: int) -> void:
+	if loot_judge() == Net.me:
+		for q in loots:
+			Net.wev("lput", [q.node.id, q.pos, q.pos, q.lid, false], peer)
+
+
 # ------------------------------------------------------------------ 멀티: 장면 안 사건 (Net.wev)
 ## hlit 모닥불 켜짐 · hout 모닥불 모두 꺼짐 · chest 상자 열림 · ez 보스 경고 장판(그림)
 ## st 상태 이상 (방장 몬스터가 내 캐릭터에게: slow·stun·poison·cold) · jail 얼음 감옥에 갇힘
@@ -4733,6 +4907,21 @@ func net_wev(kind: String, a: Array, peer: int) -> void:
 			if i >= 0 and i < interacts.size() and str(interacts[i].kind) == "salt" and not interacts[i].used:
 				log_msg("동료가 스킬 강화 제단을 활성화했습니다. 강화 효과를 하나 받습니다", Color(0.56, 0.89, 1))
 				_use_salt(interacts[i], true)
+		"cdig":   # 동료가 시체를 뒤짐 (어비스 원정)
+			var i := int(a[0])
+			if i >= 0 and i < interacts.size() and str(interacts[i].kind) == "corpse" and not interacts[i].used:
+				interacts[i].node.drop = {"t": int(a[1]), "id": str(a[2]), "g": int(a[3])}
+				interacts[i].node.dig()
+		"lput":   # 동료가 아이템을 내려놓음
+			if DB.items.has(str(a[0])):
+				loot_put(str(a[0]), a[1], a[2], str(a[3]))
+				if bool(a[4]):
+					log_msg("%s님이 %s을(를) 내려놓았습니다." % [str(Net.roster.get(peer, {}).get("n", "동료")), DB.items[str(a[0])].n], Color(0.6, 0.85, 1))
+		"lask":   # 동료가 바닥 아이템을 주우려 함 → 내가 판정 (받는 동안에는 답을 못 보내서 한 박자 뒤에: Net.mute)
+			if DB.items.has(str(a[1])):
+				loot_grant.call_deferred(str(a[0]), peer, str(a[1]))
+		"lgot":   # 판정: 누가 주웠는지
+			loot_end.call_deferred(str(a[0]), int(a[1]), str(a[2]))
 		"st":
 			status_on(player, str(a[0]), float(a[1]))
 		"bag":   # 우리 팀 창: 동료의 아이템·장화·골드
@@ -4814,5 +5003,13 @@ func _jail_pin(dt: float) -> void:
 
 
 ## 적이 노릴 수 있는 소환수 (해골 궁수·지옥불 정령 — 밴시·포탑은 무적이라 빠져요)
+## 몬스터와 탄환이 저마다 물어보므로 한 프레임에 한 번만 모아요. 돌려받은 목록은 고치지 마세요
+var _pt_f := -1
+var _pt: Array = []
 func pet_targets() -> Array:
-	return get_tree().get_nodes_in_group("pets").filter(func(s): return is_instance_valid(s) and not s.dead and not s.is_queued_for_deletion())
+	var f := Engine.get_physics_frames()
+	if f == _pt_f:
+		return _pt.filter(func(s): return is_instance_valid(s) and not s.dead) if not _pt.is_empty() else _pt
+	_pt_f = f
+	_pt = get_tree().get_nodes_in_group("pets").filter(func(s): return is_instance_valid(s) and not s.dead and not s.is_queued_for_deletion())
+	return _pt

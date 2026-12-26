@@ -1,0 +1,118 @@
+[
+ {
+  "id": "great",
+  "n": "대검",
+  "h": "glad",
+  "b": [
+   "great"
+  ],
+  "c": "#ff8f73"
+ },
+ {
+  "id": "dual",
+  "n": "쌍검",
+  "h": "glad",
+  "b": [
+   "dual"
+  ],
+  "c": "#ffd16b"
+ },
+ {
+  "id": "staff",
+  "n": "생명의 스태프",
+  "h": "pri",
+  "b": [
+   "holy",
+   "judge"
+  ],
+  "c": "#9edbff"
+ },
+ {
+  "id": "skull",
+  "n": "해골 지팡이",
+  "h": "nec",
+  "b": [
+   "magic",
+   "summon"
+  ],
+  "c": "#b7f07a"
+ },
+ {
+  "id": "cannon",
+  "n": "핸드 캐논",
+  "h": "gun",
+  "b": [
+   "cannon"
+  ],
+  "c": "#ffa04d"
+ },
+ {
+  "id": "harp",
+  "n": "하프",
+  "h": "bard",
+  "b": [
+   "harm",
+   "dis"
+  ],
+  "c": "#ffb3d9"
+ },
+ {
+  "id": "sniper",
+  "n": "저격총",
+  "h": "sni",
+  "b": [
+   "rifle",
+   "mag"
+  ],
+  "c": "#8fe6d2"
+ },
+ {
+  "id": "hammer",
+  "n": "망치와 방패",
+  "h": "pal",
+  "b": [
+   "hammer",
+   "guard"
+  ],
+  "c": "#ffe08a"
+ },
+ {
+  "id": "ele",
+  "n": "원소의 지팡이",
+  "h": "ele",
+  "b": [
+   "elem",
+   "arcane"
+  ],
+  "c": "#c79bff"
+ },
+ {
+  "id": "bow",
+  "n": "활",
+  "h": "trk",
+  "b": [
+   "shot",
+   "skill"
+  ],
+  "c": "#8fe07f"
+ },
+ {
+  "id": "axe",
+  "n": "도끼",
+  "h": "barb",
+  "b": [
+   "berserk",
+   "axe"
+  ],
+  "c": "#ff7a5c"
+ },
+ {
+  "id": "twin",
+  "n": "쌍권총",
+  "h": "gun",
+  "b": [
+   "twin"
+  ],
+  "c": "#8fb4ff"
+ }
+]

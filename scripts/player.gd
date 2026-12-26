@@ -174,7 +174,7 @@ func calc() -> void:
 		s.rng = AXE_RNG
 	var asb := 0.0   # 공격 속도 보너스 (웹판 s.as)
 	# 대장간 아이템 (웹판 calc: for id of P.inv)
-	for id in Game.inv:
+	for id in Game.worn():
 		var st: Dictionary = DB.items[id].get("s", {})
 		for k in st:
 			if k == "as":
