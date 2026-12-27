@@ -215,7 +215,7 @@ func _footstep() -> void:
 	if not moving or not _walks or lift + _hop > 2.0 or Sfx.quiet < 0.0 or o == null or o.get("air") != null or not is_visible_in_tree():
 		return
 	var w = o.get("world")
-	if w == null or not is_instance_valid(w) or w.get("dungeon") == null or w.dungeon.field == null and not Game.in_town:
+	if w == null or not is_instance_valid(w) or w.get("dungeon") == null or not "field" in w.dungeon or w.dungeon.field == null and not Game.in_town:
 		return
 	Sfx.step("town" if Game.in_town else str(w.dungeon.field.decor), hero, o.global_position, w.get("player") == o)
 

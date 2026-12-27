@@ -1088,6 +1088,14 @@ func _merc_tab(p: Player) -> void:
 	var r1 := Fit.row(6)
 	if n == 0:
 		r1.add_child(_lbl("아직 용병이 없습니다. 아래에서 고용하세요.", 14, Color(0.7, 0.66, 0.6), font_r))
+	else:
+		var sb := Button.new()
+		sb.text = "스킬 설정"
+		sb.custom_minimum_size = Vector2(110, Game.th(40))
+		sb.add_theme_font_override("font", font)
+		sb.mouse_entered.connect(func(): _info.text = "[b]스킬 설정[/b]   용병이 어떤 스킬을, 누구에게, 언제 쓸지 직접 정합니다.")
+		sb.pressed.connect(func(): world.hud.mset.open(0))
+		r1.add_child(sb)
 	for i in n:
 		var d: Dictionary = Game.mercs[i]
 		var bd: Dictionary = DB.mb[d.h][int(d.b)]

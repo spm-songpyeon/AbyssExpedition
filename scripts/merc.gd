@@ -28,6 +28,12 @@ var pets: Array = []           # 소환수: 해골 궁수·밴시·지옥불 정
 var _acd := 0.5
 var _cd := [1.0, 2.0, 3.0, 4.0]
 const CastT := preload("res://scripts/cast_time.gd")
+const Tac := preload("res://scripts/merc_tactics.gd")   # 유저가 정한 스킬 설정
+var own_set := true        # false = 스킬 설정을 안 봐요 (영웅 고르기 미리 보기)
+var _tac: Array = [{}, {}, {}, {}]   # 스킬마다 정한 내용 ({} = 알아서)
+var _tac_rev := -1
+var _tac_ok: Array = [null, null, null, null]   # [언제까지, 되는지, 노릴 적] — 0.12초마다 다시 봐요
+var _tac_t := 0.0
 var _hold := 0.0   # 스킬을 쓰느라 멈춰 있는 시간 (시전시간)
 var _retgt := 0.0
 var _path := PackedVector2Array()
@@ -494,6 +500,35 @@ func _cost(i: int) -> float:
 	return round(float(bsk()[i].get("mp", 0)))
 
 
+## 스킬 설정 다시 읽기 (창에서 바꾸면 rev 가 올라가요)
+func _tac_read() -> void:
+	if _tac_rev == Tac.rev:
+		return
+	_tac_rev = Tac.rev
+	for i in 4:
+		_tac[i] = Tac.of(h, str(bdef().get("id", "")), i) if own_set else {}
+		_tac_ok[i] = null
+
+
+## 정한 조건에 지금 맞는지 → [되는지, 노릴 적]
+func _tac_now(i: int, e: Node2D) -> Array:
+	var o = _tac_ok[i]
+	if o == null or _tac_t >= float(o[0]) or (o[1] and o[2] != null and (not is_instance_valid(o[2]) or o[2].dead)):
+		var r := Tac.check(self, _tac[i], _mai(i), e, _reach(str(_mai(i).get("k", ""))))
+		o = [_tac_t + 0.12, r[0], r[1]]
+		_tac_ok[i] = o
+	return [o[1], o[2]]
+
+
+## 적 하나를 노리는 스킬이 닿는 거리 (_try 와 같은 값)
+func _reach(kind: String) -> float:
+	match kind:
+		"at": return maxf(rng(), 300.0) + 60.0
+		"shot", "fan": return rng() + 120.0
+		"turret": return 380.0
+	return 450.0
+
+
 ## 남겨 둘 마나: 곧 쓸 수 있는 궁극기(R)나 회복 스킬 몫은 다른 스킬이 다 써 버리지 않게 남겨요
 func _keep(i: int, e: Node2D, p: Player) -> float:
 	var kp := 0.0
@@ -501,6 +536,8 @@ func _keep(i: int, e: Node2D, p: Player) -> float:
 		return 0.0
 	for j in mini(4, bsk().size()):
 		if j == i or _cd[j] > 3.0 or p.lv < int(DB.unl[j]):
+			continue
+		if _tac[j].get("m", "") == "off":
 			continue
 		var a := _mai(j)
 		var k := str(a.get("k", ""))
@@ -513,6 +550,8 @@ func _keep(i: int, e: Node2D, p: Player) -> float:
 				"at", "shot", "fan", "haste": use = e != null
 				"choir": use = _fighting()
 				"hell", "banshee": use = _fighting() and _pet_n(k) == 0
+			if not _tac[j].is_empty():   # 직접 정한 궁극기: 조건에 맞는 동안만 아껴 둬요
+				use = use and bool(_tac_now(j, e)[0])
 			if use:
 				kp += _cost(j)
 	return kp
@@ -521,14 +560,29 @@ func _keep(i: int, e: Node2D, p: Player) -> float:
 func _use_skills(e: Node2D, p: Player) -> void:
 	var list := bsk()
 	var cdm: Dictionary = bdef().get("cd", {})
+	_tac_read()
+	_tac_t += get_physics_process_delta_time()
 	for i in mini(4, list.size()):
 		var k: Dictionary = list[i]
 		var ai := _mai(i)
 		if ai.is_empty() or _cd[i] > 0 or p.lv < int(DB.unl[i]) or mp < _cost(i):
 			continue
-		if mp < _cost(i) + _keep(i, e, p):
-			continue
-		if _try(i, k, ai, e):
+		var tc: Dictionary = _tac[i]
+		var to := e
+		if tc.is_empty():
+			if mp < _cost(i) + _keep(i, e, p):
+				continue
+		else:   # 유저가 정한 스킬: 조건에 맞으면 마나를 아끼지 않고 써요
+			if tc.m == "off":
+				continue
+			var ck := _tac_now(i, e)
+			if not ck[0]:
+				continue
+			to = ck[1]
+		if _try(i, k, ai, to, 1.0, tc):
+			if to != null and to != e and is_instance_valid(to):   # 고른 상대를 보고 써요
+				face = (to.position - position).angle()
+				sprite.face = face
 			mp -= _cost(i)
 			if i != 0 and _sk_crit() and is_instance_valid(e) and not e.dead:   # 매직 미사일 패시브 (플레이어와 같아요)
 				_try(0, list[0], _mai(0), e, 1.0 if buff.has("haste") else 0.6)
@@ -550,8 +604,9 @@ func _fx_hit(x: Node2D, ai: Dictionary) -> void:
 		x.slow = maxf(x.slow, float(ai.slow))
 
 
-## 쓸 상황이면 쓰고 true
-func _try(i: int, k: Dictionary, ai: Dictionary, e: Node2D, mul := 1.0) -> bool:
+## 쓸 상황이면 쓰고 true. tc = 유저가 정한 설정: 있으면 "체력 몇 % 아래" 같은 알아서 기준은 건너뛰어요 (사거리 등 꼭 필요한 것만 봐요)
+func _try(i: int, k: Dictionary, ai: Dictionary, e: Node2D, mul := 1.0, tc := {}) -> bool:
+	var own := not tc.is_empty()
 	var kind := str(ai.k)
 	var d := _sk_dmg(i) * mul
 	var v := float(ai.get("v", 0))
@@ -561,7 +616,7 @@ func _try(i: int, k: Dictionary, ai: Dictionary, e: Node2D, mul := 1.0) -> bool:
 	match kind:
 		"aoe":
 			var r := v * aoe_k
-			if _near_n(r) < (2 if i == 3 else 1):
+			if _near_n(r) < (2 if i == 3 and not own else 1):
 				return false
 			for x in world.enemies():
 				if not x.dead and x.position.distance_to(position) < r + x.radius and Height.area_hits(world.dungeon, position, x.position):
@@ -604,7 +659,10 @@ func _try(i: int, k: Dictionary, ai: Dictionary, e: Node2D, mul := 1.0) -> bool:
 					return _sk_hit(x, d, magic) if is_instance_valid(self) else x.take_hit(d, magic, null, false)
 				world.proj_layer.add_child(pr)
 		"heal":   # 은하의 마력: 체력 30 + 주문력 80%
-			var lo := _lowest(0.75)
+			var lo := _lowest(0.995 if own else 0.75)
+			var hu: Array = Tac.hurt(self, tc, ai) if own and int(tc.hp) > 0 else []   # 살피기로 정한 아군 가운데 가장 많이 다친 쪽부터
+			if not hu.is_empty():
+				lo = hu[0]
 			if lo == null:
 				return false
 			_holy_heal(lo, (30.0 + float(stats.ap) * 0.8) * float(stats.hm))
@@ -622,27 +680,27 @@ func _try(i: int, k: Dictionary, ai: Dictionary, e: Node2D, mul := 1.0) -> bool:
 					continue
 				_give_shield(a, ((20.0 + float(stats.ap)) if h == "pri" else float(stats.hp) * v + float(stats.ap) * 0.8) * float(stats.hm))
 		"selfsh":   # 본 쉴드 (최대 체력 15% + 주문력 80%) · 매직 쉴드 (20)
-			if not _fighting() or hp > stats.hp * 0.9:
+			if not _fighting() or (hp > stats.hp * 0.9 and not own):
 				return false
 			add_shield((float(stats.hp) * v + float(stats.ap) * 0.8) if v > 0 else 20.0)
 		"save":
-			if _lowest(0.3) == null:
+			if not own and _lowest(0.3) == null:
 				return false
 			for a in allies(9999):
 				a.buff["inv"] = 1.0
 				_holy_heal(a, a.stats.hp)
 		"pray":
-			if hp > stats.hp * 0.3 or not _fighting():
+			if (hp > stats.hp * 0.3 and not own) or not _fighting():
 				return false
 			buff["inv"] = 3.0
 			heal_by(stats.hp)
 		"guard":
-			if hp > stats.hp * 0.75 or _near_n(300) == 0:
+			if not _fighting() if own else (hp > stats.hp * 0.75 or _near_n(300) == 0):
 				return false
 			buff["guard"] = 3.0
 			heal_by(stats.hp * 0.1)
 		"evade":
-			if hp > stats.hp * 0.7 or _near_n(200) == 0:
+			if not _fighting() if own else (hp > stats.hp * 0.7 or _near_n(200) == 0):
 				return false
 			buff["inv"] = v
 		"haste":
@@ -677,7 +735,7 @@ func _try(i: int, k: Dictionary, ai: Dictionary, e: Node2D, mul := 1.0) -> bool:
 			return _summon_pet(kind, e)
 		"rite":   # 암흑 의식: 해골 궁수·지옥불 정령 10 + 주문력 100%, 나 20%
 			var hurt := pets.filter(func(x): return is_instance_valid(x) and not x.inv and x.hp < x.mhp * 0.6)
-			if hurt.is_empty() and hp > stats.hp * 0.6:
+			if hurt.is_empty() and hp > stats.hp * (0.995 if own else 0.6):
 				return false
 			for x in pets:
 				if is_instance_valid(x) and not x.inv:

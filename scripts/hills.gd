@@ -546,6 +546,9 @@ func cast() -> void:
 	var ca := f.a
 	var hk := f.hk
 	var hz := f.hz
+	var zall := 1                         # 이웃한 다른 언덕이 더 높을 수도 있어서, 칸은 가장 높은 언덕에 맞춰 넉넉히 잡아요
+	for u in f.ters:
+		zall = maxi(zall, int(u.z))
 	for t in f.ters:
 		if int(t.base) != 0:
 			continue
@@ -558,7 +561,7 @@ func cast() -> void:
 		var j0 := maxi(2, int(t.j0) * T - 4)
 		var W := mini(cw - 2, (int(t.i0) + int(t.w)) * T + 28) - i0
 		var H := mini(f.ch - 2, (int(t.j0) + int(t.h) + int(t.z)) * T + 28) - j0
-		var F := H + zm * 6 + 1
+		var F := H + zall * 6 + 1
 		var top_h := PackedFloat32Array()     # 땅 자리마다 솟은 높이
 		top_h.resize(W * F)
 		for y in H:

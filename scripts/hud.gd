@@ -35,6 +35,7 @@ const BOON_TINT := Color(1.0, 0.8, 0.35)
 var _icons: Array = []        # 하단 8칸 아이콘 (Q W E R D F 1 2)
 var touch_ui: Control          # 휴대폰 터치 조작 (Game.touch 일 때만 보여요)
 var party: Control             # 우리 팀 창 (Tab, scripts/party_win.gd)
+var mset: Control              # 용병 스킬 설정 창 (scripts/merc_set_win.gd)
 
 const Fit := preload("res://scripts/phone_fit.gd")   # 휴대폰 화면 맞춤 (창 키우기 · 세로 화면)
 const PANEL := Color(0.07, 0.06, 0.055, 0.88)
@@ -68,6 +69,9 @@ func _ready() -> void:
 	info = InfoWin.new()
 	add_child(info)
 	info.setup(world, font)
+	mset = load("res://scripts/merc_set_win.gd").new()
+	add_child(mset)
+	mset.setup(self)
 	_build_tip()
 	_build_chat()
 	touch_ui = load("res://scripts/touch_ui.gd").new()
@@ -226,6 +230,10 @@ func _input(ev: InputEvent) -> void:
 			info.toggle("bag")
 			world._no_hold = true
 			get_viewport().set_input_as_handled()
+		elif free_screen() and not chat_open() and _mset_rect().has_point(ev.position):   # 용병 칸의 "스킬": 용병 스킬 설정
+			mset.open(0)
+			world._no_hold = true
+			get_viewport().set_input_as_handled()
 		elif Game.touch and free_screen() and not chat_open() and _frames_rect().has_point(ev.position):   # 휴대폰: 파티 칸 누르기 = 우리 팀 장비
 			party.open(true)
 			get_viewport().set_input_as_handled()
@@ -365,7 +373,7 @@ func blocking() -> bool:
 
 ## 게임을 덮는 창이 열려 있는지 (키 입력도 막아요)
 func windows_open() -> bool:
-	return map_open or (party.on and Game.touch) or _pause.visible or _end.visible or _settle.visible or shop.visible or _boon.visible or _aug.visible or info.visible
+	return map_open or (party.on and Game.touch) or _pause.visible or _end.visible or _settle.visible or shop.visible or _boon.visible or _aug.visible or info.visible or mset.visible
 
 
 ## 마우스가 아래 바·미니맵 위에 있는지 (클릭만 막고, 스킬 키는 그대로 써져요)
@@ -793,6 +801,13 @@ func _merc_frames() -> void:
 		canvas.draw_rect(tb, EDGE, false, 1.5)
 		_txt_c(Vector2(tb.get_center().x, tb.get_center().y - 3), "장", 12, GOLD)
 		_txt_c(Vector2(tb.get_center().x, tb.get_center().y + 12), "비", 12, GOLD)
+	if not ms.is_empty():   # 용병 스킬 설정
+		var sb := _mset_rect()
+		var hot: bool = not Game.touch and sb.has_point(canvas.get_local_mouse_position())
+		canvas.draw_rect(sb, Color(0.2, 0.15, 0.08, 0.95) if hot else PANEL)
+		canvas.draw_rect(sb, GOLD if hot else EDGE, false, 1.5)
+		_txt_c(Vector2(sb.get_center().x, sb.get_center().y - 3), "스", 12, GOLD)
+		_txt_c(Vector2(sb.get_center().x, sb.get_center().y + 12), "킬", 12, GOLD)
 	# 파티원: 이름·레벨, 체력(보호막)·마나
 	for g in gs:
 		var top := y + 8
@@ -832,6 +847,13 @@ func _merc_frames() -> void:
 			_bar(mr, m.mp / maxf(1.0, float(m.stats.mp)), Color(0.27, 0.5, 0.95), "")
 			_txt_c(Vector2(mr.get_center().x, mr.end.y - 0.5), "%d / %d" % [int(m.mp), int(m.stats.mp)], 9, Color(0.9, 0.95, 1), font_r)
 		y += 44
+
+
+## 용병 칸 오른쪽의 "스킬" 자리 (휴대폰은 "장비" 옆). 용병이 없으면 빈 칸
+func _mset_rect() -> Rect2:
+	if _frames_h <= 0.0 or world.mercs.is_empty() or Net.online:
+		return Rect2()
+	return Rect2(282 if Game.touch else 254, _frames_y(), 34 if Game.touch else 24, minf(_frames_h, 54.0))
 
 
 ## 파티 칸 자리 (휴대폰에서 누르는 곳). 동료·용병이 없으면 빈 칸
@@ -1865,7 +1887,7 @@ func _build_augs() -> void:
 
 ## 다른 창이 열려 있지 않은지 (증강 창을 저절로 열어도 되는지)
 func free_screen() -> bool:
-	return not (_pause.visible or _end.visible or _settle.visible or shop.visible or _boon.visible or _aug.visible or info.visible)
+	return not (_pause.visible or _end.visible or _settle.visible or shop.visible or _boon.visible or _aug.visible or info.visible or mset.visible)
 
 
 func augs_open() -> bool:

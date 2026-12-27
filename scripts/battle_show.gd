@@ -186,6 +186,7 @@ class Stage extends Node2D:
 		if id in ALLY:
 			for i in 2:
 				var m := Merc.new()
+				m.own_set = false   # 미리 보기에서는 유저가 정한 스킬 설정을 쓰지 않아요
 				m.setup(self, ["glad", "trk"][i], i, i)
 				m.position = dungeon.settle(player.position + Vector2(60 - 110 * i, 60 - 120 * i))
 				ent_layer.add_child(m)

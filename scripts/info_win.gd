@@ -128,6 +128,8 @@ func _fill() -> void:
 	if mode == "bag":
 		_fill_bag(p)
 		return
+	if mode == "skill" and not Game.mercs.is_empty() and not Net.online:   # 용병 스킬 설정으로 가는 단추
+		_box.add_child(_merc_row())
 	_box.add_child(_passive_box(p))
 	if mode == "char":
 		_fill_char(p)
@@ -278,6 +280,30 @@ func _fill_char(p: Player) -> void:
 		extra.append("아이템 %d개" % Game.inv.size())
 	if not extra.is_empty():
 		_box.add_child(_rt("[color=#9c958a]%s[/color]" % " · ".join(extra), 13))
+
+
+## 스킬 창 위쪽: 나 / 용병마다 스킬 설정
+func _merc_row() -> Control:
+	var r := Fit.row(6)
+	var me := Button.new()
+	me.text = "내 스킬"
+	me.toggle_mode = true
+	me.button_pressed = true
+	me.disabled = true
+	me.add_theme_font_override("font", font)
+	me.add_theme_color_override("font_disabled_color", GOLD)
+	r.add_child(me)
+	for i in Game.mercs.size():
+		var m: Dictionary = Game.mercs[i]
+		var b := Button.new()
+		b.text = "용병 %s 스킬 설정" % DB.heroes[m.h].name
+		b.custom_minimum_size = Vector2(0, Game.th(0))
+		b.add_theme_font_override("font", font)
+		b.pressed.connect(func():
+			close()
+			world.hud.mset.open(i))
+		r.add_child(b)
+	return r
 
 
 func _fill_skill(p: Player) -> void:

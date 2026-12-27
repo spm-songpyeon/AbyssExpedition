@@ -8,6 +8,7 @@ var e: Enemy
 var t := {}                  # 기술별 남은 시간 (a·b·c)
 var home := Vector2.INF      # 처음 싸우기 시작한 자리 (용암·모래폭풍 기준)
 var busy := 0.0              # 기술 준비 중: 제자리에 서 있어요
+var act_t := 0.0             # 공격 패턴을 쓰는 중 (경고 장판이 터질 때까지 · 탄환을 쏜 직후). 용병 스킬 설정이 봐요
 var dash_t := 0.0            # 돌진 중
 var dash_a := 0.0
 var whirl := 0.0             # 칼날 폭풍 (벨모어)
@@ -73,6 +74,7 @@ func zone(kind: String, pos: Vector2, o: Dictionary) -> EZone:
 	for k in o:
 		if k != "aim":
 			z.set(k, o[k])
+	act_t = maxf(act_t, z.delay)
 	_w().fx_layer.add_child(z)
 	if (kind == "cone" or kind == "line") and pos == e.position and o.has("a") and o.get("aim", true):   # 몸에서 뻗는 공격: 끝날 때까지 그쪽을 봐요
 		aim(float(o.a), float(o.get("delay", 0.5)) + 0.3)
@@ -89,6 +91,11 @@ func aim(a: float, tm: float) -> void:
 	e.sprite.face = a
 
 
+## 지금 공격 패턴을 쓰는 중인지 (평타는 아니에요)
+func acting() -> bool:
+	return act_t > 0.0 or busy > 0.0 or dash_t > 0.0 or whirl > 0.0
+
+
 ## 보스 탄환 (slow: 맞으면 둔화)
 func shoot(a: float, sp: float, d: float, r: float, c: String, life: float, slow := false) -> void:
 	var pr := Projectile.new()
@@ -103,6 +110,7 @@ func shoot(a: float, sp: float, d: float, r: float, c: String, life: float, slow
 	pr.shooter = e
 	pr.slow_t = 1.5 if slow else 0.0
 	pr.pat = true   # 5막 추위: 보스 패턴
+	act_t = maxf(act_t, 0.6)
 	_w().proj_layer.add_child(pr)
 
 
@@ -154,6 +162,7 @@ func interrupt() -> bool:
 	dash_t = 0.0
 	whirl = 0.0
 	busy = 0.0
+	act_t = 0.0
 	e.sprite.pose_end()
 	for z in _w().fx_layer.get_children():
 		if z is EZone and z.src == e and not z._fired and z.dur < 30.0:
@@ -172,6 +181,7 @@ func tick(dt: float, p: Node2D) -> bool:
 	for n in ["a", "b", "c"]:
 		t[n] -= dt
 	_aim_t -= dt
+	act_t -= dt
 	var half := not _sum and e.hp < e.mhp * 0.5
 	if half:
 		_sum = true
