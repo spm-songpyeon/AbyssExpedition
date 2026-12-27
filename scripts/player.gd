@@ -564,7 +564,7 @@ func _physics_process(dt: float) -> void:
 	_atk_cd -= dt
 	hp = minf(stats.hp, hp + stats.rg * dt * (0.5 if buff.has("curse") else 1.0))   # 회복 감소 (저주술사): 절반
 	hp = minf(hp, hp_cap())
-	mp = minf(stats.mp, mp + (stats.mr + (10.0 if buff.has("clar") else 0.0)) * dt)   # 스펠 총명: 마나 재생 +10/초
+	mp = minf(stats.mp, mp + (stats.mr + (10.0 if buff.has("clar") else 0.0)) * skills.song_mr() * dt)   # 스펠 총명: 마나 재생 +10/초 · 조화 바드가 파티에 있으면 1.5배
 	# 휘장 강화 '보호막 수련': 8초 동안 안 맞으면 최대 체력 2%씩 보호막
 	_calm += dt
 	var sr := Meta.up_r("shield")

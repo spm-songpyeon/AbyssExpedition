@@ -62,7 +62,7 @@ const MAI := {
 	"barb_cleave": {"k": "aoe", "v": 170}, "barb_thirst": {"k": "haste", "v": 5}, "barb_leap": {"k": "at", "v": 140, "slow": 1.0}, "barb_whirl": {"k": "aoe", "v": 150, "x": 10.0},
 	"axe_boom": {"k": "fan", "v": 1, "x": 2.0}, "axe_storm": {"k": "aoe", "v": 350, "x": 4.0},
 	"gun_spray": {"k": "fan", "v": 6}, "gun_burst": {"k": "shot", "x": 5.0}, "gun_flash": {"k": "at", "v": 120, "stun": 0.8}, "gun_cannon": {"k": "fan", "v": 1},
-	"gun_roll": {"k": "haste", "v": 3}, "gun_barrage": {"k": "aoe", "v": 320, "x": 6.0},
+	"gun_roll": {"k": "haste", "v": 3}, "gun_barrage": {"k": "aoe", "v": 300, "x": 6.0},
 	"pal_throw": {"k": "shot", "stun": 0.5}, "pal_taunt_h": {"k": "taunt", "v": 280}, "pal_bash_h": {"k": "at", "v": 100, "stun": 0.8}, "pal_judge_h": {"k": "aoe", "v": 220, "x": 1.5, "hl": "self"},
 	"pal_flail": {"k": "aoe", "v": 130, "stun": 1.0}, "pal_taunt_g": {"k": "taunt", "v": 154}, "pal_bash": {"k": "at", "v": 100, "stun": 0.8}, "pal_judge_g": {"k": "aoe", "v": 220, "stun": 1.5, "hl": "ally"},
 	"bard_vigor": {"k": "haste", "v": 6}, "bard_chord": {"k": "shield", "v": 0.12}, "bard_slow": {"k": "haste", "v": 6}, "bard_choir": {"k": "choir"},
@@ -267,7 +267,7 @@ func _physics_process(dt: float) -> void:
 		_cd[i] -= dt
 	_acd -= dt
 	hp = minf(stats.hp, hp + float(stats.rg) * dt * (20.0 if world.in_town else 1.0))
-	mp = float(stats.mp) if Practice.infmp else minf(stats.mp, mp + float(stats.mr) * dt * (20.0 if world.in_town else 1.0))
+	mp = float(stats.mp) if Practice.infmp else minf(stats.mp, mp + float(stats.mr) * p.skills.song_mr() * dt * (20.0 if world.in_town else 1.0))   # 조화 바드가 파티에 있으면 1.5배
 	if p.dead:
 		velocity = Vector2.ZERO
 		return
@@ -452,6 +452,8 @@ func _basic(e: Node2D) -> void:
 	var d: float = float(stats.ad) + (float(stats.ap) * Player.AP_BASIC_K if mage else 0.0)
 	if melee():
 		_lifesteal(_hit(e, d, false, true))
+		if h == "pal" and str(bdef().get("id", "")) == "guard":
+			_oath()
 		FX.slash(world.fx_layer, e.position, face, 50, Color(1, 0.95, 0.85))
 		return
 	var pr := Projectile.new()
@@ -470,6 +472,21 @@ func _basic(e: Node2D) -> void:
 			_lifesteal(got)
 		return got
 	world.proj_layer.add_child(pr)
+
+
+## 수호 서약 패시브: 평타마다 나를 뺀 모든 아군의 마나·체력 (플레이어 성기사와 같은 값, 소환수 제외)
+func _oath() -> void:
+	var gv := Skills.oath_give(stats)
+	for a in allies(99999):
+		if a == self:
+			continue
+		if a is Player:
+			a.skills.mana_ally(a, gv[0])
+			a.hp = minf(a.stats.hp, a.hp + gv[1])
+			FX.text_at(world.fx_layer, a.position + Vector2(0, -62), "+%d" % int(gv[1]), HEAL_COL, 14)
+		else:
+			a.add_mana(gv[0])
+			a.heal_by(gv[1])
 
 
 ## 용병 빌드의 스킬 4개 (플레이어 빌드와 같아요)
@@ -620,7 +637,9 @@ func _try(i: int, k: Dictionary, ai: Dictionary, e: Node2D, mul := 1.0, tc := {}
 				return false
 			for x in world.enemies():
 				if not x.dead and x.position.distance_to(position) < r + x.radius and Height.area_hits(world.dungeon, position, x.position):
-					_sk_hit(x, d, magic)
+					var got := _sk_hit(x, d, magic)
+					if str(k.get("id", "")) == "gun_barrage":   # 탄막: 평타 효과도 (용병은 생명력 흡수)
+						_lifesteal(got)
 					_fx_hit(x, ai)
 			FX.ring(world.fx_layer, position, r, col, 0.4)
 			_after_hl(ai)

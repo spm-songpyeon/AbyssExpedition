@@ -266,7 +266,7 @@ func _fill_char(p: Player) -> void:
 	g.add_theme_constant_override("v_separation", 4)
 	_box.add_child(g)
 	for r in STAT_ROWS:
-		var v := float(p.stats.get(r[0], 0.0))
+		var v := float(p.stats.get(r[0], 0.0)) * (p.skills.song_mr() if r[0] == "mr" else 1.0)   # 조화 바드가 있으면 마나 재생 1.5배
 		var s: String = ("%d%%" % int(round(v * 100))) if r[2] == "%%" else (r[2] % v)
 		var cell := _rt("[color=#9c958a]%s[/color]  [b]%s[/b]" % [world.hud.shop.crit_txt(r[1]), s], 15)
 		cell.custom_minimum_size = Vector2(196, 0)

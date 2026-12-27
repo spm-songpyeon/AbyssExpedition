@@ -13,6 +13,11 @@ const SKEL_HP := 0.35          # 해골 궁수 체력 = 30 + 강령술사 최대
 const SKEL_HP0 := 30.0
 const HELL_HP := 0.6           # 지옥불 정령 체력 = 100 + 강령술사 최대 체력 × 0.6
 const HELL_HP0 := 100.0
+## 수호 서약(성기사): 평타마다 아군 마나 3 + 내 최대 체력 1%, 체력 3 + 내 최대 마나 1% (사용자 지정 2026-12-27)
+static func oath_give(st: Dictionary) -> Array:
+	return [3.0 + float(st.hp) * 0.01, 3.0 + float(st.mp) * 0.01]
+const SONG_MR := 0.5           # 공명(바드 조화): 파티 모두의 마나 재생 +50%
+const BARRAGE_R := 300.0       # 탄막(건슬링거 쌍발 사격 R) 반경
 
 var p: Player
 var w: Node
@@ -33,6 +38,9 @@ var hell: Summon = null
 var shadow_pets: Array = []     # 해골 궁수 (최대 소환 수까지, 넘으면 가장 오래된 것부터)
 var shadow_bans: Array = []     # 밴시 (그림자가 다시 부르면 바뀌어요)
 var shadow_hell: Summon = null  # 지옥불 정령
+var shadow_turrets: Array = []  # 포탑 (내 포탑을 치우지 않아요)
+var shadow_mines: Array = []    # 지뢰 (내 지뢰 수에 안 들어가요)
+const SHADOW_K := 0.4           # 그림자가 쓴 스킬의 피해·회복
 var _scream := 10.0
 const GALE_CUT := 0.5           # 쌍검: 칼바람 하나 · 궁극기 한 번이 줄이는 대기시간 (초)
 var thrust_re := 0.0            # 섬광 찌르기 한 번 더 쓸 수 있는 남은 시간
@@ -299,6 +307,46 @@ func shoot(a: float, d: float, magic: bool, spr: String, spd: float, dist: float
 	return pr
 
 
+## 탄막 한 번 (0.125초마다): 반경 안의 모든 적을 때리고, 맞은 적마다 평타 적중 효과(증강·신화·핵심 룬·생명력 흡수)도 나와요. 치명타는 없어요
+func _barrage(d: float, r: float, n: int) -> void:
+	if p.dead:
+		return
+	var got := _in(p.position, r)
+	got.shuffle()
+	if n % 4 == 0:
+		FX.ring(w.fx_layer, p.position, r, Color(1, 0.8, 0.4, 0.6), 0.45, true)
+	for j in 3:   # 보이는 총알 (피해는 아래에서 한꺼번에): 적이 있으면 적에게, 없으면 빙 둘러
+		var a := TAU * (n * 0.137 + j / 3.0)
+		var far := r
+		if j < got.size():
+			var v: Vector2 = got[j].position - p.position
+			a = v.angle()
+			far = maxf(40.0, v.length())
+		var hs: bool = Net.hush
+		Net.hush = true
+		var pr: Projectile = p._shoot(a, 0.0, false, "bullet", 1400.0)
+		Net.hush = hs
+		pr.visual = true
+		pr.max_dist = far
+		if Net.send_ok():
+			Net.proj(pr)
+	if p.mf:
+		p.mf.hold = true
+	for e in got:
+		if not is_instance_valid(e) or e.dead:
+			continue
+		e.last_crit = false
+		var fl: float = e._flinch
+		var pu: Vector2 = e._push
+		p.lifesteal(_late_hit(e, d, false))
+		on_basic_hit(e, d, (e.position - p.position).angle(), false)
+		if n % 8 != 0 and is_instance_valid(e):   # 움찔·밀림은 1초에 한 번만 (초당 8번이면 적이 다가오지 못해요)
+			e._flinch = fl
+			e._push = pu
+	if p.mf:
+		p.mf.release()
+
+
 ## 투사체는 나중에 맞아서 그때의 배율이 아니라 쏠 때의 배율을 써요
 func _late_hit(e: Enemy, d: float, magic: bool) -> float:
 	var keep := _mul
@@ -445,6 +493,21 @@ func buff_ally(a: Node2D, k: String, t: float, amt := 0.0) -> void:
 		a.buff[k] = maxf(float(a.buff.get(k, 0.0)), t)
 
 
+## 마나 재생 배율: 살아 있는 조화 바드가 파티(나·용병·멀티의 다른 사람)에 있으면 모두 1.5배. 바드가 여럿이어도 한 번만
+func song_mr() -> float:
+	if p.pas == "resonance" and not p.dead:
+		return 1.0 + SONG_MR
+	for m in mercs():
+		if m.h == "bard" and str(m.bdef().get("id", "")) == "harm":
+			return 1.0 + SONG_MR
+	var os = w.get("others")
+	if os != null:
+		for g in os.values():
+			if is_instance_valid(g) and g.visible and not g.dead and g.hero == "bard" and g.bid == "harm":
+				return 1.0 + SONG_MR
+	return 1.0
+
+
 ## 나와 가장 가까운 아군 (용병 · 멀티의 다른 사람, 소환수 빼고). 없으면 null
 func nearest_ally() -> Node2D:
 	var best: Node2D = null
@@ -471,7 +534,8 @@ func V(id: String, i := 0) -> float:
 
 
 ## 평타가 적을 맞힐 때 (근접은 바로, 원거리는 투사체가 닿을 때) — 평타 증강
-func on_basic_hit(e: Enemy, d: float, a: float) -> void:
+## crit_ok=false: 여기서 나오는 추가 피해도 치명타가 없어요 (탄막)
+func on_basic_hit(e: Enemy, d: float, a: float, crit_ok := true) -> void:
 	if p.mf:
 		p.mf.on_basic(e)
 	if e == null or not is_instance_valid(e):
@@ -494,7 +558,7 @@ func on_basic_hit(e: Enemy, d: float, a: float) -> void:
 	if A("du_twin") > 0 and randf() < V("du_twin") / 100.0 and not e.dead:
 		later(0.1, func():
 			if is_instance_valid(e) and not e.dead:
-				e.take_hit(d * 0.5, false, p, true)
+				e.take_hit(d * 0.5, false, p, crit_ok)
 				FX.slash(w.fx_layer, e.position + Vector2(0, -14), a + 1.2, 24, Color(0.9, 0.95, 1)))
 	if A("du_bleed") > 0 and not e.dead:
 		e.bleed(_ad() * V("du_bleed") / 100.0, 3.0)
@@ -510,6 +574,11 @@ func on_basic_hit(e: Enemy, d: float, a: float) -> void:
 		var lo := lowest_ally(false)
 		if lo:
 			shield_ally(lo, 3 + lo.stats.hp * 0.05)
+	if p.pas == "oath":   # 수호 서약: 성기사 자신을 뺀 모든 아군 (용병·다른 플레이어, 소환수 제외)
+		var gv := oath_give(p.stats)
+		for al in allies(99999, false):
+			mana_ally(al, gv[0])
+			heal_ally(al, gv[1])
 	if A("pm_ah") > 0 and randf() < V("pm_ah") / 100.0:
 		heal(p.stats.hp * 0.03)
 	if A("pm_asl") > 0 and not e.dead:
@@ -560,7 +629,7 @@ func on_basic_hit(e: Enemy, d: float, a: float) -> void:
 		var nx := nearest(c, 250, [e])
 		if nx:
 			FX.line(w.fx_layer, c + Vector2(0, -16), nx.position + Vector2(0, -16), Color(1, 0.85, 0.5), 2, 0.15)
-			nx.take_hit(d * 0.5, false, p, true)
+			nx.take_hit(d * 0.5, false, p, crit_ok)
 	# 바드
 	if A("bh_atk") > 0 and randf() < V("bh_atk") / 100.0 and p.pas == "resonance":
 		p.res_n = mini(res_cap(), p.res_n + 1)
@@ -588,7 +657,8 @@ func _ap() -> float:
 func cast(i: int, aim: Vector2) -> void:
 	var k: Dictionary = p.skill_def(i)
 	var id := str(k.id)
-	var d := p.skill_dmg(i)
+	var sh_k := SHADOW_K if shadow else 1.0   # 그림자 세계수: 이 스킬에서 나오는 피해는 모두 40% (나중에 터지는 것도)
+	var d := p.skill_dmg(i) * sh_k
 	_cur_i = i
 	_cur_aim = aim
 	var a := (aim - p.position).angle()
@@ -619,7 +689,7 @@ func cast(i: int, aim: Vector2) -> void:
 				SheetFX.area(w.fx_layer, "glad_spin", p.position, qr, 0.4, true, 0.9)
 				var got := aoe(p.position, qr, d, false, Color(1, 0.84, 0.63), false, "glad_spin")
 				if A("gl_qls") > 0 and got.size() > 0:
-					heal(d * _mul * got.size() * V("gl_qls") / 100.0 / p.res_mul())
+					heal(d * _mul * got.size() * V("gl_qls") / 100.0 / p.res_mul() / (SHADOW_K if shadow else 1.0))   # 그림자: 피해가 이미 40%라 두 번 줄이지 않아요
 				_mul = keep
 			spin.call()
 			for n in _glad_more():   # 핵심 룬 투기장의 함성: 0.4초마다 한 번 더
@@ -794,7 +864,8 @@ func cast(i: int, aim: Vector2) -> void:
 			say("은폐", Color(0.7, 0.8, 0.9))
 		"sni_mine", "mag_mine":
 			_mine(clamp_to(p.position, aim, 650), d)
-			mine_ch -= 1
+			if not shadow:
+				mine_ch -= 1
 			p.cd[i] = 1.0 if mine_ch > 0 else 15.0 - _mine_t
 		"sni_bomb":
 			p.buff["bomb"] = 6.0 + V("sn_rd")
@@ -835,13 +906,13 @@ func cast(i: int, aim: Vector2) -> void:
 							p2.col = Color(0.5, 0.85, 1)
 							p2._hit = [e])
 		"mag_turret":
-			turrets = turrets.filter(func(x): return is_instance_valid(x))
-			if turrets.size() >= (2 if A("sm_twin") > 0 else 1):
-				turrets[0].queue_free()
-				turrets.remove_at(0)
+			var tl: Array = (shadow_turrets if shadow else turrets).filter(func(x): return is_instance_valid(x))
+			if tl.size() >= (2 if A("sm_twin") > 0 else 1):
+				tl[0].queue_free()
+				tl.remove_at(0)
 			turret = _summon("turret", clamp_to(p.position, aim, 300))
 			turret.from = p.position + Vector2(0, -44)   # 접힌 상자를 던지면 날아가서 펴져요
-			turrets.append(turret)
+			tl.append(turret)
 			turret.still = true
 			turret.life = V("sm_tlife") if A("sm_tlife") > 0 else 10.0
 			turret.rate = 2.0 * (1.0 + V("sm_tas") / 100.0)
@@ -851,6 +922,11 @@ func cast(i: int, aim: Vector2) -> void:
 			var b := float(k.b)
 			var sc := float(k.sc)
 			turret.dmg_fn = func(): return b + sc * _ap()
+			if shadow:
+				_weaken(turret)
+				shadow_turrets = tl
+			else:
+				turrets = tl
 		"mag_carpet":
 			var hits := int(k.get("hits", 8)) + (3 if A("sm_long") > 0 else 0)
 			var cr := 90.0 * (1.0 + V("sm_wide") / 100.0)
@@ -896,7 +972,7 @@ func cast(i: int, aim: Vector2) -> void:
 			else:
 				FX.ring(w.fx_layer, p.position, 90, Color(1, 0.95, 0.6), 0.6)
 			if A("ph_ezone") > 0:
-				aoe(p.position, 200, 3 + _ap() * V("ph_ezone") / 100.0, true, Color(1, 0.95, 0.6))
+				aoe(p.position, 200, (3 + _ap() * V("ph_ezone") / 100.0) * sh_k, true, Color(1, 0.95, 0.6))
 		"pri_pray":
 			p.buff["inv"] = 3.0 + (1.0 if A("ph_rinv") > 0 else 0.0)
 			heal(p.stats.hp)
@@ -1036,7 +1112,7 @@ func cast(i: int, aim: Vector2) -> void:
 			if p.stats.mp >= 900:
 				s.col = Color(1, 0.55, 0.2)
 				s.on_shot = func(e):
-					e.take_hit(0.15 * _ap(), true, p, false)
+					e.take_hit(0.15 * _ap() * sh_k, true, p, false)
 			if shadow:
 				_weaken(s)
 				shadow_pets.append(s)
@@ -1116,7 +1192,7 @@ func cast(i: int, aim: Vector2) -> void:
 				hs.on_gone = func():
 					FX.burst(w.fx_layer, hs.position, Color(1, 0.5, 0.15), 30, 260)
 					for e in _in(hs.position, 180):
-						e.take_hit(8 + 1.2 * _ap(), true, p, false)
+						e.take_hit((8 + 1.2 * _ap()) * sh_k, true, p, false)
 					FX.ring(w.fx_layer, hs.position, 180, Color(1, 0.5, 0.15), 0.5)
 					w.shake(6)
 			if shadow:
@@ -1132,7 +1208,7 @@ func cast(i: int, aim: Vector2) -> void:
 				else:
 					SheetFX.cleave(w.fx_layer, p.position + Vector2(0, 16), a)
 			if A("br_qls") > 0 and got.size() > 0:
-				heal(d * _mul * got.size() * V("br_qls") / 100.0 / p.res_mul())
+				heal(d * _mul * got.size() * V("br_qls") / 100.0 / p.res_mul() / sh_k)
 			if A("br_qst") > 0:
 				for e in got:
 					e.stun = maxf(e.stun, V("br_qst"))
@@ -1150,7 +1226,7 @@ func cast(i: int, aim: Vector2) -> void:
 					later(1.0 + n, func():
 						var sum := 0.0
 						for e in _in(p.position, rr):
-							sum += e.take_hit(_ad() * kk, false, p, false)
+							sum += e.take_hit(_ad() * kk * sh_k, false, p, false)
 						p.lifesteal(sum)
 						FX.ring(w.fx_layer, p.position, rr, Color(1, 0.3, 0.3), 0.3))
 			say("피의 갈증", Color(1, 0.5, 0.5))
@@ -1293,14 +1369,10 @@ func cast(i: int, aim: Vector2) -> void:
 		"gun_barrage":
 			var bdur := 3.0 + V("gt_long")
 			p.buff["barrage"] = bdur
+			var bd := d * _mul
+			var br: float = BARRAGE_R * (p.mf.range_k() if casting and p.mf else 1.0)
 			for n in int(bdur / 0.125):
-				later(0.125 * n, func():
-					var got := _in(p.position, 420)
-					if got.is_empty():
-						return
-					var e: Enemy = got[randi() % got.size()]
-					var pr := shoot((e.position - p.position).angle(), d, false, "bullet", 1200, 460, 0, 8)
-					pr.home = e)
+				later(0.125 * n, _barrage.bind(bd, br, n))
 		# ------------------------------------------------ 성기사
 		"pal_throw":
 			var pr := shoot(a, d, true, "pal_throw" if SheetFX.has("pal_throw_proj") else "", 800, 600, 99, 16)
@@ -1432,7 +1504,7 @@ func cast(i: int, aim: Vector2) -> void:
 						shield_ally(al, (al.stats.hp * 0.12 + _ap() * 0.8) * half)
 					var e := nearest(p.position, 500)
 					if e:
-						_sonic((e.position - p.position).angle(), (4 + 0.7 * _ap()) * half)
+						_sonic((e.position - p.position).angle(), (4 + 0.7 * _ap()) * half * sh_k)
 					if SheetFX.has("bard_vigor"):
 						SheetFX.area(w.fx_layer, "bard_vigor", p.position + Vector2(0, -30), 120, 0.5)
 					else:
@@ -1556,13 +1628,13 @@ func cast(i: int, aim: Vector2) -> void:
 					w.shake(9))
 		# ------------------------------------------------ 원소술사 · 비전
 		"arc_missile":
-			var mcd := float(k.cb) + float(k.csc) * _ap() + float(k.cb) + float(k.csc) * _ad()
+			var mcd := (float(k.cb) + float(k.csc) * _ap() + float(k.cb) + float(k.csc) * _ad()) * sh_k
 			_missile(aim, d, mcd, false)
 			if A("ea_multi") > 0:
 				later(0.12, func(): _missile(aim, d * 0.5, mcd * 0.5, false))
 			if p.buff.has("overflow"):
 				later(0.1, func():
-					_missile(aim, 0.9 + 0.4 * _ad() + 0.9 + 0.4 * _ap(), 1.8 + 0.7 * _ad() + 1.8 + 0.7 * _ap(), true))
+					_missile(aim, (0.9 + 0.4 * _ad() + 0.9 + 0.4 * _ap()) * sh_k, (1.8 + 0.7 * _ad() + 1.8 + 0.7 * _ap()) * sh_k, true))
 		"arc_shield":
 			add_shield(V("ea_wsh") if A("ea_wsh") > 0 else 20.0, 2.0)   # 비전 보호막: 2초
 			p.buff["arcsh"] = 2.0
@@ -1570,7 +1642,7 @@ func cast(i: int, aim: Vector2) -> void:
 			if A("ea_mirror") > 0:   # 마나 거울: 끝날 때 마력 폭발
 				later(2.0, func():
 					SheetFX.area(w.fx_layer, "arc_mirror_burst", p.position, 140.0, 0.45, true, 0.9)
-					aoe(p.position, 140, 1 + 0.5 * _ap(), true, Color(0.7, 0.6, 1), false, "arc_mirror_burst"))
+					aoe(p.position, 140, (1 + 0.5 * _ap()) * sh_k, true, Color(0.7, 0.6, 1), false, "arc_mirror_burst"))
 		"arc_crush":
 			var cr := 200.0 * (1.0 + V("ea_er") / 100.0)
 			var got := _in(p.position, cr)
@@ -1581,7 +1653,7 @@ func cast(i: int, aim: Vector2) -> void:
 				SheetFX.play(w.fx_layer, "ele_sword", p.position + Vector2(0, -34) + dir * 46.0, 150.0, 0.5, a, -1.0 if cos(a) < 0 else 1.0, 1.0, 0, SheetFX.N - 1, true)   # 몸 뒤로
 			else:
 				FX.slash(w.fx_layer, p.position, a, 150, Color(0.75, 0.65, 1))
-			var d2 := 2 + 0.8 * _ad() + 2 + 0.8 * _ap()
+			var d2 := (2 + 0.8 * _ad() + 2 + 0.8 * _ap()) * sh_k
 			for e in got:
 				hit(e, d, true, true)
 			# 마나 폭발: 터진 자리 주변 적은 폭발 피해를 한 번만 받아요 (몰려 있어도 겹쳐 맞지 않게)
@@ -1736,12 +1808,15 @@ func _class_core_cast() -> void:
 		"ele":   # 원소 공명: 확률로 0.3초 뒤 같은 스킬을 한 번 더 (마나·재사용 대기 그대로)
 			if not _echo and i >= 0 and randf() < Meta.core_v("c_ele"):
 				var aim := _cur_aim
+				var sh := shadow
 				later(0.3, func():
 					if p.dead:
 						return
 					var c0: float = p.cd[i]
 					_echo = true
+					shadow = sh   # 그림자가 쓴 스킬이 울리면 그것도 40%
 					cast(i, aim)
+					shadow = false
 					_echo = false
 					p.cd[i] = c0
 					say("원소 공명!", Color(0.8, 0.7, 1)))
@@ -1922,10 +1997,10 @@ func _dance(n: int, gap: float, r: float, d: float, splash := 0.0) -> void:
 
 
 func _mine(c: Vector2, d: float) -> void:
-	mines = mines.filter(func(x): return is_instance_valid(x))
-	if mines.size() >= mine_max():
-		mines[0].queue_free()
-		mines.remove_at(0)
+	var ml: Array = (shadow_mines if shadow else mines).filter(func(x): return is_instance_valid(x))
+	if ml.size() >= mine_max():
+		ml[0].queue_free()
+		ml.remove_at(0)
 	var z := Zone.new()
 	z.world = w
 	z.position = c
@@ -1950,12 +2025,16 @@ func _mine(c: Vector2, d: float) -> void:
 			FX.burst(w.fx_layer, c, Color(1, 0.6, 0.3), 20, 200)
 		z.queue_free()
 		if A("sm_chain") > 0:   # 연쇄 지뢰: 250 안의 다른 지뢰도 터뜨려요
-			for o in mines:
+			for o in mines + shadow_mines:
 				if is_instance_valid(o) and o != z and o.position.distance_to(c) < 250 and not o.is_queued_for_deletion():
 					o._t = maxf(o._t, 0.5)
 					o.set_meta("force", true)
 	w.fx_layer.add_child(z)
-	mines.append(z)
+	ml.append(z)
+	if shadow:
+		shadow_mines = ml
+	else:
+		mines = ml
 
 
 ## spr: 음파 그림 (E 음파 = bard_sonic, W 날카로운 화음 = bard_chord, 대합창 = bard_wave). 없으면 bard_wave → 원래 원

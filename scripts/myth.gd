@@ -146,13 +146,13 @@ func on_basic(e: Node) -> void:
 			"m_a4":
 				n.a4 = mini(10, _N("a4") + 1)
 				t.a4 = 3.0
-				p.calc()
+				_recalc()
 			"m_a6":
 				if is_instance_valid(e) and bool(e.get("last_crit")):
 					var was := _T("a6ms") > 0
 					t.a6ms = 2.0
 					if not was:
-						p.calc()
+						_recalc()
 			"m_a10":
 				p.hp = minf(p.stats.hp, p.hp + 2.0)
 				p.mp = minf(p.stats.mp, p.mp + 5.0)
@@ -162,10 +162,27 @@ func on_basic(e: Node) -> void:
 			"m_p11":
 				n.p11b = mini(5, _N("p11b") + 1)
 				t.p11b = 2.0
-				p.calc()
+				_recalc()
 			"m_t5":
 				if is_instance_valid(e) and not e.dead:
 					e.take_hit(float(p.stats.ar) * 0.5, false, p, false)
+
+
+## 능력치 다시 계산. 탄막처럼 한꺼번에 여럿을 맞힐 때는 모아서 끝에 한 번만 (렉 줄이기, skills.gd _barrage)
+var hold := false
+var _late := false
+func _recalc() -> void:
+	if hold:
+		_late = true
+	else:
+		p.calc()
+
+
+func release() -> void:
+	hold = false
+	if _late:
+		_late = false
+		p.calc()
 
 
 func _p3_add(k: int) -> void:

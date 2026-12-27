@@ -122,6 +122,8 @@ static func state(p: Player) -> Dictionary:
 		"oath":
 			o.s = "방어 +20"
 			o.now = "항상 적용: 최대 체력 +20%%, 방어력 +20 → 지금 최대 체력 %d, 방어력 %d" % [int(st.hp), int(st.ar)]
+			var gv: Array = sk.oath_give(st)
+			o.now += " · 기본 공격마다 아군 마나 +%s, 체력 +%s" % [_n(gv[0]), _n(gv[1])]
 		"resonance":
 			o.max = sk.res_cap()
 			o.n = p.res_n if p.buff.has("res") else 0
@@ -130,7 +132,7 @@ static func state(p: Player) -> Dictionary:
 			o.left = float(p.buff.get("res", 0.0)) / 10.0 if o.n > 0 else -1.0
 			var pc := int(round((p.res_mul() - 1.0) * 100))
 			o.s = "회복 +%d%%" % pc
-			o.now = "공명 %d/%d → 보호막·회복량 +%d%% · 공격력의 절반 → 주문력 +%s (항상)" % [o.n, o.max, pc, _n(float(st.ad) * 0.5)]
+			o.now = "공명 %d/%d → 보호막·회복량 +%d%% · 공격력의 절반 → 주문력 +%s (항상) · 파티 마나 재생 +%d%% (항상)" % [o.n, o.max, pc, _n(float(st.ad) * 0.5), int(sk.SONG_MR * 100)]
 		"discord":
 			var need := 2 if Game.al("bd_fast") > 0 else 3
 			var c := 0
