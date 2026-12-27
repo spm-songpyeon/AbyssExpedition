@@ -58,7 +58,9 @@ var camp_uses := 0
 var found_shop := false          # 상점을 찾았는지 (가까이 가 봤는지)
 var found_camp := false          # 보스 앞 모닥불을 찾았는지
 var mid_dead := false            # 중간 보스를 잡았는지 → 찾은 곳으로 포탈 (S 상점 · B 모닥불)
-var _tp_t := -1.0                # 포탈 여는 중: 남은 시간
+const TP_CAST := 4.0             # S·B 이동: 이 시간 동안 가만히 서 있어야 해요
+var _tp_t := -1.0                # 정신집중 남은 시간 (-1: 안 하는 중)
+var _tp_at := Vector2.INF        # 정신집중을 시작한 자리
 var _tp_to := Vector2.INF
 var _tp_name := ""
 var _all_clear := false          # 모든 적을 잡았는지
@@ -1759,6 +1761,7 @@ func _smith_open() -> void:
 		if shop_uses >= SHOP_MAX:
 			log_msg("이 상점은 더 이용할 수 없습니다 (%d번 모두 사용)" % SHOP_MAX, Color(0.66, 0.6, 0.53))
 			return
+		_tp_stop("다른 행동을 해서")
 		shop_uses += 1
 		autosave()
 		log_msg("상점 이용 %d / %d번" % [shop_uses, SHOP_MAX], Color(1, 0.85, 0.45))
@@ -1799,6 +1802,8 @@ func _on_map(pos: Vector2) -> bool:
 
 ## 던전 규칙: 상점·모닥불 찾기, 포탈 여는 중, 모든 적을 잡으면 모닥불 앞으로
 func _dungeon_tick(dt: float) -> void:
+	if _tp_t >= 0 and (player == null or player.dead):   # 쓰러지면 끊겨요 (일어난 뒤에 이어지지 않게)
+		_tp_stop()
 	if in_town or player == null or player.dead:
 		return
 	_merchant_tick(dt)
@@ -1808,16 +1813,7 @@ func _dungeon_tick(dt: float) -> void:
 	if not found_camp and camp_fire != Vector2.INF and (player.position.distance_to(camp_fire) < 450 or _on_map(camp_fire)):
 		found_camp = true
 		_tp_hint()
-	if _tp_t >= 0 and boss_shut():   # 포털을 열어 두고 보스방에 들어감 → 취소
-		_tp_t = -1.0
-		log_msg("보스와 싸움이 시작되어 포털이 닫혔습니다", Color(1, 0.6, 0.45))
-	if _tp_t >= 0:
-		_tp_t -= dt
-		if int(_tp_t * 10) % 3 == 0:
-			FX.ring(fx_layer, player.position, 40, Color(0.6, 0.85, 1), 0.3)
-		if _tp_t < 0:
-			_teleport(_tp_to)
-			log_msg("%s(으)로 이동했습니다" % _tp_name, Color(0.6, 0.85, 1))
+	_tp_tick(dt)
 	if not _all_clear and camp_fire != Vector2.INF and time > 3.0:
 		var left := 0
 		for e in _enemy_list:
@@ -1828,7 +1824,7 @@ func _dungeon_tick(dt: float) -> void:
 			found_camp = true
 			if player.position.distance_to(camp_fire) > 450:
 				camp_offer = true
-				hud.banner("모든 적을 물리쳤습니다", "G를 누르면 보스 앞 모닥불로 이동합니다")
+				hud.banner("모든 적을 물리쳤습니다", "G를 누르고 %d초 동안 가만히 있으면 보스 앞 모닥불로 이동합니다" % int(TP_CAST))
 				log_msg("모든 적을 물리쳤습니다. 보스 앞 모닥불로 이동하시겠습니까? (G)", Color(1, 0.85, 0.45))
 	if camp_offer and camp_fire != Vector2.INF and player.position.distance_to(camp_fire) < 450:
 		camp_offer = false
@@ -1864,9 +1860,9 @@ func _tp_hint() -> void:
 	if not mid_dead:
 		return
 	if found_shop:
-		log_msg("S: 어디서든 상점으로 가는 포털을 열 수 있습니다", Color(0.6, 0.85, 1))
+		log_msg("%s 누르고 %d초 동안 가만히 있으면 상점으로 이동합니다" % ["상점 버튼을" if Game.touch else "S를", int(TP_CAST)], Color(0.6, 0.85, 1))
 	if found_camp:
-		log_msg("B: 어디서든 보스 앞 모닥불로 가는 포털을 열 수 있습니다", Color(0.6, 0.85, 1))
+		log_msg("%s 누르고 %d초 동안 가만히 있으면 보스 앞 모닥불로 이동합니다" % ["모닥불 버튼을" if Game.touch else "B를", int(TP_CAST)], Color(0.6, 0.85, 1))
 
 
 ## 보스·중간보스와 싸우는 중이라 방을 나갈 수 없는지: 방이 닫혔거나, 깨어난 보스의 방 안에 서 있을 때
@@ -1883,18 +1879,61 @@ func boss_shut() -> bool:
 	return false
 
 
-## 포탈 열기 (1초 뒤 이동)
+## 상점·보스 앞 모닥불로 이동 (S·B·휴대폰 버튼, 모든 적을 잡은 뒤의 G): TP_CAST 초 동안 가만히 서서 집중해야 이동해요.
+## 움직이거나 공격·스킬을 쓰거나, 기절·보스전이면 끊겨요. 맞는 것만으로는 안 끊겨요. 물약은 써도 돼요
 func _open_tp(to: Vector2, nm: String) -> void:
-	if _tp_t >= 0:
+	if _tp_t >= 0 and _tp_name == nm:   # 같은 버튼을 또 눌러도 처음부터 다시 재지 않아요
 		return
 	if boss_shut():
-		log_msg("보스와 싸우는 동안에는 포털을 열 수 없습니다", Color(1, 0.6, 0.45))
+		log_msg("보스와 싸우는 동안에는 이동할 수 없습니다", Color(1, 0.6, 0.45))
 		return
-	_tp_t = 1.0
+	if not player.can_stand():
+		log_msg("가만히 서 있을 때만 이동할 수 있습니다", Color(1, 0.6, 0.45))
+		return
+	_tp_t = TP_CAST
+	_tp_at = player.position
 	_tp_to = to
 	_tp_name = nm
+	player.chan_start()
 	FX.burst(fx_layer, player.position, Color(0.6, 0.85, 1), 20, 140)
-	log_msg("%s(으)로 가는 포털을 엽니다…" % _tp_name, Color(0.6, 0.85, 1))
+
+
+## 정신집중이 얼마나 찼는지 (0~1). 안 하는 중이면 -1. 머리 위·화면 아래 게이지와 멀티 동료가 봐요
+func tp_prog() -> float:
+	return -1.0 if _tp_t < 0 else clampf(1.0 - _tp_t / TP_CAST, 0.0, 1.0)
+
+
+func _tp_stop(why := "") -> void:
+	if _tp_t < 0:
+		return
+	_tp_t = -1.0
+	if player == null:
+		return
+	player.chan = false
+	if why != "":
+		FX.text_at(fx_layer, player.position + Vector2(0, -92), "취소", Color(1, 0.55, 0.45), 15)
+		log_msg("%s 이동이 취소되었습니다" % why, Color(1, 0.6, 0.45))
+
+
+func _tp_tick(dt: float) -> void:
+	if _tp_t < 0:
+		return
+	if boss_shut():
+		_tp_stop("보스와 싸움이 시작되어")
+	elif not player.chan:
+		_tp_stop(player.chan_why)
+	elif player.position.distance_to(_tp_at) > 12.0:
+		_tp_stop("밀려나서")
+	elif player._cw.is_empty():   # 준비하던 스킬이 나간 뒤부터 재요
+		var was := _tp_t
+		_tp_t -= dt
+		if int(was * 2.0) != int(_tp_t * 2.0):
+			FX.ring(fx_layer, player.position, 26.0 + 26.0 * tp_prog(), Color(0.6, 0.85, 1), 0.45)
+		if _tp_t <= 0:
+			_tp_t = -1.0
+			player.chan = false
+			_teleport(_tp_to)
+			log_msg("%s로 이동했습니다" % ("상점으" if _tp_name == "상점" else _tp_name), Color(0.6, 0.85, 1))
 
 
 ## 순간이동 (용병도 함께)
@@ -2107,8 +2146,8 @@ func g_hint() -> String:
 			return ("상점 이용하기 (%d번 남음)" if Game.mode == "" else "아이템 업그레이드 (%d번 남음)") % (SHOP_MAX - shop_uses)
 		if player != null and portal_pos != Vector2.INF and player.position.distance_to(portal_pos) < 160:
 			return "포털로 들어가기"
-		if camp_offer and _tp_t < 0:
-			return "보스 앞 모닥불로 이동하시겠습니까?"
+		if camp_offer:
+			return "보스 앞 모닥불로 이동하시겠습니까?" if _tp_t < 0 else ""
 		if Game.aug_pick > 0 and not Game.tut and player != null and not player.dead:   # '나중에'로 닫은 증강 창 다시 열기
 			return "스킬 증강 고르기"
 		if _near_shop() and shop_uses >= SHOP_MAX:
@@ -2386,7 +2425,7 @@ func net_my_state() -> Array:
 		if n is Summon and not n.puppet and not n.dead and (n.lead == null or n.lead == player) and not n.is_queued_for_deletion():
 			pets.append(n)
 	var p := player
-	return [p.position.x, p.position.y, p.face, p.velocity.length() > 5, p.hp, float(p.stats.hp), p.dead, p.buff.has("cloak"), p.lv, p.shield, Summon.pack(pets), p.frz, Buffs.pack(p.buff_list()), Net.now_s(), p.mp, float(p.stats.mp), p.sprite.lift, p.air != null and p.air.zip and p.air.t >= 0.0]
+	return [p.position.x, p.position.y, p.face, p.velocity.length() > 5, p.hp, float(p.stats.hp), p.dead, p.buff.has("cloak"), p.lv, p.shield, Summon.pack(pets), p.frz, Buffs.pack(p.buff_list()), Net.now_s(), p.mp, float(p.stats.mp), p.sprite.lift, p.air != null and p.air.zip and p.air.t >= 0.0, tp_prog()]
 
 
 func net_pstate(peer: int, d: Array) -> void:
@@ -3386,6 +3425,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 		player.drink(1)
 	if ev.is_action_pressed("interact"):
 		var a := near_interact()
+		if _tp_t >= 0 and g_hint() != "":
+			_tp_stop("다른 행동을 해서")
 		if camp_fire != Vector2.INF and player.position.distance_to(camp_fire) < FIRE_R and a.is_empty():
 			_use_camp()
 		elif not a.is_empty():
@@ -3590,8 +3631,26 @@ func _bubble(p: Vector2, s: String, a: float, sz := 14) -> void:
 	_labels.draw_string(_font, Vector2(r.position.x + 10, p.y - 7), s, HORIZONTAL_ALIGNMENT_LEFT, -1, sz, Color(0.12, 0.1, 0.08, a))
 
 
+## 머리 위 정신집중 게이지 (나, 그리고 멀티의 동료)
+func _draw_tp() -> void:
+	if tp_prog() >= 0.0:
+		_tp_head(player.position + Vector2(0, -94), tp_prog())
+	for g in others.values():
+		if is_instance_valid(g) and g.visible and not g.dead and g.tp >= 0.0:
+			_tp_head(g.position + Vector2(0, -116), g.tp)
+
+
+func _tp_head(c: Vector2, v: float) -> void:
+	var r := Rect2(c.x - 32, c.y, 64, 9)
+	_labels.draw_rect(r.grow(2), Color(0.03, 0.05, 0.09, 0.9))
+	_labels.draw_rect(Rect2(r.position, Vector2(r.size.x * v, r.size.y)), Color(0.42, 0.74, 1))
+	_labels.draw_rect(Rect2(r.position, Vector2(r.size.x * v, 3)), Color(0.8, 0.94, 1))
+	_labels.draw_rect(r.grow(2), Color(0.62, 0.85, 1, 0.9), false, 1.0)
+
+
 func _draw_labels() -> void:
 	_draw_bubbles()
+	_draw_tp()
 	if not in_town and town_npc != Vector2.INF:
 		if not _bubbles.has(_merchant):   # 말하는 동안에는 말풍선 자리
 			_label(town_npc + Vector2(0, -152), "수상한 상인", Color(0.95, 0.76, 0.31))

@@ -404,10 +404,37 @@ func skills_bonus(i: int) -> float:
 	return b
 
 
+# ---------------------------------------------------------------- 정신집중 (S·B 이동)
+## 상점·보스 앞 모닥불로 이동하려고 가만히 서 있는 중 (시간은 world._open_tp 가 재요). 그동안 자동 공격도 쉬어요
+var chan := false
+var chan_why := ""   # 끊긴 까닭 (알림 글)
+
+func chan_start() -> void:
+	chan = true
+	chan_why = ""
+	target = null
+	amove = false
+	path = PackedVector2Array()
+	velocity = Vector2.ZERO
+	_cq = []
+
+
+func chan_break(why: String) -> void:
+	if chan:
+		chan = false
+		chan_why = why
+
+
+## 지금 가만히 서 있을 수 있는지 (방향키·조이스틱을 밀고 있거나, 기절·돌진·공중이면 못 해요)
+func can_stand() -> bool:
+	return not dead and air == null and _dash.is_empty() and not buff.has("stun") and Input.get_vector("move_left", "move_right", "move_up", "move_down") == Vector2.ZERO
+
+
 # ---------------------------------------------------------------- 입력
 func order_move(p: Vector2) -> void:
 	if dead:
 		return
+	chan_break("움직여서")
 	target = null
 	amove = false
 	path = world.dungeon.path(position, p)
@@ -458,6 +485,7 @@ var atk_lock := 0.0   # 이 시간 동안 방향키 이동을 막아요 (누르�
 func attack_now() -> void:
 	if dead:
 		return
+	chan_break("공격해서")
 	atk_lock = 0.45
 	path = PackedVector2Array()
 	velocity = Vector2.ZERO
@@ -479,6 +507,7 @@ func attack_now() -> void:
 func order_attack(e: Enemy) -> void:
 	if dead:
 		return
+	chan_break("공격해서")
 	target = e
 	amove = false
 	path = PackedVector2Array()
@@ -508,6 +537,8 @@ func _physics_process(dt: float) -> void:
 	Game.shield_tick(self, dt)
 	if mf:
 		mf.tick(dt)
+	if chan:   # 정신집중 중: 맞아도 제자리를 지켜요
+		_push = Vector2.ZERO
 	if _push.length_squared() > 0.25:   # 맞아서 살짝 밀림 (조금씩 나눠서, 벽 앞에서 멈춰요)
 		var st := _push * minf(1.0, dt * 20.0)
 		_push -= st
@@ -578,6 +609,8 @@ func _physics_process(dt: float) -> void:
 		_cw = {}
 		_cq = []
 		sprite.stop_skill()
+	if chan and (buff.has("stun") or air != null or not _dash.is_empty()):
+		chan_break("기절해서" if buff.has("stun") else "움직여서")
 	if air != null:
 		velocity = Vector2.ZERO
 		_dash = {}
@@ -591,6 +624,7 @@ func _physics_process(dt: float) -> void:
 		velocity = Vector2.ZERO
 		return
 	if world.hud and world.hud.shop.visible:   # 상점 이용 중 (멀티): 제자리에서 공격·이동 안 해요 (솔플은 게임이 멈춰요)
+		chan_break("다른 행동을 해서")
 		velocity = Vector2.ZERO
 		target = null
 		path = PackedVector2Array()
@@ -621,6 +655,13 @@ func _physics_process(dt: float) -> void:
 		kv = Vector2.ZERO
 	if buff.has("confuse"):   # 혼란시키는 엘리트: 방향키가 반대
 		kv = -kv
+	if chan:
+		if kv == Vector2.ZERO:   # 제자리에서 집중해요. 가까운 적을 알아서 치는 것도 쉬어요
+			velocity = Vector2.ZERO
+			sprite.moving = false
+			_swing_out(dt)
+			return
+		chan_break("움직여서")
 	var moving := false
 	if kv != Vector2.ZERO:
 		path = PackedVector2Array()
@@ -1106,6 +1147,7 @@ func cast(i: int, aim: Vector2) -> void:
 	if mp < cost:
 		FX.text_at(world.fx_layer, position + Vector2(0, -60), "마나 부족", Color(0.56, 0.7, 1), 14)
 		return
+	chan_break("스킬을 써서")
 	if not _cw.is_empty() or sprite.leaping():   # 다른 스킬을 준비하는 중이거나 도약해서 떠 있는 중: 끝나면 바로 이어서 써요
 		_cq = [i, aim, 0.5]
 		return
@@ -1129,14 +1171,19 @@ func cast(i: int, aim: Vector2) -> void:
 	_release(i, aim, cost)
 
 
+## 서 있는 동안에도 휘두르던 평타는 그대로 맞아요
+func _swing_out(dt: float) -> void:
+	if _swing > 0.0:
+		_swing -= dt
+		if _swing <= 0.0:
+			_land_attack()
+
+
 ## 시전 준비: 제자리에서 자세를 잡다가 시간이 되면 스킬이 나가요. 이동 명령은 남아 있어서 끝나면 이어서 걸어요
 func _cast_tick(dt: float) -> void:
 	velocity = Vector2.ZERO
 	sprite.moving = false
-	if _swing > 0.0:   # 휘두르던 평타는 그대로 맞아요
-		_swing -= dt
-		if _swing <= 0.0:
-			_land_attack()
+	_swing_out(dt)
 	_cw.t -= dt
 	if _cw.t > 0.0:
 		return

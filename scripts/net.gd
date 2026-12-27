@@ -769,7 +769,7 @@ func _sig(st: Array) -> String:
 	var bf: Array = []   # 버프는 종류만 (남은 시간은 계속 줄어서 빼요)
 	for q in st[12]:
 		bf.append([q[0], q[2]])
-	return var_to_str([roundi(st[0]), roundi(st[1]), snappedf(st[2], 0.1), st[3], roundi(st[4]), st[5], st[6], st[7], st[8], roundi(st[9]), st[10], st[11] > 0.0, bf, roundi(st[14]), st[15]])
+	return var_to_str([roundi(st[0]), roundi(st[1]), snappedf(st[2], 0.1), st[3], roundi(st[4]), st[5], st[6], st[7], st[8], roundi(st[9]), st[10], st[11] > 0.0, bf, roundi(st[14]), st[15], st[18] >= 0.0])   # [18] 정신집중: 시작·끝을 바로 알려요
 
 
 ## 지금 보낼 간격: 싸우는 중(내가 치거나 스킬을 썼거나, 어그로 끈 몬스터가 가까이·방장은 어디든) · 움직이는 중 · 가만히

@@ -485,6 +485,8 @@ func _on_draw() -> void:
 	_chat_panel()
 	# G로 할 수 있는 일 (웹판 updGAct)
 	var gh: String = world.g_hint()
+	if Fit.tall and world.tp_prog() >= 0.0:   # 세로 휴대폰: 정신집중 게이지가 이 자리를 써요 (G 버튼은 그대로)
+		gh = ""
 	hint_r = Rect2()
 	if gh != "" and Game.touch:   # 휴대폰: 이 칸을 눌러도 돼요 (touch_ui.gd 가 hint_r 를 봐요)
 		var hw := font.get_string_size(gh, HORIZONTAL_ALIGNMENT_LEFT, -1, 21).x + 56
@@ -503,6 +505,7 @@ func _on_draw() -> void:
 		canvas.draw_rect(gr, Color(0.8, 0.7, 1, 0.9), false, 1.5)
 		_txt(gr.position + Vector2(14, 23), "G", 16, GOLD)
 		_txt(gr.position + Vector2(36, 23), gh, 16, Color(0.92, 0.88, 1))
+	_tp_bar(s)
 	# 기록
 	var y := s.y - (160.0 if _buff_good > 0 else 112.0)   # 체력바 위에 버프가 있으면 그 위로
 	if Fit.tall:
@@ -947,6 +950,29 @@ func _buff_bar(p: Player, r: Rect2) -> void:
 		elif int(e[2]) > 1:
 			_txt(br.position + Vector2(sz - 9, sz - 1), str(int(e[2])), 13, Color.WHITE)
 		_buff_rects.append([br, e])
+
+
+## 상점·보스 앞 모닥불로 이동하는 정신집중 게이지 (화면 아래 가운데, G 안내 칸 위). 머리 위 게이지는 world._draw_tp
+func _tp_bar(s: Vector2) -> void:
+	var v: float = world.tp_prog()
+	if v < 0.0:
+		return
+	var w := minf(360.0, s.x - 40.0)
+	var y := s.y - (152.0 if _buff_bad == 0 else 202.0)
+	if Fit.tall:   # 캐릭터 발밑과 포털 버튼 사이
+		y = s.y - 554.0
+	elif Game.touch:
+		y = s.y - 168.0 - (48.0 if _buff_bad + _buff_good > 0 else 0.0)
+	var r := Rect2(s.x / 2 - w / 2, y - 62.0, w, 62)
+	canvas.draw_rect(r, Color(0.05, 0.07, 0.11, 0.93))
+	canvas.draw_rect(r, Color(0.5, 0.78, 1, 0.9), false, 1.5)
+	_txt(r.position + Vector2(12, 20), "%s로 이동 중" % ("상점으" if world._tp_name == "상점" else world._tp_name), 15, Color(0.82, 0.93, 1))
+	var left := "%.1f초" % maxf(0.0, world._tp_t)
+	_txt(Vector2(r.end.x - 12 - font.get_string_size(left, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x, r.position.y + 20), left, 15, GOLD)
+	var br := Rect2(r.position + Vector2(12, 27), Vector2(w - 24, 13))
+	_bar(br, v, Color(0.36, 0.68, 1), "")
+	canvas.draw_rect(br, Color(0.62, 0.85, 1, 0.8), false, 1.0)
+	_txt_c(Vector2(s.x / 2, r.end.y - 7), "움직이거나 공격하면 취소됩니다", 12, Color(0.72, 0.76, 0.82), font_r)
 
 
 func _bottom_bar(p: Player) -> void:

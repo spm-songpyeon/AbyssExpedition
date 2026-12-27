@@ -354,7 +354,8 @@ func _draw() -> void:
 	# 포탈 버튼 설명
 	for k in ["tps", "tpb"]:
 		if lay.has(k):
-			_txt(lay[k] + Vector2(0, -BTN[k][1] - 10), "포털 이동", 13, Color(0.6, 0.85, 1))
+			if not (Fit.tall and hud.world.tp_prog() >= 0.0):   # 세로 화면: 정신집중 게이지가 이 글자 자리까지 와요
+				_txt(lay[k] + Vector2(0, -BTN[k][1] - 10), "포털 이동", 13, Color(0.6, 0.85, 1))
 	# G 버튼 설명
 	if lay.has("g"):
 		_txt(lay.g + Vector2(0, -BTN.g[1] - 10), hud.world.g_hint(), 13, Color(0.92, 0.88, 1))

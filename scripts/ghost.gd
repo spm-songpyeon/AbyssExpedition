@@ -17,6 +17,7 @@ var cloak := false
 var lv := 1
 var buff: Dictionary = {}     # 바드 노래 같은 것이 써 넣어도 되게 (그림자에서는 쓰지 않아요)
 var taunt := false
+var tp := -1.0               # 정신집중(S·B 이동)이 얼마나 찼는지 (0~1, 안 하면 -1)
 var buffs: Array = []        # 그 사람이 보내 준 버프 목록 (머리 위 아이콘)
 var sprite: HeroSprite
 var bid := ""                # 빌드 이름 (소리 고르기)
@@ -65,6 +66,7 @@ func apply(d: Array) -> void:
 		mmp = maxf(1.0, float(d[15]))
 	_lift = float(d[16]) if d.size() > 16 else 0.0   # 짚라인 등으로 떠 있는 높이
 	zipping = d.size() > 17 and bool(d[17])
+	tp = float(d[18]) if d.size() > 18 else -1.0
 	visible = true
 	modulate.a = 0.45 if cloak else (0.5 if dead else 1.0)
 	ice.set_t(float(d[11]) if d.size() > 11 else 0.0)
@@ -138,6 +140,8 @@ func play(kind: int, v: float) -> void:
 var _lift := 0.0
 var zipping := false          # 짚라인을 타는 중 (terrain.gd 가 도르래를 그려요)
 func _process(dt: float) -> void:
+	if tp >= 0.0:   # 가만히 있으면 상태가 1초에 한 번만 와서, 그 사이는 여기서 이어 채워요
+		tp = minf(1.0, tp + dt / world.TP_CAST)
 	if _lift != sprite.lift:
 		sprite.lift = move_toward(sprite.lift, _lift, dt * 200.0)
 	if _nl.empty():
