@@ -102,8 +102,8 @@ func apply(d: Array) -> void:
 				s.remove_from_group("pets")
 		if s.position == Vector2.ZERO:
 			s.position = s._to
-	if d.size() > 18 and d[18] is PackedByteArray:
-		_shots(d[18])
+	if d[-1] is PackedByteArray and d.size() > 11:   # 소환수들이 쏜 것은 늘 맨 끝 (Net._process 가 마지막에 붙여요. 칸이 늘어도 어긋나지 않게)
+		_shots(d[-1])
 	queue_redraw()
 
 

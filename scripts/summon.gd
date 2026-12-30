@@ -5,6 +5,7 @@ const Height = preload("res://scripts/height.gd")   # class_name 을 쓰면 PC�
 ## 강령술사 소환수는 언데드라 성기사·성직자의 신성 효과(회복·보호막·무적)를 받지 않아요.
 ## 해골 궁수·지옥불 정령은 체력이 있어서 적이 노리고 때려요 (기본 체력 + 주인 최대 체력 × hp_k, 방어력은 주인의 60%).
 ## 밴시·포탑은 무적이라 적이 노리지 않아요. 체력이 다 되거나, 시간이 다 되거나, 맵을 떠나면 사라져요.
+## 움직임: 따라오기 → 싸우기 → 돌아오기 (아래 "움직임" 참고). 쏠 때는 늘 멈춰 서요.
 ## 벽: 벽 너머 적은 노리지 않고, 막히면 길을 찾아 돌아가요. 벽에 끼면 주인 곁으로 불러와요. (밴시는 벽을 뚫고 다니고 벽 너머도 공격해요)
 
 var world: Node
@@ -18,7 +19,7 @@ var spr := ""                  # 투사체 그림 (없으면 원)
 var col := Color(0.8, 0.9, 1)
 var speed := 230.0
 var still := false             # 포탑: 움직이지 않음
-var orbit := 0.0               # 밴시: 플레이어 둘레를 돌아요 (반지름)
+var orbit := 0.0               # 밴시: 싸울 적이 없으면 주인 둘레를 천천히 맴돌아요 (반지름)
 var aura_r := 0.0              # 지옥불 정령: 주변 지속 피해
 var aura_fn: Callable
 var aura_fixed := false        # 오라가 고정 피해 (방어력 무시) — 지옥불 정령
@@ -183,24 +184,19 @@ func _physics_process(dt: float) -> void:
 	# 주인이 한 번에 크게 움직였으면 (점멸·텔레포트·강제 이동) 곁으로 따라가요. 포탑은 제자리
 	if not still and _lp != Vector2.INF and p.position.distance_to(_lp) > 160:
 		_follow_jump(p)
+	if _lp != Vector2.INF and p.position.distance_to(_lp) > 0.5:   # 주인이 가는 쪽 (천천히 돌려서, 살짝 방향을 틀 때 자리가 휙 바뀌지 않게)
+		_hd = lerp_angle(_hd, (p.position - _lp).angle(), minf(1.0, dt * 4.0))
 	_lp = p.position
-	var tgt := _target(dt)
-	if free_ai:
-		_free_move(dt, tgt, p)
-	elif orbit > 0:   # 밴시: 벽을 뚫고 주인 둘레를 돌아요 (벽 검사 없이 바로 옮겨요)
-		_ang += dt * 1.6
-		position = position.lerp(p.position + Vector2(cos(_ang), sin(_ang) * 0.7) * orbit, minf(1.0, dt * 6.0))
-	elif not still:
-		var goal: Vector2 = p.position + Vector2(-40, 30).rotated(float(get_index()) * 1.3)
-		if tgt and position.distance_to(tgt.position) > rng * 0.9:
-			goal = tgt.position
-		if position.distance_to(p.position) > 520:
-			position = p.position + Vector2(randf_range(-30, 30), 30)   # 너무 멀어지면 옆으로 불러와요
-		elif position.distance_to(goal) > 20:
-			_go(goal, dt)
+	var tgt := _target(dt, p)
 	_cd -= dt
-	if tgt and _cd <= 0 and position.distance_to(tgt.position) <= rng and _sees(tgt):
-		_cd = 1.0 / (rate * (1.3 if haste_t > 0 else 1.0))
+	var ready := tgt != null and _cd <= 0
+	if not still:
+		_ai(dt, tgt, p)
+		ready = ready and _rest >= SETTLE and not _ret and _cmd_t <= 0
+	if ready and position.distance_to(tgt.position) <= rng and _sees(tgt):
+		var r := rate * (1.3 if haste_t > 0 else 1.0)
+		_cd = 1.0 / r
+		_root = minf(ROOT, 0.55 / r)
 		_attack(tgt)
 	if curse_r > 0:   # 망령군주의 저주: 주변 적 방어력 감소
 		_curse_cd -= dt
@@ -233,35 +229,206 @@ func command(to: Vector2) -> void:
 	FX.ring(world.fx_layer, to, 30, col, 0.4)
 
 
+# ------------------------------------------------------------------ 움직임
+## 여러 게임의 소환수를 재 보고 같은 점만 골랐어요 (롤 요릭·애니·아이번, 마인크래프트 늑대, 테라리아, Alterworld 개발 일지):
+##  · 싸우기: 사거리 안에 들면 멈춰 서서 쏴요. 쏘고 나서 다음 발까지 남는 시간에만 걸어요
+##  · 앞장서기: 싸움이 나면 주인보다 적 쪽으로 나가 서요. 적은 가까운 쪽을 노리니까 주인 대신 맞아 줘요 (맞지 않는 밴시는 빼고)
+##  · 따라오기: 주인 뒤쪽 제자리로 와서 서요. 조금 움직인 것(55)으로는 따라 움직이지 않아요 (주인이 서 있는데 계속 돌아다니면 어수선해요)
+##  · 돌아오기: 주인과 너무 멀어지면(BACK) 싸움을 그만두고 달려와요. 멀수록 빨라요. 그래도 멀면(WARP) 순간이동
+##  · R(강제 이동) 중에는 쏘지 않고 곧장 가요
+const ROOT := 0.42             # 쏘는 동안 발을 멈추는 시간 (공격 동작 길이. 공격이 빠르면 짧아져요)
+const SETTLE := 0.1            # 멈추고 나서 쏘기까지
+const WARP := 620.0
 ## 지옥불 정령: 주인과 이만큼 넘게 멀어지면 (화면 밖) 싸우는 중이든 강제 이동(R) 중이든 주인 곁으로 순간이동해요
 const HELL_FAR := 700.0
+const SLOT := [0.55, -0.55, 1.35, -1.35]   # 주인 등 뒤에서 벌어진 각도 (넷이 한 줄)
+static var _crews := {}        # 주인 번호 → 그 주인의 소환수들 (자리 나누기)
+var _crew := 0
+var _hd := PI / 2.0            # 주인이 가는 쪽
+var _off := Vector2(-40, 30)   # 내 자리 (주인 기준)
+var _off_t := 0.0
+var _sep := Vector2.ZERO       # 다른 소환수와 겹쳤을 때 비켜설 쪽
+var _root := 0.0
+var _rest := 0.0               # 멈춰 선 시간
+var _ret := false              # 돌아오는 중
+var _fol := false              # 따라가는 중
+var _chase := false            # 사거리까지 다가가는 중
+var _jam := 0.0
+var _slot := 0                 # 자리 번호
+var _lead_on := false          # 주인보다 앞으로 나가는 중
+const FRONT := 120.0           # 주인보다 이만큼 앞
+const SPREAD := [0.5, -0.5, 0.9, -0.9]
 
 
-## 지옥불 정령 혼자 움직이기: 강제 이동(R) 중이면 그 곳으로, 주인과 너무 멀어지면(520) 주인에게,
-## 아니면 보이는 적(600 안)에게 다가가요. 적이 없으면 주인 곁(110)으로 따라와요.
-func _free_move(dt: float, tgt: Node2D, owner: Node2D) -> void:
-	if position.distance_to(owner.position) > HELL_FAR:
-		_follow_jump(owner)
+## 싸우는 동안 주인과 벌어져도 되는 거리 · 싸움을 그만두는 거리 · 다시 싸우는 거리
+func _keep() -> float:
+	return 420.0 if free_ai else (190.0 if orbit > 0 else 260.0)
+
+
+func _back() -> float:
+	return 520.0 if free_ai else (330.0 if orbit > 0 else 420.0)
+
+
+func _near() -> float:
+	return 300.0 if free_ai else (150.0 if orbit > 0 else 200.0)
+
+
+## 나서서 싸우는 거리: 주인에게서 이만큼 안의 적만
+func _zone() -> float:
+	return 340.0 if orbit > 0 else _keep() + rng * 0.85
+
+
+func _exit_tree() -> void:
+	if _crews.has(_crew):
+		_crews[_crew].erase(self)
+		if _crews[_crew].is_empty():
+			_crews.erase(_crew)
+
+
+## 0.2초마다: 내 자리와, 겹친 소환수가 있는지
+func _find_slot(p: Node2D) -> void:
+	var id := p.get_instance_id()
+	if id != _crew:
+		_exit_tree()
+		_crew = id
+		if not _crews.has(id):
+			_crews[id] = []
+		_crews[id].append(self)
+	var i := 0
+	var mine := true
+	var near := 24.0 if _sep == Vector2.ZERO else 36.0
+	_sep = Vector2.ZERO
+	for o in _crews[id]:
+		if o == self:
+			mine = false
+			continue
+		if not is_instance_valid(o) or o.still:
+			continue
+		if (o.orbit > 0) != (orbit > 0):   # 떠다니는 밴시와 걷는 소환수는 자리를 따로 나눠요
+			continue
+		if mine:
+			i += 1
+		var d: Vector2 = position - o.position
+		if d.length() < near:
+			_sep += d.normalized() if d.length() > 1.0 else Vector2.from_angle(no * 2.4)
+	_sep = _sep.normalized()
+	_slot = i
+	var v := Vector2.from_angle(_hd + PI + SLOT[i % 4]) * ((95.0 if orbit > 0 else 60.0) + 42.0 * (i / 4)) * Vector2(1, 0.8)
+	if orbit <= 0 and not world.dungeon.walk_clear(p.position, p.position + v, 12.0):   # 벽이면 주인 쪽으로 바짝
+		v *= 0.4
+		if not world.dungeon.walk_clear(p.position, p.position + v, 12.0):
+			v = Vector2.ZERO
+	_off = v
+
+
+## 멀수록 빨리 (주인이 장화를 신고 뛰어도 따라와요)
+func _pace(far: float) -> float:
+	return clampf(0.9 + far / 250.0, 1.0, 2.2)
+
+
+## 싸울 때 설 자리: 주인과 적 사이, 옆으로 조금씩 벌려서
+func _front(tgt: Node2D, p: Node2D) -> Vector2:
+	var to: Vector2 = tgt.position - p.position
+	return p.position + Vector2.from_angle(to.angle() + SPREAD[_slot % 4]) * minf(FRONT + 30.0 * (_slot / 4), to.length() * 0.6)
+
+
+## 주인보다 뒤에 있으면 앞으로 나가요. 적이 이미 주인에게 붙었으면 그 자리에서 쏴요
+func _step_up(d: float, tgt: Node2D, p: Node2D) -> bool:
+	if orbit > 0 or free_ai:   # 밴시는 맞지 않고, 정령은 적에게 다가가니까 늘 앞이에요
+		return false
+	var pd: float = tgt.position.distance_to(p.position)
+	if pd < 90.0:
+		_lead_on = false
+	elif d > pd - 25.0:
+		_lead_on = true
+	if _lead_on and position.distance_to(_front(tgt, p)) < 12.0:
+		_lead_on = false
+	return _lead_on
+
+
+func _ai(dt: float, tgt: Node2D, p: Node2D) -> void:
+	var far := position.distance_to(p.position)
+	if far > (HELL_FAR if free_ai else WARP):
+		_follow_jump(p)
+		_rest = 0.0
 		return
-	var goal := position
-	if _cmd_t > 0:
+	_off_t -= dt
+	if _off_t <= 0 or _crew == 0:
+		_off_t = 0.2 + 0.01 * (no % 5)
+		_find_slot(p)
+	_root -= dt
+	if _root > 0:   # 쏘는 중
+		_rest += dt
+		return
+	var goal := Vector2.INF
+	var k := 1.0
+	if _cmd_t > 0:   # 강제 이동 (R)
 		_cmd_t -= dt
 		goal = _cmd_pos
 		if position.distance_to(_cmd_pos) < 14:
 			_cmd_t = 0.0
-	elif position.distance_to(owner.position) > 520:
-		goal = owner.position
-	elif tgt and position.distance_to(tgt.position) > rng * 0.6:
-		goal = tgt.position
-	elif tgt == null and position.distance_to(owner.position) > 110:
-		goal = owner.position + Vector2(-50, 30)
-	if position.distance_to(goal) < 8:
+	else:
+		_ret = far > (_near() if _ret else _back())
+		if _ret:
+			goal = p.position + _off
+			k = _pace(far)
+		elif tgt:
+			_fol = false
+			var d := position.distance_to(tgt.position)
+			var hit := d <= rng and _sees(tgt)
+			if hit and _cd <= SETTLE:   # 곧 쏴요: 서서 겨눠요
+				_chase = false
+			elif hit and far > _keep():   # 쏘는 사이: 주인 쪽으로
+				goal = p.position + _off
+				k = _pace(far)
+			elif hit and _step_up(d, tgt, p):   # 쏘는 사이: 주인보다 앞으로
+				goal = _front(tgt, p)
+			elif hit and _sep != Vector2.ZERO:   # 쏘는 사이: 겹치면 비켜서요
+				goal = position + _sep * 40.0
+			else:   # 다가가기: 정령은 불 고리가 닿게 더 가까이
+				var stop := rng * (0.6 if free_ai else 0.85)
+				_chase = not hit or d > (stop if _chase or free_ai else rng)
+				if _chase and far <= _keep() * 0.85:
+					goal = tgt.position
+				elif not hit and far > _keep():   # 닿지도 않고 주인과도 멀어요: 돌아가요 (사이 구간에서는 서 있어서 왔다 갔다 하지 않아요)
+					goal = p.position + _off
+					k = _pace(far)
+			if goal == Vector2.INF:
+				face = (tgt.position - position).angle()
+		elif orbit > 0:
+			_ang += dt * 0.9
+			goal = p.position + Vector2(cos(_ang), sin(_ang) * 0.7) * orbit
+			k = _pace(far)
+		else:
+			var at := p.position + _off
+			var d := position.distance_to(at)
+			if d > 55.0:
+				_fol = true
+			elif d < 12.0:
+				_fol = false
+			if _fol:
+				goal = at
+				k = _pace(far)
+			elif _sep != Vector2.ZERO:
+				goal = position + _sep * 40.0
+	if goal == Vector2.INF:
+		_rest += dt
 		return
-	_go(goal, dt)
+	_rest = 0.0
+	var was := position
+	if orbit > 0:   # 밴시는 벽을 뚫고 떠다녀요. 다 오면 스르르 느려져요
+		var d := position.distance_to(goal)
+		position = position.move_toward(goal, minf(speed * k, d * 5.0) * dt)
+	else:
+		_go(goal, dt, k)
+	_jam = _jam + dt if position.distance_to(was) < 0.2 else 0.0
+	if _jam > 0.6:   # 막혀서 제자리걸음: 그냥 서요
+		_jam = 0.0
+		_fol = false
 
 
 ## 목표로 한 걸음: 곧게 갈 수 없으면 길을 찾아 돌아가요. 벽에 막히면 벽을 따라 미끄러져요
-func _go(goal: Vector2, dt: float) -> void:
+func _go(goal: Vector2, dt: float, k := 1.0) -> void:
 	var dir := (goal - position).normalized()
 	var nx := goal
 	if not world.dungeon.walk_clear(position, goal, 12.0):
@@ -278,7 +445,7 @@ func _go(goal: Vector2, dt: float) -> void:
 		_path = PackedVector2Array()
 	if Height.step(self, world.dungeon, dir, nx):
 		return
-	var stp := dir * speed * dt * Height.pace(world.dungeon, position, dir)
+	var stp := dir * minf(speed * k * dt * Height.pace(world.dungeon, position, dir), position.distance_to(nx))
 	if world.dungeon.walkable(position + stp):
 		position += stp
 	elif world.dungeon.walkable(position + Vector2(stp.x, 0)):
@@ -291,7 +458,7 @@ func _go(goal: Vector2, dt: float) -> void:
 var air: Height.Air = null   # scripts/height.gd
 func _follow_jump(p: Node2D) -> void:
 	air = null
-	var to: Vector2 = p.position + Vector2(-40, 30).rotated(float(get_index()) * 1.3)
+	var to: Vector2 = p.position + _off
 	if not world.dungeon.walkable(to) or not world.dungeon.line_clear(p.position, to):
 		to = p.position + Vector2(randf_range(-16, 16), 20)
 		if not world.dungeon.walkable(to):
@@ -300,6 +467,8 @@ func _follow_jump(p: Node2D) -> void:
 	position = to
 	_path = PackedVector2Array()
 	_cmd_t = 0.0
+	_ret = false
+	_fol = false
 	FX.burst(world.fx_layer, position, col, 8, 90)
 
 
@@ -311,32 +480,37 @@ func _sees(e: Node2D) -> bool:
 
 
 ## 노리는 적: 0.2초마다 새로 골라요 (소환수마다 엇갈리게). 그 적이 죽거나 멀어지면 바로 다시 골라요
-func _target(dt: float) -> Node2D:
+func _target(dt: float, p: Node2D) -> Node2D:
 	# 지휘 증강: 플레이어가 평타로 친 적을 먼저
 	var sk = world.player.get("skills") if world.player else null
 	if sk and world.player.buff.has("cmd") and sk.cmd_target and is_instance_valid(sk.cmd_target) and not sk.cmd_target.dead and sk.cmd_target.position.distance_to(position) < rng + 260 and _sees(sk.cmd_target):
 		return sk.cmd_target
 	_tgt_t -= dt
-	if _had and (not is_instance_valid(_tgt) or _tgt.dead or _tgt.untargetable() or _tgt.position.distance_to(position) > (600.0 if free_ai else rng + 260)):
+	if _had and (not is_instance_valid(_tgt) or _tgt.dead or _tgt.untargetable() or _tgt.position.distance_to(position) > (600.0 if free_ai else rng + 260) or (not still and _tgt.position.distance_to(p.position) > _zone() + 80.0)):
 		_had = false
 		_tgt = null
 		_tgt_t = 0.0
 	if _tgt_t <= 0.0:
 		_tgt_t = 0.2 + 0.01 * (no % 5)
-		_tgt = _pick_target()
+		_tgt = _pick_target(p)
 		_had = _tgt != null
 	return _tgt
 
 
-func _pick_target() -> Node2D:
+## 가까운 적부터. 표식이 있으면 먼저, 노리던 적은 조금 더 가까운 적이 나타나도 바꾸지 않아요. 주인에게서 너무 먼 적에게는 나서지 않아요
+func _pick_target(p: Node2D) -> Node2D:
 	var best: Node2D = null
 	var bd := 1e9
+	var far := 600.0 if free_ai else rng + 260
+	var zone := _zone()
 	for e in world.enemies():
 		if e.dead or e.untargetable():
 			continue
-		var d: float = e.position.distance_to(position) - (400.0 if e.marked > 0 else 0.0)
-		var far := 600.0 if free_ai else rng + 260
-		if d < bd and e.position.distance_to(position) < far and _sees(e):
+		var r: float = e.position.distance_to(position)
+		if r >= far or (not still and e.position.distance_to(p.position) > zone):
+			continue
+		var d := r - (400.0 if e.marked > 0 else 0.0) - (60.0 if _had and e == _tgt else 0.0)
+		if d < bd and _sees(e):
 			bd = d
 			best = e
 	return best

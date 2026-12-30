@@ -95,6 +95,8 @@ func _process(dt: float) -> bool:
 			e.dmg = sk.mhp * 0.2
 			e.mhp = 99999.0
 			e.hp = e.mhp
+			for k in ["skel", "banshee", "hell"]:   # 소환수가 쏘면 적이 밀려나서 못 닿아요: 이 시험 동안만 쏘지 않게
+				for q in _pets(k): q.set_meta("rate", q.rate); q.rate = 0.01; q._cd = 99.0
 			step = 3; t = 0.0
 		3:
 			if t < 0.6 and is_instance_valid(sk) and sk.hp >= sk.mhp: return false
@@ -105,6 +107,8 @@ func _process(dt: float) -> bool:
 				if im != null: im.save_png("res://tools/_shots/pet_hit.png")
 			if t < 6.0: return false
 			var hurt := []
+			for k in ["skel", "banshee", "hell"]:
+				for q in _pets(k): q.rate = q.get_meta("rate"); q._cd = 0.0
 			for k in ["skel", "hell"]:
 				for q in _pets(k):
 					if q.hp < q.mhp: hurt.append(k)
