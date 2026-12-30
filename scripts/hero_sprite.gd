@@ -131,6 +131,20 @@ func setup(h: String, b := "") -> void:
 		_act = {}
 
 
+## 새 캐릭터 (어비스 원정에서 아직 무기를 안 골랐을 때): 맨손에 짧은 머리. 걷기·서기 그림만 있어요 (도구 tools/doll/sd_hair.js)
+## 도트가 촘촘해서 이 그림만 부드럽게 줄여 그려요. 그림 색은 막의 빛에 맞춰 두었고, 빛이 약한 마을에서는 그만큼 밝게 칠해요
+var _tone := Color.WHITE
+func setup_me(town: bool) -> void:
+	_v2 = DB.h2meta.me.v2
+	_v2_tex = DB.tex("res://art/heroes/%s.png" % _v2.tex)
+	_act = {}
+	_act_tex = null
+	_fc = 0.0
+	_tone = Color(1.35, 1.31, 1.23) if town else Color.WHITE
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	queue_redraw()
+
+
 ## 쌍검 E·R 로 베는 중인가: 이때 끼어든 평타는 자세를 바꾸지 않아요 (피해는 그대로 들어가요)
 func dancing() -> bool:
 	if _t - _air_t0 < _air_dur + 0.16:
@@ -625,7 +639,7 @@ func _draw_v2(d: int) -> void:
 	else:
 		stamp(self, _v2_tex, dst, src)
 	var lt := POP_LIGHT if pop else 1.0
-	draw_texture_rect_region(_v2_tex, dst, src, Color(1.8, 1.8, 1.8) if hurt > 0.04 else Color(lt, lt, lt))
+	draw_texture_rect_region(_v2_tex, dst, src, Color(1.8, 1.8, 1.8) if hurt > 0.04 else Color(lt * _tone.r, lt * _tone.g, lt * _tone.b))
 	draw_set_transform(Vector2.ZERO)
 
 

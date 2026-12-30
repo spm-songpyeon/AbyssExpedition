@@ -141,6 +141,8 @@ func setup(w: Node, h: String) -> void:
 	sprite = HeroSprite.new()
 	sprite.setup(h, nbr)
 	sprite.nbr = nbr
+	if Game.mode == "abyss" and Game.weapon == "":   # 어비스 원정: 제단에서 무기를 고르기 전에는 새 캐릭터
+		sprite.setup_me(Game.in_town)
 	add_child(sprite)
 	ice = IceBox.new()   # 얼어붙은 모습 (5막 추위)
 	add_child(ice)

@@ -58,7 +58,7 @@ func _ready() -> void:
 	canvas.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR   # 아이콘은 매끈한 그림
 	add_child(canvas)
 	_mm_make()
-	_portrait = load("res://scripts/pick_ui.gd").face(Game.hero, Game.build)
+	_portrait = DB.tex("res://art/heroes/me_face.png") if Game.mode == "abyss" and Game.weapon == "" else load("res://scripts/pick_ui.gd").face(Game.hero, Game.build)   # 무기를 고르기 전에는 새 캐릭터 얼굴
 	_build_pause()
 	_build_end()
 	_build_settle()

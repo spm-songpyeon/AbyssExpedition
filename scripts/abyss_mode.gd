@@ -69,7 +69,7 @@ static func run_text(r: Dictionary) -> String:
 	return "%s  ·  %s  ·  %s" % [str(weapon(wp).n) if wp != "" else "무기 없음", where, DB.diff[int(r.get("diff", 0))].n]
 
 
-## 새 원정: 무기 없이 마을에서 시작해요. 모습은 새 캐릭터 그림이 나올 때까지 주무기를 쓰는 영웅
+## 새 원정: 무기 없이 마을에서 시작해요. 무기를 고르기 전 모습은 새 캐릭터 (hero_sprite.gd setup_me), 능력치와 스킬은 주무기를 쓰는 영웅
 static func start(ep: int, diff: int) -> void:
 	var w := weapon(main_id())
 	Game.new_run(str(w.h), diff, ep, str(w.b[0]))
