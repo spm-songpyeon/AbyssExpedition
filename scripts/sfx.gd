@@ -34,7 +34,7 @@ const SKILL := {
 	"nec_breath": "dark_spell", "nec_rot": "dark_bolt", "nec_bone": "shield_on", "nec_lances": "nec_bone_barrage", "nec_skel": "summon",
 	"nec_rite": "dark_spell", "nec_banshee": "summon", "nec_hell": "nec_hellfire", "barb_cleave": "axe_chop", "barb_thirst": "buff_on",
 	"barb_leap": "leap_land", "barb_whirl": "barb_whirlwind", "axe_boom": "throw", "axe_storm": "barb_axe_storm", "gun_spray": "shotgun_spray",
-	"gun_burst": "gun_burst", "gun_flash": "explosion_small", "gun_cannon": "gun_cannon", "gun_roll": "roll", "gun_barrage": "gun_barrage",
+	"gun_shell": "gun_cannon", "gun_recoil": "gun_cannon", "gun_flash": "explosion_small", "gun_cannon": "gun_cannon", "gun_roll": "roll", "gun_barrage": "gun_barrage",
 	"pal_throw": "throw", "pal_taunt_h": "taunt", "pal_bash_h": "dash", "pal_judge_h": "pal_holy_judgement", "pal_flail": "blunt_smash",
 	"pal_taunt_g": "taunt", "pal_bash": "dash", "pal_judge_g": "pal_holy_judgement", "bard_vigor": "song_buff", "bard_chord": "shield_on",
 	"bard_slow": "song_buff", "bard_choir": "bard_chorus", "dis_tune": "sonic_wave", "dis_chord": "sonic_wave", "bard_sonic": "sonic_wave",
@@ -76,7 +76,7 @@ const STEP_HOW := [[0.86, 1.5, -20.0], [1.0, 0.0, 0.0], [1.14, -3.0, 0.0]]   # ë
 const FALL := {
 	"dash": ["swing_light", 0.8, -2.0], "whirl": ["swing_light", 1.1, -1.0], "roll": ["swing_light", 1.25, -7.0], "throw": ["swing_heavy", 1.2, -2.0],
 	"leap_land": ["blunt_smash", 0.8, 0.0], "arrow_rain": ["bow_shot", 0.9, -1.0], "snare": ["bow_shot", 1.3, -4.0],
-	"shotgun_spray": ["pistol_shot", 0.8, 0.0], "gun_burst": ["pistol_shot", 1.0, -1.0], "turret_shot": ["pistol_shot", 1.35, -8.0],
+	"shotgun_spray": ["pistol_shot", 0.8, 0.0], "turret_shot": ["pistol_shot", 1.35, -8.0],
 	"explosion_small": ["hit_big", 0.75, 1.0], "explosion_big": ["hit_big", 0.6, 3.0],
 	"fire_ball": ["magic_bolt", 0.75, 0.0], "frost_nova": ["magic_bolt", 1.2, 0.0], "lightning": ["magic_bolt", 1.4, 0.0], "arcane_slash": ["swing_heavy", 1.15, 0.0],
 	"holy_heal": ["holy_bolt", 0.85, 0.0], "holy_burst": ["holy_bolt", 0.75, 0.0], "shield_on": ["holy_bolt", 1.2, -3.0],

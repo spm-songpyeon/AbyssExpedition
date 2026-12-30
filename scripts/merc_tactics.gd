@@ -20,7 +20,7 @@ const Height := preload("res://scripts/height.gd")
 const R_SUR := 180.0     # '둘러싸였다'고 보는 거리
 const R_GROUP := 200.0   # '모였다'고 보는 거리 (노리는 적 둘레)
 const R_FIGHT := 450.0   # 회복·보호막처럼 노리는 적이 없는 스킬: 이 안에서 싸우는 적을 봐요
-const AIMED := ["at", "shot", "fan", "turret"]   # 적 하나를 노리고 쓰는 스킬
+const AIMED := ["at", "shot", "fan", "cone", "turret"]   # 적 하나를 노리고 쓰는 스킬
 const HELP := {"heal": 9999.0, "save": 9999.0, "shield": 320.0, "choir": 400.0}   # 아군을 돕는 스킬과 닿는 거리 (merc.gd _try 와 같은 값)
 const LIM := {"nn": [0, 10], "eh": [0, 95], "bh": [0, 95], "bp": [0, 2], "hp": [0, 95], "hw": [1, 7], "an": [1, 4], "sn": [0, 10], "sw": [0, 1], "mp": [0, 95], "any": [0, 1], "tn": [0, 1], "te": [0, 1], "tb": [0, 1]}
 
@@ -93,7 +93,7 @@ static func helps(ai: Dictionary) -> bool:
 static func auto_txt(ai: Dictionary, i: int) -> String:
 	match str(ai.get("k", "")):
 		"aoe": return "용병 주변에 적이 2명 이상이면 바로 시전합니다." if i == 3 else "용병 주변에 적이 1명이라도 있으면 바로 시전합니다."
-		"at", "shot", "fan": return "노리는 적이 사거리에 들어오면 바로 시전합니다."
+		"at", "shot", "fan", "cone": return "노리는 적이 사거리에 들어오면 바로 시전합니다."
 		"heal": return "아군 중 누구든 체력이 75% 아래로 내려가면 시전합니다."
 		"shield", "choir": return "싸움이 시작되면 바로 시전합니다."
 		"selfsh": return "싸우는 중에 용병의 체력이 90% 아래면 시전합니다."

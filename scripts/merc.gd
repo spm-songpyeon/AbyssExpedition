@@ -61,7 +61,7 @@ const MAI := {
 	"nec_skel": {"k": "skel"}, "nec_rite": {"k": "rite"}, "nec_banshee": {"k": "banshee"}, "nec_hell": {"k": "hell"},
 	"barb_cleave": {"k": "aoe", "v": 170}, "barb_thirst": {"k": "haste", "v": 5}, "barb_leap": {"k": "at", "v": 140, "slow": 1.0}, "barb_whirl": {"k": "aoe", "v": 150, "x": 10.0},
 	"axe_boom": {"k": "fan", "v": 1, "x": 2.0}, "axe_storm": {"k": "aoe", "v": 350, "x": 4.0},
-	"gun_spray": {"k": "fan", "v": 6}, "gun_burst": {"k": "shot", "x": 5.0}, "gun_flash": {"k": "at", "v": 120, "stun": 0.8}, "gun_cannon": {"k": "fan", "v": 1},
+	"gun_spray": {"k": "fan", "v": 6}, "gun_shell": {"k": "shot", "boom": 110}, "gun_recoil": {"k": "cone", "v": 235}, "gun_flash": {"k": "at", "v": 120, "stun": 0.8}, "gun_cannon": {"k": "fan", "v": 1},
 	"gun_roll": {"k": "haste", "v": 3}, "gun_barrage": {"k": "aoe", "v": 300, "x": 6.0},
 	"pal_throw": {"k": "shot", "stun": 0.5}, "pal_taunt_h": {"k": "taunt", "v": 280}, "pal_bash_h": {"k": "at", "v": 100, "stun": 0.8}, "pal_judge_h": {"k": "aoe", "v": 220, "x": 1.5, "hl": "self"},
 	"pal_flail": {"k": "aoe", "v": 130, "stun": 1.0}, "pal_taunt_g": {"k": "taunt", "v": 154}, "pal_bash": {"k": "at", "v": 100, "stun": 0.8}, "pal_judge_g": {"k": "aoe", "v": 220, "stun": 1.5, "hl": "ally"},
@@ -544,6 +544,7 @@ func _reach(kind: String) -> float:
 	match kind:
 		"at": return maxf(rng(), 300.0) + 60.0
 		"shot", "fan": return rng() + 120.0
+		"cone": return 200.0
 		"turret": return 380.0
 	return 450.0
 
@@ -566,7 +567,7 @@ func _keep(i: int, e: Node2D, p: Player) -> float:
 			var use := false   # 지금 싸움에서 정말 쓸 만할 때만 모아요
 			match k:
 				"aoe": use = _near_n(float(a.get("v", 0)) * float(stats.aoe)) >= 2
-				"at", "shot", "fan", "haste": use = e != null
+				"at", "shot", "fan", "cone", "haste": use = e != null
 				"choir": use = _fighting()
 				"hell", "banshee": use = _fighting() and _pet_n(k) == 0
 			if not _tac[j].is_empty():   # 직접 정한 궁극기: 조건에 맞는 동안만 아껴 둬요
@@ -623,6 +624,15 @@ func _fx_hit(x: Node2D, ai: Dictionary) -> void:
 		x.slow = maxf(x.slow, float(ai.slow))
 
 
+## 폭발탄: 맞은 적 둘레의 다른 적도
+func _boom(on: Node2D, r: float, d: float, magic: bool) -> void:
+	var c := on.position
+	for x in world.enemies():
+		if x != on and not x.dead and x.position.distance_to(c) < r + x.radius and Height.area_hits(world.dungeon, c, x.position):
+			_sk_hit(x, d, magic)
+	SheetFX.area(world.fx_layer, "gun_cannon_hit", c + Vector2(0, -16), r, 0.5)
+
+
 ## 쓸 상황이면 쓰고 true. tc = 유저가 정한 설정: 있으면 "체력 몇 % 아래" 같은 알아서 기준은 건너뛰어요 (사거리 등 꼭 필요한 것만 봐요)
 func _try(i: int, k: Dictionary, ai: Dictionary, e: Node2D, mul := 1.0, tc := {}) -> bool:
 	var own := not tc.is_empty()
@@ -675,10 +685,27 @@ func _try(i: int, k: Dictionary, ai: Dictionary, e: Node2D, mul := 1.0, tc := {}
 				pr.radius = 9
 				if kind == "shot":
 					pr.home = e
+				if ai.has("boom"):
+					pr.spr = "gun_shell"
+					pr.scale_k = 1.4
 				pr.hit_fn = func(x):
 					_fx_hit(x, ai)
+					if ai.has("boom") and is_instance_valid(self):
+						_boom(x, float(ai.boom) * aoe_k, d * 0.4, magic)
 					return _sk_hit(x, d, magic) if is_instance_valid(self) else x.take_hit(d, magic, null, false)
 				world.proj_layer.add_child(pr)
+		"cone":   # 반동 사격: 앞쪽 부채꼴의 적을 밀쳐내요 (용병은 물러나지 않아요)
+			if e == null or position.distance_to(e.position) > 200.0:
+				return false
+			var a1 := (e.position - position).angle()
+			for x in world.enemies():
+				var to: Vector2 = x.position - position
+				if not x.dead and to.length() < v * aoe_k + x.radius and (to.length() < 40.0 or absf(angle_difference(a1, to.angle())) < deg_to_rad(38)) and Height.area_hits(world.dungeon, position, x.position):
+					_sk_hit(x, d, magic)
+					_fx_hit(x, ai)
+					x.knock(to.normalized() * 500.0)
+			for q in [70.0, 135.0, 195.0]:
+				SheetFX.area(world.fx_layer, "gun_cannon_hit", position + Vector2.from_angle(a1) * q + Vector2(0, -16), 62.0 + q * 0.08, 0.5)
 		"heal":   # 은하의 마력: 체력 30 + 주문력 80%
 			var lo := _lowest(0.995 if own else 0.75)
 			var hu: Array = Tac.hurt(self, tc, ai) if own and int(tc.hp) > 0 else []   # 살피기로 정한 아군 가운데 가장 많이 다친 쪽부터

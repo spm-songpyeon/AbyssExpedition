@@ -59,8 +59,8 @@ const SK := {
 	"axe_storm": [[0.05, "wind", "w"], [0.25, "throw", "h"], [0.31, "wind", "w"], [0.5, "throw", "h"]],
 	# 건슬링거 (핸드캐논은 자세가 두 장뿐이라 섬광탄은 겨누기로)
 	"gun_spray": [[0.04, "aim", "w"], [0.13, "kick", "k"], [0.2, "aim", "s"], [0.38, "kick", "k"]],
-	"gun_burst": [[0.05, "aim", "s"], [0.12, "kick", "k"], [0.17, "aim", "s"], [0.24, "kick", "k"], [0.29, "aim", "s"], [0.36, "kick", "k"],
-		[0.41, "aim", "s"], [0.48, "kick", "k"], [0.53, "aim", "s"], [0.75, "kick", "K"]],
+	"gun_shell": [[0.03, "aim", "w"], [0.42, "kick", "k"]],
+	"gun_recoil": [[0.45, "kick", "K"]],
 	"gun_flash": [[0.32, "flash", "h"]],
 	"gun_cannon": [[0.05, "aim", "w"], [0.6, "kick", "K"]],
 	"gun_roll": [[0.07, "roll1", "t"], [0.2, "roll2", "t"], [0.36, "roll3", "q"]],
@@ -91,10 +91,10 @@ const WIND := {"trk_rain": "draw", "trk_pierce": "draw", "trk_snare": "draw", "s
 ## 이 시각이 지나면 걷기 시작할 때 자세를 바로 풀어요 (없으면 0.2초). 떠 있거나 돌진하는 동안은 걸어도 자세를 지켜요
 const FREE := {"trk_pierce": 0.24, "trk_roll": 0.22, "gun_roll": 0.22, "sni_aim": 0.3, "mag_bullet": 0.3, "ele_meteor": 0.9, "barb_leap": 0.42,
 	"pal_bash": 0.3, "pal_bash_h": 0.3, "dis_finale": 1.52, "bard_choir": 1.6, "trk_focus": 0.4, "trk_volley": 0.4, "gun_cannon": 0.3,
-	"arc_overflow": 0.5, "pri_pray": 0.4, "pri_save": 0.4, "gun_burst": 0.6, "axe_storm": 0.5, "barb_whirl": 0.8, "gun_barrage": 0.5, "arc_crush": 0.3}
+	"arc_overflow": 0.5, "pri_pray": 0.4, "pri_save": 0.4, "gun_recoil": 0.32, "axe_storm": 0.5, "barb_whirl": 0.8, "gun_barrage": 0.5, "arc_crush": 0.3}
 ## 이 동안은 기본 공격 자세가 끼어들지 않아요 (공격은 그대로 나가요). 없으면 0.22초
 const LOCK := {"trk_focus": 0.5, "trk_volley": 0.5, "ele_meteor": 1.0, "dis_finale": 1.7, "bard_choir": 1.4, "barb_leap": 0.5, "sni_aim": 0.4, "mag_bullet": 0.4,
-	"pri_pray": 0.7, "pri_save": 0.6, "arc_overflow": 0.6, "pal_judge_h": 0.5, "pal_judge_g": 0.5, "gun_cannon": 0.35, "gun_burst": 0.6, "arc_crush": 0.4, "axe_storm": 0.5,
+	"pri_pray": 0.7, "pri_save": 0.6, "arc_overflow": 0.6, "pal_judge_h": 0.5, "pal_judge_g": 0.5, "gun_cannon": 0.35, "gun_recoil": 0.35, "arc_crush": 0.4, "axe_storm": 0.5,
 	"trk_pierce": 0.3, "trk_roll": 0.3, "gun_roll": 0.3, "sni_bomb": 0.5, "mag_carpet": 0.5}
 ## 도는 스킬: 몸에 이 버프가 있는 동안 자세가 계속 돌아요 [버프, 자세, 1초에 몇 칸]. 다른 사람 화면은 초로
 const LOOP := {"barb_whirl": ["whirl", "spin", 20.0, 4.0], "gun_barrage": ["barrage", "wide", 8.0, 3.0]}

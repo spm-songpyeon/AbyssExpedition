@@ -169,10 +169,6 @@ func aim_at(id: String, aim: Vector2) -> Vector2:
 	match id:
 		"sni_aim":
 			e = nearest(aim, 200)
-		"gun_burst":
-			e = nearest(aim, 250)
-			if e == null:
-				e = nearest(p.position, 500)
 		"nec_breath":
 			e = nearest(aim, 300)
 			if e == null:
@@ -324,6 +320,25 @@ func shoot(a: float, d: float, magic: bool, spr: String, spd: float, dist: float
 	var m := _mul
 	pr.hit_fn = func(e): return _late_hit(e, d * m, magic)
 	return pr
+
+
+## 폭발탄이 터지는 순간: 직접 맞은 적(on)은 이미 다 맞았으니 빼고, 주변은 50%
+func _shell_boom(c: Vector2, r: float, d: float, on: Enemy) -> void:
+	for e in _in(c, r):
+		if e != on:
+			hit(e, d * 0.4, false)
+	Sfx.play("explosion_small", c)
+	if not SheetFX.shown("gun_cannon_hit"):
+		FX.ring(w.fx_layer, c, r, Color(1, 0.6, 0.3), 0.4, true)
+	SheetFX.area(w.fx_layer, "gun_cannon_hit", c + Vector2(0, -16), r, 0.5)
+	w.shake(4)
+	if A("gc_qburn") > 0:   # 불붙은 자리: 0.5초마다 6번
+		var tick := d * 0.040 * _mul
+		var z := _zone(c, r, 3.05, 0.5, Color(1, 0.5, 0.2), func(hs):
+			for e in hs:
+				e.take_hit(tick, false, p, false))
+		z._next = 0.5
+		later(0.3, func(): SheetFX.area(w.fx_layer, "ele_meteor_area", c, r, 2.7, false, 0.6, 1))
 
 
 ## 탄막 한 번 (0.125초마다): 반경 안의 모든 적을 때리고, 맞은 적마다 평타 적중 효과(증강·신화·핵심 룬·생명력 흡수)도 나와요. 치명타는 없어요
@@ -1333,24 +1348,42 @@ func cast(i: int, aim: Vector2) -> void:
 			var nb := 8 if A("gn_q8") > 0 else 6
 			for n in nb:
 				shoot(a + deg_to_rad(-20.0 + 40.0 * n / (nb - 1)), d, false, "bullet", 1000, 420, 0, 8)
-		"gun_burst":
-			var e0 := nearest(aim, 250)
-			if e0 == null:
-				e0 = nearest(p.position, 500)
-			var hits := int(V("gc_more")) if A("gc_more") > 0 else int(k.get("hits", 5))
+		"gun_shell":   # 폭발탄: 처음 맞은 적에게서 터져요. 맞은 적이 없으면 날아간 끝에서
+			var br := 110.0 * (1.0 + V("gc_qwide") / 100.0)
+			var m := _mul
+			var pr := shoot(a, 0.0, false, "gun_shell", 850, 560, 0, 13)
+			pr.scale_k = 1.5
+			pr.hit_fn = func(e):
+				var keep := _mul
+				_mul = m
+				var got := hit(e, d * (1.0 + V("gc_qd") / 100.0), false)
+				_shell_boom(e.position, br, d, e)
+				_mul = keep
+				return got
+			pr.on_end = func(at: Vector2):
+				var keep := _mul
+				_mul = m
+				_shell_boom(at, br, d, null)
+				_mul = keep
+			w.shake(2)
+		"gun_recoil":   # 반동 사격: 앞쪽 부채꼴의 적은 밀쳐내고, 나는 반대쪽으로 물러나요
+			var at := p.position
+			var k0 := 1.0 + V("gc_wwide") / 100.0
 			var push := A("gc_push") > 0
-			for n in hits:
-				later(0.12 * n, func():
-					if e0 == null or e0.dead:
-						return
-					_turn(e0.position)
-					var pr := shoot((e0.position - p.position).angle(), d, false, "bullet", 1300, 600, 0, 10)
-					pr.home = e0
-					if n == hits - 1:
-						pr.on_hit = func(e):
-							e.knock((e.position - p.position).normalized() * (840.0 if push else 420.0))
-							if push:
-								e.stun = maxf(e.stun, 0.5))
+			var got := _cone(a, 235.0 * k0, deg_to_rad(38), d, false, Color(1, 0.65, 0.3), "gun_cannon_hit")
+			for e in got:
+				e.knock((e.position - at).normalized() * 700.0)
+				if push:
+					e.stun = maxf(e.stun, 0.5)
+			for q in [[70, 0, 62, 0.0], [135, -30, 70, 0.04], [135, 30, 70, 0.04], [195, 0, 78, 0.08]]:   # 총구에서 바깥으로 번지는 폭발
+				var c := at + Vector2(q[0], q[1]).rotated(a) * k0
+				later(q[3], func(): SheetFX.area(w.fx_layer, "gun_cannon_hit", c + Vector2(0, -16), q[2] * k0, 0.5))
+			Sfx.play("explosion_small", at)
+			w.shake(6)
+			dash(-dir, 210.0 if push else 150.0, 900, 0.0)
+			if A("gc_wcd") > 0 and not shadow and not got.is_empty():   # 반동 장전: 맞은 적마다 (최대 3명)
+				var cut := V("gc_wcd") * mini(3, got.size())
+				later(0.05, func(): p.cd[1] = maxf(0.0, p.cd[1] - cut))
 		"gun_flash":
 			var c := clamp_to(p.position, aim, 500)
 			var fr := 120.0 * (1.0 + V("gn_ewide") / 100.0)
@@ -1368,7 +1401,7 @@ func cast(i: int, aim: Vector2) -> void:
 			else:
 				boom.call()
 		"gun_cannon":
-			var pr := shoot(a, d, false, "fireball", 900, 900, 99, 26)
+			var pr := shoot(a, d, false, "gun_shell", 900, 900, 99, 26)
 			pr.scale_k = 2.2
 			if SheetFX.has("gun_cannon_hit"):   # 맞을 때마다 큰 폭발
 				pr.hit_fx = "gun_cannon_hit"

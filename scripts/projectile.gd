@@ -28,7 +28,7 @@ var scale_k := 0.7
 const SIZE := {"sni_basic": [35, 0.6], "trk_basic": [43, 0.6], "trk_roll": [43, 0.6], "pri_basic": [40, 0.6], "barb_axe": [52, 1.0], "barb_bigaxe": [68, 1.0], "bard_note": [46, 1.0],
 	"nec_arrow": [46, 1.0], "nec_fire": [74, 1.0], "nec_breath": [62, 1.0], "nec_rot": [62, 1.0], "nec_spear": [62, 1.0], "ele_fire": [62, 1.0], "arc_missile": [56, 1.0],
 	"mag_bullet": [58, 1.0], "sni_aim": [46, 1.0], "trk_pierce": [52, 1.0], "jdg_spear": [62, 1.0], "pal_throw": [68, 1.0], "glad_wave": [76, 1.0],
-	"bard_sonic": [76, 1.0], "bard_chord": [76, 1.0], "bard_wave": [76, 1.0]}
+	"bard_sonic": [76, 1.0], "bard_chord": [76, 1.0], "bard_wave": [76, 1.0], "gun_shell": [42, 1.0]}
 const FX_K := {"bullet": 0.55, "arrow": 0.88, "spore": 0.7}   # 작은 그림(fx.png)
 var visual := false        # 멀티: 다른 사람이 쏜 그림 (맞히지 않아요)
 var burn := false            # 몬스터 탄: 맞거나 떨어진 자리에 불길 장판 (불꽃 술사)

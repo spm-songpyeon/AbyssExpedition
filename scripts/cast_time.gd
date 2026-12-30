@@ -18,7 +18,7 @@ const T := {
 	# 바바리안
 	"barb_cleave": 0.18, "barb_leap": 0.12, "barb_whirl": 0.2, "axe_boom": 0.18, "axe_storm": 0.25,
 	# 건슬링거
-	"gun_spray": 0.15, "gun_burst": 0.2, "gun_flash": 0.18, "gun_cannon": 0.45, "gun_barrage": 0.25,
+	"gun_spray": 0.15, "gun_shell": 0.2, "gun_recoil": 0.1, "gun_flash": 0.18, "gun_cannon": 0.45, "gun_barrage": 0.25,
 	# 성기사
 	"pal_throw": 0.2, "pal_taunt_h": 0.2, "pal_bash_h": 0.12, "pal_judge_h": 0.4, "pal_flail": 0.2, "pal_bash": 0.12, "pal_judge_g": 0.4,
 	# 바드

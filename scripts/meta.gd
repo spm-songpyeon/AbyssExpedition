@@ -1213,6 +1213,12 @@ func apply_run(r: Dictionary) -> void:
 		if r.has(k):
 			Game.set(k, _copy(r[k]))
 	Game.aug_hold = r.get("aug_ids", []).map(func(id): return Game.aug_def(str(id))).filter(func(x): return not x.is_empty())
+	if Game.hero == "gun" and Game.build == "cannon":   # 2026-12-30 핸드 캐논 Q·W 를 바꾸기 전에 고른 증강은 같은 칸의 새 증강으로
+		for q in [["gn_q8", "gc_qwide"], ["gn_qd", "gc_qd"], ["gc_more", "gc_wwide"]]:
+			if Game.augs.has(q[0]):
+				Game.augs[q[1]] = maxi(int(Game.augs.get(q[1], 0)), int(Game.augs[q[0]]))
+				Game.augs.erase(q[0])
+		Game.aug_hold = Game.aug_hold.filter(func(x): return not str(x.id) in ["gn_q8", "gn_qd"])
 	settled = false
 	use_page(Game.hero, Game.build)
 	_refund_old_items()
