@@ -4380,7 +4380,7 @@ func salt_roll() -> Dictionary:
 	var t := ["sk", "atk"]
 	var eq: Array = Meta.equipped()
 	var core := str(Meta.data.get("core", ""))
-	var has_r := func(id: String) -> bool: return id in eq or core == id
+	var has_r := func(id: String) -> bool: return id in eq or core == id or str(Meta.data.get("own", "")) == id
 	if Game.hero in BUFFH or has_r.call("buffp") or has_r.call("c_holy") or has_r.call("c_bard"):
 		t.append("buff")
 	if Game.hero in HEALH or has_r.call("healp") or has_r.call("shieldp") or has_r.call("c_holy") or has_r.call("feast") or has_r.call("vital"):

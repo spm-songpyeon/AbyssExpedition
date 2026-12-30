@@ -178,6 +178,7 @@ func new_run(h: String, d: int, e: int, b: String = "") -> void:
 	hero = h
 	var bl: Array = DB.builds.get(h, [])
 	build = b if bl.any(func(x): return x.id == b) else (str(bl[0].id) if bl.size() > 0 else "")
+	Meta.use_page(h, build)   # 이 영웅·빌드의 룬 페이지로
 	diff = d
 	ep = e
 	act = 0

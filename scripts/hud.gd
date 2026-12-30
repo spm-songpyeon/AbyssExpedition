@@ -1755,7 +1755,7 @@ func show_runes(got: Array, cb: Callable) -> void:
 	sub.text = "%s · %s 완수 보상" % [ep.get("n", ""), DB.diff[Game.diff].n]
 	var ch := float(Meta.CORECH[clampi(Game.ep, 0, 4)][Game.diff])
 	if ch > 0:
-		sub.text += " · 핵심 룬 확률 %d%%" % int(round(ch * 100))
+		sub.text += " · 핵심·각성 룬 확률 %d%%" % int(round(ch * 100))
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_font_override("font", font_r)
 	sub.add_theme_color_override("font_color", Color(0.85, 0.8, 0.75))
@@ -1785,7 +1785,7 @@ func show_runes(got: Array, cb: Callable) -> void:
 		v.add_theme_constant_override("separation", 8)
 		card.add_child(v)
 		var k := Label.new()
-		k.text = "핵심 룬" if core else "일반 룬 · %s" % r.t
+		k.text = ("각성 룬 · " + Meta.rune_who(r) if r.has("hero") else "핵심 룬") if core else "일반 룬 · %s" % r.t
 		k.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		k.add_theme_font_override("font", font)
 		k.add_theme_font_size_override("font_size", 14)
@@ -1839,7 +1839,7 @@ func show_runes(got: Array, cb: Callable) -> void:
 		_boon_box.add_child(sp)
 	if Meta.last_cshards > 0:
 		var cl := Label.new()
-		cl.text = "핵심 룬 파편 +%d  (보유 %d · %d개면 핵심 룬 하나를 얻습니다)" % [Meta.last_cshards, int(Meta.data.get("cshards", 0)), Meta.CSHARD_COST]
+		cl.text = "핵심 룬 파편 +%d  (보유 %d · %d개면 핵심·각성 룬 하나를 얻습니다)" % [Meta.last_cshards, int(Meta.data.get("cshards", 0)), Meta.CSHARD_COST]
 		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cl.add_theme_font_override("font", font)
 		cl.add_theme_color_override("font_color", Color(0.95, 0.7, 1))

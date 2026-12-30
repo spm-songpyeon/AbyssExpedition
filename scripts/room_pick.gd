@@ -29,6 +29,7 @@ func _setup() -> void:
 		_hero = h
 		_build = b
 		_dirty = true
+		_rune_text()
 	_s1.on_next = func(): confirm(not _ok)
 	_s2.crew = true
 	_s2.on_pick = func(e: int, d: int):   # 방장이 고르면 모두에게

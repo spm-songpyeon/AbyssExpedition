@@ -42,6 +42,7 @@ func _ready() -> void:
 	_s1.on_pick = func(h: String, b: String):
 		_hero = h
 		_build = b
+		_rune_text()
 	_s1.on_next = go_step.bind(1)
 	add_child(_s1)
 	_s2 = PickEp.new()
@@ -171,12 +172,25 @@ func _refresh() -> void:
 		var b: Button = _steps.get_child(i * 2)
 		b.add_theme_color_override("font_color", GOLD if i == _step else UI.DIM)
 	_upg_btn.text = "휘장 강화 · %d" % Meta.badges()
-	_rune_btn.text = "룬 · %d" % Meta.data.get("runes", {}).size()
 	_rune_btn.visible = Meta.slot >= 0
+	_rune_text()
 	if Player.SPELLS_ON:   # 스펠 버튼: 지금 고른 D·F 이름과 아이콘
 		var sp := Player.spell_list()
 		_spell_btn.text = "스펠 · %s / %s" % [sp[0].n, sp[1].n]
 		_spell_btn.icon = DB.tex("res://art/icons/spell/%s.png" % sp[0].id)
+	_lay.call_deferred()
+
+
+## 룬 단추: 지금 고른 영웅·빌드의 페이지에 낀 핵심 룬을 보여 줘요 (영웅을 바꾸면 저절로 바뀌어요)
+func _rune_text() -> void:
+	if _rune_btn == null:   # 아직 만드는 중 (영웅 화면이 먼저 불러요)
+		return
+	var pg := Meta.rune_page(_hero, _build)
+	var l := [str(pg.get("c", "")), str(pg.get("o", ""))].filter(func(x): return x != "" and Meta.rune_lv(x) > 0)   # 핵심 · 각성
+	var ok := not l.is_empty()
+	var c: String = l[0] if ok else ""
+	_rune_btn.text = "룬 · %s%s" % [str(Meta.rune_def(c).n) if ok else "핵심 빈 칸", " 외 1" if l.size() > 1 else ""]
+	_rune_btn.icon = DB.tex("res://art/runes/%s.png" % (c if ok else "shard"))
 	_lay.call_deferred()
 
 
@@ -264,7 +278,7 @@ func open_spells() -> void:
 
 
 func open_runes() -> void:
-	_open(RuneWin.new(font, load("res://fonts/Pretendard-Regular.otf"), _hero))
+	_open(RuneWin.new(font, load("res://fonts/Pretendard-Regular.otf"), _hero, _build))
 
 
 func open_upg() -> void:

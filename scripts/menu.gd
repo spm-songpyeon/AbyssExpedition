@@ -724,7 +724,7 @@ func _open_meta_win(kind: String) -> void:
 		return
 	var w: Control
 	match kind:
-		"rune": w = RuneWin.new(font, font_r, _my_h)
+		"rune": w = RuneWin.new(font, font_r, _my_h, _my_b)
 		"spell": w = SpellWin.new(font, font_r)
 		_: w = UpgWin.new(font, font_r)
 	w.on_close = func():
@@ -739,9 +739,10 @@ func _meta_line(r: Dictionary) -> String:
 	var s := int(r.get("s", -1))
 	if s < 0:
 		return "저장 슬롯 없음 (강화·보상 없음)"
-	var k := str(r.get("k", ""))
-	var kn := str(Meta.rune_def(k).get("n", "")) if k != "" else ""
-	return "슬롯 %d · 핵심 룬 %s" % [s + 1, kn if kn != "" else "없음"]
+	var k := str(r.get("k", "")).split("+")
+	var a := str(Meta.rune_def(k[0]).get("n", "없음"))
+	var o := str(Meta.rune_def(k[1]).get("n", "없음")) if k.size() > 1 else "없음"
+	return "슬롯 %d · 핵심 %s · 각성 %s" % [s + 1, a, o]
 
 
 ## 대기실의 원정대 한 칸: 핵심 룬 그림 · 이름 · 슬롯 (빈 자리는 r = {})
@@ -754,10 +755,11 @@ func _player_slot(r: Dictionary, me: bool, boss: bool) -> Control:
 	if r.is_empty():
 		h.add_child(_label("빈 자리 — 방 코드를 알려 주면 들어옵니다" if Net.by_code() else "빈 자리 — IP를 알려 주면 들어옵니다", 15, Color(0.55, 0.52, 0.48), false, font_r))
 		return c
-	var ic := "res://art/runes/%s.png" % str(r.get("k", ""))
+	var kc := str(r.get("k", "")).split("+", false)   # 핵심 룬 그림 (없으면 각성 룬)
+	var ic := "res://art/runes/%s.png" % (kc[0] if not kc.is_empty() else "")
 	var tr := TextureRect.new()
 	tr.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	tr.texture = DB.tex(ic if str(r.get("k", "")) != "" and ResourceLoader.exists(ic) else "res://art/icons/glyph/badge.png")
+	tr.texture = DB.tex(ic if not kc.is_empty() and ResourceLoader.exists(ic) else "res://art/icons/glyph/badge.png")
 	tr.custom_minimum_size = Vector2(38, 38)
 	tr.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	tr.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED

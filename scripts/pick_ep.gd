@@ -200,7 +200,7 @@ func _rewards() -> Array:
 		o.append(["res://art/runes/shard.png", "+%d" % (10 + 5 * ep + 5 * diff), "룬 파편"])
 	var ch := float(Meta.CORECH[ep][diff])
 	if ch > 0:
-		o.append(["res://art/runes/c_harvest.png", "%d%%" % int(round(ch * 100)), "핵심 룬"])
+		o.append(["res://art/runes/c_harvest.png", "%d%%" % int(round(ch * 100)), "핵심·각성"])
 	if ep < Meta.CSHARD.size() and float(Meta.CSHARD[ep][diff][1]) > 0:
 		var cs: Array = Meta.CSHARD[ep][diff]
 		o.append(["res://art/runes/c_harvest.png", "+%d" % int(cs[1]), "핵심 파편" if float(cs[0]) >= 1.0 else "파편 %d%%" % int(float(cs[0]) * 100)])

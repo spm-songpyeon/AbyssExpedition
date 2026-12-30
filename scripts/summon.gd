@@ -51,11 +51,19 @@ var _stuck := 0.0
 var _lp := Vector2.INF          # 주인의 지난 위치 (점멸·텔레포트 알아채기)
 ## 그림 (웹판 drawPetH2): art/heroes/<atlas>.png + data/h2meta.json. 없으면 예전처럼 도형으로 그려요
 const ATLAS := {"skel": "skel", "banshee": "bans", "hell": "hell"}
+## 각성 룬 초월 소환의 새 그림 (h2meta 에 있으면 그걸로, 아직 없으면 원래 그림을 크게 + 보랏빛으로)
+const UP_ATLAS := {"skel": "lord", "banshee": "scream", "hell": "golem"}
+const CURSE := 10.0            # 망령군주 저주: 주변 적 방어력
+const CURSE_R := 160.0
+var up := false                # 초월한 소환수
+var curse_r := 0.0             # 망령군주: 저주가 닿는 반경
+var _curse_cd := 0.0
 const BODY_R := {"skel": 12.0, "banshee": 13.0, "hell": 22.0}
 var face := 0.0
 var _mv := false
 var _lx := Vector2.INF
 var _fT := -99.0               # 공격한 때 (공격 모션 0.42초)
+var _fa := 0.0                 # 공격한 방향 (쏘면서 걸어도 몸은 쏜 쪽을 봐요)
 var from := Vector2.INF        # 포탑: 던진 사람 손 자리 (여기서 상자로 날아와요)
 var _meta: Dictionary = {}
 var _tex: Texture2D
@@ -93,17 +101,33 @@ func _redraw() -> void:
 
 ## 종류에 맞는 그림 불러오기 (멀티 그림자는 종류가 나중에 정해져서 그릴 때마다 확인)
 func _ensure_tex() -> void:
-	if _tk == kind:
+	var tk := kind + ("*" if up else "")
+	if _tk == tk:
 		return
-	_tk = kind
+	_tk = tk
 	_tex = null
 	_meta = {}
 	var ak: String = ATLAS.get(kind, "")
+	if up and DB.h2meta.has(UP_ATLAS.get(kind, "")):
+		ak = UP_ATLAS[kind]
 	if ak != "" and DB.h2meta.has(ak):
 		_meta = DB.h2meta[ak]
 		_tex = DB.tex("res://art/heroes/%s.png" % ak)
 		material = HeroSprite.outline_mat()
+		if (_meta.a as Dictionary).has("atk8"):   # 새 그림: 보랏빛이 까맣게 죽지 않게, 가는 활이 끊기지 않게
+			material = _pet_mat()
+			texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		body = BODY_R.get(kind, body)
+
+
+const REAL := 0.5   # 0 = 게임의 진한 색 · 1 = 원래 그림 색 (shaders/outline.gdshader)
+static var _pmat: ShaderMaterial
+static func _pet_mat() -> ShaderMaterial:
+	if _pmat == null:
+		_pmat = ShaderMaterial.new()
+		_pmat.shader = load("res://shaders/outline.gdshader")
+		_pmat.set_shader_parameter("real", REAL)
+	return _pmat
 
 
 var _safe := Vector2.INF   # 벽 속 막기: 마지막으로 바닥이었던 자리 (Dungeon.keep_out)
@@ -178,6 +202,13 @@ func _physics_process(dt: float) -> void:
 	if tgt and _cd <= 0 and position.distance_to(tgt.position) <= rng and _sees(tgt):
 		_cd = 1.0 / (rate * (1.3 if haste_t > 0 else 1.0))
 		_attack(tgt)
+	if curse_r > 0:   # 망령군주의 저주: 주변 적 방어력 감소
+		_curse_cd -= dt
+		if _curse_cd <= 0:
+			_curse_cd = 0.5
+			for e in world.enemies():
+				if not e.dead and e.position.distance_to(position) < curse_r + e.radius:
+					e.shred(CURSE, 1.0)
 	if aura_r > 0:
 		_aura_cd -= dt
 		if _aura_cd <= 0:
@@ -379,6 +410,7 @@ func _attack(e: Node2D) -> void:
 		Sfx.play("turret_shot", position)
 	_fT = _t
 	face = (e.position - position).angle()
+	_fa = face
 	var pr := Projectile.new()
 	pr.world = world
 	pr.position = position
@@ -421,6 +453,8 @@ func _shot_look(pr: Projectile) -> void:
 	elif kind == "banshee" and SheetFX.has("nec_banshee_hit"):   # 밴시: 유령이 퍼져요
 		pr.hit_fx = "nec_banshee_hit"
 		pr.hit_fx_r = 36.0
+	if up and kind != "hell":   # 초월: 화살과 비명이 더 커요
+		pr.scale_k *= 1.5
 	if kind == "banshee":   # 밴시 공격은 벽을 뚫고 날아가요
 		pr.ghost = true
 
@@ -438,7 +472,7 @@ static func pack(list: Array) -> PackedByteArray:
 	var o := 0
 	for s in list:
 		var k := minf(1.0, 60000.0 / maxf(1.0, s.mhp))
-		b.encode_u8(o, maxi(0, KINDS.find(s.kind)))
+		b.encode_u8(o, maxi(0, KINDS.find(s.kind)) | (0x80 if s.up else 0))   # 맨 앞 비트 = 초월
 		b.encode_s16(o + 1, clampi(roundi(s.position.x), -32768, 32767))
 		b.encode_s16(o + 3, clampi(roundi(s.position.y), -32768, 32767))
 		b.encode_u8(o + 5, clampi(int(s.col.r * 255.0), 0, 255))
@@ -452,14 +486,14 @@ static func pack(list: Array) -> PackedByteArray:
 	return b
 
 
-## → [[종류, x, y, 색, 오라, 번호, 체력(무적이면 -1), 최대 체력]...]
+## → [[종류, x, y, 색, 오라, 번호, 체력(무적이면 -1), 최대 체력, 초월]...]
 static func unpack(b: PackedByteArray) -> Array:
 	var out: Array = []
 	for i in b.size() / ROW:
 		var o := i * ROW
 		var h := b.decode_u16(o + 12)
-		out.append([KINDS[mini(b.decode_u8(o), KINDS.size() - 1)], float(b.decode_s16(o + 1)), float(b.decode_s16(o + 3)), Color8(b.decode_u8(o + 5), b.decode_u8(o + 6), b.decode_u8(o + 7)),
-			float(b.decode_u16(o + 8)), b.decode_u16(o + 10), -1.0 if h == 65535 else float(h), float(b.decode_u16(o + 14))])
+		out.append([KINDS[mini(b.decode_u8(o) & 0x7F, KINDS.size() - 1)], float(b.decode_s16(o + 1)), float(b.decode_s16(o + 3)), Color8(b.decode_u8(o + 5), b.decode_u8(o + 6), b.decode_u8(o + 7)),
+			float(b.decode_u16(o + 8)), b.decode_u16(o + 10), -1.0 if h == 65535 else float(h), float(b.decode_u16(o + 14)), b.decode_u8(o) >= 0x80])
 	return out
 
 
@@ -468,6 +502,7 @@ func puppet_shot(a: float, dist: float, si: int) -> void:
 	_fT = _t
 	_flash = 0.15
 	face = a
+	_fa = a
 	spr = SPRS[si] if si >= 0 and si < SPRS.size() else ""
 	var pr := Projectile.new()
 	pr.world = world
@@ -597,6 +632,10 @@ func _draw_bars(top := -50.0) -> void:
 
 var _top := -50.0
 
+static func _dir8(a: float) -> int:   # 0 오른쪽 · 2 아래 · 4 왼쪽 · 6 위
+	return posmod(roundi(a / (PI / 4.0)), 8)
+
+
 ## 웹판 drawPetH2: 공격 0.42초 → 공격 모션, 옆으로 움직이면 걷기, 아래·옆 아래쪽이면 숨쉬기, 나머지는 8방향
 func _draw_h2(a: float) -> bool:
 	var A: Dictionary = _meta.get("a", {})
@@ -608,12 +647,31 @@ func _draw_h2(a: float) -> bool:
 	draw_circle(Vector2.ZERO, body * 0.9, Color(0, 0, 0, 0.32 * a))
 	draw_set_transform(Vector2.ZERO)
 	var c := cos(face)
-	var d := (int(round(atan2(sin(face), c) / (PI / 4.0))) % 8 + 8) % 8
+	var d := _dir8(face)
 	var nm := "dir"
 	var fr: Array = []
 	var flip := c < 0
 	var sy := 0.0
-	if _t - _fT < 0.42 and A.has("atk"):
+	var mv8 := Vector2.ZERO
+	if A.has("atk8"):   # 새 그림: 서기·걷기·공격이 모두 8방향
+		flip = false
+		var u := (_t - _fT) / 0.42
+		if u < 1.0:
+			fr = A.atk8[_dir8(_fa)]
+			var push := (1.0 - u) * (1.0 - u)
+			if kind == "hell":   # 주먹을 내지르며 몸이 앞으로
+				mv8 = Vector2.from_angle(_fa) * Vector2(1, 0.62) * 8.0 * push
+			elif fly:   # 비명을 지를 때 몸이 부풀어요
+				sy = 1.0 + 0.09 * push
+			else:   # 활을 쏜 반동
+				mv8 = Vector2.from_angle(_fa) * Vector2(1, 0.62) * -3.0 * push
+		elif _mv and A.has("w8"):   # 한 발 → 서기 → 반대발 → 서기
+			var st := int(_t * (6.5 if kind == "hell" else 8.5)) % 4
+			fr = A.dir[d] if st % 2 == 1 else A.w8[st / 2][d]
+		else:
+			fr = A.dir[d]
+			sy = 1.0 + sin(_t * 3.0) * 0.015
+	elif _t - _fT < 0.42 and A.has("atk"):
 		nm = "atk"
 		var L: Array = A.atk
 		fr = L[mini(L.size() - 1, int((_t - _fT) / 0.42 * L.size()))]
@@ -633,20 +691,33 @@ func _draw_h2(a: float) -> bool:
 		flip = false
 		sy = 1.0 + sin(_t * 3.0) * 0.015
 	var K: float = float(_meta.s) * float(_meta.get("m", {}).get(nm, 1.0))
+	var plain: bool = up and not DB.h2meta.has(UP_ATLAS.get(kind, ""))   # 초월했는데 새 그림이 아직 없음
+	if plain:
+		K *= 1.25
 	var fl := (fr.size() > 6 and int(fr[6]) == 1) != flip
 	var oy := body * 0.7 - bob
 	if _mv and not fly and air == null and world != null:   # 계단·비탈에서 들썩여요
 		oy -= Height.step_bob(world.dungeon, position)
-	draw_set_transform(Vector2(0, oy), 0, Vector2(-1.0 if fl else 1.0, sy if sy != 0.0 else 1.0))
+	draw_set_transform(Vector2(0, oy) + mv8, 0, Vector2(-1.0 if fl else 1.0, sy if sy != 0.0 else 1.0))
 	var src := Rect2(fr[0], fr[1], fr[2], fr[3])
 	var dst := Rect2(-float(fr[4]) * K, -float(fr[5]) * K, float(fr[2]) * K, float(fr[3]) * K)
 	var mod := Color(1, 1, 1, a)
+	if plain:
+		mod = Color(1.25, 1.05, 0.95, a) if kind == "hell" else Color(0.95, 0.72, 1.2, a)
 	if _hurt > 0:
 		mod = Color(1.6, 0.6, 0.55, a)
 	HeroSprite.stamp(self, _tex, dst, src)
 	draw_texture_rect_region(_tex, dst, src, mod)
 	draw_set_transform(Vector2.ZERO)
 	_top = oy - float(fr[5]) * K - 6.0
+	if plain:   # 작은 금빛 왕관
+		for q in [[-8, 0, 16, 4], [-8, -4, 4, 4], [-2, -6, 4, 6], [4, -4, 4, 4]]:
+			draw_rect(Rect2(q[0], _top - 2 + q[1], q[2], q[3]), Color(1, 0.82, 0.35, a))
+		_top -= 10.0
+	if up and kind == "skel":   # 망령군주의 저주가 닿는 곳
+		draw_set_transform(Vector2.ZERO, 0, Vector2(1, 0.62))
+		draw_arc(Vector2.ZERO, CURSE_R, 0, TAU, 40, Color(0.7, 0.4, 1, 0.28 * a), 2)
+		draw_set_transform(Vector2.ZERO)
 	if aura_r > 0:   # 지옥불 정령 불꽃 둘레
 		draw_set_transform(Vector2.ZERO, 0, Vector2(1, 0.62))
 		draw_arc(Vector2.ZERO, aura_r, 0, TAU, 40, Color(1, 0.4, 0.1, 0.35 * a), 2)

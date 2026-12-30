@@ -280,6 +280,7 @@ func calc() -> void:
 			"shieldp": s.shp += v
 			"loot": s.gm += v
 			"xp": s.xpm += v
+			"petp": s.pet += v   # 포탑은 skills.gd mag_turret 에서
 	# 핵심 룬 · 성스러운 보호: 아군 대상 회복·버프·보호막
 	var hv := Meta.core_v("c_holy") + Game.sv("heal")   # + 스킬 강화 제단 회복·보호막
 	s.healp += hv
@@ -591,6 +592,7 @@ func _physics_process(dt: float) -> void:
 		elif position.distance_to(axes[i][0]) < 40:
 			axes.remove_at(i)
 			buff["axe"] = 3.0
+			skills.aw_axe()
 			FX.text_at(world.fx_layer, position + Vector2(0, -60), "도끼 줍기", Color(0.9, 0.9, 1), 12)
 	_atk_cd -= dt
 	hp = minf(stats.hp, hp + stats.rg * dt * (0.5 if buff.has("curse") else 1.0))   # 회복 감소 (저주술사): 절반
@@ -1363,6 +1365,7 @@ func take_hit(raw: float, magic: bool, src: Node) -> void:
 	if buff.has("iron"):
 		d *= 0.65 if Game.al("gl_wdr") > 0 else 0.8
 	if buff.has("guard"):
+		skills._aw_n += 1   # 각성 룬 응징의 방패
 		d *= 1.0 - (Game.av("pl_wdr") / 100.0 if Game.al("pl_wdr") > 0 else 0.3)
 	# 가시 방어막: 방어막이 남아 있으면 때린 적에게 마법 피해
 	if shield > 0 and Game.al("ph_wthorn") > 0 and src is Enemy and not src.dead:

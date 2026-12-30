@@ -84,6 +84,7 @@ func apply(d: Array) -> void:
 		var q: Array = pets[i]
 		var s: Summon = _pets[i]
 		s.kind = q[0]
+		s.up = q.size() > 8 and bool(q[8])
 		s._to = Vector2(q[1], q[2])
 		s.col = q[3]
 		s.aura_r = q[4]

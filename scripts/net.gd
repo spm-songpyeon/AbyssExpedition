@@ -511,6 +511,8 @@ func _roster(r: Dictionary, o: Dictionary, t: int, g: Dictionary) -> void:
 var _last_pick: Array = []   # 마지막으로 알린 [영웅, 빌드, 준비] (방장이 바뀌면 새 방장에게 다시 알려요)
 func set_pick(h: String, b: String, ready: bool) -> void:
 	_last_pick = [h, b, ready]
+	if b != "":   # 아직 영웅을 안 골랐으면 그대로
+		Meta.use_page(h, b)   # 고른 영웅의 룬 페이지로 (대기실에 보이는 핵심 룬도 그 페이지 것)
 	if is_host:
 		roster[me] = {"n": my_name, "h": h, "b": b, "r": ready, "e": my_ep(), "k": my_core(), "s": Meta.slot, "u": uid}
 		_fit_ep()
@@ -520,8 +522,9 @@ func set_pick(h: String, b: String, ready: bool) -> void:
 
 
 ## 내 핵심 룬 id (대기실에서 서로 보여 줘요)
+## 명단에 보이는 내 핵심 룬과 각성 룬 ("c_thunder+c_glad")
 func my_core() -> String:
-	return str(Meta.data.get("core", "")) if Meta.slot >= 0 else ""
+	return "%s+%s" % [Meta.data.get("core", ""), Meta.data.get("own", "")] if Meta.slot >= 0 else ""
 
 
 @rpc("any_peer", "reliable")

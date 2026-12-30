@@ -235,7 +235,27 @@ func _merge3(base: Dictionary, mine: Dictionary, cur: Dictionary) -> Dictionary:
 			o[k] = _merge_dict(a if a is Dictionary else {}, b, c)
 		elif c == null or b != a:
 			o[k] = maxi(int(b), int(c)) if b is int and c is int and c != a else b
+	if base.get("runes") is Dictionary and mine.get("runes") is Dictionary and cur.get("runes") is Dictionary:
+		_rune_once(base.runes, mine.runes, cur.runes, o)
 	return o
+
+
+## 룬 분해와 합치기: 같은 룬을 두 곳에서 따로 분해했으면 파편은 한 번만 줘요.
+## 한쪽에서 분해한 룬이 다른 쪽에서 레벨이 올랐으면 오른 만큼만 남겨요 (갈아 버린 룬이 되살아나지 않게)
+func _rune_once(a: Dictionary, b: Dictionary, c: Dictionary, o: Dictionary) -> void:
+	for id in a:
+		var l := int(a[id])
+		var x := int(b.get(id, 0))
+		var y := int(c.get(id, 0))
+		if l <= 0 or (x > 0 and y > 0):
+			continue
+		if x <= 0 and y <= 0:
+			var k := "cshards" if is_core(id) else "shards"
+			o[k] = maxi(0, int(o.get(k, 0)) - grind_val(id, l))
+		elif maxi(x, y) > l:
+			o.runes[id] = maxi(x, y) - l
+		else:
+			o.runes.erase(id)
 
 
 func _merge_dict(base: Dictionary, mine: Dictionary, cur: Dictionary) -> Dictionary:
@@ -283,7 +303,7 @@ func _fix(v: Variant) -> Variant:
 
 
 func _blank() -> Dictionary:
-	return {"badges": 0, "shards": 0, "cshards": 0, "up": {}, "titles": {}, "eq": "", "runes": {}, "req": [], "slots": 0, "core": "",
+	return {"badges": 0, "shards": 0, "cshards": 0, "up": {}, "titles": {}, "eq": "", "runes": {}, "req": [], "slots": 0, "core": "", "own": "", "rpg": {}, "rpk": "",
 		"spl": ["heal", "flash"], "epClr": {}, "runs": 0, "wins": 0, "best": 0, "ts": 0}
 
 
@@ -308,6 +328,7 @@ func use_slot(i: int) -> void:
 	data.erase("run")
 	_base = data.duplicate(true)
 	_run_mine = false
+	_split_core()
 	if str(data.get("name", "")) == "":   # 예전 슬롯: 이 기기의 멀티 이름(없으면 원정대장)을 원정대 이름으로
 		data.name = old_name()
 		d = null
@@ -336,9 +357,12 @@ func abyss_on() -> void:
 	data.up = {}   # 휘장 강화는 가방 칸만 가져와요
 	if int(st.get("up", {}).get("bag", 0)) > 0:
 		data.up = {"bag": int(st.up.bag)}
-	for k in ["req", "core"]:
-		if data.get(k) in [null, "", []]:
+	for k in ["req", "core", "own"]:
+		if str(data.get("rpk", "")) == "" and data.get(k) in [null, "", []]:   # 페이지를 쓴 뒤에는 일부러 뺀 빈 칸이에요
 			data[k] = _copy(st.get(k, data.get(k)))
+	var pg: Dictionary = _copy(st.get("rpg", {}))   # 룬 페이지: 어비스 원정에서 따로 바꾼 것은 그대로
+	pg.merge(data.get("rpg", {}), true)
+	data.rpg = pg
 	save()
 
 
@@ -610,6 +634,11 @@ const SHARD_COST := 100                      # 파편으로 미보유 일반 룬
 const CSHARD := [[[0, 0], [0, 0], [0, 0]], [[0.5, 3], [1.0, 5], [1.0, 8]],
 	[[0.5, 3], [1.0, 5], [1.0, 8]], [[0.5, 4], [1.0, 6], [1.0, 9]], [[0.5, 5], [1.0, 7], [1.0, 10]]]
 const CSHARD_COST := 130                     # 핵심 룬 파편으로 미보유 핵심 룬 얻기
+## 룬 파편 강화 (일반 룬만): Lv 1→2, 2→3 … 9→10. 분해하면 그 레벨까지 드는 파편의 20%를 돌려줘요
+const UPCOST := [50, 80, 120, 170, 230, 300, 400, 500, 650]
+const GRIND := 0.2
+const AWK_P := 10.0 / 17.0                   # 보상으로 핵심 룬 무리가 뜰 때 각성 룬일 확률 (빌드 전용이 생기기 전의 비율 그대로: 공용 7 · 각성 10)
+const CONV := 10                             # 핵심 룬 파편 1개 ↔ 룬 파편 10개
 var last_cshards := 0                        # 방금 보상에서 받은 핵심 룬 파편 (보상 창 표시용)
 
 
@@ -622,7 +651,7 @@ func rune_lv(id: String) -> int:
 
 
 func r_max(id: String) -> int:
-	return 5 if is_core(id) else 3
+	return 5 if is_core(id) else 10
 
 
 ## 일반 룬 장착 칸 수
@@ -642,17 +671,233 @@ func equipped() -> Array:
 	return data.get("req", []).filter(func(x): return rune_lv(str(x)) > 0).slice(0, rslots())
 
 
+# ---- 룬 페이지: 영웅·빌드마다 따로 저장해요. rpg = {"glad/great": {"c": 핵심, "o": 각성, "r": [일반 칸 그대로]}}, rpk = 지금 쓰는 페이지
+# 게임은 data.core(핵심 룬) · data.own(각성 룬 = 영웅 전용) · data.req(일반 룬)만 봐요. 페이지를 바꾸면 셋을 갈아 끼우고, 끼우거나 빼면 페이지에도 바로 적어요
+func page_key(h: String, b := "") -> String:
+	var bl: Array = DB.builds.get(h, [])
+	if not bl.any(func(x): return str(x.id) == b):
+		b = str(bl[0].id) if not bl.is_empty() else ""
+	return "%s/%s" % [h, b]
+
+
+## 각성 룬인지 (한 영웅 또는 그 영웅의 한 빌드만 쓰는 룬)
+func is_awk(id: String) -> bool:
+	return is_core(id) and rune_def(id).has("hero")
+
+
+## 이 영웅·빌드가 쓸 수 있는 핵심·각성 룬인지
+func core_ok(id: String, h: String, b: String) -> bool:
+	return id != "" and rune_lv(id) > 0 and _fits(rune_def(id), h, b)
+
+
+func _fits(r: Dictionary, h: String, b: String) -> bool:
+	return str(r.get("hero", h)) == h and str(r.get("build", b)) == b
+
+
+## 누구 룬인지: "검투사 전용" · "검투사 대검 전용" (공용이면 "")
+func rune_who(r: Dictionary) -> String:
+	if not r.has("hero"):
+		return ""
+	var h := str(r.hero)
+	for b in DB.builds.get(h, []):
+		if str(b.id) == str(r.get("build", "")):
+			return "%s %s 전용" % [DB.heroes[h].name, b.n]
+	return "%s 전용" % DB.heroes[h].name
+
+
+## 가진 것 가운데 레벨이 가장 높은 핵심 룬(h = "") 또는 그 영웅·빌드의 각성 룬. 없으면 ""
+func _best(h := "", b := "") -> String:
+	var o := ""
+	for r in DB.cores:
+		if r.has("hero") == (h != "") and _fits(r, h, b) and rune_lv(str(r.id)) > (rune_lv(o) if o != "" else 0):
+			o = str(r.id)
+	return o
+
+
+## 예전에는 핵심 칸 하나를 같이 썼어요 → 거기 낀 영웅 전용 룬을 각성 칸으로 옮겨요
+func _split_core() -> void:
+	var c := str(data.get("core", ""))
+	if c != "" and is_awk(c):
+		if str(data.get("own", "")) == "":
+			data["own"] = c
+		data.core = _best()
+
+
+## 그 페이지에 든 것 {"c", "o", "r"} (바꾸지 않고 보기만). 처음 여는 페이지는 지금 낀 룬을 그대로 가져오고, 각성 칸에는 그 영웅의 각성 룬을 넣어요
+func rune_page(h: String, b := "") -> Dictionary:
+	var k := page_key(h, b)
+	if k == str(data.get("rpk", "")):
+		return {"c": str(data.get("core", "")), "o": str(data.get("own", "")), "r": data.get("req", [])}
+	var v = data.get("rpg", {}).get(k)
+	if v is Dictionary and v.has("o"):
+		return v
+	var c := str(data.get("core", ""))
+	return {"c": c if c != "" and rune_lv(c) > 0 and not is_awk(c) else _best(), "o": _best(h, k.get_slice("/", 1)), "r": data.get("req", [])}
+
+
+## 이 영웅·빌드의 페이지로 바꿔 끼워요 (원정을 시작하거나 이어할 때, 룬 창에서 페이지를 넘길 때)
+func use_page(h: String, b := "") -> void:
+	if slot < 0 or not DB.builds.has(h):
+		return
+	_split_core()
+	var v := rune_page(h, b)
+	data.core = str(v.get("c", ""))
+	data["own"] = str(v.get("o", ""))
+	data.req = _copy(v.get("r", []))
+	data["rpk"] = page_key(h, b)
+	_page_keep()
+
+
+func _page_keep() -> void:
+	var k := str(data.get("rpk", ""))
+	if k == "":
+		return
+	if not (data.get("rpg") is Dictionary):
+		data["rpg"] = {}
+	data.rpg[k] = {"c": str(data.get("core", "")), "o": str(data.get("own", "")), "r": _copy(data.get("req", []))}
+
+
+# ---- 룬 파편: 강화 · 분해 · 변환. 먼저 저장을 한 번 맞춰서(save), 다른 창에서 이미 쓴 룬과 파편을 또 쓰지 않게 해요
+## 일반 룬을 한 레벨 올리는 데 드는 파편 (못 올리면 0)
+func up_cost(id: String) -> int:
+	var lv := rune_lv(id)
+	return 0 if is_core(id) or lv <= 0 or lv >= r_max(id) else int(UPCOST[lv - 1])
+
+
+func rune_up(id: String) -> bool:
+	save()
+	var c := up_cost(id)
+	if c <= 0 or int(data.get("shards", 0)) < c:
+		return false
+	data.shards = int(data.shards) - c
+	data.runes[id] = rune_lv(id) + 1
+	save()
+	return true
+
+
+## 분해하면 나오는 파편: 일반 룬 → 룬 파편, 핵심·각성 룬 → 핵심 룬 파편. 얻고 키우는 데 드는 값의 20%
+func grind_val(id: String, lv := -1) -> int:
+	if lv < 0:
+		lv = rune_lv(id)
+	if lv <= 0:
+		return 0
+	if is_core(id):
+		return roundi(CSHARD_COST * GRIND) * lv
+	var c := SHARD_COST
+	for i in mini(lv, r_max(id)) - 1:
+		c += int(UPCOST[i])
+	return roundi(c * GRIND)
+
+
+## 어비스 원정에서는 못 갈아요: 들어갈 때마다 지금 모드의 룬을 가져와서, 갈아도 룬이 다시 생겨요
+func can_grind() -> bool:
+	return slot >= 0 and slot != ABYSS
+
+
+## 룬 분해. 나온 파편 개수를 돌려줘요 (못 갈면 0). 모든 페이지에서 빠져요
+func rune_grind(id: String) -> int:
+	save()
+	var n := grind_val(id)
+	if n <= 0 or not can_grind():
+		return 0
+	var k := "cshards" if is_core(id) else "shards"
+	data[k] = int(data.get(k, 0)) + n
+	data.runes.erase(id)
+	rune_out(id)
+	for p in data.get("rpg", {}).values():
+		if str(p.get("c", "")) == id:
+			p["c"] = ""
+		if str(p.get("o", "")) == id:
+			p["o"] = ""
+		p["r"] = (p.get("r", []) as Array).map(func(x): return "" if str(x) == id else x)
+	save()
+	return n
+
+
+## 파편 변환: to_core 면 룬 파편 10n → 핵심 룬 파편 n, 아니면 거꾸로
+func shard_conv(n: int, to_core: bool) -> bool:
+	save()
+	var s := int(data.get("shards", 0))
+	var c := int(data.get("cshards", 0))
+	if n <= 0 or (s < n * CONV if to_core else c < n):
+		return false
+	data.shards = s + (-n if to_core else n) * CONV
+	data.cshards = c + (n if to_core else -n)
+	save()
+	return true
+
+
+## 일반 룬 칸 그대로 (빈 칸은 ""). 석판에서 하나를 빼도 다른 룬이 자리를 옮기지 않게
+func sockets() -> Array:
+	var n := rslots()
+	var o: Array = data.get("req", []).map(func(x): return str(x) if rune_lv(str(x)) > 0 else "")
+	while o.size() > n and o.has(""):
+		o.erase("")
+	o.resize(mini(o.size(), n))
+	while o.size() < n:
+		o.append("")
+	return o
+
+
+## 룬 끼우기. at = 일반 룬 칸 번호 (-1 = 첫 빈 칸, 이미 다른 룬이 있으면 바꿔 끼워요). 못 끼우면 false
+func rune_in(id: String, at := -1) -> bool:
+	if rune_lv(id) <= 0:
+		return false
+	if is_core(id):
+		data["own" if is_awk(id) else "core"] = id
+	else:
+		var s := sockets()
+		var was := s.find(id)
+		if at < 0:
+			at = was if was >= 0 else s.find("")
+		if at < 0 or at >= s.size():
+			return false
+		if was >= 0:   # 이미 낀 룬을 옮기면 두 칸을 맞바꿔요
+			s[was] = s[at]
+		s[at] = id
+		data.req = s
+	_page_keep()
+	return true
+
+
+func rune_out(id: String) -> void:
+	if is_core(id):
+		for k in ["core", "own"]:
+			if str(data.get(k, "")) == id:
+				data[k] = ""
+	else:
+		data.req = sockets().map(func(x): return "" if x == id else x)
+	_page_keep()
+
+
+## 새로 얻은 룬: 빈 칸이 있으면 바로 끼워요. 각성 룬은 그 영웅(빌드 전용이면 그 빌드)의 페이지에 있는 빈 각성 칸에 넣어요
+func _rune_auto(id: String) -> void:
+	if not is_core(id):
+		if not sockets().has(id):
+			rune_in(id)
+		return
+	var r := rune_def(id)
+	var own := r.has("hero")
+	for k in data.get("rpg", {}):
+		if own and _fits(r, str(k).get_slice("/", 0), str(k).get_slice("/", 1)) and str(data.rpg[k].get("o", "")) == "":
+			data.rpg[k]["o"] = id
+	var me := str(data.get("rpk", ""))
+	if str(data.get("own" if own else "core", "")) == "" and (not own or me == "" or _fits(r, me.get_slice("/", 0), me.get_slice("/", 1))):
+		rune_in(id)
+
+
 ## 장착한 일반 룬의 값 (안 꼈으면 0)
 func rune_v(id: String) -> float:
 	var lv := rune_lv(id)
 	if lv <= 0 or not equipped().has(id):
 		return 0.0
-	return float(rune_def(id).v[lv - 1])
+	var v: Array = rune_def(id).v
+	return float(v[mini(lv, v.size()) - 1])
 
 
-## 장착한 핵심 룬의 값 (안 꼈으면 0)
+## 장착한 핵심 룬 · 각성 룬의 값 (안 꼈으면 0)
 func core_v(id: String) -> float:
-	if str(data.get("core", "")) != id:
+	if str(data.get("core", "")) != id and str(data.get("own", "")) != id:
 		return 0.0
 	var lv := rune_lv(id)
 	return float(rune_def(id).v[lv - 1]) if lv > 0 else 0.0
@@ -719,19 +964,16 @@ func offer_runes() -> Array:
 			core = false
 		if core:
 			cores_got += 1
-		var list: Array = DB.cores if core else DB.runes
+		var list: Array = DB.runes
+		if core:
+			var awk := randf() < AWK_P
+			list = DB.cores.filter(func(r): return r.has("hero") == awk)
 		var id := str(list[randi() % list.size()].id)
 		var cur := rune_lv(id)
 		if cur < r_max(id):
 			rs[id] = cur + 1
-			if core:
-				if str(data.get("core", "")) == "":
-					data.core = id
-			else:
-				var req: Array = data.get("req", [])
-				if not req.has(id) and equipped().size() < rslots():
-					req.append(id)
-				data.req = req
+			data.runes = rs
+			_rune_auto(id)
 			got.append({"id": id, "core": core, "from": cur, "lv": cur + 1, "sh": 0})
 		else:
 			var sh := 10 + 5 * e + 5 * d
@@ -756,7 +998,7 @@ func reward_hint(e: int, d: int) -> String:
 	var ch := float(CORECH[clampi(e, 0, CORECH.size() - 1)][clampi(d, 0, 2)])
 	var s := "원정 성공 보상: 무작위 룬 %s" % n
 	if ch > 0:
-		s += " · 핵심 룬 확률 %d%%" % int(round(ch * 100))
+		s += " · 핵심·각성 룬 확률 %d%%" % int(round(ch * 100))
 	if d >= 1:
 		s += " · 룬 파편 +%d" % (10 + 5 * e + 5 * d)
 	if e < CSHARD.size() and float(CSHARD[e][d][1]) > 0:
@@ -811,6 +1053,7 @@ func apply_run(r: Dictionary) -> void:
 			Game.set(k, _copy(r[k]))
 	Game.aug_hold = r.get("aug_ids", []).map(func(id): return Game.aug_def(str(id))).filter(func(x): return not x.is_empty())
 	settled = false
+	use_page(Game.hero, Game.build)
 	_refund_old_items()
 
 

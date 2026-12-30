@@ -205,14 +205,14 @@ func _build() -> void:
 	var rn := []
 	for r in DB.cores:
 		_rune_ids.append(str(r.id))
-		rn.append("[핵심] %s" % r.n)
+		rn.append("[%s] %s" % [Meta.rune_who(r).trim_suffix(" 전용") if r.has("hero") else "핵심", r.n])
 	for r in DB.runes:
 		_rune_ids.append(str(r.id))
 		rn.append("[%s] %s" % [r.get("t", "일반"), r.n])
 	_rune = _option(rn)
 	_box.add_child(_rune)
 	var rr := HBoxContainer.new()
-	rr.add_child(_lbl("룬 레벨 (일반 최대 3 · 핵심 최대 5)", 12, Color(0.85, 0.85, 0.8)))
+	rr.add_child(_lbl("룬 레벨 (일반 최대 10 · 핵심·각성 최대 5)", 12, Color(0.85, 0.85, 0.8)))
 	_rune_lv = SpinBox.new()
 	_rune_lv.min_value = 1
 	_rune_lv.max_value = 3
@@ -691,10 +691,12 @@ func _rune_sel() -> void:
 func _rune_show() -> void:
 	var id: String = _rune_ids[_rune.selected]
 	var r := Meta.rune_def(id)
-	var on := (str(Meta.data.get("core", "")) == id) if Meta.is_core(id) else Meta.equipped().has(id)
+	var on := (id in [str(Meta.data.get("core", "")), str(Meta.data.get("own", ""))]) if Meta.is_core(id) else Meta.equipped().has(id)
 	_rune_desc.text = "[b]%s[/b]  ·  %s\nLv %d: %s" % [r.n, ("낀 상태 Lv %d" % Meta.rune_lv(id)) if on else "안 낌", int(_rune_lv.value), Meta.rune_txt(id, int(_rune_lv.value))]
 	if Meta.is_core(id):
-		_rune_desc.text += "\n[color=#bfa8ff]핵심 룬은 하나만 낄 수 있습니다 (끼면 다른 핵심 룬은 빠집니다)[/color]"
+		if r.has("build") and str(r.build) != Game.build:
+			_rune_desc.text += "\n[color=#ff9f8f]%s이라 지금 빌드에서는 효과가 없습니다[/color]" % Meta.rune_who(r)
+		_rune_desc.text += "\n[color=#bfa8ff]핵심 룬과 각성 룬은 하나씩 낄 수 있습니다 (끼면 같은 칸의 룬은 빠집니다)[/color]"
 
 
 ## 룬 끼기: 일반 룬은 칸이 모자라면 칸을 늘려서 다 끼워요 (테스트용)
@@ -706,7 +708,7 @@ func _rune_on() -> void:
 		d["runes"] = {}
 	d.runes[id] = lv
 	if Meta.is_core(id):
-		d["core"] = id
+		d["own" if Meta.is_awk(id) else "core"] = id
 	else:
 		var req: Array = d.get("req", [])
 		if not id in req:
@@ -722,8 +724,9 @@ func _rune_off() -> void:
 	var id: String = _rune_ids[_rune.selected]
 	var d: Dictionary = Meta.data
 	if Meta.is_core(id):
-		if str(d.get("core", "")) == id:
-			d["core"] = ""
+		for k in ["core", "own"]:
+			if str(d.get(k, "")) == id:
+				d[k] = ""
 	else:
 		d["req"] = (d.get("req", []) as Array).filter(func(x): return str(x) != id)
 	_p().calc()
@@ -734,6 +737,7 @@ func _rune_off() -> void:
 func _rune_clear() -> void:
 	Meta.data["req"] = []
 	Meta.data["core"] = ""
+	Meta.data["own"] = ""
 	Meta.data["slots"] = 0
 	_p().calc()
 	_say("룬을 모두 뺐습니다")
@@ -775,14 +779,16 @@ func _upg_all(full: bool) -> void:
 
 ## 낀 룬·찍은 휘장 강화 목록 (바뀔 때만 다시 써요)
 func _meta_list_show() -> void:
-	var key := str([Meta.data.get("runes"), Meta.data.get("req"), Meta.data.get("core"), Meta.data.get("up")])
+	var key := str([Meta.data.get("runes"), Meta.data.get("req"), Meta.data.get("core"), Meta.data.get("own"), Meta.data.get("up")])
 	if key == _meta_key:
 		return
 	_meta_key = key
 	var lines := []
-	var core := str(Meta.data.get("core", ""))
-	if core != "" and Meta.rune_lv(core) > 0:
-		lines.append("[b][핵심] %s Lv %d[/b] — %s" % [Meta.rune_def(core).n, Meta.rune_lv(core), Meta.rune_txt(core, Meta.rune_lv(core))])
+	for q in [["core", "핵심"], ["own", "각성"]]:
+		var core := str(Meta.data.get(q[0], ""))
+		if core == "" or Meta.rune_lv(core) <= 0:
+			continue
+		lines.append("[b][%s] %s Lv %d[/b] — %s" % [q[1], Meta.rune_def(core).n, Meta.rune_lv(core), Meta.rune_txt(core, Meta.rune_lv(core))])
 	for id in Meta.equipped():
 		lines.append("[b]%s Lv %d[/b] — %s" % [Meta.rune_def(str(id)).n, Meta.rune_lv(str(id)), Meta.rune_txt(str(id), Meta.rune_lv(str(id)))])
 	_rune_have.text = "\n".join(lines) if lines.size() > 0 else "(없음)"

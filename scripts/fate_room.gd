@@ -138,6 +138,8 @@ func take(i: int) -> void:
 	Game.weapon = str(q.w.id)
 	Game.hero = str(q.w.h)
 	Game.build = q.b
+	Meta.use_page(Game.hero, Game.build)   # 고른 무기의 룬 페이지로
+	Game.s_calls = int(Meta.rune_v("supply"))
 	Game.aug_hold = []
 	Game.aug_pick = 1 + Meta.up_r("fore")
 	Game.carry = {"lv": world.player.lv, "xp": world.player.xp, "gold": world.player.gold, "pots": world.player.pots, "stones": world.player.stones}
