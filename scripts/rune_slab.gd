@@ -230,8 +230,13 @@ func _draw_slot(i: int, id: String, n: int) -> void:
 	_tx(Vector2(m.x, below), str(d.n), 17 if i < 0 else 15, Color.WHITE, win.font)
 	if i < 0:
 		var mx := Meta.r_max(id)
+		var have := Meta.rune_lv(id)
+		if i == -2:   # 각성 룬: Lv 는 아이콘 아래, 막대는 강화 +1~+5
+			mx -= 1
+			have -= 1
+			_tx(m + Vector2(0, r * 0.95), "Lv : %d" % Meta.awk_lv(id), 15, RuneWin.AWK, win.font)
 		for q in mx:
-			draw_rect(Rect2(m.x - (mx * 17 - 3) / 2.0 + q * 17, below + 10, 14, 6), UpgWin.GOLD if q < Meta.rune_lv(id) else Color(0.28, 0.22, 0.16))
+			draw_rect(Rect2(m.x - (mx * 17 - 3) / 2.0 + q * 17, below + 10, 14, 6), UpgWin.GOLD if q < have else Color(0.28, 0.22, 0.16))
 	else:
 		_tx(Vector2(m.x, below + 18), RuneWin.short_txt(id), 13, c, win.font_r)
 		_tx(m + Vector2(0, r * 0.98), "Lv %d" % Meta.rune_lv(id), 12, UpgWin.GOLD, win.font)

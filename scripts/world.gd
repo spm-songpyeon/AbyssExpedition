@@ -255,6 +255,12 @@ func _ready() -> void:
 		_cp_restore()   # 막 중간 저장이 있으면 그 자리부터
 	elif Game.cp.size() > 0:
 		Game.cp = {}
+	var awn := int(Meta.data.get("awn", 0))
+	if in_town and awn > 0:   # 각성 규칙 전에 3-3을 완수한 사람: 한 번만 알려요
+		hud.banner("각성", "각성 룬 %d개가 Lv : 1로 열렸습니다" % awn)
+		log_msg("에피소드 3 어려움을 완수한 기록이 있어 각성 룬 %d개가 Lv : 1로 열렸습니다. 룬 창에서 끼울 수 있습니다." % awn, Color(1, 0.62, 0.84))
+		Meta.data.awn = 0
+		Meta.save()
 	Meta.save_run()   # 마을·막에 들어올 때마다 자동 저장 (이어하기)
 	_ready_done = true
 	if Net.online:
@@ -1469,6 +1475,7 @@ func on_enemy_dead(e: Enemy) -> void:
 	if float(player.stats.kh) > 0:   # 룬 포식자: 처치 시 최대 체력 %
 		player.hp = minf(player.stats.hp, player.hp + player.stats.hp * player.stats.kh)
 	_core_burst(e)
+	player.skills.aw_dead(e)   # 각성 룬 Lv : 2 (표식·불협 옮기기)
 	if player.stats.km > 0:
 		player.mp = minf(player.stats.mp, player.mp + player.stats.km * (10.0 + player.stats.mp * 0.1))
 	player.gold += g
@@ -2254,7 +2261,11 @@ func _after_settle(last: bool) -> void:
 		if got.is_empty():
 			fin.call()
 		else:
-			hud.show_runes(got, fin)
+			hud.show_runes(got, func():   # 각성이 있으면 이어서 각성 창
+				if hud.AwkWin.has():
+					hud.AwkWin.open(hud, fin)
+				else:
+					fin.call())
 		return
 	hud.show_boons("막을 돌파한 보상", _open_town_portal)
 
@@ -2807,11 +2818,16 @@ func net_help(kind: String, v: float, peer: int) -> void:
 	elif kind == "mana":   # 성직자 은하의 마력: 파티 전체 마나
 		player.mp = minf(player.stats.mp, player.mp + v)
 		FX.text_at(fx_layer, player.position + Vector2(0, -78), "마나 +%d (%s)" % [maxi(1, roundi(v)), who], Color(0.5, 0.75, 1), 13)
+	elif kind == "pgshare":   # 응징의 방패 Lv : 2: 동료가 받을 피해를 나눠 받아요
+		if player.buff.has("guard"):
+			player.share_hit(clampf(v, 0.0, 9999.0))
 	elif kind.begins_with("b:"):   # 다른 사람이 나에게 준 버프 "b:이름:세기"
 		var q := kind.split(":")
 		var k := str(q[1])
-		if not k in ["inv", "vigor", "m_p8", "m_p9"]:
+		if not k in ["inv", "vigor", "m_p8", "m_p9", "pguard"]:
 			return
+		if k == "pguard":
+			player.pg_by = peer
 		if not player.buff.has(k):   # 이어지는 동안은 글씨를 다시 안 띄워요
 			FX.text_at(fx_layer, player.position + Vector2(0, -78), "%s (%s)" % [Buffs.DEF[k][0], who], Color(1, 0.88, 0.5), 13)
 		player.buff[k] = maxf(float(player.buff.get(k, 0.0)), clampf(v, 0.0, 20.0))
@@ -3680,6 +3696,10 @@ func _draw_labels() -> void:
 		for e in _enemy_list:
 			if is_instance_valid(e) and not e.dead and e.dis > 0:
 				_label(e.position + Vector2(0, -e.radius * 2.0 - 46.0), "♪%d" % e.dis, Color(0.85, 0.62, 1), 14)
+	elif Game.build == "shot" and Meta.awk2("c_xshot"):   # 급소 꿰뚫기 Lv : 2: 박힌 화살 수
+		for e in _enemy_list:
+			if is_instance_valid(e) and not e.dead and int(e.get_meta("aw_ar", 0)) > 0:
+				_label(e.position + Vector2(0, -e.radius * 2.0 - 46.0), "화살 %d" % int(e.get_meta("aw_ar")), Color(0.75, 1, 0.65), 13)
 	if portal_pos != Vector2.INF:
 		var t := "마을로"
 		if portal_to == "act":

@@ -21,6 +21,7 @@ var _salt_key := "-"
 var _rune: OptionButton        # 룬 (일반 + 핵심)
 var _rune_ids: Array = []
 var _rune_lv: SpinBox
+var _rune_two: CheckBox
 var _rune_desc: RichTextLabel
 var _rune_have: RichTextLabel
 var _upg: OptionButton         # 휘장 강화
@@ -212,13 +213,19 @@ func _build() -> void:
 	_rune = _option(rn)
 	_box.add_child(_rune)
 	var rr := HBoxContainer.new()
-	rr.add_child(_lbl("룬 레벨 (일반 최대 10 · 핵심·각성 최대 5)", 12, Color(0.85, 0.85, 0.8)))
+	rr.add_child(_lbl("룬 레벨 (일반 10 · 핵심 5 · 각성 강화 +5)", 12, Color(0.85, 0.85, 0.8)))
 	_rune_lv = SpinBox.new()
 	_rune_lv.min_value = 1
 	_rune_lv.max_value = 3
 	_rune_lv.value = 3
 	_rune_lv.focus_mode = Control.FOCUS_NONE
 	rr.add_child(_rune_lv)
+	_rune_two = CheckBox.new()   # 각성 룬 Lv : 2
+	_rune_two.text = "Lv : 2"
+	_rune_two.button_pressed = true
+	_rune_two.focus_mode = Control.FOCUS_NONE
+	_rune_two.toggled.connect(func(_on: bool): _rune_show())
+	rr.add_child(_rune_two)
 	_box.add_child(rr)
 	_rune_desc = _rich()
 	_box.add_child(_rune_desc)
@@ -683,8 +690,11 @@ const UPG_START := ["fate", "fore", "gold", "gold2", "vault", "pot", "reroll"]
 
 func _rune_sel() -> void:
 	var id: String = _rune_ids[_rune.selected]
-	_rune_lv.max_value = Meta.r_max(id)
-	_rune_lv.value = Meta.rune_lv(id) if Meta.rune_lv(id) > 0 else Meta.r_max(id)
+	var awk := 1 if Meta.is_awk(id) else 0   # 각성 룬은 강화 +0 ~ +5 로 골라요
+	_rune_two.visible = awk == 1
+	_rune_lv.min_value = 1 - awk
+	_rune_lv.max_value = Meta.r_max(id) - awk
+	_rune_lv.value = (Meta.rune_lv(id) if Meta.rune_lv(id) > 0 else Meta.r_max(id)) - awk
 	_rune_show()
 
 
@@ -692,7 +702,11 @@ func _rune_show() -> void:
 	var id: String = _rune_ids[_rune.selected]
 	var r := Meta.rune_def(id)
 	var on := (id in [str(Meta.data.get("core", "")), str(Meta.data.get("own", ""))]) if Meta.is_core(id) else Meta.equipped().has(id)
-	_rune_desc.text = "[b]%s[/b]  ·  %s\nLv %d: %s" % [r.n, ("낀 상태 Lv %d" % Meta.rune_lv(id)) if on else "안 낌", int(_rune_lv.value), Meta.rune_txt(id, int(_rune_lv.value))]
+	var awk := Meta.is_awk(id)
+	var lv := int(_rune_lv.value) + (1 if awk else 0)
+	_rune_desc.text = "[b]%s[/b]  ·  %s\n%s: %s" % [r.n, ("낀 상태 " + Meta.lv_txt(id)) if on else "안 낌", ("Lv : %d +%d" % [2 if _rune_two.button_pressed else 1, lv - 1]) if awk else "Lv %d" % lv, Meta.rune_txt(id, lv)]
+	if awk and _rune_two.button_pressed:
+		_rune_desc.text += "\n[color=#ff9ed6]Lv : 2  %s[/color]" % r.two
 	if Meta.is_core(id):
 		if r.has("build") and str(r.build) != Game.build:
 			_rune_desc.text += "\n[color=#ff9f8f]%s이라 지금 빌드에서는 효과가 없습니다[/color]" % Meta.rune_who(r)
@@ -702,11 +716,14 @@ func _rune_show() -> void:
 ## 룬 끼기: 일반 룬은 칸이 모자라면 칸을 늘려서 다 끼워요 (테스트용)
 func _rune_on() -> void:
 	var id: String = _rune_ids[_rune.selected]
-	var lv := int(_rune_lv.value)
+	var lv := int(_rune_lv.value) + (1 if Meta.is_awk(id) else 0)
 	var d: Dictionary = Meta.data
-	if not d.has("runes"):
-		d["runes"] = {}
+	for k in ["runes", "awl"]:
+		if not d.has(k):
+			d[k] = {}
 	d.runes[id] = lv
+	if Meta.is_awk(id):
+		d.awl[id] = 2 if _rune_two.button_pressed else 1
 	if Meta.is_core(id):
 		d["own" if Meta.is_awk(id) else "core"] = id
 	else:
@@ -716,7 +733,7 @@ func _rune_on() -> void:
 		d["req"] = req
 		d["slots"] = maxi(int(d.get("slots", 0)), req.size() - 2)
 	_p().calc()
-	_say("룬 끼움: %s Lv %d" % [Meta.rune_def(id).n, lv], Color(0.85, 0.7, 1))
+	_say("룬 끼움: %s %s" % [Meta.rune_def(id).n, Meta.lv_txt(id)], Color(0.85, 0.7, 1))
 	_rune_show()
 
 
@@ -779,7 +796,7 @@ func _upg_all(full: bool) -> void:
 
 ## 낀 룬·찍은 휘장 강화 목록 (바뀔 때만 다시 써요)
 func _meta_list_show() -> void:
-	var key := str([Meta.data.get("runes"), Meta.data.get("req"), Meta.data.get("core"), Meta.data.get("own"), Meta.data.get("up")])
+	var key := str([Meta.data.get("runes"), Meta.data.get("awl"), Meta.data.get("req"), Meta.data.get("core"), Meta.data.get("own"), Meta.data.get("up")])
 	if key == _meta_key:
 		return
 	_meta_key = key
@@ -788,7 +805,7 @@ func _meta_list_show() -> void:
 		var core := str(Meta.data.get(q[0], ""))
 		if core == "" or Meta.rune_lv(core) <= 0:
 			continue
-		lines.append("[b][%s] %s Lv %d[/b] — %s" % [q[1], Meta.rune_def(core).n, Meta.rune_lv(core), Meta.rune_txt(core, Meta.rune_lv(core))])
+		lines.append("[b][%s] %s %s[/b] — %s%s" % [q[1], Meta.rune_def(core).n, Meta.lv_txt(core), Meta.rune_txt(core, Meta.rune_lv(core)), " [color=#ff9ed6]%s[/color]" % Meta.rune_def(core).two if Meta.awk2(core) else ""])
 	for id in Meta.equipped():
 		lines.append("[b]%s Lv %d[/b] — %s" % [Meta.rune_def(str(id)).n, Meta.rune_lv(str(id)), Meta.rune_txt(str(id), Meta.rune_lv(str(id)))])
 	_rune_have.text = "\n".join(lines) if lines.size() > 0 else "(없음)"

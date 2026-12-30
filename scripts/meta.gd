@@ -221,7 +221,7 @@ func _top(i: int, m: Variant) -> int:
 	return maxi(_rev(m), int(w.rev) if w != null else 0)
 
 
-const ADD_KEYS := ["badges", "shards", "cshards", "runs", "wins"]   # 합칠 때 서로의 변화를 더하는 것
+const ADD_KEYS := ["badges", "shards", "cshards", "ap", "runs", "wins"]   # 합칠 때 서로의 변화를 더하는 것
 ## 세 갈래 합치기: cur(다른 탭이 저장한 것)에 내가 base 뒤로 바꾼 것(mine)만 얹어요
 func _merge3(base: Dictionary, mine: Dictionary, cur: Dictionary) -> Dictionary:
 	var o := cur.duplicate(true)
@@ -303,7 +303,7 @@ func _fix(v: Variant) -> Variant:
 
 
 func _blank() -> Dictionary:
-	return {"badges": 0, "shards": 0, "cshards": 0, "up": {}, "titles": {}, "eq": "", "runes": {}, "req": [], "slots": 0, "core": "", "own": "", "rpg": {}, "rpk": "",
+	return {"badges": 0, "shards": 0, "cshards": 0, "up": {}, "titles": {}, "eq": "", "runes": {}, "awl": {}, "awt": {}, "ap": 0, "awv": 1, "req": [], "slots": 0, "core": "", "own": "", "rpg": {}, "rpk": "",
 		"spl": ["heal", "flash"], "epClr": {}, "runs": 0, "wins": 0, "best": 0, "ts": 0}
 
 
@@ -313,7 +313,11 @@ func peek(i: int) -> Variant:
 	if v.m == null:
 		return null
 	var d := _blank()
+	d.awv = 0   # 옛 저장에는 이 표시가 없어요 → _awk_move 가 한 번 옮겨요
 	d.merge(v.m, true)
+	for k in ["runes", "awl", "awt", "epClr", "rpg", "up"]:   # 값이 깨져 있어도 게임이 멈추지 않게
+		if not (d[k] is Dictionary):
+			d[k] = {}
 	d["run"] = v.r
 	return d
 
@@ -329,6 +333,8 @@ func use_slot(i: int) -> void:
 	_base = data.duplicate(true)
 	_run_mine = false
 	_split_core()
+	if _awk_move():
+		d = null   # 옮긴 것을 바로 저장
 	if str(data.get("name", "")) == "":   # 예전 슬롯: 이 기기의 멀티 이름(없으면 원정대장)을 원정대 이름으로
 		data.name = old_name()
 		d = null
@@ -351,7 +357,7 @@ func abyss_on() -> void:
 	var st := data.duplicate(true)
 	use_slot(ABYSS)
 	data.name = str(st.get("name", data.get("name", "")))
-	for k in ["runes", "epClr"]:
+	for k in ["runes", "awl", "epClr"]:
 		data[k] = _merge_max(st.get(k, {}), data.get(k, {}))
 	data.slots = maxi(int(st.get("slots", 0)), int(data.get("slots", 0)))
 	data.up = {}   # 휘장 강화는 가방 칸만 가져와요
@@ -456,6 +462,8 @@ func save() -> void:
 		return
 	var n := _load(slot)
 	if _rev(n.m) > _rev(data):   # 다른 탭·창이 먼저 저장했어요 → 그 위에 내가 바꾼 것만 얹어요
+		if int(data.get("awv", 0)) >= 1:   # 옛 판이 저장한 것이면 각성 룬을 새 규칙으로 바꾼 다음 합쳐요
+			awk_fix(n.m)
 		data = _merge3(_base, data, n.m)
 		if not _run_mine:
 			run = n.r
@@ -523,6 +531,8 @@ func refresh() -> void:
 	data.erase("run")
 	_base = data.duplicate(true)
 	_run_mine = false
+	if _awk_move():   # 서버에서 옛 저장을 받아온 경우
+		save()
 
 
 ## 아이디 없이 하던 이 기기의 저장 3칸 (빈 칸은 null)
@@ -624,10 +634,10 @@ func spent(upg: Dictionary) -> int:
 
 # ------------------------------------------------------------------ 룬 (웹판 runeLv · coreV · rslots · offerRunes)
 const SLOTC := [40, 90]                       # 일반 룬 칸 추가 비용 (휘장)
-const CORECH := [[0.0, 0.0, 0.0], [0.0, 0.0, 0.01], [0.10, 0.13, 0.15], [0.18, 0.22, 0.25], [0.29, 0.33, 0.35]]   # [에피소드][난이도] 핵심 룬 확률 (웹판 + 에피소드 2 어려움 1%)
-const GLAD_N := [1, 1, 2, 2, 3]                 # 투기장의 함성: 레벨별 Q 추가 횟수
-const BARB_CAP := [0.7, 0.75, 0.8, 0.85, 0.9]   # 피의 광란: 레벨별 체력 상한
-const BARB_LOW := [0.5, 0.55, 0.6, 0.65, 0.7]   # 피의 광란: 레벨별 발동 체력 (이하)
+const CORECH := [[0.0, 0.0, 0.0], [0.0, 0.0, 0.01], [0.04, 0.05, 0.06], [0.07, 0.09, 0.10], [0.12, 0.13, 0.15]]   # [에피소드][난이도] 핵심 룬 확률 (각성 룬을 보상에서 뺀 뒤: 예전 확률 가운데 공용 핵심 룬 몫 7/17 만큼)
+const GLAD_N := [1, 1, 2, 2, 2, 3]                   # 투기장의 함성: 강화 +0~+5 별 Q 추가 횟수
+const BARB_CAP := [0.7, 0.74, 0.78, 0.82, 0.86, 0.9]   # 피의 광란: 강화별 체력 상한
+const BARB_LOW := [0.5, 0.54, 0.58, 0.62, 0.66, 0.7]   # 피의 광란: 강화별 발동 체력 (이하)
 const SHARD_COST := 100                      # 파편으로 미보유 일반 룬 얻기
 ## 핵심 룬 파편 (에피소드 2부터, 사용자 규칙): [에피소드][난이도] = [확률, 개수]. 쉬움은 확률, 보통·어려움은 확정
 ## 에피소드 3~5 는 핵심 룬이 확률로 나오는데, 운이 나빠도 조금씩 모이게 파편도 줘요 (2026-12-26 사용자 지시)
@@ -637,8 +647,13 @@ const CSHARD_COST := 130                     # 핵심 룬 파편으로 미보유
 ## 룬 파편 강화 (일반 룬만): Lv 1→2, 2→3 … 9→10. 분해하면 그 레벨까지 드는 파편의 20%를 돌려줘요
 const UPCOST := [50, 80, 120, 170, 230, 300, 400, 500, 650]
 const GRIND := 0.2
-const AWK_P := 10.0 / 17.0                   # 보상으로 핵심 룬 무리가 뜰 때 각성 룬일 확률 (빌드 전용이 생기기 전의 비율 그대로: 공용 7 · 각성 10)
+## 각성 룬 (사용자 규칙): 에피소드 3 어려움을 깨면 Lv : 1, 에피소드 5 어려움을 깨면 Lv : 2 (새 효과). 강화 +1~+5 는 어비스 포인트로.
+## 저장: runes[id] = 강화 + 1 (1~6) · awl[id] = 2 면 Lv : 2 · awt["영웅/빌드"] = 아직 안 고른 각성 [Lv, …] · ap = 어비스 포인트
+const AP := {2: [1, 2, 3], 4: [2, 4, 6]}     # 에피소드 → 난이도별 어비스 포인트
+const APCOST := [3, 6, 9, 12, 15]            # 강화 +1 ~ +5
+const AWK_CAP := [0, 2, 5]                   # Lv : 1 은 +2 까지, Lv : 2 는 +5 까지
 const CONV := 10                             # 핵심 룬 파편 1개 ↔ 룬 파편 10개
+var last_awk := {}                           # 방금 보상에서 받은 각성 {ap, got: [{id, lv, up}], pick: Lv} (보상 창 표시용)
 var last_cshards := 0                        # 방금 보상에서 받은 핵심 룬 파편 (보상 창 표시용)
 
 
@@ -651,7 +666,7 @@ func rune_lv(id: String) -> int:
 
 
 func r_max(id: String) -> int:
-	return 5 if is_core(id) else 10
+	return (6 if is_awk(id) else 5) if is_core(id) else 10
 
 
 ## 일반 룬 장착 칸 수
@@ -683,6 +698,137 @@ func page_key(h: String, b := "") -> String:
 ## 각성 룬인지 (한 영웅 또는 그 영웅의 한 빌드만 쓰는 룬)
 func is_awk(id: String) -> bool:
 	return is_core(id) and rune_def(id).has("hero")
+
+
+## 각성 룬의 레벨: 0 = 없음, 1 = Lv : 1, 2 = Lv : 2
+func awk_lv(id: String) -> int:
+	return 0 if rune_lv(id) <= 0 else clampi(int(data.get("awl", {}).get(id, 1)), 1, 2)
+
+
+## 끼운 각성 룬이 Lv : 2 라서 새 효과가 나오는지
+func awk2(id: String) -> bool:
+	return str(data.get("own", "")) == id and awk_lv(id) >= 2
+
+
+## 룬 레벨 글: 일반·핵심 "Lv 3" · 각성 "Lv : 2  +3"
+func lv_txt(id: String, gap := "  ") -> String:
+	if not is_awk(id):
+		return "Lv %d" % rune_lv(id)
+	return "Lv : %d%s" % [awk_lv(id), "%s+%d" % [gap, rune_lv(id) - 1] if rune_lv(id) > 1 else ""]
+
+
+## 이 영웅·빌드가 쓸 수 있는 각성 룬 두 개 [빌드 전용, 영웅 공용]
+func awk_list(h: String, b: String) -> Array:
+	var o: Array = DB.cores.filter(func(r): return r.has("hero") and _fits(r, h, b))
+	o.sort_custom(func(x, y): return x.has("build") and not y.has("build"))
+	return o.map(func(r): return str(r.id))
+
+
+## 아직 고르지 않은 각성 [Lv, …]
+func awk_wait(h: String, b: String) -> Array:
+	var v = data.get("awt", {}).get(page_key(h, b), [])
+	return v if v is Array else []
+
+
+func _awk_give(id: String, lv: int) -> void:
+	data.runes[id] = maxi(1, rune_lv(id))
+	if lv >= 2:
+		data.awl[id] = 2
+	_rune_auto(id)
+
+
+## 룬 창·보상 창에서 고르기
+func awk_pick(id: String, h: String, b: String) -> bool:
+	save()
+	var q := awk_wait(h, b).duplicate()
+	if q.is_empty() or rune_lv(id) > 0 or not awk_list(h, b).has(id):
+		return false
+	q.sort()
+	var lv := int(q.pop_back())
+	data.awt[page_key(h, b)] = q
+	_awk_give(id, lv)
+	save()
+	return true
+
+
+## 원정 완수 → 어비스 포인트와 각성 (에피소드 3·5 만). 각성은 어려움에서, 방금 쓴 영웅·빌드의 룬으로
+func _awk_reward(e: int, d: int) -> void:
+	last_awk = {}
+	if slot < 0 or slot == ABYSS or not AP.has(e):
+		return
+	data.ap = int(data.get("ap", 0)) + int(AP[e][d])
+	last_awk = {"ap": int(AP[e][d]), "got": [], "pick": 0}
+	if d < 2:
+		return
+	var k := page_key(Game.hero, Game.build)
+	var h := k.get_slice("/", 0)
+	var b := k.get_slice("/", 1)
+	var l := awk_list(h, b)
+	var free: Array = l.filter(func(x): return rune_lv(x) <= 0)
+	var q := awk_wait(h, b).duplicate()
+	var lv := 1
+	if e == 4:   # 에피소드 5: 낀 각성 룬 → 다른 각성 룬 → 아직 안 고른 각성 순서로 Lv : 2
+		lv = 2
+		var one: Array = l.filter(func(x): return awk_lv(x) == 1)
+		if not one.is_empty():
+			var id := str(data.get("own", ""))
+			id = id if id in one else str(one[0])
+			data.awl[id] = 2
+			last_awk.got.append({"id": id, "lv": 2, "up": true})
+			return
+		if q.has(1):
+			q[q.find(1)] = 2
+			data.awt[k] = q
+			last_awk.pick = 2
+			return
+	if free.size() <= q.size():   # 둘 다 가졌거나 고르기만 남았어요
+		last_awk.pick = 0 if q.is_empty() else int(q.max())
+		return
+	q.append(lv)
+	q.sort()
+	if q.size() < free.size():
+		data.awt[k] = q
+		last_awk.pick = int(q.max())
+		return
+	for id in free:   # 고를 것이 없으면 바로
+		var n := int(q.pop_back())
+		_awk_give(id, n)
+		last_awk.got.append({"id": id, "lv": n, "up": false})
+	data.awt.erase(k)
+
+
+## 옛 저장(각성 룬 Lv 1~5)을 새 강화(+0~+5)로 한 번 옮겨요. 예전 숫자보다 내려가지 않게 Lv 2부터 한 칸씩 올려요
+## 각성 규칙이 생기기 전에 에피소드 3 어려움을 이미 완수한 사람은 없는 각성 룬을 모두 Lv : 1 로 열어 줘요 (2026-12-30 사용자 지시)
+func _awk_move() -> bool:
+	if int(data.get("awv", 0)) >= 1:
+		return false
+	if slot >= 0 and not FileAccess.file_exists(_path(slot) + ".awk0"):   # 바꾸기 전 저장을 한 벌 남겨 둬요
+		_write(_path(slot) + ".awk0", data)
+	awk_fix(data)
+	if slot == ABYSS:
+		data.awn = 0
+	return true
+
+
+## 옛 저장 하나를 새 규칙으로 (이미 옮긴 것은 그대로). 이번에 열어 준 룬 수를 돌려줘요. 아이디 저장을 합치기 전(acct.gd)에도 불러서 옛것과 새것이 섞이지 않게 해요
+func awk_fix(d: Dictionary) -> int:
+	if int(d.get("awv", 0)) >= 1:
+		return 0
+	for k in ["runes", "awl", "awt", "epClr"]:
+		if not (d.get(k) is Dictionary):
+			d[k] = {}
+	for id in d.runes:
+		if is_awk(str(id)) and int(d.runes[id]) >= 2:
+			d.runes[id] = mini(6, int(d.runes[id]) + 1)
+	var n := 0
+	if int(d.epClr.get("2", 0)) >= 3:
+		for q in DB.cores:
+			if q.has("hero") and int(d.runes.get(str(q.id), 0)) <= 0:
+				d.runes[str(q.id)] = 1
+				n += 1
+	d.awv = 1
+	d.awn = n   # 이번에 열어 준 룬 수: 마을에서 한 번 알리고 0으로 (world.gd)
+	return n
 
 
 ## 이 영웅·빌드가 쓸 수 있는 핵심·각성 룬인지
@@ -758,28 +904,31 @@ func _page_keep() -> void:
 
 
 # ---- 룬 파편: 강화 · 분해 · 변환. 먼저 저장을 한 번 맞춰서(save), 다른 창에서 이미 쓴 룬과 파편을 또 쓰지 않게 해요
-## 일반 룬을 한 레벨 올리는 데 드는 파편 (못 올리면 0)
+## 한 단계 올리는 데 드는 것: 일반 룬 → 룬 파편, 각성 룬 → 어비스 포인트 (못 올리면 0)
 func up_cost(id: String) -> int:
 	var lv := rune_lv(id)
+	if is_awk(id):   # 각성 룬은 어비스 포인트로 (어비스 원정에서는 못 해요: 들어갈 때마다 지금 모드의 룬을 가져와서)
+		return 0 if lv <= 0 or slot == ABYSS or lv - 1 >= int(AWK_CAP[awk_lv(id)]) else int(APCOST[lv - 1])
 	return 0 if is_core(id) or lv <= 0 or lv >= r_max(id) else int(UPCOST[lv - 1])
 
 
 func rune_up(id: String) -> bool:
 	save()
 	var c := up_cost(id)
-	if c <= 0 or int(data.get("shards", 0)) < c:
+	var k := "ap" if is_awk(id) else "shards"
+	if c <= 0 or int(data.get(k, 0)) < c:
 		return false
-	data.shards = int(data.shards) - c
+	data[k] = int(data[k]) - c
 	data.runes[id] = rune_lv(id) + 1
 	save()
 	return true
 
 
-## 분해하면 나오는 파편: 일반 룬 → 룬 파편, 핵심·각성 룬 → 핵심 룬 파편. 얻고 키우는 데 드는 값의 20%
+## 분해하면 나오는 파편: 일반 룬 → 룬 파편, 핵심 룬 → 핵심 룬 파편. 얻고 키우는 데 드는 값의 20%. 각성 룬은 분해할 수 없어요
 func grind_val(id: String, lv := -1) -> int:
 	if lv < 0:
 		lv = rune_lv(id)
-	if lv <= 0:
+	if lv <= 0 or is_awk(id):
 		return 0
 	if is_core(id):
 		return roundi(CSHARD_COST * GRIND) * lv
@@ -900,7 +1049,8 @@ func core_v(id: String) -> float:
 	if str(data.get("core", "")) != id and str(data.get("own", "")) != id:
 		return 0.0
 	var lv := rune_lv(id)
-	return float(rune_def(id).v[lv - 1]) if lv > 0 else 0.0
+	var v: Array = rune_def(id).v
+	return float(v[mini(lv, v.size()) - 1]) if lv > 0 else 0.0
 
 
 func _num(r: Dictionary, lv: int) -> String:
@@ -911,11 +1061,18 @@ func _num(r: Dictionary, lv: int) -> String:
 	return (str(int(v)) if v == floorf(v) else str(v)) + str(r.get("unit", ""))
 
 
+## 각성 룬 설명: 위에 "검투사 전용"을 따로 적는 곳에서는 글 끝의 (검투사 전용)을 빼요
+func awk_txt(id: String, lv: int) -> String:
+	var who: String = DB.heroes[str(rune_def(id).hero)].name
+	return rune_txt(id, lv).replace(" (%s 전용)" % who, "").replace(", %s 전용)" % who, ")")
+
+
 ## 룬 설명 한 줄 (웹판 runeTxt / coreTxt)
 func rune_txt(id: String, lv: int) -> String:
 	var r := rune_def(id)
 	if is_core(id):
-		var u := str(r.u).replace("{cap}", "%d%%" % int(BARB_CAP[clampi(lv, 1, 5) - 1] * 100)).replace("{low}", "%d%%" % int(BARB_LOW[clampi(lv, 1, 5) - 1] * 100)).replace("{n}", "%d번" % GLAD_N[clampi(lv, 1, 5) - 1])
+		var q := clampi(lv, 1, 6) - 1
+		var u := str(r.u).replace("{cap}", "%d%%" % roundi(BARB_CAP[q] * 100)).replace("{low}", "%d%%" % roundi(BARB_LOW[q] * 100)).replace("{n}", "%d번" % GLAD_N[q])
 		return "%s %s%s%s" % [u, r.get("pre", ""), _num(r, lv), r.get("tail", "")]
 	return "%s %s%s" % [r.u, "" if r.get("act", 0) else "+", _num(r, lv)]
 
@@ -966,8 +1123,7 @@ func offer_runes() -> Array:
 			cores_got += 1
 		var list: Array = DB.runes
 		if core:
-			var awk := randf() < AWK_P
-			list = DB.cores.filter(func(r): return r.has("hero") == awk)
+			list = DB.cores.filter(func(r): return not r.has("hero"))   # 각성 룬은 무작위로 나오지 않아요
 		var id := str(list[randi() % list.size()].id)
 		var cur := rune_lv(id)
 		if cur < r_max(id):
@@ -988,6 +1144,7 @@ func offer_runes() -> Array:
 		if float(cs[1]) > 0 and randf() < float(cs[0]):
 			last_cshards = int(cs[1])
 			data.cshards = int(data.get("cshards", 0)) + last_cshards
+	_awk_reward(e, d)
 	save()
 	return got
 
@@ -998,12 +1155,16 @@ func reward_hint(e: int, d: int) -> String:
 	var ch := float(CORECH[clampi(e, 0, CORECH.size() - 1)][clampi(d, 0, 2)])
 	var s := "원정 성공 보상: 무작위 룬 %s" % n
 	if ch > 0:
-		s += " · 핵심·각성 룬 확률 %d%%" % int(round(ch * 100))
+		s += " · 핵심 룬 확률 %d%%" % int(round(ch * 100))
 	if d >= 1:
 		s += " · 룬 파편 +%d" % (10 + 5 * e + 5 * d)
 	if e < CSHARD.size() and float(CSHARD[e][d][1]) > 0:
 		var cs: Array = CSHARD[e][d]
 		s += " · 핵심 룬 파편 %s%d" % ["" if float(cs[0]) >= 1.0 else "%d%% 확률로 " % int(float(cs[0]) * 100), int(cs[1])]
+	if AP.has(e):
+		s += " · 어비스 포인트 +%d" % int(AP[e][clampi(d, 0, 2)])
+		if d == 2:
+			s += " · 각성 룬 Lv : %d" % (1 if e == 2 else 2)
 	return s
 
 

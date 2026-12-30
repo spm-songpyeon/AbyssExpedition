@@ -96,6 +96,26 @@ func myth(id: String, sub := "") -> void:
 	Sfx.play("buff_on")
 
 
+## 각성 룬이 한꺼번에 열림: 각성 규칙이 생기기 전에 에피소드 3 어려움을 완수한 사람에게 한 번 (title.gd). id = 보여 줄 룬 그림
+func awake(id: String, n: int, done: Callable) -> void:
+	cb = done
+	col = Color(1, 0.62, 0.84)
+	hit = 0.6
+	end = 12.0
+	_setup("awk")
+	_halo = _soft(Color(0.95, 0.4, 0.75, 0.7))
+	_halo.modulate.a = 0.0
+	_top.add_child(_halo)
+	_pic = UI.pic(DB.tex("res://art/runes/%s.png" % id), false)
+	_pic.visible = false
+	_top.add_child(_pic)
+	_l1 = _text("에피소드 3 어려움 완수 기록", 20, Color(1, 0.72, 0.88))
+	_l2 = _text("각성 룬 %d개가 열렸습니다" % n, 42, Color(1, 0.93, 0.96))
+	_l3 = _text("모두 Lv : 1입니다. 룬 창에서 끼울 수 있습니다", 18, Color(0.9, 0.86, 0.88))
+	_hint = _text("화면을 누르면 계속합니다" if Game.touch else "클릭 또는 Enter: 계속", 14, Color(0.72, 0.68, 0.7))
+	Sfx.play("buff_on")
+
+
 ## 동료의 신화 아이템 소식: 위에서 내려왔다가 올라가요. 여러 명이 잇달아 사면 아래로 쌓여요
 var _strip: Panel
 var _row := 0
@@ -226,7 +246,7 @@ func _reveal() -> void:
 		Sfx.play("holy_burst")
 		return
 	Sfx.play("holy_burst")
-	Sfx.play("bless" if kind == "myth" else "explosion_small")
+	Sfx.play("bless" if kind in ["myth", "awk"] else "explosion_small")
 	if _pic:
 		_pic.visible = true
 	for i in 46:
@@ -257,11 +277,11 @@ func _place() -> void:
 		return
 	var c := _mid()
 	var k := clampf((t - hit) / 0.26, 0.0, 1.0)
-	for l: Label in [_l1, _l2]:   # 좁은 화면(휴대폰 세로): 이름이 잘리지 않게
+	for l: Label in ([_l1, _l2, _l3] if kind == "awk" else [_l1, _l2]):   # 좁은 화면(휴대폰 세로): 이름이 잘리지 않게
 		if l.get_minimum_size().x > _top.size.x - 40.0 and l.get_theme_font_size("font_size") > 14:
 			l.add_theme_font_size_override("font_size", int(l.get_theme_font_size("font_size") * 0.85))
 	match kind:
-		"myth":
+		"myth", "awk":
 			var s := lerpf(2.1, 1.0, _back(k)) * 144.0   # 아이콘 96 → 144
 			_pic.size = Vector2(s, s)
 			_pic.position = c - _pic.size / 2.0
@@ -270,6 +290,9 @@ func _place() -> void:
 			_halo.modulate.a = clampf(t / hit, 0.0, 1.0) * (0.85 + 0.15 * sin(t * 5.0))
 			_put(_l1, c.y + 112.0, hit + 0.12)
 			_put(_l2, c.y + 138.0, hit + 0.2)
+			if kind == "awk":
+				_put(_l3, c.y + 200.0, hit + 0.35)
+				_put(_hint, c.y + 240.0, hit + 0.8)
 		"boss":
 			_put(_l1, c.y - 34.0, hit)
 			_put(_l2, c.y + 26.0, hit + 0.18)

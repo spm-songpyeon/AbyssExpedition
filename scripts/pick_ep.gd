@@ -200,10 +200,14 @@ func _rewards() -> Array:
 		o.append(["res://art/runes/shard.png", "+%d" % (10 + 5 * ep + 5 * diff), "룬 파편"])
 	var ch := float(Meta.CORECH[ep][diff])
 	if ch > 0:
-		o.append(["res://art/runes/c_harvest.png", "%d%%" % int(round(ch * 100)), "핵심·각성"])
+		o.append(["res://art/runes/c_harvest.png", "%d%%" % int(round(ch * 100)), "핵심 룬"])
 	if ep < Meta.CSHARD.size() and float(Meta.CSHARD[ep][diff][1]) > 0:
 		var cs: Array = Meta.CSHARD[ep][diff]
 		o.append(["res://art/runes/c_harvest.png", "+%d" % int(cs[1]), "핵심 파편" if float(cs[0]) >= 1.0 else "파편 %d%%" % int(float(cs[0]) * 100)])
+	if not fate and Meta.AP.has(ep):   # 각성 룬 강화에 쓰는 어비스 포인트 · 어려움은 각성까지
+		o.append(["res://art/runes/c_xsummon.png", "+%d" % int(Meta.AP[ep][diff]), "어비스 P"])
+		if diff == 2:
+			o.append(["res://art/runes/c_xgreat.png", "Lv : %d" % (1 if ep == 2 else 2), "각성 룬"])
 	if not fate:   # 어비스 원정은 휘장을 쓰지 않아요
 		o.append(["res://art/icons/glyph/badge.png", "×%s" % String.num(Game.DMUL[diff] * (1.0 + 0.2 * ep), 2), "휘장"])
 	return o

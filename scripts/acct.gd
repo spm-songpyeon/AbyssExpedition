@@ -407,6 +407,9 @@ func _reconcile(i: int, sv: Dictionary) -> void:
 			if int(p.rev) == got:
 				base = p
 				known = true
+	for q in [base.m, l.m, o.m]:   # 옛 각성 룬 숫자와 새 숫자가 섞이지 않게 모두 새 규칙으로 바꾼 다음 합쳐요
+		if q is Dictionary:
+			meta.awk_fix(q)
 	var m: Dictionary = meta._merge3(base.m, l.m, o.m) if known else meta._merge_max(l.m, o.m)
 	m.ts = maxi(int(l.m.get("ts", 0)), int(o.m.get("ts", 0)))
 	var r0: String = str(base.rh) if known else ""

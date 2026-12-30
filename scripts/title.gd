@@ -64,6 +64,20 @@ func _ready() -> void:
 	if Meta.open_upg:
 		Meta.open_upg = false
 		open_upg()
+	elif Meta.slot >= 0 and int(Meta.data.get("awn", 0)) > 0:
+		get_tree().create_timer(0.9).timeout.connect(_awk_gift)
+
+
+## 각성 규칙이 생기기 전에 에피소드 3 어려움을 완수한 사람: 각성 룬이 모두 열렸다고 한 번 알려요 (meta.gd awk_fix)
+func _awk_gift() -> void:
+	var n := int(Meta.data.get("awn", 0))
+	if n <= 0 or _gone or is_instance_valid(_fx):
+		return
+	Meta.data.awn = 0
+	Meta.save()
+	_fx = load("res://scripts/cheer.gd").new()
+	add_child(_fx)
+	_fx.awake(Meta.awk_list(_hero, _build)[0], n, func(): pass)
 
 
 ## 첫 화면: 영웅 고르기부터 (abyss_pick.gd 는 에피소드 고르기부터)

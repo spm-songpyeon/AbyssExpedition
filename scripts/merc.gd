@@ -195,6 +195,8 @@ func take_hit(raw: float, magic: bool, src: Node) -> void:
 	if buff.has("guard"):
 		d *= 0.5
 	d = maxf(0.1, round(d * 10.0) / 10.0)
+	if world.player and world.player.skills:   # 성기사 응징의 방패 Lv : 2
+		d = world.player.skills.share(d)
 	if shield > 0:
 		var ab := minf(shield, d)
 		shield -= ab

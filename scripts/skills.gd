@@ -40,7 +40,7 @@ var shadow_bans: Array = []     # 밴시 (그림자가 다시 부르면 바뀌�
 var shadow_hell: Summon = null  # 지옥불 정령
 var shadow_turrets: Array = []  # 포탑 (내 포탑을 치우지 않아요)
 var shadow_mines: Array = []    # 지뢰 (내 지뢰 수에 안 들어가요)
-const SHADOW_K := 0.4           # 그림자가 쓴 스킬의 피해·회복
+var shk := 0.4                  # 그림자가 쓴 스킬의 피해·회복 (성직자 빛의 메아리 Lv : 2 가 한 번 더 쓸 때는 절반)
 var _scream := 10.0
 const GALE_CUT := 0.5           # 쌍검: 칼바람 하나 · 궁극기 한 번이 줄이는 대기시간 (초)
 var thrust_re := 0.0            # 섬광 찌르기 한 번 더 쓸 수 있는 남은 시간
@@ -53,7 +53,17 @@ var _bas_n := 0                 # 핵심 룬 연쇄 번개: 평타 횟수
 var _aw_n := 0                  # 빌드 각성 룬: 적중 횟수 (응징의 방패: 버티는 동안 맞은 횟수)
 var _aw_cd := 0.0               # 빌드 각성 룬: 다시 나올 수 있을 때까지 (초)
 var _aw_t := 0.0                # 흐른 시간 (초)
-var _aw_els := {}               # 원소 합일: 지금까지 쓴 원소
+var _aw_els := {}               # 원소 합일: 지금까지 쓴 원소 (쓴 순서대로)
+# 각성 룬 Lv : 2 (data/cores.json 의 two)
+var sni_free := false           # 저격 본능: 다음 Q는 시전시간·마나 없음
+var aw_big := false             # 도끼 되받기: 다음 기본 공격이 큰 도끼
+var _aw_cnt := 0                # 빛의 메아리: Q·W·E 를 쓴 횟수
+var _ele_k := 0                 # 원소 공명: 이어서 안 나온 횟수
+var _of_add := 0.0              # 마력 폭주: 이번 오버플로우가 늘어난 시간
+var _hv_q := -1                 # 어둠의 수확: 이번 원정 처치 수 / 30
+var _hv_due := false            # 어둠의 수확: 쏟아질 지옥불이 기다리는 중 (주변에 적이 오면)
+const GLAD_KILL := 1             # 투기장의 함성 Lv : 2: 처치로 늘어나는 횟수의 한도 (3이면 적이 몰릴 때 지금 최고보다 64% 더 잡아서 낮춤, s158_dps.gd)
+var _gl_add := 0                # 투기장의 함성: 처치로 늘어난 섬광 찌르기 횟수
 var _cur_i := -1                 # 지금 쓰는 스킬 칸 (직업 전용 핵심 룬)
 var _cur_aim := Vector2.ZERO
 var _echo := false              # 원소 공명으로 한 번 더 시전 중
@@ -76,6 +86,8 @@ func _physics_process(dt: float) -> void:
 		return
 	_aw_t += dt
 	_aw_cd = maxf(0.0, _aw_cd - dt)
+	if p.hero == "nec":
+		_harvest_tick()
 	var i := 0
 	while i < _later.size():
 		_later[i][0] -= dt
@@ -389,7 +401,7 @@ func teleport(to: Vector2) -> void:
 func heal(v: float) -> void:
 	v *= p.res_mul() * (1.0 + float(p.stats.get("healp", 0.0)))   # 룬 치유의 손길
 	if shadow:
-		v *= 0.4
+		v *= shk
 	if p.mf:
 		p.mf.on_healed()
 	if p.buff.has("curse"):   # 회복 감소 (저주술사)
@@ -401,7 +413,7 @@ func heal(v: float) -> void:
 func add_shield(v: float, dur: float = Game.SH_DUR) -> void:
 	v *= p.res_mul() * (1.0 + float(p.stats.get("shp", 0.0)))   # 룬 수호의 손길
 	if shadow:
-		v *= 0.4
+		v *= shk
 	Game.shield_add(p, v, dur)
 	FX.ring(w.fx_layer, p.position, 46, Color(0.7, 0.85, 1), 0.5)
 	FX.text_at(w.fx_layer, p.position + Vector2(0, -62), "보호막 %d" % int(v), Color(0.7, 0.85, 1), 13)
@@ -461,7 +473,7 @@ func heal_ally(a: Node2D, v: float) -> void:
 		heal(v)
 	else:
 		if shadow:
-			v *= 0.4
+			v *= shk
 		if p.mf:
 			p.mf.on_support(a)
 		a.heal_by(v * p.res_mul() * (1.0 + float(p.stats.get("healp", 0.0))))
@@ -481,7 +493,7 @@ func shield_ally(a: Node2D, v: float) -> void:
 		add_shield(v)
 	else:
 		if shadow:
-			v *= 0.4
+			v *= shk
 		if p.mf:
 			p.mf.on_support(a)
 		a.add_shield(v * p.res_mul() * (1.0 + float(p.stats.get("shp", 0.0))))
@@ -665,7 +677,7 @@ func _ap() -> float:
 func cast(i: int, aim: Vector2) -> void:
 	var k: Dictionary = p.skill_def(i)
 	var id := str(k.id)
-	var sh_k := SHADOW_K if shadow else 1.0   # 그림자 세계수: 이 스킬에서 나오는 피해는 모두 40% (나중에 터지는 것도)
+	var sh_k := shk if shadow else 1.0   # 그림자 세계수: 이 스킬에서 나오는 피해는 모두 40% (나중에 터지는 것도)
 	var d := p.skill_dmg(i) * sh_k
 	_cur_i = i
 	_cur_aim = aim
@@ -687,25 +699,7 @@ func cast(i: int, aim: Vector2) -> void:
 	match id:
 		# ------------------------------------------------ 검투사 · 대검
 		"glad_spin":
-			var m := _mul
-			var spin := func():
-				if p.dead:
-					return
-				var keep := _mul
-				_mul = m
-				var qr := 120.0 * (1.0 + V("gl_qr") / 100.0)
-				SheetFX.area(w.fx_layer, "glad_spin", p.position, qr, 0.4, true, 0.9)
-				var got := aoe(p.position, qr, d, false, Color(1, 0.84, 0.63), false, "glad_spin")
-				if A("gl_qls") > 0 and got.size() > 0:
-					heal(d * _mul * got.size() * V("gl_qls") / 100.0 / p.res_mul() / (SHADOW_K if shadow else 1.0))   # 그림자: 피해가 이미 40%라 두 번 줄이지 않아요
-				_mul = keep
-			spin.call()
-			for n in _glad_more():   # 핵심 룬 투기장의 함성: 0.4초마다 한 번 더
-				later(0.4 * (n + 1), func():
-					if not p.dead:
-						p.sprite.play_skill(0, true)
-						Net.anim(1, 0)
-					spin.call())
+			_glad_spin(d, _mul, [_glad_more(), 0])
 		"glad_iron":
 			p.buff["iron"] = 3.0 + V("gl_wd")
 			FX.ring(w.fx_layer, p.position, 50, Color(0.75, 0.8, 0.9), 0.5)
@@ -738,10 +732,14 @@ func cast(i: int, aim: Vector2) -> void:
 			var again := thrust_re > 0
 			thrust_re = 0.0
 			thrust_n = thrust_n + 1 if again else 0
-			var max_re := (2 if A("du_q2") > 0 else 1) + _glad_more()   # 핵심 룬 투기장의 함성: 다시 쓸 수 있는 횟수 +
+			var max_re := (2 if A("du_q2") > 0 else 1) + _glad_more()   # 각성 룬 투기장의 함성: 다시 쓸 수 있는 횟수 +
+			if not again:
+				_gl_add = 0
 			dash(dir, 250, 1300, d, {"end": func():
 				SheetFX.area(w.fx_layer, "dual_thrust_land", p.position, 60.0, 0.35, false, 0.9, 1)
-				if thrust_n < max_re and p._dash_hits > 0:
+				if _gl_add < GLAD_KILL and p._dash_fell > 0 and Meta.awk2("c_glad"):   # Lv : 2 처치하면 한 번 더
+					_gl_add += 1
+				if thrust_n < max_re + _gl_add and p._dash_hits > 0:
 					p.cd[0] = 0.0
 					thrust_re = 3.0
 					_recast_mark()
@@ -860,6 +858,7 @@ func cast(i: int, aim: Vector2) -> void:
 				n += 1
 			d *= 1.0 + V("sn_qcd") / 100.0   # 관통 탄두
 			var thru := 0
+			var fell := [not (p.buff.has("aw_shot") and not shadow and Meta.awk2("c_xrifle"))]   # Lv : 2 강화된 사격으로 처치: 한 번 쏠 때 한 번만
 			if p.buff.has("aw_shot") and not shadow:   # 각성 룬 그늘 속 한 발
 				p.buff.erase("aw_shot")
 				d *= 1.0 + xv()
@@ -872,6 +871,15 @@ func cast(i: int, aim: Vector2) -> void:
 					var dd := d * p.range_mul(e0)
 					var pr := shoot(aa, dd, false, "sni_aim" if SheetFX.has("sni_aim_proj") else "bullet", 1300, 900, thru, 10)
 					pr.scale_k = 1.4 if thru > 0 else 1.0
+					if not fell[0]:
+						var h0 := pr.hit_fn
+						pr.hit_fn = func(e):
+							var got = h0.call(e)
+							if not fell[0] and _fell(e):
+								fell[0] = true
+								p.cd[1] *= 0.5
+								say("그늘로", Color(0.7, 0.8, 0.9))
+							return got
 					pr.hit_fx = "sni_aim_hit"
 					pr.hit_fx_r = 40.0)
 			w.shake(3)
@@ -944,6 +952,11 @@ func cast(i: int, aim: Vector2) -> void:
 				turret.on_shot = func(e):
 					if e.marked > 0.0:
 						aw_blast(e.position, 90.0, _ap() * xv() * sh_k, true, Color(0.5, 0.85, 1), "sni_overcharge_hit")
+						if Meta.awk2("c_xmag"):   # Lv : 2 가까운 적 2명에게 더 이어져요
+							var from: Vector2 = e.position
+							for o in near_list(from, 260, 3).filter(func(x): return x != e).slice(0, 2):
+								FX.line(w.fx_layer, from + Vector2(0, -24), o.position + Vector2(0, -24), Color(0.5, 0.85, 1), 3, 0.25, true)
+								o.take_hit(_ap() * xv() * sh_k * 0.5, true, p, false)
 			if shadow:
 				_weaken(turret)
 				shadow_turrets = tl
@@ -976,6 +989,8 @@ func cast(i: int, aim: Vector2) -> void:
 			else:
 				FX.ring(w.fx_layer, lo.position, 40, Color(1, 0.95, 0.6), 0.5)
 			var mv: float = p.stats.mp * PRI_MP * (1.0 + (V("ph_qmp") / 100.0 if A("ph_qmp") > 0 else 0.0))
+			if _echo:   # 빛의 메아리로 한 번 더: 마나도 절반
+				mv *= shk
 			for al in allies(99999):   # 파티 전체 (거리 상관없이)
 				mana_ally(al, mv)
 		"pri_shield":
@@ -1018,15 +1033,8 @@ func cast(i: int, aim: Vector2) -> void:
 						p2.spr = sp
 		"jdg_brand":
 			var c := clamp_to(p.position, aim, 500)
-			var tick := d * 0.5 * _mul
 			var br := 140.0 * (1.0 + V("pj_wide") / 100.0)
-			var mv := V("pj_wv") / 100.0 if A("pj_wv") > 0 else 0.15
-			SheetFX.area(w.fx_layer, "jdg_brand", c, br, 3.0, true, 0.8)
-			_zone(c, br, 3.0, 0.5, Color(1, 0.9, 0.5), func(hs):
-				for e in hs:
-					e.mvuln = maxf(e.mvuln, mv)
-					e.mvuln_t = 0.6
-					e.take_hit(tick, true, p, false))
+			_brand(c, br, 3.0, d * 0.5 * _mul)
 			_cast_hit = not _in(c, br).is_empty()
 		"jdg_purge":
 			var got := aoe(p.position, 180, d, true, Color(1, 0.95, 0.6), false, "jdg_purge")
@@ -1057,27 +1065,7 @@ func cast(i: int, aim: Vector2) -> void:
 			pr.home = e0
 			pr.hit_fx = "nec_breath_hit"
 			pr.hit_fx_r = 48.0
-			var tick := d * 0.1 * _mul
-			pr.on_hit = func(e):
-				e.set_meta("aw_br", _aw_t + 0.8)   # 숨결에 걸려 있는 때 (각성 룬 역병 폭발)
-				var cur := [e]
-				var z := _zone(e.position, 40, 4.0, 0.5, Color(0.6, 0.9, 0.5), Callable())
-				z.follow = e
-				z.on_tick = func(_hs):
-					var t = cur[0]
-					if t != null and not is_instance_valid(t):
-						t = null
-						cur[0] = null
-					if (t == null or t.dead) and A("nm_spread") > 0:
-						# 전염: 붙은 적이 죽으면 가까운 적에게 옮겨 붙어요
-						t = nearest(z.position, 250)
-						cur[0] = t
-						z.follow = t
-						if t:
-							FX.line(w.fx_layer, z.position, t.position, Color(0.6, 0.9, 0.5), 2, 0.2)
-					if t != null and is_instance_valid(t) and not t.dead:
-						t.set_meta("aw_br", _aw_t + 0.8)
-						t.take_hit(tick, true, p, false)
+			pr.on_hit = _breath_on.bind(d * 0.1 * _mul)
 		"nec_rot":
 			for s in ([-0.12, 0.12] if A("nm_two") > 0 else [0.0]):
 				var pr := shoot(a + s, d, true, "nec_rot" if SheetFX.has("nec_rot_proj") else "spore", 800, 650, 99, 12)
@@ -1088,9 +1076,15 @@ func cast(i: int, aim: Vector2) -> void:
 				pr.on_hit = func(e):
 					if A("nm_wshred") > 0:
 						e.shred(V("nm_wshred"), 4.0)
-					if xv() > 0.0 and float(e.get_meta("aw_br", -1.0)) > _aw_t:   # 각성 룬 역병 폭발: 걸려 있는 숨결 하나에 한 번씩
+					if xv() > 0.0 and float(e.get_meta("aw_br", -1.0)) > _aw_t and float(e.get_meta("aw_brx", -1.0)) < _aw_t:   # 각성 룬 역병 폭발: 걸려 있는 숨결 하나에 한 번씩
 						e.set_meta("aw_br", -1.0)
+						var near := near_list(e.position, 130, 12) if Meta.awk2("c_xmagic") else []
 						aw_blast(e.position, 130.0, _ap() * xv() * sh_k, true, Color(0.6, 0.9, 0.4), "nec_breath_hit")
+						for o in near:   # Lv : 2 폭발에 맞은 가장 가까운 적에게 숨결이 옮겨붙어요 (이 탄환으로는 바로 안 터져요)
+							if o != e and not o.dead and float(o.get_meta("aw_br", -1.0)) <= _aw_t:
+								o.set_meta("aw_brx", _aw_t + 1.0)
+								_breath_on(o, p.skill_dmg(0) * 0.1 * sh_k)
+								break
 		"nec_bone":
 			var v: float = (p.stats.hp * 0.15 + _ap() * 0.8) * (1.0 + V("nm_bsh") / 100.0) * p.res_mul()
 			Game.shield_add(p, v, 3.0)   # 본 쉴드: 3초
@@ -1392,6 +1386,10 @@ func cast(i: int, aim: Vector2) -> void:
 					w.shake(4)
 		"gun_roll":
 			dash(dir, 170, 900, 0.0, {"inv": true})
+			if Meta.awk2("c_xtwin") and not shadow:   # Lv : 2 구르기가 끝나면 탄환 세례
+				later(0.2, func():
+					if not p.dead:
+						aw_shower(_ad() * (1.0 + p.basic_bonus()) * (Game.av("gt_hit") / 100.0 if Game.al("gt_hit") > 0 else 0.6) * xv()))
 			p.buff["extra_shot"] = 3.0
 			if A("gt_roll2") > 0:   # 연속 구르기: 첫 구르기 뒤 1.5초 안에 한 번 더
 				if roll_ch <= 0:
@@ -1425,6 +1423,7 @@ func cast(i: int, aim: Vector2) -> void:
 				if xv() > 0.0 and rung[0] < 3:   # 각성 룬 울리는 망치
 					rung[0] += 1
 					aw_blast(e.position, 80.0, (1 + 0.4 * _ap()) * (1.0 + V("pm_wd") / 100.0) * xv() * sh_k, true, Color(1, 0.95, 0.6), "pal_weight")
+					aw_weight()
 			if A("pm_qback") > 0:   # 되돌아오는 망치
 				pr.on_end = func(at: Vector2):
 					var p2 := _shoot_from(at, (p.position - at).angle(), d, true, at.distance_to(p.position))
@@ -1486,6 +1485,11 @@ func cast(i: int, aim: Vector2) -> void:
 			if xv() > 0.0 and not shadow:   # 각성 룬 응징의 방패
 				_aw_n = 0
 				later(gt, aw_shield)
+				if Meta.awk2("c_xguard"):   # Lv : 2 아군이 받는 피해를 나눠 받아요 (멀티의 다른 사람에게는 알려 줘요, 용병은 merc.take_hit 이 물어봐요)
+					for al in allies(99999, false):
+						if al is Ghost:
+							al.give_buff("pguard", gt)
+						SheetFX.attach(al, "pal_shield", 90.0, gt, Vector2(0, -34), 0.3)
 			if A("pl_ws") > 0:
 				for al in allies(154, false):
 					shield_ally(al, V("pl_ws"))
@@ -1721,6 +1725,7 @@ func cast(i: int, aim: Vector2) -> void:
 			var lvl := mini(2, int(Game.sk_up[3]))
 			p.buff["overflow"] = 10.0 + lvl + V("ea_flow")
 			p.overflow_k = 0.3 + 0.1 * lvl
+			_of_add = 0.0
 			p.calc()
 			if not SheetFX.shown("arc_overflow"):
 				FX.ring(w.fx_layer, p.position, 110, Color(0.7, 0.6, 1), 0.7)
@@ -1758,6 +1763,8 @@ func redirect(i: int, aim: Vector2) -> bool:
 
 
 func _after_cast(k: Dictionary, faith_boom: bool) -> void:
+	if _echo and p.hero == "pri":   # 각성 룬 빛의 메아리로 한 번 더 나간 스킬: 스킬만
+		return
 	match p.pas:
 		"gale":
 			if k.has("dash"):
@@ -1850,9 +1857,15 @@ func _class_core_cast() -> void:
 		"sni":   # 저격 본능: Q를 쓴 뒤 확률로 재사용 대기 초기화
 			if i == 0 and randf() < Meta.core_v("c_sni"):
 				p.cd[0] = 0.0
+				sni_free = Meta.awk2("c_sni")   # Lv : 2 이어서 쓰는 Q 는 바로, 마나 없이 (player.cast)
 				say("저격 본능!", Color(1, 0.9, 0.55))
 		"ele":   # 원소 공명: 확률로 0.3초 뒤 같은 스킬을 한 번 더 (마나·재사용 대기 그대로)
-			if not _echo and i >= 0 and randf() < Meta.core_v("c_ele"):
+			var ev := Meta.core_v("c_ele")
+			var two := Meta.awk2("c_ele")
+			var lucky := randf() < ev + (0.02 * _ele_k if two else 0.0)
+			if not _echo and i >= 0 and ev > 0.0 and two:   # Lv : 2 안 나올 때마다 2%씩 쌓여요
+				_ele_k = 0 if lucky else _ele_k + 1
+			if not _echo and i >= 0 and lucky:
 				var aim := _cur_aim
 				var sh := shadow
 				later(0.3, func():
@@ -1869,15 +1882,171 @@ func _class_core_cast() -> void:
 		"nec":   # 어둠의 수확: W를 쓰면 이번 원정 30마리마다 유도 지옥불 +1
 			var hv := int(Meta.core_v("c_harvest"))
 			if i == 1 and hv > 0:
-				var n := mini(hv, int(Game.kills / 30))
-				var ts := near_list(p.position, 520, n)
-				var dd := p.skill_dmg(1) * 0.9
-				for j in (n if not ts.is_empty() else 0):
-					var t: Enemy = ts[j % ts.size()]
-					var pr := shoot((t.position - p.position).angle() + randf_range(-0.6, 0.6), dd, true, "spore", 620, 900, 0, 12)
-					pr.home = t
-					pr.rehome = true
-					pr.col = Color(1, 0.48, 0.16)
+				_hellfire(mini(hv, int(Game.kills / 30)), 0.6)
+		"pri":   # 빛의 메아리 Lv : 2: Q·W·E 5번마다 마지막 스킬이 절반의 효과로 한 번 더 (구원 제외)
+			if i >= 0 and i < 3 and not _echo and not shadow and Meta.awk2("c_pri") and str(p.skill_def(i).get("id", "")) != "pri_save":
+				_aw_cnt += 1
+				if _aw_cnt >= 5:
+					_aw_cnt = 0
+					var aim := _cur_aim
+					later(0.4, func():
+						if p.dead:
+							return
+						var c0: float = p.cd[i]
+						_echo = true
+						shadow = true
+						shk = 0.5
+						cast(i, aim)
+						shk = 0.4
+						shadow = false
+						_echo = false
+						p.cd[i] = c0
+						say("빛의 메아리!", Color(1, 0.95, 0.6)))
+		"gun":   # 총잡이의 리듬 Lv : 2: 스킬을 쓰면 다음 기본 공격이 바로 5번째
+			if Meta.awk2("c_gun"):
+				p.atk_n += 4 - p.atk_n % 5
+		"bard":   # 앙코르 Lv : 2: 궁극기를 쓰면 Q·W·E 재사용 대기 초기화
+			if i == 3 and Meta.awk2("c_bard"):
+				for q in 3:
+					p.cd[q] = 0.0
+				say("앙코르!", Color(1, 0.85, 0.5))
+
+
+## 유도 지옥불 n개 (강령술사 어둠의 수확)
+func _hellfire(n: int, spread: float) -> void:
+	var ts := near_list(p.position, 520, n)
+	var dd := p.skill_dmg(1) * 0.9
+	for j in (n if not ts.is_empty() else 0):
+		var t: Enemy = ts[j % ts.size()]
+		var pr := shoot((t.position - p.position).angle() + randf_range(-spread, spread), dd, true, "spore", 620, 900, 0, 12)
+		pr.home = t
+		pr.rehome = true
+		pr.col = Color(1, 0.48, 0.16)
+
+
+## 어둠의 수확 Lv : 2: 지옥불을 다 모은 뒤에도 30마리마다 8개. 마지막 적을 잡아서 찼으면 다음 적이 올 때까지 기다려요
+func _harvest_tick() -> void:
+	var q := int(Game.kills / 30)
+	if _hv_q < 0 or q < _hv_q:
+		_hv_q = q
+	if q > _hv_q:
+		_hv_q = q
+		_hv_due = Meta.awk2("c_harvest") and q > int(Meta.core_v("c_harvest"))
+	if _hv_due and nearest(p.position, 500) != null:
+		_hv_due = false
+		_mul = 1.0
+		var keep: String = w.dmg_tag
+		w.dmg_tag = "W"
+		_hellfire(8, 1.6)
+		w.dmg_tag = keep
+		say("어둠의 수확", Color(1, 0.55, 0.25))
+
+
+## 이번 타격으로 쓰러졌는지 (멀티 참가자 화면의 적은 방장이 쓰러뜨리기 전이라 체력으로 봐요)
+func _fell(e) -> bool:
+	return not is_instance_valid(e) or e.dead or e.hp <= 0.0
+
+
+## 검투사 회전 베기 한 바퀴. st = [더 돌 횟수, 처치로 늘어난 횟수] — 각성 룬 투기장의 함성은 0.4초마다 한 번 더
+func _glad_spin(d: float, m: float, st: Array) -> void:
+	if p.dead:
+		return
+	var keep := _mul
+	_mul = m
+	var qr := 120.0 * (1.0 + V("gl_qr") / 100.0)
+	SheetFX.area(w.fx_layer, "glad_spin", p.position, qr, 0.4, true, 0.9)
+	var got := aoe(p.position, qr, d, false, Color(1, 0.84, 0.63), false, "glad_spin")
+	if A("gl_qls") > 0 and got.size() > 0:
+		heal(d * _mul * got.size() * V("gl_qls") / 100.0 / p.res_mul() / (shk if shadow else 1.0))   # 그림자: 피해가 이미 40%라 두 번 줄이지 않아요
+	_mul = keep
+	if st[1] < GLAD_KILL and Meta.awk2("c_glad") and got.any(_fell):   # Lv : 2 처치하면 한 바퀴 더
+		st[1] += 1
+		st[0] += 1
+	if st[0] <= 0:
+		return
+	st[0] -= 1
+	later(0.4, func():
+		if not p.dead:
+			p.sprite.play_skill(0, true)
+			Net.anim(1, 0)
+		_glad_spin(d, m, st))
+
+
+## 성광 낙인 바닥 (E 스킬 · 각성 룬 하늘의 창 Lv : 2)
+func _brand(c: Vector2, r: float, life: float, tick: float) -> void:
+	var mv := V("pj_wv") / 100.0 if A("pj_wv") > 0 else 0.15
+	SheetFX.area(w.fx_layer, "jdg_brand", c, r, life, true, 0.8)
+	_zone(c, r, life, 0.5, Color(1, 0.9, 0.5), func(hs):
+		for e in hs:
+			e.mvuln = maxf(e.mvuln, mv)
+			e.mvuln_t = 0.6
+			e.take_hit(tick, true, p, false))
+
+
+## 죽음의 숨결이 붙어요: 4초 동안 0.5초마다 tick
+func _breath_on(e, tick: float) -> void:
+	e.set_meta("aw_br", _aw_t + 0.8)   # 숨결에 걸려 있는 때 (각성 룬 역병 폭발)
+	var cur := [e]
+	var z := _zone(e.position, 40, 4.0, 0.5, Color(0.6, 0.9, 0.5), Callable())
+	z.follow = e
+	z.on_tick = func(_hs):
+		var t = cur[0]
+		if t != null and not is_instance_valid(t):
+			t = null
+			cur[0] = null
+		if (t == null or t.dead) and A("nm_spread") > 0:
+			# 전염: 붙은 적이 죽으면 가까운 적에게 옮겨 붙어요
+			t = nearest(z.position, 250)
+			cur[0] = t
+			z.follow = t
+			if t:
+				FX.line(w.fx_layer, z.position, t.position, Color(0.6, 0.9, 0.5), 2, 0.2)
+		if t != null and is_instance_valid(t) and not t.dead:
+			t.set_meta("aw_br", _aw_t + 0.8)
+			t.take_hit(tick, true, p, false)
+
+
+## 적이 쓰러질 때 (world.on_enemy_dead): 표식·불협이 가까운 적에게 옮겨 가요
+func aw_dead(e: Enemy) -> void:
+	if p.dead:
+		return
+	if e.cmark_t > 0.0 and Meta.awk2("c_trk"):
+		var o := nearest(e.position, 420, [e])
+		if o:
+			FX.line(w.fx_layer, e.position + Vector2(0, -24), o.position + Vector2(0, -24), Color(1, 0.5, 0.45), 2, 0.3)
+			trk_mark(o)
+	if e.dis > 1 and Meta.awk2("c_xdis"):
+		var o := nearest(e.position, 300, [e])
+		if o:
+			FX.line(w.fx_layer, e.position + Vector2(0, -24), o.position + Vector2(0, -24), Color(0.85, 0.6, 1), 3, 0.3, true)
+			o.dis += mini(10, int(e.dis / 2))
+			o.dis_t = 6.0
+
+
+## 응징의 방패 Lv : 2: 버티는 중이면 아군이 받을 피해의 20%를 대신 받아요. 남은 피해를 돌려줘요
+func share(d: float) -> float:
+	if p.dead or Game.build != "guard" or not p.buff.has("guard") or not Meta.awk2("c_xguard"):
+		return d
+	p.share_hit(d * 0.2)
+	return d * 0.8
+
+
+## 신성한 무게가 터질 때 (성기사 울리는 망치 Lv : 2)
+func aw_weight() -> void:
+	if Meta.awk2("c_xhammer"):
+		p.cd[0] = maxf(0.0, p.cd[0] - 0.5)
+
+
+## 급소 꿰뚫기 Lv : 2: 집중 사격을 쓰면 박힌 화살이 모두 터져요
+func _arrows_pop() -> void:
+	var d := _ad() * (1.0 + p.basic_bonus()) * 0.5
+	for e in w.enemies():
+		var n := int(e.get_meta("aw_ar", 0))
+		if e.dead or n <= 0:
+			continue
+		e.set_meta("aw_ar", 0)
+		e.take_hit(d * n, false, p, false)
+		SheetFX.area(w.fx_layer, "trk_pierce_hit", e.position + Vector2(0, -20), 40.0 + 8.0 * n, 0.4, false, 0.95, 0)
 
 
 # ================================================================ 빌드 각성 룬 (빌드마다 하나: data/cores.json 의 "build", 이름은 c_x + 빌드)
@@ -1903,11 +2072,20 @@ func aw_hit(e: Enemy, d: float, magic: bool, crit: bool) -> void:
 		if v > 0.0:
 			later(0.4, func():
 				if is_instance_valid(e) and not e.dead:
-					e.take_hit(d * v, magic, p, false)
-					SheetFX.area(w.fx_layer, "dual_dance_hit", e.position + Vector2(0, -20), 48.0, 0.3, false, 0.6, 0))
-	elif crit and Game.build == "arcane" and _aw_cd <= 0.0 and p.cd[3] > 0.0:
+					var both: Array = [e]
+					if Meta.awk2("c_xdual"):   # Lv : 2 가장 가까운 다른 적도
+						var o := nearest(e.position, 200, [e])
+						if o:
+							both.append(o)
+					for x in both:
+						x.take_hit(d * v, magic, p, false)
+						SheetFX.area(w.fx_layer, "dual_dance_hit", x.position + Vector2(0, -20), 48.0, 0.3, false, 0.6, 0))
+	elif crit and Game.build == "arcane":
+		if _of_add < 3.0 and p.buff.has("overflow") and Meta.awk2("c_xarcane"):   # Lv : 2 오버플로우가 길어져요 (최대 3초)
+			p.buff["overflow"] += minf(0.3, 3.0 - _of_add)
+			_of_add = minf(3.0, _of_add + 0.3)
 		var v := xv()
-		if v > 0.0:
+		if v > 0.0 and _aw_cd <= 0.0 and p.cd[3] > 0.0:
 			_aw_cd = 0.5
 			p.cd[3] = maxf(0.0, p.cd[3] - v)
 
@@ -1927,6 +2105,10 @@ func aw_basic(e: Enemy, d: float) -> void:
 				later(0.08, func():
 					aw_blast(c, 150.0, p.skill_dmg(3) * v, false, Color(1, 0.6, 0.3), "glad_slam", true)
 					w.shake(3))
+				if Meta.awk2("c_xgreat"):   # Lv : 2 바라보는 쪽으로 두 번 더 번져요
+					var to := (c - p.position).normalized()
+					for n in 2:
+						later(0.26 + 0.18 * n, func(): aw_blast(c + to * 130.0 * (n + 1), 150.0, p.skill_dmg(3) * v * 0.5, false, Color(1, 0.6, 0.3), "glad_slam", true))
 		"shot":
 			var n := int(e.get_meta("aw_n", 0)) + 1
 			e.set_meta("aw_n", n)
@@ -1935,11 +2117,20 @@ func aw_basic(e: Enemy, d: float) -> void:
 				if not e.dead:
 					e.take_hit(d * v, false, p, false)
 				SheetFX.area(w.fx_layer, "trk_pierce_hit", e.position + Vector2(0, -20), 40.0, 0.35, false, 0.95, 0)
+				if Meta.awk2("c_xshot"):   # Lv : 2 화살이 박혀요 (최대 5개, 집중 사격을 쓰면 터져요)
+					e.set_meta("aw_ar", mini(5, int(e.get_meta("aw_ar", 0)) + 1))
 		"cannon":
 			_aw_n += 1
 			if _aw_n % 4 == 0:
-				aw_blast(e.position, 140.0, d * v, false, Color(1, 0.6, 0.3), "gun_cannon_hit")
+				var c := e.position
+				aw_blast(c, 140.0, d * v, false, Color(1, 0.6, 0.3), "gun_cannon_hit")
 				w.shake(3)
+				if Meta.awk2("c_xcannon"):   # Lv : 2 작은 포탄 3개
+					var a0 := randf() * TAU
+					for j in 3:
+						var to := c + Vector2.from_angle(a0 + TAU * j / 3.0) * 120.0
+						FX.line(w.fx_layer, c + Vector2(0, -20), to + Vector2(0, -16), Color(1, 0.7, 0.35), 3, 0.22)
+						later(0.22, func(): aw_blast(to, 70.0, d * v * 0.3, false, Color(1, 0.6, 0.3), "gun_cannon_hit"))
 		"twin":
 			if p.buff.has("barrage"):
 				return
@@ -1965,13 +2156,16 @@ func aw_shower(d: float) -> void:
 
 ## 스킬을 쓴 뒤: 그늘 속 한 발(정밀 총열) · 도끼바람(광전사) · 공명 파동(조화) · 원소 합일(원소 마법)
 func aw_cast() -> void:
-	if not Game.build in ["rifle", "berserk", "harm", "elem"]:
+	if not Game.build in ["rifle", "berserk", "harm", "elem", "shot"]:
 		return
 	var v := xv()
 	if v <= 0.0:
 		return
-	var k := SHADOW_K if shadow else 1.0
+	var k := shk if shadow else 1.0
 	match Game.build:
+		"shot":
+			if _cur_i == 3 and Meta.awk2("c_xshot"):
+				_arrows_pop()
 		"rifle":
 			if _cur_i == 1 and not shadow:
 				p.cd[0] = 0.0
@@ -1984,18 +2178,29 @@ func aw_cast() -> void:
 					later(0.4 * (n + 1), func():
 						p._vamp_cd = maxf(p._vamp_cd, 0.02)   # 이 피해로는 피의 본능 회복이 나오지 않아요
 						for e in _in(p.position, 150):
-							e.take_hit(p.skill_dmg(3) * v * k, false, p, false))
+							e.take_hit(p.skill_dmg(3) * v * k, false, p, false)
+						if Meta.awk2("c_xberserk"):   # Lv : 2 몸 쪽으로 끌어당겨요 (보스·소환 건물은 knock 이 막아요)
+							for e in _in(p.position, 260):
+								var far: float = e.position.distance_to(p.position)
+								if far > 70.0:
+									e.knock((p.position - e.position) / far * minf(60.0, far - 60.0) * 10.8))
 		"harm":
 			if p.res_n >= res_cap():
 				var d := _ap() * v * k
 				aw_blast(p.position, 300.0, d, true, Color(1, 0.85, 0.5), "bard_finale")
 				for al in allies(300):
 					heal_ally(al, d * 0.5 / k)   # 그림자의 40%는 heal_ally 안에서
+				if Meta.awk2("c_xharm"):   # Lv : 2 파동에 닿은 아군에게서 한 번 더 (최대 3명)
+					for al in allies(300, false).slice(0, 3):
+						later(0.3, func():
+							if is_instance_valid(al):
+								aw_blast(al.position, 150.0, d * 0.5, true, Color(1, 0.85, 0.5), "bard_finale"))
 		"elem":
 			var el := str(p.skill_def(_cur_i).get("el", "")) if _cur_i >= 0 else ""
 			if el != "" and not shadow:
 				_aw_els[el] = true
 				if _aw_els.size() >= 3:
+					var twice: bool = _aw_els.keys() == ["fire", "frost", "bolt"] and Meta.awk2("c_xelem")   # Lv : 2 순서를 지키면 한 번 더
 					_aw_els = {}
 					var t := nearest(_cur_aim, 260)
 					if t == null:
@@ -2007,6 +2212,11 @@ func aw_cast() -> void:
 							aw_blast(c, 160.0, _ap() * v, true, Color(0.8, 0.7, 1), "ele_fire_hit")
 							SheetFX.area(w.fx_layer, "ele_chain_hit", c + Vector2(0, -20), 120.0, 0.4, false, 0.9)
 							w.shake(4))
+						if twice:
+							later(0.8, func():
+								aw_blast(c, 160.0, _ap() * v * 0.5, true, Color(0.8, 0.7, 1), "ele_fire_hit")
+								SheetFX.area(w.fx_layer, "ele_frost_burst", c, 160.0, 0.5, true, 0.7)
+								w.shake(3))
 
 
 ## 쏟아지는 화살(사냥꾼의 기술)
@@ -2016,6 +2226,16 @@ func aw_rain(c: Vector2, k: float) -> void:
 		return
 	_aw_cd = 2.0
 	var d := p.skill_dmg(0) * v * k
+	_rain_at(c, d)
+	if Meta.awk2("c_xskill"):   # Lv : 2 표식이 새겨진 다른 적 한 명에게도 (화살이 꿰뚫고 지나가며 표식을 새긴 뒤에 봐요)
+		later(0.45, func():
+			var l := near_list(c, 600, 40).filter(func(e): return e.vuln_t > 0.0 and e.position.distance_to(c) > 40.0)
+			var far := l.filter(func(e): return e.position.distance_to(c) > 110.0)   # 첫 화살비가 닿지 않는 적부터
+			if not l.is_empty():
+				_rain_at((l[0] if far.is_empty() else far[0]).position, d))
+
+
+func _rain_at(c: Vector2, d: float) -> void:
 	SheetFX.area(w.fx_layer, "trk_rain_area", c, 110.0, 1.0, true, 0.85)
 	for n in 3:
 		later(0.15 + 0.3 * n, func():
@@ -2026,7 +2246,7 @@ func aw_rain(c: Vector2, k: float) -> void:
 
 ## 별의 인도(수호 성직자): 4초 동안 받은 아군을 따라다니며 1초마다 아군 회복 + 적 피해
 func aw_star(al: Node2D, hv: float) -> void:
-	var v := xv() * (SHADOW_K if shadow else 1.0)
+	var v := xv() * (shk if shadow else 1.0)
 	if v <= 0.0 or al == null:
 		return
 	SheetFX.attach(al, "pri_save_heal", 110.0, 4.0, Vector2(0, -34), 0.45, true)
@@ -2041,11 +2261,21 @@ func aw_star(al: Node2D, hv: float) -> void:
 					heal_ally(x, hv * v)
 			for e in _in(c, 200):
 				e.take_hit(hv * v, true, p, false))
+	if Meta.awk2("c_xholy"):   # Lv : 2 별이 사라질 때 터져요
+		var big := hv * 0.2 * (shk if shadow else 1.0)
+		later(4.15, func():
+			if not is_instance_valid(al) or al.dead:
+				return
+			var c := al.position
+			for x in allies(99999):
+				if x.position.distance_to(c) <= 200.0:
+					shield_ally(x, big)
+			aw_blast(c, 200.0, big, true, Color(1, 0.95, 0.6), "pri_meteor_hit"))
 
 
 ## 하늘의 창(심판): 신앙의 불꽃이 유성을 부를 때 빛의 창 3자루
 func aw_spears() -> void:
-	var v := xv() * (SHADOW_K if shadow else 1.0)
+	var v := xv() * (shk if shadow else 1.0)
 	var ts := near_list(p.position, 600, 3) if v > 0.0 else []
 	if ts.is_empty():
 		return
@@ -2060,7 +2290,9 @@ func aw_spears() -> void:
 			pr.home = t
 			pr.col = Color(1, 0.95, 0.6)
 			pr.hit_fx = "jdg_spear_hit"
-			pr.hit_fx_r = 40.0)
+			pr.hit_fx_r = 40.0
+			if Meta.awk2("c_xjudge"):   # Lv : 2 맞은 자리에 작은 낙인
+				pr.on_hit = func(e): _brand(e.position, 80.0, 2.0, p.skill_dmg(1) * 0.5))
 
 
 ## 도끼 되받기(투척 도끼): 도끼를 줍거나 돌아온 회전 도끼를 받을 때
@@ -2069,6 +2301,7 @@ func aw_axe() -> void:
 	if v <= 0.0 or Game.build != "axe":
 		return
 	p.cd[2] = maxf(0.0, p.cd[2] - 1.0)
+	aw_big = Meta.awk2("c_xaxe")   # Lv : 2 다음 기본 공격이 바로 큰 도끼 (player._land_attack)
 	aw_blast(p.position, 150.0, (2 + _ad()) * (1.0 + V("ba_heavy") / 100.0) * v, false, Color(1, 0.7, 0.4), "barb_cleave")
 
 
@@ -2102,7 +2335,7 @@ func aw_up(s: Summon) -> void:
 	var v := xv()
 	if v <= 0.0 or Game.build != "summon":
 		return
-	if s.kind == "skel" and pets.any(func(x): return is_instance_valid(x) and x.up and not x.dead):
+	if s.kind == "skel" and pets.filter(func(x): return is_instance_valid(x) and x.up and not x.dead).size() >= (2 if Meta.awk2("c_xsummon") else 1):   # Lv : 2 해골 둘까지
 		return
 	s.up = true
 	var f := s.dmg_fn
@@ -2124,7 +2357,7 @@ func aw_up(s: Summon) -> void:
 				SheetFX.area(w.fx_layer, "nec_fire_hit", c + Vector2(0, -16), 90.0, 0.4, false, 0.8, 0)
 
 
-## 투기장의 함성: 검투사 Q 추가 횟수 (Lv 1~5 → 1·1·2·2·3번), 피해 증가는 player.skills_bonus
+## 투기장의 함성: 검투사 Q 추가 횟수 (+0~+5 → 1·1·2·2·2·3번), 피해 증가는 player.skills_bonus
 func _glad_more() -> int:
 	return Meta.GLAD_N[Meta.rune_lv("c_glad") - 1] if p.hero == "glad" and Meta.core_v("c_glad") > 0.0 else 0
 
@@ -2150,6 +2383,10 @@ func _pal_core() -> void:
 		return
 	var mx: float = float(p.stats.hp)
 	p.shield = maxf(p.shield, minf(mx * 0.5, p.shield + mx * cv))   # 이미 50%가 넘으면 깎지 않아요
+	if Meta.awk2("c_pal"):   # Lv : 2 체력 비율이 가장 낮은 아군도 (그 아군 최대 체력의 50%까지)
+		var lo := lowest_ally(false)
+		if lo and lo.shield < float(lo.stats.hp) * 0.5:
+			lo.add_shield(mx * cv)
 	FX.ring(w.fx_layer, p.position, 26, Color(1, 0.88, 0.54), 0.4)
 
 

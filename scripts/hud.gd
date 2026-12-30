@@ -37,6 +37,7 @@ var touch_ui: Control          # 휴대폰 터치 조작 (Game.touch 일 때만 
 var party: Control             # 우리 팀 창 (Tab, scripts/party_win.gd)
 var mset: Control              # 용병 스킬 설정 창 (scripts/merc_set_win.gd)
 
+const AwkWin := preload("res://scripts/awk_win.gd")   # 각성 창
 const Fit := preload("res://scripts/phone_fit.gd")   # 휴대폰 화면 맞춤 (창 키우기 · 세로 화면)
 const PANEL := Color(0.07, 0.06, 0.055, 0.88)
 const EDGE := Color(0.55, 0.45, 0.3, 0.9)
@@ -1755,7 +1756,7 @@ func show_runes(got: Array, cb: Callable) -> void:
 	sub.text = "%s · %s 완수 보상" % [ep.get("n", ""), DB.diff[Game.diff].n]
 	var ch := float(Meta.CORECH[clampi(Game.ep, 0, 4)][Game.diff])
 	if ch > 0:
-		sub.text += " · 핵심·각성 룬 확률 %d%%" % int(round(ch * 100))
+		sub.text += " · 핵심 룬 확률 %d%%" % int(round(ch * 100))
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	sub.add_theme_font_override("font", font_r)
 	sub.add_theme_color_override("font_color", Color(0.85, 0.8, 0.75))
@@ -1839,16 +1840,24 @@ func show_runes(got: Array, cb: Callable) -> void:
 		_boon_box.add_child(sp)
 	if Meta.last_cshards > 0:
 		var cl := Label.new()
-		cl.text = "핵심 룬 파편 +%d  (보유 %d · %d개면 핵심·각성 룬 하나를 얻습니다)" % [Meta.last_cshards, int(Meta.data.get("cshards", 0)), Meta.CSHARD_COST]
+		cl.text = "핵심 룬 파편 +%d  (보유 %d · %d개면 핵심 룬 하나를 얻습니다)" % [Meta.last_cshards, int(Meta.data.get("cshards", 0)), Meta.CSHARD_COST]
 		cl.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		cl.add_theme_font_override("font", font)
 		cl.add_theme_color_override("font_color", Color(0.95, 0.7, 1))
 		Fit.wrap_tall(cl, 420)
 		_boon_box.add_child(cl)
-	_pk["rune"] = {"t": PICK_LOCK}
+	if int(Meta.last_awk.get("ap", 0)) > 0:
+		var al := Label.new()
+		al.text = "어비스 포인트 +%d  (보유 %d · 룬 창에서 각성 룬을 강화합니다)" % [int(Meta.last_awk.ap), int(Meta.data.get("ap", 0))]
+		al.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		al.add_theme_font_override("font", font)
+		al.add_theme_color_override("font_color", AwkWin.PINK)
+		Fit.wrap_tall(al, 420)
+		_boon_box.add_child(al)
 	var ok := _btn("확인", func():
 		if not _pick_wait("rune"):
 			close_runes())
+	_pk["rune"] = {"t": PICK_LOCK, "ok": ok, "btn": ok, "act": close_runes, "cards": []}   # Enter 로도 닫혀요
 	ok.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	ok.custom_minimum_size = Vector2(200, 46)
 	_boon_box.add_child(ok)

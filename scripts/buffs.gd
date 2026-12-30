@@ -9,7 +9,7 @@ const ORDER := [
 	"thirst", "frenzy", "br_as", "axe", "gale", "crit_next", "extra_shot", "volley",
 	"focus", "rainas", "barrage", "bomb", "charged", "cmd", "whirl", "cloak",
 	"stun", "root", "silence", "confuse", "blind", "curse", "chill", "hazslow",
-	"m_p8", "m_p9",
+	"m_p8", "m_p9", "pguard",
 ]
 
 const DEF := {
@@ -47,6 +47,7 @@ const DEF := {
 	"cloak": ["은신", "적이 나를 알아채지 못합니다", true],
 	"m_p8": ["세계수의 자애", "이동 속도·공격 속도 +15%", true],
 	"m_p9": ["생명수", "주는 피해 +30%", true],
+	"pguard": ["응징의 방패", "받는 피해의 20%를 성기사가 대신 받습니다", true],
 	"stun": ["기절", "움직일 수 없습니다", false],
 	"root": ["속박", "움직일 수 없습니다 (공격·스킬은 가능)", false],
 	"silence": ["침묵", "스킬·스펠을 쓸 수 없습니다", false],
@@ -68,7 +69,7 @@ static func tex() -> Texture2D:
 
 
 static func region(key: String) -> Rect2:
-	var i := ORDER.find(key)
+	var i := ORDER.find("guard" if key == "pguard" else key)   # 수호와 같은 그림
 	if i < 0:
 		return Rect2()
 	return Rect2((i % 8) * CELL, (i / 8) * CELL, CELL, CELL)

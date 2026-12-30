@@ -390,7 +390,10 @@ func refresh() -> void:
 				tab = "core"
 				sel = str(_list()[0].id)
 	_shards.text = ("파편 %d" if Fit.tall else "룬 파편 %d") % int(Meta.data.get("shards", 0))
-	_cshards.text = ("핵심 %d" if Fit.tall else "핵심 파편 %d") % int(Meta.data.get("cshards", 0))
+	if tab == "own" and Meta.slot != Meta.ABYSS:   # 각성 탭에서는 핵심 파편 대신 어비스 포인트
+		_cshards.text = ("어비스 %d" if Fit.tall else "어비스 포인트 %d") % int(Meta.data.get("ap", 0))
+	else:
+		_cshards.text = ("핵심 %d" if Fit.tall else "핵심 파편 %d") % int(Meta.data.get("cshards", 0))
 	_cur.text = "휘장 %d" % Meta.badges()
 	# 페이지 줄: 영웅 이름 · 빌드 둘 · 다른 영웅
 	var pg: HBoxContainer = _pages[1 if Fit.tall else 0]
@@ -418,7 +421,7 @@ func refresh() -> void:
 	for t in TABS:
 		var l := _list(t[0])
 		var have := l.filter(func(r): return Meta.rune_lv(str(r.id)) > 0).size()
-		var b := _btn("%s %d/%d" % [t[1], have, l.size()], func():
+		var b := _btn("%s %d/%d%s" % [t[1], have, l.size(), " !" if t[0] == "own" and not Meta.awk_wait(hero, build).is_empty() else ""], func():
 			Sfx.play("ui_click")
 			tab = t[0]
 			sel = str(_rows()[0].id)
@@ -539,10 +542,14 @@ func _row(r: Dictionary) -> Control:
 	r1.add_child(nm)
 	if on:
 		r1.add_child(_label("장착", 12, GREEN, font))
-	if lv > 0 and not Meta.is_core(id):
+	if lv > 0 and Meta.is_awk(id):
+		r1.add_child(_label(Meta.lv_txt(id, " "), 13, AWK, font))
+	elif lv > 0 and not Meta.is_core(id):
 		r1.add_child(_label("Lv %d" % lv, 12, GOLD if lv >= Meta.r_max(id) else Color(0.8, 0.74, 0.62), font))
 	elif lv > 0 and not on:
 		r1.add_child(_mini(lv, Meta.r_max(id)))
+	elif lv <= 0 and _can_wake(id):
+		r1.add_child(_label("각성 가능", 12, GREEN, font))
 	elif lv <= 0:
 		r1.add_child(_label("미보유", 12, Color(0.5, 0.46, 0.42), font_r))
 	var who := Meta.rune_who(r) if r.has("hero") else str(r.t)
@@ -557,17 +564,13 @@ func _row(r: Dictionary) -> Control:
 func _fill_sum() -> void:
 	for c in _sum.get_children():
 		c.queue_free()
-	_sum.add_child(_label("합계", 15, GOLD, font))
+	_sum.add_child(_label("일반 룬 합계", 15, GOLD, font))   # 핵심·각성 룬 효과로 잘못 보이지 않게 일반 룬만
 	var rows: Array = []
-	for q in ["core", "own"]:
-		var c := str(Meta.data.get(q, ""))
-		if Meta.rune_lv(c) > 0:
-			rows.append([str(Meta.rune_def(c).n), "Lv %d" % Meta.rune_lv(c), tint(c)])
 	for id in Meta.equipped():
 		var r := Meta.rune_def(id)
 		rows.append([str(SHORT.get(id, r.u)), ("" if r.get("act", 0) else "+") + Meta._num(r, Meta.rune_lv(id)), _tc(r)])
 	if rows.is_empty():
-		_sum.add_child(_label("낀 룬이 없습니다", 14, DIM, font_r))
+		_sum.add_child(_label("낀 일반 룬이 없습니다", 14, DIM, font_r))
 	for q in rows:
 		var h := HBoxContainer.new()
 		_sum.add_child(h)
@@ -619,6 +622,7 @@ func _fill_rdetail() -> void:
 	if r.is_empty():
 		return
 	var core := Meta.is_core(sel)
+	var awk := Meta.is_awk(sel)
 	var lv := Meta.rune_lv(sel)
 	var mx := Meta.r_max(sel)
 	var hh := HBoxContainer.new()
@@ -637,17 +641,37 @@ func _fill_rdetail() -> void:
 	var nl := HBoxContainer.new()
 	nl.add_theme_constant_override("separation", 10)
 	tv.add_child(nl)
-	nl.add_child(_label(str(r.n), 21, GOLD, font))
-	if tall:
+	nl.add_child(_label(str(r.n) + (" +%d" % (lv - 1) if awk and lv > 1 else ""), 21, GOLD, font))
+	if awk:   # 각성 룬: Lv 와 강화 칸 다섯
+		var al := HBoxContainer.new()
+		al.add_theme_constant_override("separation", 8)
+		(nl if tall else v).add_child(al)
+		al.add_child(_label("Lv : %d" % maxi(1, Meta.awk_lv(sel)), 17 if tall else 21, AWK if lv > 0 else DIM, font))
+		if lv > 0:
+			var pp := _mini(lv - 1, 5) if tall else _pips(lv - 1, 5)
+			pp.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			for q in pp.get_children():
+				q.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			if not tall:   # "+1" 은 이름 옆에 있어요
+				pp.get_child(pp.get_child_count() - 1).queue_free()
+			al.add_child(pp)
+	elif tall:
 		nl.add_child(_mini(lv, mx) if core else _label("Lv %d/%d" % [lv, mx], 14, DIM, font))
 	else:
 		v.add_child(_pips(lv, mx))
-	var txt := Meta.rune_txt(sel, maxi(1, lv))
-	if r.has("hero"):   # 위에 "검투사 전용"이 있으니 글 끝의 (검투사 전용)은 빼요
-		txt = txt.replace(" (%s 전용)" % DB.heroes[str(r.hero)].name, "").replace(", %s 전용)" % DB.heroes[str(r.hero)].name, ")")
-	v.add_child(_wrap(("" if lv > 0 else "Lv 1  ") + txt, 15, Color.WHITE if lv > 0 else DIM))
-	if lv > 0 and lv < mx:
-		v.add_child(_wrap(("다음 레벨\n" if not Fit.tall and sel in ["c_glad", "c_barb"] else "다음 레벨  ") + _next(sel, lv), 14, GREEN))
+	var txt := Meta.awk_txt(sel, maxi(1, lv)) if awk else Meta.rune_txt(sel, maxi(1, lv))
+	v.add_child(_wrap(("" if lv > 0 or awk else "Lv 1  ") + txt, 14 if awk else 15, Color.WHITE if lv > 0 else DIM))
+	if awk:   # Lv : 2 에서 열리는 효과
+		var two := Meta.awk_lv(sel) >= 2
+		v.add_child(_wrap("Lv : 2  " + str(r.two), 14, AWK if two else Color(0.62, 0.5, 0.58)))
+	if lv > 0 and lv < mx and not (awk and lv - 1 >= int(Meta.AWK_CAP[Meta.awk_lv(sel)])):
+		var nx := "다음 강화" if awk else "다음 레벨"
+		v.add_child(_wrap(nx + ("\n" if not Fit.tall and sel in ["c_glad", "c_barb"] else "  ") + _next(sel, lv), 14, GREEN))
+	if awk and Meta.slot != Meta.ABYSS:
+		if lv <= 0 and not _can_wake(sel):
+			v.add_child(_wrap("이 빌드로 에피소드 3 어려움을 완수하면 얻습니다", 13, DIM))
+		elif lv > 0 and Meta.awk_lv(sel) == 1:
+			v.add_child(_wrap("에피소드 5 어려움을 완수하면 Lv : 2가 됩니다" + (" (강화 +5까지)" if lv - 1 >= int(Meta.AWK_CAP[1]) else ""), 13, DIM))
 	if lv > 0:
 		if core and not can_in(sel):   # 다른 영웅·빌드 전용
 			var h := str(r.hero)
@@ -667,11 +691,14 @@ func _fill_rdetail() -> void:
 		_act_btn(act, "빼기" if on else ("바꿔 끼우기" if swap else "끼우기"), (take if on else put_in).bind(sel), bsz, not full, not on)
 		var uc := Meta.up_cost(sel)
 		if uc > 0:
-			var miss := uc - int(Meta.data.get("shards", 0))
+			var miss := uc - int(Meta.data.get("ap" if awk else "shards", 0))
 			if miss > 0:
-				v.add_child(_wrap("강화하려면 룬 파편이 %d개 더 필요합니다" % miss, 13, DIM))
-			_act_btn(act, "강화 · 파편 %d" % uc, _lv_up.bind(sel), bsz, miss <= 0)
+				v.add_child(_wrap(("강화하려면 어비스 포인트가 %d점 더 필요합니다" if awk else "강화하려면 룬 파편이 %d개 더 필요합니다") % miss, 13, DIM))
+			_act_btn(act, ("강화 · 어비스 포인트 %d" if awk else "강화 · 파편 %d") % uc, _lv_up.bind(sel), bsz, miss <= 0)
 		_grind_btn(act, v, bsz)
+	elif awk:   # 각성 룬은 파편으로 못 얻어요. 완수하고 아직 안 골랐으면 여기서 골라요
+		if _can_wake(sel):
+			_act_btn(act, "이 룬으로 각성", _wake.bind(sel), bsz)
 	else:
 		var have := int(Meta.data.get("cshards" if core else "shards", 0))
 		var cost: int = Meta.CSHARD_COST if core else Meta.SHARD_COST
@@ -684,7 +711,7 @@ func _fill_rdetail() -> void:
 func _grind_btn(act: Control, v: Control, bsz: Vector2) -> void:
 	var n := Meta.grind_val(sel)
 	var kd := "핵심 파편" if Meta.is_core(sel) else "파편"
-	if not Meta.can_grind():
+	if n <= 0 or not Meta.can_grind():   # 각성 룬은 분해할 수 없어요
 		return
 	var sure := _sure == sel
 	if sure:
@@ -698,6 +725,18 @@ func _grind_btn(act: Control, v: Control, bsz: Vector2) -> void:
 		var b: Button = act.get_child(act.get_child_count() - 1)
 		b.add_theme_stylebox_override("normal", _box(Color(0.35, 0.1, 0.1), RED))
 		b.add_theme_stylebox_override("hover", _box(Color(0.45, 0.13, 0.12), GOLD))
+
+
+## 원정을 완수하고 아직 고르지 않은 각성이 있는지 (지금 보는 페이지의 룬)
+func _can_wake(id: String) -> bool:
+	return Meta.is_awk(id) and Meta.rune_lv(id) <= 0 and Meta._fits(Meta.rune_def(id), hero, build) and not Meta.awk_wait(hero, build).is_empty()
+
+
+func _wake(id: String) -> void:
+	if Meta.awk_pick(id, hero, build):
+		Sfx.play("bless", null, -4.0)
+		_slab.flash(id)
+	refresh()
 
 
 func _lv_up(id: String) -> void:

@@ -407,6 +407,9 @@ func skills_bonus(i: int) -> float:
 
 # ---------------------------------------------------------------- 정신집중 (S·B 이동)
 ## 상점·보스 앞 모닥불로 이동하려고 가만히 서 있는 중 (시간은 world._open_tp 가 재요). 그동안 자동 공격도 쉬어요
+var _dash_fell := 0
+var _bf_t := 0.0     # 각성 룬 피의 광란 Lv : 2: 체력이 다시 차도 이어지는 시간
+var pg_by := 0       # 멀티: 내 피해를 나눠 받는 성기사 (응징의 방패 Lv : 2)
 var chan := false
 var chan_why := ""   # 끊긴 까닭 (알림 글)
 
@@ -584,6 +587,7 @@ func _physics_process(dt: float) -> void:
 					gale_c = 0
 				"res": res_n = 0
 				"crit_next": crit_n = 0
+				"overflow": calc()   # 마력 폭주 Lv : 2 로 길어진 뒤 끝날 때
 	# 떨어진 도끼 줍기 (투척 도끼)
 	for i in range(axes.size() - 1, -1, -1):
 		axes[i][1] -= dt
@@ -595,6 +599,10 @@ func _physics_process(dt: float) -> void:
 			skills.aw_axe()
 			FX.text_at(world.fx_layer, position + Vector2(0, -60), "도끼 줍기", Color(0.9, 0.9, 1), 12)
 	_atk_cd -= dt
+	if hero == "barb":
+		_bf_t = maxf(0.0, _bf_t - dt)
+		if barb_low() and Meta.awk2("c_barb"):
+			_bf_t = 4.0
 	hp = minf(stats.hp, hp + stats.rg * dt * (0.5 if buff.has("curse") else 1.0))   # 회복 감소 (저주술사): 절반
 	hp = minf(hp, hp_cap())
 	mp = minf(stats.mp, mp + (stats.mr + (10.0 if buff.has("clar") else 0.0)) * skills.song_mr() * dt)   # 스펠 총명: 마나 재생 +10/초 · 조화 바드가 파티에 있으면 1.5배
@@ -781,9 +789,14 @@ func hp_cap() -> float:
 	return float(stats.hp) * Meta.BARB_CAP[lv - 1] if hero == "barb" and lv > 0 else float(stats.hp)
 
 
+## 각성 룬 피의 광란이 켜지는 체력인지
+func barb_low() -> bool:
+	return Meta.core_v("c_barb") > 0.0 and hp <= float(stats.hp) * Meta.BARB_LOW[Meta.rune_lv("c_barb") - 1]
+
+
 func _attack_interval() -> float:
 	var k := 1.0
-	if hero == "barb" and Meta.core_v("c_barb") > 0.0 and hp <= float(stats.hp) * Meta.BARB_LOW[Meta.rune_lv("c_barb") - 1]: k += Meta.core_v("c_barb")   # 핵심 룬 피의 광란
+	if hero == "barb" and (_bf_t > 0.0 or barb_low()): k += Meta.core_v("c_barb")   # 각성 룬 피의 광란
 	if buff.has("frenzy"): k += 0.25
 	if buff.has("thirst") and Game.al("br_wad") == 0: k += 0.4
 	if buff.has("vigor"): k += vigor_in if vigor_in > 0.0 else (Game.av("bh_qas") / 100.0 if Game.al("bh_qas") > 0 else 0.25)
@@ -934,6 +947,7 @@ func _land_attack() -> void:
 			var wd := (1 + 0.4 * float(stats.ap)) * (1.0 + Game.av("pm_wd") / 100.0)
 			for e in skills._in(c, 80):
 				e.take_hit(wd, true, self, false)
+			skills.aw_weight()
 			if SheetFX.has("pal_weight"):   # 신성한 무게: 빛 고리 터짐
 				SheetFX.area(world.fx_layer, "pal_weight", c + Vector2(0, -10), 80, 0.4)
 			else:
@@ -971,7 +985,8 @@ func _land_attack() -> void:
 				get_tree().create_timer(0.05 * (n + 1)).timeout.connect(func():
 					if not dead and is_instance_valid(atk_to) and not atk_to.dead:
 						_basic_shot((atk_to.position - position).angle(), dmg * 0.6, magic, spr, crit_ok, shown))
-		if pas == "axes" and atk_n % (3 if Game.al("ba_wrist") > 0 else 4) == 0:   # 도끼 사냥꾼: 4번째마다 꿰뚫는 큰 도끼
+		if pas == "axes" and (skills.aw_big or atk_n % (3 if Game.al("ba_wrist") > 0 else 4) == 0):   # 도끼 사냥꾼: 4번째마다 꿰뚫는 큰 도끼 (도끼 되받기 Lv : 2 는 바로)
+			skills.aw_big = false
 			_throw_axe(a)
 		# 다발 사격: 집중 사격 중 화살 추가
 		if buff.has("volley") and Game.al("tr_rm") > 0:
@@ -1146,6 +1161,8 @@ func cast(i: int, aim: Vector2) -> void:
 		cost = 0.0   # 넘치는 마나 증강
 	if skills and skills.thrust_re > 0.0 and str(k.get("id", "")) == "dual_thrust":
 		cost = 0.0   # 쌍검 섬광 찌르기: 한 번 더 쓰는 찌르기는 마나 없이 (재사용 대기가 다시 돈 첫 찌르기만 마나를 써요)
+	if i == 0 and skills.sni_free:   # 저격 본능 Lv : 2
+		cost = 0.0
 	if mp < cost:
 		FX.text_at(world.fx_layer, position + Vector2(0, -60), "마나 부족", Color(0.56, 0.7, 1), 14)
 		return
@@ -1157,6 +1174,8 @@ func cast(i: int, aim: Vector2) -> void:
 	var kid := str(k.get("id", ""))
 	var ct := CastT.time(self, kid)
 	if kid == "trk_pierce" and buff.has("focus"):   # 집중 사격 중에는 모으지 않고 바로 쏴요
+		ct = 0.0
+	if i == 0 and skills.sni_free:
 		ct = 0.0
 	aim = skills.aim_at(kid, aim)
 	face = (aim - position).angle()
@@ -1199,6 +1218,8 @@ func _release(i: int, aim: Vector2, cost: float) -> void:
 	var k := skill_def(i)
 	mp = maxf(0.0, mp - cost)
 	cd[i] = skill_cd(i)
+	if i == 0:
+		skills.sni_free = false   # 이번 Q 가 또 초기화되면 아래에서 다시 켜져요
 	face = (aim - position).angle()
 	sprite.face = face
 	world.dmg_tag = "QWER"[i] if i < 4 else ""
@@ -1258,6 +1279,7 @@ func _dash_tick(dt: float) -> void:
 
 func _end_dash() -> void:
 	_dash_hits = _dash.hit.size()
+	_dash_fell = _dash.hit.filter(skills._fell).size()   # 돌진으로 쓰러뜨린 적 (각성 룬 투기장의 함성)
 	var f: Callable = _dash.get("end", Callable())
 	_dash = {}
 	velocity = Vector2.ZERO
@@ -1372,6 +1394,9 @@ func take_hit(raw: float, magic: bool, src: Node) -> void:
 		src.take_hit(float(stats.ap) * Game.av("ph_wthorn") / 100.0, true, self, false)
 	if buff.has("arcsh"):
 		mp = minf(stats.mp, mp + 2.0)
+	if buff.has("pguard") and Net.online:   # 성기사가 20%를 대신 받아요
+		Net.help(pg_by, "pgshare", d * 0.2)
+		d *= 0.8
 	d = maxf(0.1, round(d * 10.0) / 10.0)
 	if shield > 0:
 		var ab := minf(shield, d)
@@ -1410,6 +1435,22 @@ func take_hit(raw: float, magic: bool, src: Node) -> void:
 	FX.text_at(world.fx_layer, position + Vector2(0, -50), ("%.1f" % d) if d < 10 else str(int(d)), Color(1, 0.42, 0.36), 15)
 	if hp <= 0:
 		_fall()
+
+
+## 응징의 방패 Lv : 2: 아군 대신 받는 피해 (그 아군의 방어력으로 이미 줄었어요. 내 수호 감소와 보호막은 적용돼요)
+func share_hit(v: float) -> void:
+	if dead or buff.has("inv") or Practice.god:
+		return
+	_calm = 0.0
+	skills._aw_n += 1   # 대신 받을 때도 방패의 피해가 커져요
+	if buff.has("guard"):
+		v *= 1.0 - (Game.av("pl_wdr") / 100.0 if Game.al("pl_wdr") > 0 else 0.3)
+	var ab := minf(shield, v)
+	shield -= ab
+	v -= ab
+	if v > 0.0:
+		FX.text_at(world.fx_layer, position + Vector2(18, -44), ("%.1f" % v) if v < 10 else str(int(v)), Color(1, 0.75, 0.45), 12)
+		lose_hp(v)
 
 
 ## 방어력·보호막을 무시하고 체력만 깎는 피해 (가시 돋친 적·독·용암·창살). hp 를 바깥에서 직접 빼지 말고 이걸 써요:
