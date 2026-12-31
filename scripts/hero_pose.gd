@@ -160,6 +160,8 @@ static func pose(s: HeroSprite) -> Dictionary:
 				return _spin(s, lp2, s._t)
 	if s._atk_end:
 		return {}
+	if s.me_wep != "":   # 어비스 원정 새 캐릭터
+		return s.me_swing()
 	# 기본 공격: 나가는 순간은 0.55
 	var ad := s._t - s._atk_t0
 	var k := ad / s._atk_dur

@@ -141,8 +141,8 @@ func setup(w: Node, h: String) -> void:
 	sprite = HeroSprite.new()
 	sprite.setup(h, nbr)
 	sprite.nbr = nbr
-	if Game.mode == "abyss" and Game.weapon == "":   # 어비스 원정: 제단에서 무기를 고르기 전에는 새 캐릭터
-		sprite.setup_me(Game.in_town)
+	if Game.mode == "abyss" and HeroSprite.ME.has(Game.weapon):   # 어비스 원정: 새 캐릭터 (맨손 · 대검 · 도끼)
+		sprite.setup_me(Game.in_town, Game.weapon)
 	add_child(sprite)
 	ice = IceBox.new()   # 얼어붙은 모습 (5막 추위)
 	add_child(ice)
@@ -916,7 +916,9 @@ func _land_attack() -> void:
 			dmg = (float(stats.ap) * 0.6 + float(stats.ad)) * (1.0 + basic_bonus())
 		var cone := ("glad_great_basic_cone" if Game.build == "great" else "glad_dual_basic") if hero == "glad" else ("pal_swing" if hero == "pal" else "")
 		var far := position.distance_to(atk_to.position)   # 휘두르는 그림이 맞는 자리까지 닿게
-		if cone != "" and SheetFX.has(cone):
+		if sprite.me_wep != "":
+			pass   # 새 캐릭터: 휘두른 자국이 자세 그림과 한 벌이에요 (hero_sprite.gd _draw_arc)
+		elif cone != "" and SheetFX.has(cone):
 			# 대검: 1·2타는 위에서 아래로, 3타는 아래에서 위로 (왼쪽을 볼 때는 그림이 뒤집혀서 반대로)
 			# 몸과 얼굴을 덮지 않게 손 앞에서 시작해요. 대검 3타(올려 베기)는 칼끝이 있는 위쪽으로 조금 더
 			var at := position + Vector2(cos(a), sin(a)) * (clampf(far - 40.0, 40.0, 68.0) + (8.0 if hero == "glad" else 0.0)) + Vector2(0, -20)

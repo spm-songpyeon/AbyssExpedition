@@ -131,14 +131,33 @@ func setup(h: String, b := "") -> void:
 		_act = {}
 
 
-## 새 캐릭터 (어비스 원정에서 아직 무기를 안 골랐을 때): 맨손에 짧은 머리. 걷기·서기 그림만 있어요 (도구 tools/doll/sd_hair.js)
+## 새 캐릭터 (어비스 원정): 무기를 고르기 전에는 맨손, 대검·도끼를 고르면 그 무기를 멘 모습. 나머지 무기는 아직 그림이 없어서 원래 영웅이 나와요
+## 무기 → data/h2meta.json 의 이름 (도구 tools/doll/sd_hair.js · sd_hair_act.js). 걷기·서기·평타 그림만 있고, 스킬은 평타 자세를 빌려 써요 (act 의 자세 이름에 이어 둠)
+const ME := {"": "me", "great": "me_great", "axe": "me_axe"}
+var me_wep := ""           # 새 캐릭터가 든 무기 ("" = 맨손이거나 새 캐릭터가 아님)
+var _arcs: Dictionary = {} # 평타 자국: 때린 자세 이름 → 방향마다 두 장
+var _arc_tex: Texture2D
+var _arc: Node2D = null
+var _arc_fr: Array = []    # 지금 보이는 자국
+var _arc_y := 0.0
 ## 도트가 촘촘해서 이 그림만 부드럽게 줄여 그려요. 그림 색은 막의 빛에 맞춰 두었고, 빛이 약한 마을에서는 그만큼 밝게 칠해요
 var _tone := Color.WHITE
-func setup_me(town: bool) -> void:
-	_v2 = DB.h2meta.me.v2
+func setup_me(town: bool, wep := "") -> void:
+	_v2 = DB.h2meta[ME[wep]].v2
 	_v2_tex = DB.tex("res://art/heroes/%s.png" % _v2.tex)
-	_act = {}
-	_act_tex = null
+	me_wep = wep
+	_act = (_v2.get("act", {}) as Dictionary).get("p", {})
+	_act_tex = _v2_tex if not _act.is_empty() else null
+	if _v2.has("arc"):   # 휘두른 자국: 몸 뒤에, 빛과 테두리 없이
+		_arcs = _v2.arc.p
+		_arc_tex = DB.tex("res://art/heroes/%s.png" % _v2.arc.tex)
+		_arc = Node2D.new()
+		_arc.show_behind_parent = true
+		var um := CanvasItemMaterial.new()
+		um.light_mode = CanvasItemMaterial.LIGHT_MODE_UNSHADED
+		_arc.material = um
+		_arc.draw.connect(_draw_arc)
+		add_child(_arc)
 	_fc = 0.0
 	_tone = Color(1.35, 1.31, 1.23) if town else Color.WHITE
 	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
@@ -157,11 +176,46 @@ func play_attack(dur: float, pick := -1) -> void:
 	if dancing() or (hero != "glad" and Pose.busy(self)):
 		return
 	combo = pick % 3 if pick >= 0 else randi() % 3
+	if me_wep != "":   # 새 캐릭터: 내려 베기(0) → 올려 베기(2) 번갈아. 한동안 안 때렸으면 다시 내려 베기부터
+		combo = 2 if _me_n == 0 and _t - _me_t < 2.2 else 0
+		_me_n = combo
+		_me_t = _t
 	_sk_key = ""
 	_air_t0 = -99.0
 	_atk_t0 = _t
 	_atk_end = false
 	_atk_dur = maxf(0.12, dur)
+
+
+var _me_n := -1
+var _me_t := -99.0
+## 새 캐릭터의 평타 자세 (피해는 0.55 에 들어가요. 그림이 늦지 않게 0.5 에 때린 자세로). 내려 베기 N1 → N2 → N3 · 올려 베기 N4 → N5
+## 때린 순간 자국 두 장이 0.07초, 0.06초 보이고, 자세는 조금 더 머물다가 서기로 돌아와요
+func me_swing() -> Dictionary:
+	var hit := _atk_dur * 0.5
+	var ad := _t - _atk_t0
+	var af := ad - hit
+	var up := combo == 2
+	var p := {"d": _dir8(face), "gh": 0.0}
+	if af < 0.0:
+		p.n = "N4" if up else ("N1" if ad < hit * 0.8 else "N2")
+		return p
+	if af >= (0.33 if up else 0.3) or (ad >= _atk_dur and moving):
+		_atk_end = true
+		return {}
+	p.n = "N5" if up else "N3"
+	if af < 0.13 and nbr != "axe":   # 도끼 투척 빌드는 도끼가 날아가서 자국이 없어요
+		p.arc = 0 if af < 0.07 else 1
+	if af < 0.07:
+		p.hop = 1.04 if up else -1.04   # 힘이 실리는 순간 몸이 아주 살짝 들리거나 내려앉아요
+	return p
+
+
+func _draw_arc() -> void:
+	if _arc_fr.is_empty():
+		return
+	var K: float = float(_v2.s) * scale_k
+	_arc.draw_texture_rect_region(_arc_tex, Rect2(-float(_arc_fr[4]) * K, 16 * scale_k + _arc_y - float(_arc_fr[5]) * K, float(_arc_fr[2]) * K, float(_arc_fr[3]) * K), Rect2(_arc_fr[0], _arc_fr[1], _arc_fr[2], _arc_fr[3]))
 
 
 ## 쌍검 E·R: 적 바로 위에서 한 번 베기 (skills.gd 의 _dance 가 순간이동할 때마다)
@@ -215,6 +269,8 @@ func _process(dt: float) -> void:
 		_t += dt
 	_footstep()
 	queue_redraw()
+	if _arc != null:
+		_arc.queue_redraw()
 
 
 ## 발이 땅에 닿는 그림(영웅마다 다름)이 나올 때 발소리. 걷기 그림은 8장에 두 걸음, 1초에 10장
@@ -266,6 +322,9 @@ func _draw_main() -> void:
 	var ps: Dictionary = _pose() if not _act.is_empty() else {}
 	_walks = ps.is_empty()
 	_hop = float(ps.get("hop", 0.0)) * scale_k
+	if _arc != null:
+		_arc_fr = _arcs[ps.n][ps.d][ps.arc] if ps.has("arc") else []
+		_arc_y = -_hop
 	var fly := _leap_off()
 	shift = Vector2(0, -_hop) + fly
 	# 그림자
@@ -432,6 +491,8 @@ func _pose() -> Dictionary:
 	_sk_key = ""   # 여기까지 왔으면 스킬 자세는 끝났어요
 	if _atk_end:
 		return {}
+	if me_wep != "":
+		return me_swing()
 	# 평타 3타 (맞는 순간은 0.55): 당기기 → 휘두르기 → 잠깐 멈춤 → 칼 거두기 → 서기
 	var ad := _t - _atk_t0
 	var k := ad / _atk_dur
@@ -548,7 +609,7 @@ func _draw_act(ps: Dictionary) -> void:
 	var dst := Rect2(-float(fr[4]) * K, -float(fr[5]) * K, float(fr[2]) * K, float(fr[3]) * K)
 	_stamp8(_act_tex, dst, src)
 	var lt := POP_LIGHT if pop else 1.0
-	draw_texture_rect_region(_act_tex, dst, src, Color(1.8, 1.8, 1.8) if hurt > 0.04 else Color(lt, lt, lt))
+	draw_texture_rect_region(_act_tex, dst, src, Color(1.8, 1.8, 1.8) if hurt > 0.04 else Color(lt * _tone.r, lt * _tone.g, lt * _tone.b))
 	draw_set_transform(Vector2.ZERO)
 
 
