@@ -875,9 +875,29 @@ const AP_BASIC_K := 0.3
 
 ## 기본 공격이 어떤 피해인지 한 줄 (스킬 창 K)
 func basic_text() -> String:
+	var b := 1.0 + basic_bonus()   # 패시브·증강·룬으로 오른 것까지
+	var ad := float(stats.ad)
+	var ap := float(stats.ap)
+	var v := ad * b
+	var t := "공격력 %d%%" % roundi(b * 100.0)
 	if pas == "weight":
-		return "공격력 100% + 주문력 60%의 마법 피해"
-	return "공격력 100%" + (" + 주문력 %d%%" % int(AP_BASIC_K * 100.0) if hero in AP_BASIC else "") + "의 물리 피해"
+		v = (ap * 0.6 + ad) * b
+		t += " + 주문력 %d%%" % roundi(b * 60.0)
+	elif hero in AP_BASIC:
+		v += ap * AP_BASIC_K
+		t += " + 주문력 %d%%" % int(AP_BASIC_K * 100.0)
+	t += "의 마법 피해" if pas == "weight" else "의 물리 피해"
+	if pas == "overcharge":   # 과충전: 기본 공격마다 붙는 마법 피해
+		var ok := Game.av("sm_atk") / 100.0 if Game.al("sm_atk") > 0 else 0.5
+		v += ap * ok
+		t += " + 주문력 %d%%의 마법 피해" % roundi(ok * 100.0)
+	var n := ""
+	if pas == "twin":
+		var tk := Game.av("gt_hit") / 100.0 if Game.al("gt_hit") > 0 else 0.6
+		v *= tk
+		n = " × 2발"
+		t = "%d%%씩 2발, %s" % [roundi(tk * 100.0), t]
+	return "%s  →  [color=#ffd27a]%s[/color]%s · 1초에 %.2f번 · 사거리 %d" % [t, SkillText._n(v), n, 1.0 / _attack_interval(), int(stats.rng)]
 
 ## 평타 소리 (audio/ 아래 파일 이름) — 영웅·빌드별
 func basic_sfx() -> String:
