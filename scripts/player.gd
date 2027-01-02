@@ -141,7 +141,7 @@ func setup(w: Node, h: String) -> void:
 	sprite = HeroSprite.new()
 	sprite.setup(h, nbr)
 	sprite.nbr = nbr
-	if Game.mode == "abyss" and HeroSprite.ME.has(Game.weapon):   # 어비스 원정: 새 캐릭터 (맨손 · 대검 · 도끼)
+	if Game.mode == "abyss" and HeroSprite.ME.has(Game.weapon):   # 어비스 원정: 새 캐릭터
 		sprite.setup_me(Game.in_town, Game.weapon)
 	add_child(sprite)
 	ice = IceBox.new()   # 얼어붙은 모습 (5막 추위)
@@ -821,7 +821,7 @@ func _start_attack(e: Enemy) -> void:
 	# 다른 사람 화면에도 같은 동작이 나오게, 소수 셋째 자리에 동작 번호(1~3)를 실어 보내요
 	Net.anim(0, snappedf(dur, 0.01) + 0.001 * (sprite.combo + 1) if hero == "glad" else dur)
 	_swing = dur * 0.55
-	_stab = dur * 0.35 if hero == "glad" and Game.build == "dual" and sprite.combo == 0 and not sprite.dancing() else 0.0
+	_stab = dur * 0.35 if hero == "glad" and Game.build == "dual" and sprite.combo == 0 and sprite.me_wep == "" and not sprite.dancing() else 0.0
 
 
 ## 야수의 본능 증강: 피의 사냥꾼 효과 배율
@@ -1087,7 +1087,16 @@ const TIPS := {
 	"gun_cannon": [[30, -13], [21, -12], [14, -13], [-21, -12], [-31, -13], [-26, -20], [-18, -30], [25, -21]],
 	"pri": [[52, -20], [48, 0], [-15, 2], [-48, 0], [-52, -20], [-45, -34], [10, -58], [45, -34]],
 	"nec": [[54, -13], [42, 4], [2, 2], [-42, 4], [-54, -13], [-48, -36], [-3, -60], [48, -36]],
-	"ele": [[32, -26], [32, -20], [0, -20], [-32, -20], [-32, -26], [-33, -28], [0, -44], [33, -28]]}
+	"ele": [[32, -26], [32, -20], [0, -20], [-32, -20], [-32, -26], [-33, -28], [0, -44], [33, -28]],
+	# 어비스 원정 새 캐릭터 (me_ + 무기)
+	"me_staff": [[66, -15], [36, 9], [-24, 13], [-54, 5], [-66, -20], [-49, -50], [29, -71], [54, -45]],
+	"me_skull": [[58, -13], [34, 6], [-33, 17], [-58, -2], [-57, -21], [-41, -47], [29, -64], [59, -35]],
+	"me_ele": [[63, -15], [34, 8], [-23, 12], [-51, 4], [-63, -20], [-47, -48], [28, -68], [51, -44]],
+	"me_sniper": [[51, -17], [30, 2], [14, 21], [-30, 2], [-51, -17], [-40, -40], [8, -69], [40, -40]],
+	"me_sniper_sk": [[45, -9], [39, 7], [6, 19], [-39, 7], [-45, -9], [-47, -27], [29, -56], [47, -27]],   # 정조준·마법 탄환: 낮게 버티고 겨눈 총구
+	"me_cannon": [[40, -14], [18, 0], [-12, 8], [-18, 0], [-40, -14], [-36, -33], [-24, -48], [36, -33]],
+	"me_twin": [[41, -18], [28, -4], [0, 15], [-28, -4], [-41, -18], [-28, -37], [0, -50], [28, -37]],
+	"me_bow": [[26, -21], [22, -11], [-1, 1], [-22, -11], [-26, -21], [-21, -32], [0, -51], [21, -32]]}
 func _shoot(a: float, dmg: float, magic: bool, spr: String, speed: float) -> Projectile:
 	var pr := Projectile.new()
 	pr.world = world
@@ -1095,6 +1104,10 @@ func _shoot(a: float, dmg: float, magic: bool, spr: String, speed: float) -> Pro
 	pr.position = position + Vector2(cos(a), sin(a)) * float(mz[0])
 	pr.lift = float(mz[1])
 	var tp: Array = TIPS.get(hero + "_" + Game.build, TIPS.get(hero, []))
+	if sprite.me_wep != "":
+		tp = TIPS.get("me_" + sprite.me_wep, tp)
+		if sprite._sk_key != "":   # 스킬 겨눔 자세가 따로 있는 무기
+			tp = TIPS.get("me_%s_sk" % sprite.me_wep, tp)
 	if not tp.is_empty():
 		var ta := a if absf(angle_difference(a, face)) > PI / 3.0 else face   # 여러 발을 퍼뜨려 쏴도 모두 총구 한곳에서
 		var v: Array = tp[posmod(int(round(ta / (PI / 4.0))), 8)]

@@ -195,8 +195,15 @@ const CastT := preload("res://scripts/cast_time.gd")
 func _charge(dir: Vector2, t: float) -> void:
 	if not SheetFX.has("sni_charge"):
 		return
-	SheetFX.play(w.fx_layer, "sni_charge", p.position + dir * Vector2(43, 26) + Vector2(0, -29), 46.0, t + 0.02, 0.0, 1.0, 1.0, 0, 5)
-	later(t, func(): SheetFX.play(w.fx_layer, "sni_charge", p.position + dir * Vector2(50, 32) + Vector2(0, -29), 92.0, 0.18, 0.0, 1.0, 1.0, 6, 7))
+	var c := p.position + dir * Vector2(43, 26) + Vector2(0, -29)
+	var c2 := p.position + dir * Vector2(50, 32) + Vector2(0, -29)
+	var tp: Array = p.TIPS.get("me_%s_sk" % p.sprite.me_wep, [])
+	if not tp.is_empty():   # 새 캐릭터: 겨눈 총구에
+		var v: Array = tp[posmod(int(round(dir.angle() / (PI / 4.0))), 8)]
+		c = p.position + Vector2(v[0], v[1])
+		c2 = c
+	SheetFX.play(w.fx_layer, "sni_charge", c, 46.0, t + 0.02, 0.0, 1.0, 1.0, 0, 5)
+	later(t, func(): SheetFX.play(w.fx_layer, "sni_charge", c2, 92.0, 0.18, 0.0, 1.0, 1.0, 6, 7))
 
 
 ## 추적자 R: 하늘에서 내려온 빛이 활을 축복해요

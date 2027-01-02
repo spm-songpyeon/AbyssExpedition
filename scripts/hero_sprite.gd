@@ -131,9 +131,11 @@ func setup(h: String, b := "") -> void:
 		_act = {}
 
 
-## 새 캐릭터 (어비스 원정): 무기를 고르기 전에는 맨손, 대검·도끼를 고르면 그 무기를 멘 모습. 나머지 무기는 아직 그림이 없어서 원래 영웅이 나와요
-## 무기 → data/h2meta.json 의 이름 (도구 tools/doll/sd_hair.js · sd_hair_act.js). 걷기·서기·평타 그림만 있고, 스킬은 평타 자세를 빌려 써요 (act 의 자세 이름에 이어 둠)
-const ME := {"": "me", "great": "me_great", "axe": "me_axe"}
+## 새 캐릭터 (어비스 원정): 무기를 고르기 전에는 맨손, 고르면 그 무기를 멘 모습
+## 무기 → data/h2meta.json 의 이름 (도구 tools/doll/dot3d: 3D 인형을 도트로 찍은 그림, sheet3d.js 로 묶고 put3d.js 로 넣음). 걷기·서기·평타 그림만 있고, 스킬은 평타 자세를 빌려 써요 (act 의 자세 이름에 이어 둠)
+## 휘두르는 무기(대검·도끼·쌍검·망치)는 act 에 N1~N5 가 있어서 me_swing, 나머지(지팡이·활·총·하프)는 원래 영웅과 같은 순서(hero_pose.gd ATK)로 움직여요
+const ME := {"": "me", "great": "me_great", "axe": "me_axe", "hammer": "me_hammer", "staff": "me_staff", "skull": "me_skull", "ele": "me_ele",
+	"dual": "me_dual", "bow": "me_bow", "sniper": "me_sniper", "cannon": "me_cannon", "twin": "me_twin", "harp": "me_harp"}
 var me_wep := ""           # 새 캐릭터가 든 무기 ("" = 맨손이거나 새 캐릭터가 아님)
 var _arcs: Dictionary = {} # 평타 자국: 때린 자세 이름 → 방향마다 두 장
 var _arc_tex: Texture2D
@@ -176,8 +178,8 @@ func play_attack(dur: float, pick := -1) -> void:
 	if dancing() or (hero != "glad" and Pose.busy(self)):
 		return
 	combo = pick % 3 if pick >= 0 else randi() % 3
-	if me_wep != "":   # 새 캐릭터: 내려 베기(0) → 올려 베기(2) 번갈아. 한동안 안 때렸으면 다시 내려 베기부터
-		combo = 2 if _me_n == 0 and _t - _me_t < 2.2 else 0
+	if me_wep != "":   # 새 캐릭터: 첫 동작(0) → 둘째 동작(2) 번갈아. 한동안 안 때렸으면 다시 첫 동작부터 (하프는 연주 0 · 1)
+		combo = (2 if _act.has("N3") else 1) if _me_n == 0 and _t - _me_t < 2.2 else 0
 		_me_n = combo
 		_me_t = _t
 	_sk_key = ""
@@ -189,7 +191,8 @@ func play_attack(dur: float, pick := -1) -> void:
 
 var _me_n := -1
 var _me_t := -99.0
-## 새 캐릭터의 평타 자세 (피해는 0.55 에 들어가요. 그림이 늦지 않게 0.5 에 때린 자세로). 내려 베기 N1 → N2 → N3 · 올려 베기 N4 → N5
+## 새 캐릭터가 휘두르는 무기의 평타 자세 (피해는 0.55 에 들어가요. 그림이 늦지 않게 0.5 에 때린 자세로). 내려 베기 N1 → N2 → N3 · 올려 베기 N4 → N5
+## 쌍검은 오른손(N1~N3) → 왼손(N4, N5), 망치는 두 번 다 내려치기
 ## 때린 순간 자국 두 장이 0.07초, 0.06초 보이고, 자세는 조금 더 머물다가 서기로 돌아와요
 func me_swing() -> Dictionary:
 	var hit := _atk_dur * 0.5

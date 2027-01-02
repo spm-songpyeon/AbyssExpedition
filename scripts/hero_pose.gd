@@ -98,6 +98,19 @@ const LOCK := {"trk_focus": 0.5, "trk_volley": 0.5, "ele_meteor": 1.0, "dis_fina
 	"trk_pierce": 0.3, "trk_roll": 0.3, "gun_roll": 0.3, "sni_bomb": 0.5, "mag_carpet": 0.5}
 ## 도는 스킬: 몸에 이 버프가 있는 동안 자세가 계속 돌아요 [버프, 자세, 1초에 몇 칸]. 다른 사람 화면은 초로
 const LOOP := {"barb_whirl": ["whirl", "spin", 20.0, 4.0], "gun_barrage": ["barrage", "wide", 8.0, 3.0]}
+## 어비스 원정 새 캐릭터의 스킬 몸짓 (무기마다). 원래 영웅 표(SK·WIND)보다 먼저 봐요. 여기 없는 무기·스킬은 원래 표 그대로
+## 스킬 → [시전 동안 [[끝나는 비율, 자세, 움직임]…], 나간 뒤 [[끝나는 시각, 자세, 움직임]…], 걸으면 풀리기 시작하는 시각]
+## 저격총: 총을 세워 들고 낮게 버텨 겨눔 → 총이 튕겨 섬 / 무전기로 부르고 하늘로 신호 / 무릎 꿇고 지뢰 던지기 / 두 손으로 상자 던지기 (놓는 순간 손을 펴고 toss·throw → 반쯤 쥠 toss2·throw2) / 웅크렸다 망토 두르기
+const ME := {"sniper": {
+	"sni_aim": [[[0.34, "ready", "s"], [1.0, "brace", "w"]], [[0.05, "brace", "s"], [0.2, "up", "K"], [0.4, "back", "s"], [0.56, "ready", "s"]], 0.3],
+	"mag_bullet": [[[0.34, "ready", "s"], [1.0, "brace", "w"]], [[0.05, "brace", "s"], [0.2, "up", "K"], [0.4, "back", "s"], [0.56, "ready", "s"]], 0.3],
+	"sni_bomb": [[[1.0, "radio", "s"]], [[0.16, "sky", "k"], [0.42, "sky2", "s"], [0.58, "ready", "s"]], 0.3],
+	"mag_carpet": [[[1.0, "radio", "s"]], [[0.16, "sky", "k"], [0.42, "sky2", "s"], [0.58, "ready", "s"]], 0.3],
+	"sni_mine": [[[1.0, "toss0", "w"]], [[0.34, "toss", "h"], [0.42, "toss2", "H"], [0.52, "duck", "s"]], 0.22],
+	"mag_mine": [[[1.0, "toss0", "w"]], [[0.34, "toss", "h"], [0.42, "toss2", "H"], [0.52, "duck", "s"]], 0.22],
+	"mag_turret": [[[1.0, "box", "w"]], [[0.4, "throw", "h"], [0.5, "throw2", "H"]], 0.22],
+	"sni_cloak": [[], [[0.07, "duck", "s"], [0.16, "arms", "s"], [0.52, "cloak", "u"]], 0.34],
+}}
 ## 기본 공격 [준비, 때린 순간, 그다음(없으면 바로 서기)], 움직임. 두 벌이면 무작위로
 const ATK := {
 	"trk": [["draw", "loose", "", "k"]],
@@ -125,7 +138,16 @@ static func pose(s: HeroSprite) -> Dictionary:
 	if s._sk_key != "":
 		var st := s._t - s._sk_t0 - s.wind
 		var L: Array = SK.get(s.sid, [])
-		if st < 0.0 and not L.is_empty():   # 시전 준비
+		var M: Array = (ME.get(s.me_wep, {}) as Dictionary).get(s.sid, [])   # 새 캐릭터 몸짓
+		if not M.is_empty():
+			L = M[1]
+			var c0 := 0.0
+			for q in M[0]:
+				var c1 := float(q[0]) * s.wind
+				if st + s.wind < c1:
+					return _move(str(q[2]), str(q[1]), d, st + s.wind - c0, c1 - c0)
+				c0 = c1
+		elif st < 0.0 and not L.is_empty():   # 시전 준비
 			var wn := str(WIND.get(s.sid, L[0][1]))
 			if not s._act.has(wn):
 				wn = "aim"
@@ -138,7 +160,7 @@ static func pose(s: HeroSprite) -> Dictionary:
 		var lp: Array = LOOP.get(s.sid, [])
 		if not lp.is_empty() and s.remote and st < float(lp[3]):   # 다른 사람 화면
 			return _spin(s, lp, st)
-		if not L.is_empty() and st < float(L[-1][0]) and not (s.moving and st > float(FREE.get(s.sid, 0.2))):
+		if not L.is_empty() and st < float(L[-1][0]) and not (s.moving and st > float(M[2] if not M.is_empty() else FREE.get(s.sid, 0.2))):
 			if not lp.is_empty():
 				return _spin(s, lp, st)
 			var a := 0.0
@@ -149,7 +171,7 @@ static func pose(s: HeroSprite) -> Dictionary:
 						nm = "aim"
 						if not s._act.has(nm):
 							break
-					nm = _recoil(nm, d, st - a, float(q[0]) - a)
+					nm = _recoil(nm, d, st - a, float(q[0]) - a, s.me_wep not in ["", "cannon"])
 					return _move(str(q[2]), nm, d, st - a, float(q[0]) - a)
 				a = q[0]
 		s._sk_key = ""
@@ -160,7 +182,7 @@ static func pose(s: HeroSprite) -> Dictionary:
 				return _spin(s, lp2, s._t)
 	if s._atk_end:
 		return {}
-	if s.me_wep != "":   # 어비스 원정 새 캐릭터
+	if s._act.has("N3"):   # 어비스 원정 새 캐릭터가 휘두르는 무기
 		return s.me_swing()
 	# 기본 공격: 나가는 순간은 0.55
 	var ad := s._t - s._atk_t0
@@ -175,7 +197,7 @@ static func pose(s: HeroSprite) -> Dictionary:
 	if af < 0.0:
 		return _move("w", c[0], d, ad, s._atk_dur * 0.55)
 	if af < (0.13 if rest else 0.2) and (k < 1.0 or not s.moving):
-		return _move(c[3], _recoil(c[1], d, af, 0.2), d, af, 0.2)
+		return _move(c[3], _recoil(c[1], d, af, 0.2, s.me_wep not in ["", "cannon"]), d, af, 0.2)
 	if rest and af < 0.42 and not s.moving:
 		return {"n": c[2], "d": d, "gh": 0.2}
 	s._atk_end = true
@@ -183,9 +205,9 @@ static func pose(s: HeroSprite) -> Dictionary:
 
 
 ## 총 반동 그림은 총구가 하늘로 들려 있어요. 쏘는 순간에는 겨눈 자세 그대로 밀리고, 그다음에 총구가 들려요
-## 아래쪽 세 방향은 총구가 적과 반대로 들려서 겨눈 자세로만 밀려요
-static func _recoil(n: String, d: int, t: float, u: float) -> String:
-	return "aim" if n == "kick" and (d in [1, 2, 3] or t < minf(0.07, u * 0.4)) else n
+## 아래쪽 세 방향은 총구가 적과 반대로 들려서 겨눈 자세로만 밀려요 (me: 새 캐릭터 그림은 모든 방향에서 바르게 들려서 그대로. 핸드 캐논만은 원래 영웅과 같은 자세라 같은 규칙)
+static func _recoil(n: String, d: int, t: float, u: float, me := false) -> String:
+	return "aim" if n == "kick" and ((d in [1, 2, 3] and not me) or t < minf(0.07, u * 0.4)) else n
 
 
 ## 자세 하나가 보이는 동안의 작은 움직임 (t 지난 시간 · u 이 자세의 길이)
@@ -203,6 +225,8 @@ static func _move(m: String, n: String, d: int, t: float, u: float) -> Dictionar
 			p.fwd = 9.0 * go * (1.0 - 0.8 * smoothstep(0.1, 0.3, t))
 			p.sx = 1.0 + 0.06 * b
 			p.sy = 1.0 - 0.06 * b
+		"H":   # h 에 이어서 (0.18초부터)
+			p.fwd = 9.0 * (1.0 - 0.8 * smoothstep(0.1, 0.3, t + 0.18))
 		"k":
 			p.fwd = -6.0 * (1.0 - smoothstep(0.02, 0.18, t))
 			p.sx = 1.0 - 0.03 * b
