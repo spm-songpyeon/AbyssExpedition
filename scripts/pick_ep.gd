@@ -318,6 +318,7 @@ func _fill() -> void:
 	var clr := int(Meta.data.get("epClr", {}).get(str(ep), 0))
 	for i in _posts.size():
 		_posts[i].look(i == ep, opened(i), crew and not Fit.tall)
+	move_child(_posts[ep], _board.get_index() + _posts.size())   # 고른 전단의 금테가 옆 전단 위로. (z_index 를 쓰면 룬·스펠·강화 창까지 뚫고 나와요)
 	_t2.text = "%s · %s" % [DB.episodes[ep].n, DB.episodes[ep].d]
 	var ad: Dictionary = DB.acts[act]
 	_map.texture = _map_tex()
@@ -611,7 +612,6 @@ class Poster extends Button:   # 에피소드 전단
 		var c := int(Meta.data.get("epClr", {}).get(str(e), 0))
 		_pic.self_modulate = Color.WHITE if op else Color(0, 0, 0)
 		_s.text = ("잠김" if _slim else "아직 잠겨 있습니다") if not op else ("%s까지 완수" % DB.diff[c - 1].n if c > 0 else "%d막" % int(DB.episodes[e].acts))
-		z_index = 1 if on else 0
 		_tone()
 
 	func _tone() -> void:

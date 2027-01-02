@@ -248,7 +248,6 @@ func calc() -> void:
 			s.ar += 20.0
 		"lore":
 			app += 0.2
-		"cannon": asb -= 0.45
 	if buff.has("overflow"):
 		adp += overflow_k
 		app += overflow_k
@@ -315,6 +314,9 @@ func calc() -> void:
 		asx0 -= clampf(asx0 * 0.8, 0.0, 3.5)
 	s["as0"] = s["as"] * (1.0 + asx0)
 	s["as"] = s["as"] * (1.0 + asx)
+	if pas == "cannon":   # 핸드 캐논: 장비·레벨로 오른 것까지 모두 더한 공격 속도에서 45% 느려요
+		s["as0"] *= CANNON_AS
+		s["as"] *= CANNON_AS
 	if Game.al("tr_heavy") > 0:   # 초당 1.5회까지
 		s["as"] = minf(1.5, s["as"])
 		s["as0"] = minf(1.5, s["as0"])
@@ -851,11 +853,14 @@ func blood_k() -> float:
 	return clampf((1.0 - hp / float(stats.hp)) / 0.7, 0.0, 1.0)
 
 
+const CANNON_AS := 0.55    # 핸드 캐논: 마지막 공격 속도에 곱해요 (-45%)
+const CANNON_BAS := 1.1    # 핸드 캐논: 기본 공격 피해 +110%
+
 ## 평타 피해 보너스 합 (합연산): 평타 증강 강화, 핸드 캐논, 피의 힘, 분노, 사냥 본능
 func basic_bonus() -> float:
 	var b := Game.aug_basic() + float(stats.get("bas", 0.0)) + Game.sv("atk")   # 룬 집중 공격
 	if pas == "cannon":
-		b += Game.av("gc_heavy") / 100.0 if Game.al("gc_heavy") > 0 else 1.3
+		b += Game.av("gc_heavy") / 100.0 if Game.al("gc_heavy") > 0 else CANNON_BAS
 	if buff.has("thirst") and Game.al("br_wad") > 0:
 		b += Game.av("br_wad") / 100.0
 	if Game.al("br_pad") > 0:

@@ -108,9 +108,9 @@ static func state(p: Player) -> Dictionary:
 			if p.buff.has("axe"):
 				o.now += " · 도끼를 주워 공격 속도 +20%"
 		"cannon":
-			var b := int(Game.av("gc_heavy")) if Game.al("gc_heavy") > 0 else 130
+			var b := int(Game.av("gc_heavy")) if Game.al("gc_heavy") > 0 else roundi(p.CANNON_BAS * 100.0)
 			o.s = "피해 +%d%%" % b
-			o.now = "항상 적용: 기본 공격 피해 +%d%%, 공격 속도 -45%% · 맞은 자리 반경 %d에 피해의 35%%" % [b, 95 if Game.al("gc_boom") > 0 else 70]
+			o.now = "항상 적용: 기본 공격 피해 +%d%%, 공격 속도 -45%% (장비·레벨로 오른 것까지) · 맞은 자리 반경 %d에 피해의 35%%" % [b, 95 if Game.al("gc_boom") > 0 else 70]
 		"twin":
 			var h := int(Game.av("gt_hit")) if Game.al("gt_hit") > 0 else 60
 			o.s = "2발 %d%%" % h

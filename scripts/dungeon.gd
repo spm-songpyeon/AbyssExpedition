@@ -464,6 +464,9 @@ func _escape(from: Vector2) -> PackedVector2Array:
 	var out := PackedVector2Array()
 	if k0 < 3 * cw or k0 >= end or m[k0] != 1:
 		return out
+	out = _escape_wide(from, k0, m, cw, end)
+	if not out.is_empty():
+		return out
 	var prev := {k0: -1}
 	var fit := {}       # 몸이 들어가는 칸
 	var q := PackedInt32Array([k0])
@@ -489,6 +492,53 @@ func _escape(from: Vector2) -> PackedVector2Array:
 			prev[g] = k
 			q.append(g)
 	return out
+
+
+## 몸(32px)이 넉넉히 들어가는 칸까지 먼저 가고, 거기서부터는 그런 칸만 밟아 빠져나가요
+## (좁은 길에서 벽에 붙은 칸을 따라가면 튀어나온 귀퉁이에 걸려서 멈췄어요). 없으면 빈 배열
+func _escape_wide(from: Vector2, k0: int, m: PackedByteArray, cw: int, end: int) -> PackedVector2Array:
+	var F := float(Field.FC)
+	var out := PackedVector2Array()
+	var prev := {k0: -1}
+	var q := PackedInt32Array([k0])
+	var n := 0
+	while n < q.size() and n < 200 and not _fits(m, q[n], cw):
+		for o in [1, -1, cw, -cw]:
+			var g: int = q[n] + o
+			if not prev.has(g) and g >= 3 * cw and g < end and m[g] == 1:
+				prev[g] = q[n]
+				q.append(g)
+		n += 1
+	if n >= q.size() or n >= 200:
+		return out
+	var s := q[n]
+	prev = {s: -1}
+	q = PackedInt32Array([s])
+	n = 0
+	while n < q.size() and n < 2400:
+		var k := q[n]
+		n += 1
+		var c := cell_of(Vector2(k % cw, k / cw) * F)
+		if is_floor(c) and not astar.is_point_solid(c):
+			while k >= 0:
+				out.append(Vector2(k % cw, k / cw) * F)
+				k = prev[k]
+			out.reverse()
+			return _smooth(from, out, 15.0)
+		for o in [1, -1, cw, -cw]:
+			var g: int = k + o
+			if not prev.has(g) and g >= 3 * cw and g < end and m[g] == 1 and _fits(m, g, cw):
+				prev[g] = k
+				q.append(g)
+	return out
+
+
+## 칸 g 의 왼쪽 위 모서리를 가운데로 한 4×4칸이 모두 바닥인지
+func _fits(m: PackedByteArray, g: int, cw: int) -> bool:
+	for y in [-2 * cw, -cw, 0, cw]:
+		if m[g + y - 2] != 1 or m[g + y - 1] != 1 or m[g + y] != 1 or m[g + y + 1] != 1:
+			return false
+	return true
 
 
 func _build_astar() -> void:

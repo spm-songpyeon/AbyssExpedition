@@ -45,7 +45,7 @@ static func speed(p: Node) -> float:
 		return 1.0 + minf(CS_MAX, float(p.stats.get("cs", 0.0)) + (0.2 if p.buff.has("vigor") else 0.0))
 	var r: float = 1.0 / p._attack_interval() / float(p.def["as"]) * float(p.stats.get("as0", p.stats["as"])) / float(p.stats["as"])   # 레벨로 오른 공격 속도는 빼고
 	if p.pas == "cannon":   # 핸드 캐논은 빌드 자체가 느려서, 그 느린 만큼은 빼고 늘어난 것만 봐요
-		r += 0.45
+		r /= float(p.CANNON_AS)
 	return maxf(1.0, r)
 
 

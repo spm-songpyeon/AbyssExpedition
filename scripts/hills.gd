@@ -537,6 +537,265 @@ func trim() -> void:
 				f.a[(j0 + k / W) * cw + i0 + k % W] = 0
 
 
+# ------------------------------------------------------------------ 갇히는 구석 없애기
+## 몸은 들어가는데 걸어서는 못 나오는 자리(단 옆벽과 얼음 틈 사이 같은 곳)를 찾아, 몸(32px)이 지나갈 폭으로 이어 줘요. 이을 수 없으면 막아요
+## (언덕에서 뛰어내리거나 순간이동으로 들어가면 갇혀서 죽었어요)
+## 줄마다 바닥이 이어진 구간 [시작, 끝)만 다뤄서, 맵 전체를 봐도 가벼워요
+func pockets() -> void:
+	var ig := {}
+	for k in f.ig_k:
+		ig[k] = true
+	var keep: Array[Rect2i] = []   # 보스방·중간 보스방 벽은 안 뚫어요
+	for rm in f.rooms:
+		if rm.get("boss", false) or rm.get("midb", false):
+			var r := int((float(rm.R) + 150.0) / Field.FC)
+			keep.append(Rect2i(int((rm.cx - f.x0) / Field.FC) - r, int((rm.cy - f.y0) / Field.FC) - r, r * 2, r * 2))
+	for turn in 5:   # 첫 번은 좁은 자리를 넓히기만, 그다음은 남은 자리를 잇기, 마지막은 막기
+		var flo: Array = []
+		for j in f.ch:
+			flo.append(_runs(j))
+			if j % 128 == 0:
+				await f._rest()
+		var pass4: Array = []      # 몸이 지나가는 칸 (둘레 4×4칸이 모두 바닥)
+		for j in f.ch:
+			pass4.append(_narrow(flo, j - 2, j + 1, 2) if j > 2 and j < f.ch - 2 else PackedInt32Array())
+			if j % 128 == 0:
+				await f._rest()
+		var main := _main_runs(pass4)
+		await f._rest()
+		var lost := {}             # 몸은 들어가는데(3×3칸) 큰길의 4×4칸에 안 덮이는 칸
+		for j in range(3, f.ch - 3):
+			var st := _narrow(flo, j - 1, j + 1, 1)
+			for i in range(0, st.size(), 2):
+				var x := st[i]
+				while x < st[i + 1]:
+					var to := x
+					for jj in range(j - 1, j + 3):
+						var r: PackedInt32Array = main[jj]
+						for q in range(0, r.size(), 2):
+							if r[q] - 2 <= x and r[q + 1] + 1 > x:
+								to = maxi(to, r[q + 1] + 1)
+					if to == x:
+						lost[j * f.cw + x] = true
+						x += 1
+					else:
+						x = to
+			if j % 64 == 0:
+				await f._rest()
+		if lost.is_empty():
+			return
+		if turn == 0:
+			for k in lost:
+				_wide(k, ig, keep)
+			continue
+		var hit := false
+		while not lost.is_empty():
+			var g := PackedInt32Array([lost.keys()[0]])
+			lost.erase(g[0])
+			var n := 0
+			while n < g.size():
+				for o in [1, -1, f.cw, -f.cw]:
+					if lost.has(g[n] + o):
+						lost.erase(g[n] + o)
+						g.append(g[n] + o)
+				n += 1
+			hit = _open(g, main, ig, keep, turn == 4) or hit
+			await f._rest()
+		if not hit:
+			return
+
+
+func _runs(j: int) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	var r := j * f.cw
+	var k := f.a.find(1, r)
+	while k >= 0 and k < r + f.cw:
+		var e := f.a.find(0, k)
+		if e < 0 or e > r + f.cw:
+			e = r + f.cw
+		out.append(k - r)
+		out.append(e - r)
+		k = f.a.find(1, e) if e < r + f.cw else -1
+	return out
+
+
+## j0~j1 줄이 모두 바닥인 구간을 왼쪽 l칸, 오른쪽 1칸 줄인 것
+func _narrow(flo: Array, j0: int, j1: int, l: int) -> PackedInt32Array:
+	var c: PackedInt32Array = flo[j0]
+	for j in range(j0 + 1, j1 + 1):
+		var d: PackedInt32Array = flo[j]
+		var o := PackedInt32Array()
+		var p := 0
+		var q := 0
+		while p < c.size() and q < d.size():
+			var s := maxi(c[p], d[q])
+			var e := mini(c[p + 1], d[q + 1])
+			if e > s:
+				o.append(s)
+				o.append(e)
+			if c[p + 1] < d[q + 1]:
+				p += 2
+			else:
+				q += 2
+		c = o
+	var out := PackedInt32Array()
+	for i in range(0, c.size(), 2):
+		if c[i + 1] - 1 > c[i] + l:
+			out.append(c[i] + l)
+			out.append(c[i + 1] - 1)
+	return out
+
+
+## 시작 방에서 걸어서 닿는 구간만 남겨요. 단 위는 따로 떨어져 있어도 그대로 둬요 (trim 이 이미 봤어요)
+func _main_runs(rows: Array) -> Array:
+	var at := PackedInt32Array()     # 줄마다 첫 구간 번호
+	var n := 0
+	for r in rows:
+		at.append(n)
+		n += r.size() / 2
+	var on := PackedByteArray()
+	on.resize(n)
+	var st: Array[Vector2i] = []
+	var s := Vector2i(int((f.rooms[0].cx - f.x0) / Field.FC), int((f.rooms[0].cy - f.y0) / Field.FC))
+	for j in rows.size():
+		var r: PackedInt32Array = rows[j]
+		for i in range(0, r.size(), 2):
+			if (j == s.y and r[i] <= s.x and r[i + 1] > s.x) or (not f.hid.is_empty() and int(f.hid[j * f.cw + r[i]]) > 0):
+				on[at[j] + i / 2] = 1
+				st.append(Vector2i(i, j))
+	while not st.is_empty():
+		var v: Vector2i = st.pop_back()
+		var a0: int = rows[v.y][v.x]
+		var a1: int = rows[v.y][v.x + 1]
+		for j in [v.y - 1, v.y + 1]:
+			if j < 0 or j >= rows.size():
+				continue
+			var r: PackedInt32Array = rows[j]
+			for i in range(0, r.size(), 2):
+				if r[i] < a1 and r[i + 1] > a0 and on[at[j] + i / 2] == 0:
+					on[at[j] + i / 2] = 1
+					st.append(Vector2i(i, j))
+	var out: Array = []
+	for j in rows.size():
+		var r: PackedInt32Array = rows[j]
+		var o := PackedInt32Array()
+		for i in range(0, r.size(), 2):
+			if on[at[j] + i / 2] == 1:
+				o.append(r[i])
+				o.append(r[i + 1])
+		out.append(o)
+	return out
+
+
+## 못 나오는 자리 g 를 큰길과 이어요. 못 이으면 막아요. 바꿨으면 true
+func _open(g: PackedInt32Array, main: Array, ig: Dictionary, keep: Array[Rect2i], last: bool) -> bool:
+	var cw := f.cw
+	var from := {}
+	var best := {}
+	var todo: Array = [PackedInt32Array()]   # 값(새로 깎는 칸이 적은 길일수록 작아요)마다 볼 칸
+	for k in g:
+		for o in [0, 1, cw, cw + 1]:   # 이 자리를 품는 4×4칸
+			if not best.has(k + o):
+				var c := _cost(k + o, ig, keep)
+				best[k + o] = c
+				from[k + o] = -1
+				if c >= 0:
+					while todo.size() <= c:
+						todo.append(PackedInt32Array())
+					todo[c].append(k + o)
+	var end := -1
+	var v := 0
+	var n := 0
+	while v < todo.size() and end < 0 and n < 4000 and not last:
+		var i0 := 0
+		while i0 < todo[v].size() and end < 0:
+			var k: int = todo[v][i0]
+			i0 += 1
+			n += 1
+			if best[k] != v:
+				continue
+			var r: PackedInt32Array = main[k / cw]
+			for i in range(0, r.size(), 2):
+				if r[i] <= k % cw and r[i + 1] > k % cw:
+					end = k
+			for o in [1, -1, cw, -cw]:
+				var c := _cost(k + o, ig, keep)
+				if c >= 0 and (not best.has(k + o) or best[k + o] > v + 1 + c):
+					best[k + o] = v + 1 + c
+					from[k + o] = k
+					while todo.size() <= v + 1 + c:
+						todo.append(PackedInt32Array())
+					todo[v + 1 + c].append(k + o)
+		v += 1
+	if end < 0:   # 이을 수 없어요: 이 자리와 이어진 바닥을 큰길에 닿기 전까지 모두 막아요
+		var fill := PackedInt32Array(g)
+		var seen := {}
+		for k in g:
+			seen[k] = true
+		var i := 0
+		while i < fill.size() and i < 600:
+			var k := fill[i]
+			i += 1
+			f.a[k] = 0
+			for o in [1, -1, cw, -cw]:
+				var t: int = k + o
+				if f.a[t] == 1 and not seen.has(t) and not _on_main(t, main):
+					seen[t] = true
+					fill.append(t)
+		return true
+	while end >= 0:
+		for y in range(-2, 2):
+			for x in range(-2, 2):
+				f.a[end + y * cw + x] = 1
+		end = from[end]
+	return true
+
+
+## 큰길의 4×4칸에 덮이는 칸인지
+func _on_main(t: int, main: Array) -> bool:
+	var x := t % f.cw
+	for jj in range(t / f.cw - 1, t / f.cw + 3):
+		var r: PackedInt32Array = main[jj]
+		for i in range(0, r.size(), 2):
+			if r[i] - 2 <= x and r[i + 1] + 1 > x:
+				return true
+	return false
+
+
+## 3×3칸만 비어 있는 자리 k 를 4×4칸으로 넓혀요 (가장 적게 깎는 쪽으로)
+func _wide(k: int, ig: Dictionary, keep: Array[Rect2i]) -> void:
+	var b := -1
+	var bc := 999
+	for o in [0, 1, f.cw, f.cw + 1]:
+		var c := _cost(k + o, ig, keep)
+		if c >= 0 and c < bc:
+			bc = c
+			b = k + o
+	if b >= 0 and bc > 0:
+		for y in range(-2, 2):
+			for x in range(-2, 2):
+				f.a[b + y * f.cw + x] = 1
+
+
+## 이 칸 둘레 4×4칸을 바닥으로 만드는 값 (새로 깎는 칸이 많을수록 커요). 깎으면 안 되는 곳(절벽·계단·얼음집·보스방 벽)은 -1
+func _cost(k: int, ig: Dictionary, keep: Array[Rect2i]) -> int:
+	var c := Vector2i(k % f.cw, k / f.cw)
+	if c.x < 5 or c.y < 5 or c.x >= f.cw - 5 or c.y >= f.ch - 5:
+		return -1
+	for r in keep:
+		if r.has_point(c):
+			return -1
+	var n := 0
+	for y in range(-2, 2):
+		for x in range(-2, 2):
+			var t := k + y * f.cw + x
+			if f.a[t] != 1:
+				if ig.has(t) or (not f.hk.is_empty() and f.hk[t] != Height.K_NONE):
+					return -1
+				n += 1
+	return n * n   # 틈을 가로질러 자르기보다 가장자리를 얇게 깎는 쪽으로
+
+
 # ------------------------------------------------------------------ 언덕이 땅에 드리우는 그림자
 ## 빛은 왼쪽 위에서 비쳐요. 화면이 아니라 실제 땅 자리(높이만큼 아래)에서 재서, 높은 언덕일수록 오른쪽 아래로 길게 떨어져요
 ## 그림만 바뀌어요 (hb = 그늘 진하기). 맵을 만들 때 한 번만 재 두니까 게임 중에는 무겁지 않아요

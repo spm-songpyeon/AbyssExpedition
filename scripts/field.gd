@@ -1279,6 +1279,8 @@ func _build6() -> void:
 		var H = load("res://scripts/hills.gd").new(self)
 		await H.trim()
 		await H.cast()
+	if not tut and not fate and decor != "":
+		await load("res://scripts/hills.gd").new(self).pockets()
 	_pk = 2
 
 
