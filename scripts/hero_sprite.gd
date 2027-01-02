@@ -142,6 +142,7 @@ var _arc_tex: Texture2D
 var _arc: Node2D = null
 var _arc_fr: Array = []    # 지금 보이는 자국
 var _arc_y := 0.0
+var _arc_o := Vector2.ZERO
 ## 도트가 촘촘해서 이 그림만 부드럽게 줄여 그려요. 그림 색은 막의 빛에 맞춰 두었고, 빛이 약한 마을에서는 그만큼 밝게 칠해요
 var _tone := Color.WHITE
 func setup_me(town: bool, wep := "") -> void:
@@ -195,6 +196,8 @@ var _me_t := -99.0
 ## 쌍검은 오른손(N1~N3) → 왼손(N4, N5), 망치는 두 번 다 내려치기
 ## 때린 순간 자국 두 장이 0.07초, 0.06초 보이고, 자세는 조금 더 머물다가 서기로 돌아와요
 func me_swing() -> Dictionary:
+	if _act.has("h1"):
+		return _swing6()
 	var hit := _atk_dur * 0.5
 	var ad := _t - _atk_t0
 	var af := ad - hit
@@ -214,11 +217,44 @@ func me_swing() -> Dictionary:
 	return p
 
 
+## 칠 때 몸이 나아가는 거리 (게임 도트, 방향 0~7). 위에서 보는 8방향 공격 표본의 머리 움직임에서. 뒷발은 그만큼 뒤로 그려 두어서 화면에서는 제자리예요
+const PUSH := [Vector2(8, 2), Vector2(9, 3), Vector2(0, 17), Vector2(-9, 4), Vector2(-8, 2), Vector2(-9, 1.5), Vector2(0, -6), Vector2(11, 0)]
+
+
+## 여러 장으로 된 평타 (망치). 첫째 h1~h6: 들기 → 닿기 → 더 깊이 → 튐 → 버티기 → 거두기 · 둘째 k1~k4: 감기 → 돌려 올리기 → 버티기 → 거두기
+## 표본처럼 중간 자세 없이 든 자세에서 바로 닿은 자세로 넘어가고, 그 사이는 궤적이 채워요. 닿는 장은 피해가 들어가는 때(0.5)에 나와요
+func _swing6() -> Dictionary:
+	var hit := _atk_dur * 0.5
+	var ad := _t - _atk_t0
+	var af := ad - hit
+	var c := "k" if combo == 2 else "h"
+	var d := _dir8(face)
+	var go: Vector2 = PUSH[d]
+	var p := {"d": d, "gh": 0.0}
+	if af < 0.0:
+		p.n = c + "1"
+		p.mv = go * -0.25
+		return p
+	if ad >= _atk_dur and moving or af >= 1.6:
+		_atk_end = true
+		return {}
+	var back := af >= (0.45 if combo != 2 else 0.4)   # 거둔 자세로 다음 공격을 겨눈 채 서 있다가 등에 메요
+	if combo == 2:
+		p.n = "k4" if back else ("k2" if af < 0.1 else "k3")
+	else:
+		p.n = "h6" if back else ("h2" if af < 0.05 else ("h3" if af < 0.1 else ("h4" if af < 0.15 else "h5")))
+	p.mv = go * (0.25 if back else 0.75)
+	if af < 0.1:
+		p.arc = 0 if af < 0.05 else 1
+		p.an = c + "2"   # 둘째 장에서는 궤적의 뒤쪽 반만 남아요
+	return p
+
+
 func _draw_arc() -> void:
 	if _arc_fr.is_empty():
 		return
 	var K: float = float(_v2.s) * scale_k
-	_arc.draw_texture_rect_region(_arc_tex, Rect2(-float(_arc_fr[4]) * K, 16 * scale_k + _arc_y - float(_arc_fr[5]) * K, float(_arc_fr[2]) * K, float(_arc_fr[3]) * K), Rect2(_arc_fr[0], _arc_fr[1], _arc_fr[2], _arc_fr[3]))
+	_arc.draw_texture_rect_region(_arc_tex, Rect2(_arc_o.x - float(_arc_fr[4]) * K, 16 * scale_k + _arc_y + _arc_o.y - float(_arc_fr[5]) * K, float(_arc_fr[2]) * K, float(_arc_fr[3]) * K), Rect2(_arc_fr[0], _arc_fr[1], _arc_fr[2], _arc_fr[3]))
 
 
 ## 쌍검 E·R: 적 바로 위에서 한 번 베기 (skills.gd 의 _dance 가 순간이동할 때마다)
@@ -326,13 +362,15 @@ func _draw_main() -> void:
 	_walks = ps.is_empty()
 	_hop = float(ps.get("hop", 0.0)) * scale_k
 	if _arc != null:
-		_arc_fr = _arcs[ps.n][ps.d][ps.arc] if ps.has("arc") else []
+		_arc_fr = _arcs[ps.get("an", ps.n)][ps.d][ps.arc] if ps.has("arc") else []
 		_arc_y = -_hop
+		_arc_o = Vector2(ps.mv) * scale_k if ps.has("arc") and ps.has("mv") else Vector2.ZERO   # 내딛은 만큼 자국도 같이
 	var fly := _leap_off()
 	shift = Vector2(0, -_hop) + fly
 	# 그림자
 	var v2p := pop and _v2_tex != null
-	draw_set_transform(Vector2(fly.x, 14 + lift + bob + drop + fly.y), 0, Vector2(1, 0.36) * (1.0 - minf(0.4, (lift + _hop) / 200.0)))
+	var stp: Vector2 = Vector2(ps.mv) * scale_k if ps.has("mv") else Vector2.ZERO   # 내딛은 발 밑으로 그림자도 같이
+	draw_set_transform(Vector2(fly.x + stp.x, 14 + lift + bob + drop + fly.y + stp.y), 0, Vector2(1, 0.36) * (1.0 - minf(0.4, (lift + _hop) / 200.0)))
 	draw_circle(Vector2.ZERO, 22.0 if v2p else 20.0, Color(0, 0, 0, POP_SHADOW if v2p else 0.42))
 	draw_set_transform(Vector2.ZERO)
 	if _v2_tex:
@@ -603,6 +641,8 @@ func _draw_act(ps: Dictionary) -> void:
 	_draw_trail()
 	var K: float = float(_v2.s) * scale_k
 	var o := Vector2.from_angle(int(ps.d) * PI / 4.0) * float(ps.get("fwd", 0.0)) * scale_k
+	if ps.has("mv"):   # 나아가는 거리를 화면 그대로 준 것 (망치 평타)
+		o = Vector2(ps.mv.x, ps.mv.y / 0.6) * scale_k
 	var tilt: float = float(ps.get("rot", 0.0)) * [1.0, 0.7, 0.0, -0.7, -1.0, -0.7, 0.0, 0.7][int(ps.d)]   # 보는 쪽으로 기울기 (앞·뒤를 볼 때는 안 기울어요)
 	draw_set_transform(Vector2(o.x, 16 * scale_k - _hop + o.y * 0.6) + fly, tilt, Vector2(float(ps.get("sx", 1.0)), float(ps.get("sy", 1.0))))
 	var g := 1.0 - (_t - _swap_t) / 0.07
